@@ -1,50 +1,56 @@
-# Mujic@GR（mujica-gr）
+# Mujic@GR
 
-Qi Drive（自宅サーバー）に保存した自分の音楽を、Mac と iPhone で聴くための、自分専用の音楽アプリです。
-Tauri v2 + React + TypeScript + Rust + SQLite で作っています。
+Qi Drive（自宅サーバー）に保存した音楽を、Windows / macOS / Android / iPhone / iPad から聴くことを目指す個人用音楽アプリです。Even G2 / R1 をスマートフォンに接続し、再生を操作する機能も Android・iOS アプリに含めます。
 
-> 🎯 **今の目標（MVP）**：Mac で Qi Drive の曲をストリーミング再生する。
-> iPhone 対応（バックグラウンド再生）と、EvenG2 からの操作はこのあとのフェーズです。
-> 詳しい要件は [`docs/requirements.md`](docs/requirements.md) を見てください。
+## リポジトリ構成
 
----
-
-## 開発の準備（初回のみ）
-
-- **Node.js**（推奨：nvm で管理）
-- **Rust**（`rustup` でインストール）
-- Tauri の前提ツール：公式の [Prerequisites](https://tauri.app/start/prerequisites/) を参照
-
-## 起動
-
-```bash
-npm install          # 依存をインストール
-npm run tauri dev    # 開発モードで起動（ホットリロードあり）
+```text
+apps/
+├─ desktop/   # Tauri + React + TypeScript + Rust。Windows / macOS
+├─ android/   # Kotlin。Android と Even G2 / R1 の操作
+├─ ios/       # Swift。iPhone / iPad と Even G2 / R1 の操作
+└─ server/    # Linux 上の Mujica ライブラリ API とカタログ DB
+docs/         # 要件・設計・デザイン
 ```
 
-## ビルド（配布用）
+Even G2 / R1 専用の独立アプリは作らず、接続するスマートフォンの Android または iOS アプリから操作します。iPad は iOS アプリの対応デバイスとして扱います。
+
+Desktop アプリで Qi Drive 上の音声ファイルを選んでライブラリに登録します。音声データは Qi Drive に置いたまま、Mujica はファイルへの参照と音声タグを含むカタログ情報を管理します。ライブラリから削除しても、Qi Drive 上の実ファイルは削除しません。
+
+バックエンドの初期 API は実装済みで、Windows でのコンパイルと基本テストを確認しています。Qi Drive との実機接続確認は未実施です。Desktop は既存の Tauri UI のみで、Qi Drive / Mujica API との連携はこれからです。Android / iOS は構成と README のみで、ネイティブプロジェクトは未作成です。
+
+## デスクトップアプリの開発
 
 ```bash
-npm run tauri build  # Mac 向けのアプリを生成
+cd apps/desktop
+npm install
+npm run tauri dev
 ```
 
----
+```bash
+cd apps/desktop
+npm run tauri build
+```
+
+Tauri の開発前提ツールは公式の [Prerequisites](https://tauri.app/start/prerequisites/) を参照してください。
+
+## Linux バックエンド
+
+```bash
+MUJICA_BIND=100.x.y.z:3920 \
+QI_DRIVE_URL=http://100.x.y.z:9191 \
+cargo run --manifest-path server/Cargo.toml
+```
+
+`MUJICA_BIND` には Linux ホストの Tailscale IP を指定します。設定項目は [server/README.md](server/README.md) を参照してください。
 
 ## ドキュメント
 
-- 要件（何を作るか）：[`docs/requirements.md`](docs/requirements.md)
-- 設計（どう作るか）：[`docs/architecture.md`](docs/architecture.md)
-- デザイン（色・余白のルール）：[`docs/design.md`](docs/design.md)
-- 用語集（学習用）：[`docs/glossary.md`](docs/glossary.md)
-- 変更履歴：[`CHANGELOG.md`](CHANGELOG.md)
-
----
-
-## 技術スタック
-
-| 領域 | 技術 |
-|---|---|
-| アプリ枠 | Tauri v2（Mac first、あとで iPhone） |
-| UI | TypeScript + React + Vite |
-| 中核ロジック | Rust |
-| データ | SQLite（`rusqlite`） |
+- [ドキュメント案内](docs/README.md)
+- [要件](docs/requirements.md)
+- [アーキテクチャ](docs/architecture.md)
+- [バックエンド実装リファレンス](docs/backend.md)
+- [デザイン](docs/design.md)
+- [教科書](docs/textbook/README.md)
+- [用語集](docs/glossary.md)
+- [変更履歴](CHANGELOG.md)

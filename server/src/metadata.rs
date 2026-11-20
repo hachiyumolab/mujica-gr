@@ -1,0 +1,101 @@
+use std::path::Path;
+
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::picture::{MimeType, PictureType};
+use lofty::probe::Probe;
+use lofty::tag::{Accessor, ItemKey};
+
+use crate::error::ApiError;
+
+#[derive(Debug)]
+pub struct AudioMetadata {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub album: Option<String>,
+    pub genre: Option<String>,
+    pub year: Option<u32>,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub duration_ms: u64,
+    pub format: String,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate_hz: Option<u32>,
+    pub channels: Option<u8>,
+    pub file_size: u64,
+    pub cover: Option<(&'static str, Vec<u8>)>,
+}
+
+pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
+    let tagged = Probe::open(path)
+        .map_err(|e| {
+            ApiError::unprocessable(
+                "unsupported_audio",
+                format!("音声形式を判定できません: {e}"),
+            )
+        })?
+        .guess_file_type()
+        .map_err(|e| {
+            ApiError::unprocessable(
+                "unsupported_audio",
+                format!("音声形式を判定できません: {e}"),
+            )
+        })?
+        .read()
+        .map_err(|e| {
+            ApiError::unprocessable(
+                "invalid_audio",
+                format!("音声ファイルを解析できません: {e}"),
+            )
+        })?;
+
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+    let cover = tagged
+        .tags()
+        .iter()
+        .flat_map(|tag| tag.pictures())
+        .filter_map(|picture| {
+            let bytes = picture.data();
+            if bytes.len() > 5 * 1024 * 1024 {
+                return None;
+            }
+            let mime = match picture.mime_type()? {
+                MimeType::Jpeg if bytes.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
+                MimeType::Png if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
+                _ => return None,
+            };
+            Some((picture.pic_type() != PictureType::CoverFront, mime, bytes))
+        })
+        .min_by_key(|(other, _, _)| *other)
+        .map(|(_, mime, bytes)| (mime, bytes.to_vec()));
+    let properties = tagged.properties();
+    let file_size = std::fs::metadata(path)
+        .map_err(|e| ApiError::internal(format!("一時ファイル情報を読めません: {e}")))?
+        .len();
+
+    Ok(AudioMetadata {
+        title: tag.and_then(|value| value.title().map(|text| text.into_owned())),
+        artist: tag.and_then(|value| value.artist().map(|text| text.into_owned())),
+        album_artist: tag
+            .and_then(|value| value.get_string(ItemKey::AlbumArtist).map(str::to_owned)),
+        album: tag.and_then(|value| value.album().map(|text| text.into_owned())),
+        genre: tag.and_then(|value| value.genre().map(|text| text.into_owned())),
+        year: tag.and_then(|value| {
+            value.date().map(|date| u32::from(date.year)).or_else(|| {
+                [ItemKey::Year, ItemKey::ReleaseDate]
+                    .into_iter()
+                    .filter_map(|key| value.get_string(key))
+                    .find_map(|text| text.trim().get(..4)?.parse().ok())
+            })
+        }),
+        track_number: tag.and_then(|value| value.track()),
+        disc_number: tag.and_then(|value| value.disk()),
+        duration_ms: properties.duration().as_millis().min(u128::from(u64::MAX)) as u64,
+        format: format!("{:?}", tagged.file_type()),
+        bitrate_kbps: properties.overall_bitrate(),
+        sample_rate_hz: properties.sample_rate(),
+        channels: properties.channels(),
+        file_size,
+        cover,
+    })
+}

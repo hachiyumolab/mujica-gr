@@ -1,0 +1,321 @@
+use std::path::Path;
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::ApiError;
+use crate::metadata::AudioMetadata;
+use crate::models::Track;
+
+fn open(path: &Path) -> Result<Connection, ApiError> {
+    Connection::open(path).map_err(|e| ApiError::internal(format!("カタログ DB を開けません: {e}")))
+}
+
+pub fn initialize(path: &Path) -> Result<(), ApiError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| ApiError::internal(format!("DB 保存先を作成できません: {e}")))?;
+    }
+    let connection = open(path)?;
+    connection
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
+        .map_err(|e| ApiError::internal(format!("カタログ DB を設定できません: {e}")))?;
+    let version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| ApiError::internal(format!("カタログ DB の版を取得できません: {e}")))?;
+    match version {
+        0 => connection.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS tracks (
+                 id TEXT PRIMARY KEY NOT NULL,
+                 source_path TEXT NOT NULL UNIQUE,
+                 title TEXT,
+                 artist TEXT,
+                 album_artist TEXT,
+                 album TEXT,
+                 genre TEXT,
+                 year INTEGER,
+                 track_number INTEGER,
+                 disc_number INTEGER,
+                 duration_ms INTEGER NOT NULL,
+                 format TEXT NOT NULL,
+                 bitrate_kbps INTEGER,
+                 sample_rate_hz INTEGER,
+                 channels INTEGER,
+                 file_size INTEGER NOT NULL,
+                 added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE INDEX IF NOT EXISTS tracks_sort_order ON tracks(artist, album, disc_number, track_number, title);
+             PRAGMA user_version = 1;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
+        1 | 2 => {}
+        _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
+    }
+    if version < 2 {
+        connection
+            .execute_batch(
+                "BEGIN;
+             ALTER TABLE tracks ADD COLUMN source_missing INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE tracks ADD COLUMN cover_mime TEXT;
+             ALTER TABLE tracks ADD COLUMN cover_data BLOB;
+             PRAGMA user_version = 2;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("カタログ DB を移行できません: {e}")))?;
+    }
+    Ok(())
+}
+
+pub fn list(
+    path: &Path,
+    query: Option<&str>,
+    limit: u32,
+    offset: u64,
+) -> Result<(Vec<Track>, u64), ApiError> {
+    let connection = open(path)?;
+    let total = connection
+        .query_row(
+            "SELECT COUNT(*) FROM tracks
+             WHERE (?1 IS NULL
+                OR instr(lower(COALESCE(title, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(artist, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(album_artist, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(album, '')), lower(?1)) > 0
+                OR instr(lower(source_path), lower(?1)) > 0)",
+            [query],
+            |row| row.get(0),
+        )
+        .map_err(|e| ApiError::internal(format!("曲数を取得できません: {e}")))?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, source_path, title, artist, album_artist, album, genre, year,
+                    track_number, disc_number, duration_ms, format, bitrate_kbps,
+                    sample_rate_hz, channels, file_size, added_at, updated_at,
+                    source_missing, cover_data IS NOT NULL
+             FROM tracks
+             WHERE (?1 IS NULL
+                OR instr(lower(COALESCE(title, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(artist, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(album_artist, '')), lower(?1)) > 0
+                OR instr(lower(COALESCE(album, '')), lower(?1)) > 0
+                OR instr(lower(source_path), lower(?1)) > 0)
+             ORDER BY COALESCE(album_artist, artist, ''), COALESCE(album, ''),
+                      disc_number, track_number, title, source_path
+             LIMIT ?2 OFFSET ?3",
+        )
+        .map_err(|e| ApiError::internal(format!("曲一覧を準備できません: {e}")))?;
+    let rows = statement
+        .query_map(rusqlite::params![query, limit, offset], row_to_track)
+        .map_err(|e| ApiError::internal(format!("曲一覧を取得できません: {e}")))?;
+    let items = rows
+        .map(|row| row.map_err(|e| ApiError::internal(format!("曲情報を読み込めません: {e}"))))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((items, total))
+}
+
+pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
+    let connection = open(path)?;
+    connection
+        .query_row(
+            "SELECT id, source_path, title, artist, album_artist, album, genre, year,
+                    track_number, disc_number, duration_ms, format, bitrate_kbps,
+                    sample_rate_hz, channels, file_size, added_at, updated_at,
+                    source_missing, cover_data IS NOT NULL
+             FROM tracks WHERE id = ?1",
+            [id],
+            row_to_track,
+        )
+        .optional()
+        .map_err(|e| ApiError::internal(format!("曲情報を取得できません: {e}")))
+}
+
+pub fn set_source_missing(path: &Path, id: &str, missing: bool) -> Result<(), ApiError> {
+    open(path)?
+        .execute(
+            "UPDATE tracks SET source_missing = ?2 WHERE id = ?1",
+            params![id, missing],
+        )
+        .map_err(|e| ApiError::internal(format!("参照状態を保存できません: {e}")))?;
+    Ok(())
+}
+
+pub fn cover(path: &Path, id: &str) -> Result<Option<(String, Vec<u8>)>, ApiError> {
+    let connection = open(path)?;
+    connection
+        .query_row(
+            "SELECT cover_mime, cover_data FROM tracks WHERE id = ?1 AND cover_data IS NOT NULL",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| ApiError::internal(format!("ジャケットを取得できません: {e}")))
+}
+
+pub fn upsert(
+    path: &Path,
+    source_path: &str,
+    metadata: &AudioMetadata,
+    rescan_id: Option<&str>,
+) -> Result<Track, ApiError> {
+    let mut connection = open(path)?;
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| ApiError::internal(format!("カタログ更新を開始できません: {e}")))?;
+    if let Some(id) = rescan_id {
+        let exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND source_path = ?2)",
+                params![id, source_path],
+                |row| row.get(0),
+            )
+            .map_err(|e| ApiError::internal(format!("登録状態を確認できません: {e}")))?;
+        if !exists {
+            return Err(ApiError::not_found(
+                "ライブラリに登録された曲が見つかりません",
+            ));
+        }
+    }
+    transaction
+        .execute(
+            "INSERT INTO tracks (
+                 id, source_path, title, artist, album_artist, album, genre, year,
+                 track_number, disc_number, duration_ms, format, bitrate_kbps,
+                 sample_rate_hz, channels, file_size, cover_mime, cover_data
+             ) VALUES (
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18
+             )
+             ON CONFLICT(source_path) DO UPDATE SET
+                 title = excluded.title,
+                 artist = excluded.artist,
+                 album_artist = excluded.album_artist,
+                 album = excluded.album,
+                 genre = excluded.genre,
+                 year = excluded.year,
+                 track_number = excluded.track_number,
+                 disc_number = excluded.disc_number,
+                 duration_ms = excluded.duration_ms,
+                 format = excluded.format,
+                 bitrate_kbps = excluded.bitrate_kbps,
+                 sample_rate_hz = excluded.sample_rate_hz,
+                 channels = excluded.channels,
+                 file_size = excluded.file_size,
+                 source_missing = 0,
+                 cover_mime = excluded.cover_mime,
+                 cover_data = excluded.cover_data,
+                 updated_at = CURRENT_TIMESTAMP",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                source_path,
+                metadata.title,
+                metadata.artist,
+                metadata.album_artist,
+                metadata.album,
+                metadata.genre,
+                metadata.year,
+                metadata.track_number,
+                metadata.disc_number,
+                metadata.duration_ms,
+                metadata.format,
+                metadata.bitrate_kbps,
+                metadata.sample_rate_hz,
+                metadata.channels,
+                metadata.file_size,
+                metadata.cover.as_ref().map(|(mime, _)| *mime),
+                metadata.cover.as_ref().map(|(_, data)| data.as_slice()),
+            ],
+        )
+        .map_err(|e| ApiError::internal(format!("曲をカタログに登録できません: {e}")))?;
+    let track = transaction
+        .query_row(
+            "SELECT id, source_path, title, artist, album_artist, album, genre, year,
+                    track_number, disc_number, duration_ms, format, bitrate_kbps,
+                    sample_rate_hz, channels, file_size, added_at, updated_at,
+                    source_missing, cover_data IS NOT NULL
+             FROM tracks WHERE source_path = ?1",
+            [source_path],
+            row_to_track,
+        )
+        .map_err(|e| ApiError::internal(format!("登録した曲を読み直せません: {e}")))?;
+    transaction
+        .commit()
+        .map_err(|e| ApiError::internal(format!("カタログ更新を確定できません: {e}")))?;
+    Ok(track)
+}
+
+pub fn delete(path: &Path, id: &str) -> Result<bool, ApiError> {
+    let connection = open(path)?;
+    connection
+        .execute("DELETE FROM tracks WHERE id = ?1", [id])
+        .map(|changed| changed > 0)
+        .map_err(|e| ApiError::internal(format!("ライブラリ登録を解除できません: {e}")))
+}
+
+fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
+    Ok(Track {
+        id: row.get(0)?,
+        source_path: row.get(1)?,
+        title: row.get(2)?,
+        artist: row.get(3)?,
+        album_artist: row.get(4)?,
+        album: row.get(5)?,
+        genre: row.get(6)?,
+        year: row.get(7)?,
+        track_number: row.get(8)?,
+        disc_number: row.get(9)?,
+        duration_ms: row.get(10)?,
+        format: row.get(11)?,
+        bitrate_kbps: row.get(12)?,
+        sample_rate_hz: row.get(13)?,
+        channels: row.get(14)?,
+        file_size: row.get(15)?,
+        added_at: row.get(16)?,
+        updated_at: row.get(17)?,
+        source_missing: row.get(18)?,
+        has_cover: row.get(19)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_keeps_identity_and_removes_only_catalog_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        let source = dir.path().join("audio.flac");
+        std::fs::write(&source, b"original audio").unwrap();
+        initialize(&db).unwrap();
+        initialize(&db).unwrap();
+        let metadata = AudioMetadata {
+            title: Some("曲名".into()),
+            artist: None,
+            album_artist: None,
+            album: None,
+            genre: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+            duration_ms: 123,
+            format: "Flac".into(),
+            bitrate_kbps: None,
+            sample_rate_hz: None,
+            channels: None,
+            file_size: 14,
+            cover: Some(("image/png", vec![1, 2, 3])),
+        };
+        let track = upsert(&db, "audio.flac", &metadata, None).unwrap();
+        assert!(track.has_cover);
+        set_source_missing(&db, &track.id, true).unwrap();
+        assert!(get(&db, &track.id).unwrap().unwrap().source_missing);
+        let rescanned = upsert(&db, "audio.flac", &metadata, Some(&track.id)).unwrap();
+        assert_eq!(rescanned.id, track.id);
+        assert!(!rescanned.source_missing);
+        assert_eq!(cover(&db, &track.id).unwrap().unwrap().1, vec![1, 2, 3]);
+        assert_eq!(list(&db, Some("曲名"), 10, 0).unwrap().1, 1);
+        assert!(delete(&db, &track.id).unwrap());
+        assert_eq!(std::fs::read(source).unwrap(), b"original audio");
+        assert!(upsert(&db, "audio.flac", &metadata, Some(&track.id)).is_err());
+    }
+}

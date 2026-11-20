@@ -9,43 +9,51 @@
 
 | 領域 | 技術 | 役割 |
 |---|---|---|
-| アプリ枠 | Tauri v2 | 1つのコードで Mac / Windows / Linux（将来モバイル）へ展開。 |
-| UI | TypeScript + React + Vite | 画面。型で書き間違いを早期に検知。 |
-| 中核ロジック | Rust | データ処理や堅牢さが要る計算。 |
-| データ | SQLite（`rusqlite`） | 端末内で完結する1ファイルDB。 |
-
-> 🔒 機密データを扱うアプリでは、`rusqlite` の `bundled-sqlcipher` 機能に切り替えると
-> DBファイルごと暗号化できます（このテンプレートでは無効）。
+| デスクトップ | `apps/desktop` の Tauri v2 + React + TypeScript + Rust | Windows / macOS 向けアプリ。 |
+| Android | `apps/android` に Kotlin で実装予定 | Android の画面・再生・バックグラウンド動作・Even デバイス連携。 |
+| iOS | `apps/ios` に Swift で実装予定 | iPhone / iPad の画面・再生・バックグラウンド動作・Even デバイス連携。 |
+| バックエンド | `server` の Rust API（Linux） | 複数クライアントが使うライブラリカタログを管理する。 |
+| カタログ DB | Linux サーバー上の SQLite | Qi Drive 内の音声ファイルへの参照と、読み取ったタグ情報を保存する。 |
 
 ---
 
 ## 2. データの流れ（レイヤー構成）
 
-画面は直接SQLを書かず、必ず Rust のコマンド層を通してデータを扱う。
+目標とするデータフローは、Desktop が Qi Drive 上の音声ファイルを選び、Mujica API にライブラリ登録を依頼する形。Mujica API は参照先とタグ情報をカタログ DB に保存し、各クライアントは同じカタログを読み取る。
 
 ```
-[React 画面]  --- invoke("list_items") --->  [Rust コマンド (lib.rs)]
-     ^                                              |
-     |                                              v
-     +------------ JSON で結果を受け取る -------  [DB層 (db.rs)]  <-->  [SQLite]
+[Desktop / Android / iOS] --- Mujica API ---> [Linux Mujica Server] ---> [SQLite カタログ]
+          |                                           |
+          +-- Desktop のファイル選択は Qi Drive API   +-- 音声の取得・中継
+                                                         |
+                                                         v
+                                                    [Qi Drive API]
+                                                         |
+                                                         v
+                                                   [音声ファイル]
 ```
 
-- **画面（`src/screens/*.tsx`）**：`@tauri-apps/api` の `invoke()` でコマンドを呼ぶだけ。
-- **コマンド層（`src-tauri/src/lib.rs`）**：`#[tauri::command]` で公開。状態（DB接続）を受け取り、DB層へ委譲。
-- **DB層（`src-tauri/src/db.rs`）**：接続・マイグレーション・初期データ・読み書きを担当。SQLはここに集約する。
+- **Desktop の画面**（`apps/desktop/src/screens/*.tsx`）は Tauri コマンドを通じ、Qi Drive の閲覧と Mujica API の登録操作を行う予定。現時点では API 連携未実装。
+- **Mujica API**（`server/`）はカタログの追加・取得・登録解除を行う。Qi Drive 上のファイルを変更・削除しない。
+- **Qi Drive API** は音声本体の保存元。再生時は Mujica API が Qi Drive から取得してクライアントへ中継する。
 
-この分離により、「画面はデータの出し方を知らない／DBは画面を知らない」状態を保てる（変更に強い）。
+Android と iOS はそれぞれネイティブ実装する予定で、Even G2 / R1 の接続・操作も各スマートフォンアプリの機能とする。Even 専用の独立アプリは設けない。iPad は iOS アプリの対応デバイスに含める。
+
+画面は API を通してカタログを扱い、サーバーが SQLite への読み書きを担当する。画面と DB を直接結び付けない。
 
 ---
 
 ## 3. データ設計
 
-まだ未設計。曲の情報のテーブル（曲名・Qi Drive 上の場所・長さ）は、次の作業で決める。
+Mujica のカタログには、Qi Drive 上の音声ファイルを識別する参照先と、音声ファイルから読み取ったタグを保存する。音声本体はコピーしない。
 
-### マイグレーションの考え方（予定）
-SQLite の `user_version` を使い、未適用の差分だけを順に実行する。
-テーブルを増やすときは新しいバージョンを足していく。
-こうすると、**既存ユーザーのDBを壊さずに**構造を更新できる。
+- 表示する曲名・アーティスト・アルバム等は、ファイル内のタグを読み取って使う。ファイル名から曲情報を推測しない。
+- タグは一覧表示用のカタログ情報として SQLite に保存する。再スキャン時にファイルのタグを読み直して更新できるようにする。
+- 「ライブラリから削除」はカタログの参照を外す操作であり、Qi Drive の削除 API は呼ばない。
+- Qi Drive が再生または再スキャン時に 404 を返した場合は参照切れを記録する。移動先の自動再リンクは今後の課題。
+
+### マイグレーション
+SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧用インデックスを作成し、バージョン 2 で参照切れとジャケット用の列を追加する。
 
 ---
 
@@ -65,10 +73,10 @@ SQLite の `user_version` を使い、未適用の差分だけを順に実行す
 
 | 分類 | 方針 |
 |---|---|
-| オフライン | ネット接続なしで動作。データは端末内に保持。 |
-| データ保全 | DBは `app_data_dir`（OSごとのアプリ専用領域）に保存。 |
-| 移植性 | Mac / Windows / Linux で同一動作。将来モバイルへ展開可能。 |
-| 拡張性 | コマンド層・DB層を足していくだけで機能追加できる構成。 |
+| オフライン | カタログ取得とストリーミングには Mujica / Qi Drive サーバーへの接続が必要。 |
+| データ保全 | 音声本体は Qi Drive、共有カタログ DB は Linux Mujica サーバーに保存。 |
+| 移植性 | デスクトップは Windows / macOS、モバイルは Android / iOS でそれぞれ提供する。 |
+| 拡張性 | 各アプリはネイティブ UI を持ち、Mujica API と再生操作の振る舞いを揃える。 |
 
 ---
 
@@ -77,12 +85,46 @@ SQLite の `user_version` を使い、未適用の差分だけを順に実行す
 音楽本体は Qi Drive（自宅サーバー）に置いたままにし、このアプリは再生する側に徹する。
 
 - 接続：Tailscale 内のアドレスに対して、Qi Drive の HTTP API を使う。
-- 一覧・ダウンロード・音声情報の取得は既存の API を使う。
-- 途中からの取得（HTTP Range）は Qi Drive 側にまだ無いため、巻き戻し・シークの方法は要確認。
-- 未確定：EvenG2 からの操作をどう受け取るか（公式 SDK に再生制御の API は未確認）。iPhone のバックグラウンド再生は、専用プラグインの実機検証後に決める。
+- Desktop の登録操作では Qi Drive の一覧 API を使い、選択したファイルを読み取り専用で扱う。
+- Qi Drive の `GET /api/v1/media` は長さ・コーデック等の技術情報を返すが、曲名・アーティスト等のタグは返さない。
+- 初期実装では Mujica サーバーが Qi Drive の `GET /api/v1/content` から一時領域へストリーミングし、Lofty でタグを読み取る。解析後に一時ファイルを破棄し、カタログにはタグ情報と相対パスだけを保存する。
+- 音声は Qi Drive から Mujica API を通じてストリーミングする。Qi Drive が Range を無視した場合、Mujica が単一範囲を切り出す。上流の転送量を減らすには Qi Drive 側の Range 対応が必要。
+- ファイルの登録解除では Qi Drive API の削除操作を呼ばない。
+
+### 初期カタログ API
+
+| Method / path | 動作 |
+|---|---|
+| `GET /api/v1/health` | Mujica API の稼働確認 |
+| `GET /api/v1/library/tracks?q=&limit=&offset=` | 曲一覧。タグ・相対パス等を返す。部分一致検索とページングに対応 |
+| `GET /api/v1/library/tracks/{id}` | 1曲の情報を返す |
+| `POST /api/v1/library/tracks` | `{"path":"Music/track.flac"}` を受け、Qi Drive から読み取って登録。既存パスならタグ等を更新 |
+| `POST /api/v1/library/tracks/import-batch` | 最大 100 個の相対パスを順番に処理し、曲ごとの成功・失敗を返す |
+| `POST /api/v1/library/tracks/{id}/rescan` | Qi Drive からタグと音声特性を読み直す |
+| `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す |
+| `GET /api/v1/library/tracks/{id}/cover` | 保存済みジャケットを返す |
+| `DELETE /api/v1/library/tracks/{id}` | カタログ行を削除。Qi Drive の音声ファイルは変更しない |
+
+タグ読み取りは Lofty が対応する ID3、Vorbis Comments、MP4/iTunes metadata、RIFF INFO 等に依存する。初期カタログは曲名・アーティスト・アルバムアーティスト・アルバム・ジャンル・年・トラック番号・ディスク番号を保持し、タグが存在しない項目は空のままにする。
+
+Mujica API は `MUJICA_BIND` で指定したアドレスに bind する。既定値は `127.0.0.1:3920`。別端末から使う場合は Linux ホストの Tailscale IP に bind する。初期実装は個人用 tailnet 内に限定し、アプリ独自のユーザー認証を持たない。
+
+Desktop で Qi Drive のファイル・フォルダを閲覧する接続先と、Mujica サーバーから Qi Drive の音声を読む接続先を設定する。初期バックエンドは Qi Drive を 1 台だけ環境変数 `QI_DRIVE_URL` で指定する。
+- Even G2 / R1 の操作は、接続中の Android / iOS アプリから受け取り、再生・停止・曲送りなどを実行する。SDK の利用条件と必要な操作 API は各ネイティブ実装時に確認する。
+- iOS のバックグラウンド再生・ロック画面操作と Android のバックグラウンド再生は、それぞれの OS のネイティブ再生機能で実装・実機検証する。
 
 ---
 
 ## 7. 参考リンク
 - Tauri v2 ドキュメント：https://tauri.app/
 - rusqlite：https://docs.rs/rusqlite/
+
+## 8. 実装状況
+
+| 領域 | 状況 |
+|---|---|
+| Linux backend | 初期カタログ API・タグ読取・音声中継のコードを追加済み。Windows でコンパイルと基本テストを確認済み。Linux と Qi Drive の結合確認は未実施 |
+| Desktop | Tauri の既存 UI はある。Qi Drive の選択、Mujica API 登録、ライブラリ再生は未接続 |
+| Android / iOS | 配置先と README のみ。ネイティブプロジェクト未作成 |
+| Range | Mujica が単一範囲の代替処理を実装。Qi Drive 側の直接対応と実機再生は未確認 |
+| 認証 | 未実装。tailnet 内利用を前提とする |
