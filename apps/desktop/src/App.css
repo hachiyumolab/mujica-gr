@@ -696,3 +696,61 @@ table.data tbody tr:hover {
   margin: 0;
   font-size: 14px;
 }
+.library-screen {
+  display: grid;
+  gap: 20px;
+  max-width: 1000px;
+}
+
+.library-connect, .library-panel {
+  padding: 20px;
+}
+
+.library-connect label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.library-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.library-row input {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+}
+
+.library-screen button {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.library-screen button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.library-error { color: var(--danger); }
+.library-panel h2 { margin: 0 0 12px; }
+.library-panel h2 small { color: var(--text-muted); font-size: .75em; font-weight: normal; }
+.library-list { list-style: none; padding: 0; margin: 0; }
+.library-track { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.library-track > span, .library-track-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.library-track .library-track-name { display: grid; gap: 4px; text-align: left; border: 0; background: transparent; }
+.library-track-name span { color: var(--text-muted); font-size: .9em; }
+.library-player { margin-top: 20px; }
+.library-player audio { max-width: 100%; width: 100%; }

@@ -33,7 +33,7 @@
                                                    [音声ファイル]
 ```
 
-- **Desktop の画面**（`apps/desktop/src/screens/*.tsx`）は Tauri コマンドを通じ、Qi Drive の閲覧と Mujica API の登録操作を行う予定。現時点では API 連携未実装。
+- **Desktop の画面**（`apps/desktop/src/screens/*.tsx`）は Tauri コマンドを通じ、Mujica API 経由で Qi Drive の閲覧と曲の登録・一覧・解除を行う。音声は Mujica API からプレーヤーへ直接ストリーミングする。
 - **Mujica API**（`server/`）はカタログの追加・取得・登録解除を行う。Qi Drive 上のファイルを変更・削除しない。
 - **Qi Drive API** は音声本体の保存元。再生時は Mujica API が Qi Drive から取得してクライアントへ中継する。
 
@@ -130,7 +130,7 @@ Desktop で Qi Drive のファイル・フォルダを閲覧する接続先と�
 | 領域 | 状況 |
 |---|---|
 | Linux backend | カタログ、プレイリスト、再生履歴、タグ読取、音声中継を実装。Windows のローカル Qi Drive と結合確認済み。Linux ホストでの確認は未実施 |
-| Desktop | Tauri の既存 UI はある。Qi Drive の選択、Mujica API 登録、ライブラリ再生は未接続 |
+| Desktop | サーバー接続、フォルダ閲覧、曲の登録・一覧・解除、音声プレーヤーを実装。Desktop アプリの実機再生確認は未実施 |
 | Android / iOS | 配置先と README のみ。ネイティブプロジェクト未作成 |
 | Range | Mujica が単一範囲の代替処理を実装。Qi Drive 側の直接対応と実機再生は未確認 |
 | 認証 | 未実装。tailnet 内利用を前提とする |
