@@ -53,7 +53,7 @@ Mujica のカタログには、Qi Drive 上の音声ファイルを識別する�
 - Qi Drive が再生または再スキャン時に 404 を返した場合は参照切れを記録する。移動先を指定する再リンク API を提供する。移動先の自動検出は今後の課題。
 
 ### マイグレーション
-SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 で参照切れとジャケット、3 でプレイリスト、4 で再生履歴を追加する。
+SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 で参照切れとジャケット、3 でプレイリスト、4 で再生履歴、5 でフォルダ取り込みジョブを追加する。
 
 ---
 
@@ -101,6 +101,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 | `GET /api/v1/library/tracks/{id}` | 1曲の情報を返す |
 | `POST /api/v1/library/tracks` | `{"path":"Music/track.flac"}` を受け、Qi Drive から読み取って登録。既存パスならタグ等を更新 |
 | `POST /api/v1/library/tracks/import-batch` | 最大 100 個の相対パスを順番に処理し、曲ごとの成功・失敗を返す |
+| `/api/v1/import-jobs` | フォルダの再帰取り込みを開始し、進捗と失敗を取得する |
 | `POST /api/v1/library/tracks/{id}/rescan` | Qi Drive からタグと音声特性を読み直す |
 | `POST /api/v1/library/tracks/{id}/relink` | 移動先パスのタグを読み、曲 ID を維持して参照先を更新する |
 | `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す |

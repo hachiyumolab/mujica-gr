@@ -3,6 +3,7 @@ mod config;
 mod database;
 mod error;
 mod history;
+mod imports;
 mod metadata;
 mod models;
 mod playlists;
