@@ -2,8 +2,10 @@ mod api;
 mod config;
 mod database;
 mod error;
+mod history;
 mod metadata;
 mod models;
+mod playlists;
 
 use std::net::SocketAddr;
 use std::sync::Arc;

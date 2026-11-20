@@ -29,6 +29,7 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
+        .route("/api/v1/source/files", get(source_files))
         .route(
             "/api/v1/library/tracks",
             get(list_tracks).post(import_track),
@@ -45,6 +46,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
+        .merge(crate::playlists::router())
+        .merge(crate::history::router())
         .with_state(state)
 }
 
@@ -53,6 +56,45 @@ async fn health() -> Json<Health> {
         service: "mujica-server",
         version: env!("CARGO_PKG_VERSION"),
     })
+}
+
+#[derive(Deserialize)]
+struct SourceFilesQuery {
+    #[serde(default)]
+    path: String,
+}
+
+async fn source_files(
+    State(state): State<AppState>,
+    Query(query): Query<SourceFilesQuery>,
+) -> Result<Response, ApiError> {
+    let path = if query.path.is_empty() {
+        String::new()
+    } else {
+        normalize_source_path(&query.path)?
+    };
+    let url = format!("{}/api/v1/files", state.qi_drive_url.trim_end_matches('/'));
+    let upstream = state
+        .http
+        .get(url)
+        .query(&[("path", path)])
+        .send()
+        .await
+        .map_err(|e| {
+            ApiError::bad_gateway(
+                "qi_drive_unreachable",
+                format!("Qi Drive に接続できません: {e}"),
+            )
+        })?;
+    let status = upstream.status();
+    let content_type = upstream.headers().get(header::CONTENT_TYPE).cloned();
+    let mut response = Response::builder().status(status);
+    if let Some(value) = content_type {
+        response = response.header(header::CONTENT_TYPE, value);
+    }
+    response
+        .body(Body::from_stream(upstream.bytes_stream()))
+        .map_err(|e| ApiError::internal(format!("フォルダ一覧の応答を作成できません: {e}")))
 }
 
 async fn list_tracks(
