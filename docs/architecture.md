@@ -50,7 +50,7 @@ Mujica のカタログには、Qi Drive 上の音声ファイルを識別する�
 - 表示する曲名・アーティスト・アルバム等は、ファイル内のタグを読み取って使う。ファイル名から曲情報を推測しない。
 - タグは一覧表示用のカタログ情報として SQLite に保存する。再スキャン時にファイルのタグを読み直して更新できるようにする。
 - 「ライブラリから削除」はカタログの参照を外す操作であり、Qi Drive の削除 API は呼ばない。
-- Qi Drive が再生または再スキャン時に 404 を返した場合は参照切れを記録する。移動先の自動再リンクは今後の課題。
+- Qi Drive が再生または再スキャン時に 404 を返した場合は参照切れを記録する。移動先を指定する再リンク API を提供する。移動先の自動検出は今後の課題。
 
 ### マイグレーション
 SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧用インデックスを作成し、バージョン 2 で参照切れとジャケット用の列を追加する。
@@ -101,6 +101,7 @@ SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧�
 | `POST /api/v1/library/tracks` | `{"path":"Music/track.flac"}` を受け、Qi Drive から読み取って登録。既存パスならタグ等を更新 |
 | `POST /api/v1/library/tracks/import-batch` | 最大 100 個の相対パスを順番に処理し、曲ごとの成功・失敗を返す |
 | `POST /api/v1/library/tracks/{id}/rescan` | Qi Drive からタグと音声特性を読み直す |
+| `POST /api/v1/library/tracks/{id}/relink` | 移動先パスのタグを読み、曲 ID を維持して参照先を更新する |
 | `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す |
 | `GET /api/v1/library/tracks/{id}/cover` | 保存済みジャケットを返す |
 | `DELETE /api/v1/library/tracks/{id}` | カタログ行を削除。Qi Drive の音声ファイルは変更しない |
