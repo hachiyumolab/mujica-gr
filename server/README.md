@@ -1,0 +1,55 @@
+# Mujica backend
+
+Linux 上で動かす Rust API と SQLite カタログの配置先。
+
+実装済み endpoint・JSON・DB スキーマ・エラーの詳細は [`docs/backend.md`](../docs/backend.md) を参照。
+
+カタログは Qi Drive 内の音声ファイルへの参照と、音声ファイルから読み取ったタグ情報を保存する。音声データ自体は保存しない。ライブラリからの登録解除で Qi Drive のファイルを削除してはならない。
+
+起動:
+
+```bash
+MUJICA_BIND=100.x.y.z:3920 \
+QI_DRIVE_URL=http://100.x.y.z:9191 \
+cargo run --manifest-path server/Cargo.toml
+```
+
+`MUJICA_BIND` には Linux ホスト自身の Tailscale IP を指定する。`QI_DRIVE_URL` にはバックエンドから到達できる Qi Drive Server の URL を指定する。
+
+## 設定
+
+| 環境変数 | 既定値 | 用途 |
+|---|---|---|
+| `MUJICA_BIND` | `127.0.0.1:3920` | API の bind アドレス。別端末から使う場合は Linux ホストの Tailscale IP を指定する |
+| `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | 共有カタログ DB |
+| `QI_DRIVE_URL` | `http://127.0.0.1:9191` | Qi Drive Server のベース URL |
+
+## API（初期実装）
+
+- `GET /api/v1/health` — サービス確認
+- `GET /api/v1/library/tracks?q=&limit=&offset=` — 登録曲一覧、部分一致検索、ページング（limit 既定 100、上限 500）
+- `GET /api/v1/library/tracks/{id}` — 曲情報
+- `POST /api/v1/library/tracks` — `{"path":"Music/track.flac"}` で Qi Drive からタグを読み、参照を登録（同じパスなら情報を更新）
+- `POST /api/v1/library/tracks/import-batch` — 最大 100 個の相対パスをまとめて登録。曲ごとに成否を返す
+- `POST /api/v1/library/tracks/{id}/rescan` — Qi Drive からタグと音声特性を読み直す
+- `GET /api/v1/library/tracks/{id}/audio` — Qi Drive の音声を中継。上流が Range を無視する場合は単一範囲を切り出す
+- `GET /api/v1/library/tracks/{id}/cover` — 登録または再スキャンで取得した埋め込みジャケット
+- `DELETE /api/v1/library/tracks/{id}` — カタログ登録だけを解除。Qi Drive の削除 API は呼ばない
+
+登録時のタグ解析に限り、Qi Drive から音声データを OS の一時領域へストリーミングし、解析後に一時ファイルを破棄する。カタログや永続データ領域に音声本体は保存しない。
+
+現在の API は個人用 tailnet 内での利用を前提とし、ユーザー認証は実装していない。`MUJICA_BIND` は必要なインターフェースに限定して設定する。
+
+## Docker
+
+```bash
+docker build -f server/Dockerfile -t mujica-server .
+docker run --rm \
+  -e MUJICA_DATABASE_PATH=/data/mujica.sqlite3 \
+  -e QI_DRIVE_URL=http://<qi-drive-host>:9191 \
+  -v mujica-data:/data \
+  -p <tailscale-ip>:3920:3920 \
+  mujica-server
+```
+
+コンテナ内では `MUJICA_BIND=0.0.0.0:3920` で待ち受ける。ホスト側のポート公開先は Tailscale IP に限定する。

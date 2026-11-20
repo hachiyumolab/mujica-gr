@@ -35,7 +35,7 @@ dist/
 build/
 # Rust / Tauri
 target/
-src-tauri/target/
+**/target/
 
 # === OS / エディタ ===
 .DS_Store

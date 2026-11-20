@@ -1,7 +1,7 @@
 # デザインシステム（design.md）
 
 UIの見た目のルール集。色・文字・余白などを**トークン（名前つきの値）**で定義し、全画面で統一する。
-実体のCSS変数は [`src/index.css`](../src/index.css)、視覚見本は [`styleguide.html`](styleguide.html)。
+実体のCSS変数は [`apps/desktop/src/index.css`](../apps/desktop/src/index.css)、視覚見本は [`styleguide.html`](styleguide.html)。
 **色を変えるときは、この3つを一緒に更新する。**
 
 ---
@@ -110,11 +110,11 @@ UIの見た目のルール集。色・文字・余白などを**トークン（�
 
 ## 6. 実装
 
-- CSS変数は `src/index.css` の `:root` に定義（ライトを既定）。
+- CSS変数は `apps/desktop/src/index.css` の `:root` に定義（ライトを既定）。
 - ダークは `@media (prefers-color-scheme: dark)` ＋ `:root[data-theme="dark"]` / `[data-theme="light"]` で上書き（OS設定と手動切替の両対応）。
 - コンポーネントは**必ずトークン経由**で色を参照する（生のhexを直書きしない）。
 
 ---
 
 ## 7. 更新運用
-色やトークンを変えたら、**`docs/design.md`（本書）・`src/index.css`・`docs/styleguide.html` の3つを必ず一緒に更新**する。ズレると全画面に波及するため。
+色やトークンを変えたら、**`docs/design.md`（本書）・`apps/desktop/src/index.css`・`docs/styleguide.html` の3つを必ず一緒に更新**する。ズレると全画面に波及するため。

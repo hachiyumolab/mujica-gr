@@ -1,0 +1,254 @@
+# Backend 実装リファレンス
+
+この文書は `server/` に**現在実装されている範囲**を記録する。製品全体の要求は [`requirements.md`](requirements.md)、全体構成と今後の設計は [`architecture.md`](architecture.md)、処理の学習用解説は [`textbook/01-backend-library.md`](textbook/01-backend-library.md) を参照。
+
+## 1. 実装の範囲
+
+Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共有曲カタログを保存する。音声ファイル自体は Qi Drive に残す。
+
+今の Backend ができること:
+
+- Qi Drive 上の相対パスから音声ファイルを取得し、埋め込みタグと音声特性を読む。
+- 読み取ったタグ、Qi Drive 内の相対パス、音声特性を SQLite に登録・更新する。
+- 登録曲の一覧・検索・ページングと個別情報を返す。
+- 登録済み曲のタグを読み直す。
+- 複数曲をまとめて取り込み、曲ごとの成功・失敗を返す。
+- Qi Drive の音声を HTTP ストリームでクライアントへ中継する。
+- 再生と再スキャンで Qi Drive の 404 を検出し、参照切れを記録する。
+- 埋め込みジャケットをカタログに保存し、画像 API で配信する。
+- 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
+
+自動再リンク、プレイリスト、再生履歴は未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
+
+## 2. ディレクトリ
+
+| ファイル | 内容 |
+|---|---|
+| `server/src/main.rs` | 環境設定、DB 初期化、HTTP サーバー起動 |
+| `server/src/config.rs` | 環境変数と既定値 |
+| `server/src/api.rs` | HTTP route、Qi Drive への要求、API エラー変換 |
+| `server/src/database.rs` | SQLite 初期化、曲の取得・Upsert・削除 |
+| `server/src/metadata.rs` | Lofty によるタグと音声特性の抽出 |
+| `server/src/models.rs` | JSON 入力・応答型 |
+| `server/src/error.rs` | `{error:{code,message}}` 形式のエラー応答 |
+| `server/Cargo.toml` | Backend の Rust 依存関係 |
+| `server/Dockerfile` | Linux コンテナのビルド定義 |
+
+## 3. 設定と起動
+
+| 環境変数 | 既定値 | 説明 |
+|---|---|---|
+| `MUJICA_BIND` | `127.0.0.1:3920` | HTTP の待受アドレス |
+| `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | SQLite カタログの保存先 |
+| `QI_DRIVE_URL` | `http://127.0.0.1:9191` | Backend から到達できる Qi Drive Server のベース URL |
+
+ローカル開発時はリポジトリ直下で起動する。
+
+```bash
+cargo run --manifest-path server/Cargo.toml
+```
+
+別端末から接続する Linux ホストでは `MUJICA_BIND` を Tailscale IP に設定し、`QI_DRIVE_URL` には Backend から到達できる URL を設定する。Docker の build / run 例は [`server/README.md`](../server/README.md) にある。
+
+初期実装にユーザー認証はない。tailnet 内だけに公開する前提で、待受・ファイアウォール・Docker の port binding を制限する。
+
+## 4. HTTP API
+
+全 API の基点は `/api/v1`。
+
+### `GET /api/v1/health`
+
+稼働状態を返す。
+
+```json
+{
+  "service": "mujica-server",
+  "version": "0.1.0"
+}
+```
+
+### `GET /api/v1/library/tracks?q={text}&limit={n}&offset={n}`
+
+曲一覧を検索・ページングして返す。`q` は省略可。`limit` の既定値は 100、1〜500 の範囲に調整される。`offset` の既定値は 0、上限は 1,000,000。空の検索語は検索なしとして扱う。検索対象は title、artist、album artist、album、Qi Drive 相対パスで部分一致する。SQLite の `lower()` によるため大文字・小文字を畳むのは ASCII 範囲。
+
+```json
+{
+  "items": [
+    {
+      "id": "UUID",
+      "source_path": "Music/Album/01-song.flac",
+      "title": "Song",
+      "artist": "Artist",
+      "album_artist": "Artist",
+      "album": "Album",
+      "genre": "Genre",
+      "year": 2026,
+      "track_number": 1,
+      "disc_number": 1,
+      "duration_ms": 210000,
+      "format": "Flac",
+      "bitrate_kbps": 900,
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "file_size": 24000000,
+      "added_at": "2026-11-20 00:00:00",
+      "updated_at": "2026-11-20 00:00:00",
+      "source_missing": false,
+      "has_cover": true
+    }
+  ],
+  "total": 1,
+  "limit": 100,
+  "offset": 0
+}
+```
+
+タグに存在しない値は `null`。ファイル名から曲名を作らない。
+
+### `GET /api/v1/library/tracks/{id}`
+
+1 曲の情報を `Track` 形式で返す。該当 ID がなければ 404。
+
+### `POST /api/v1/library/tracks`
+
+Qi Drive のルートからの相対パスを受け取り、その音声ファイルを読み、タグをカタログに登録または更新する。
+
+Request:
+
+```json
+{
+  "path": "Music/Album/01-song.flac"
+}
+```
+
+成功時は 200 と `Track` を返す。同じ `source_path` がすでにあれば行を更新し、既存の `id` と `added_at` は保つ。`updated_at` と読み取ったタグ・音声情報を更新する。
+
+相対パスでない値、絶対パス、バックスラッシュ、`.` / `..` の path component は受け付けない。
+
+### `POST /api/v1/library/tracks/import-batch`
+
+最大 100 個の Qi Drive 相対パスを順番に取り込む。各曲は独立して処理し、失敗した曲があっても次の曲を続ける。空配列と 100 個超はリクエスト全体を 400 で拒否する。
+
+Request:
+
+```json
+{
+  "paths": ["Music/01.flac", "Music/02.mp3"]
+}
+```
+
+Response は `items` の各要素に `path` と、成功時は `track`、失敗時は `error`（HTTP status、code、message）を返す。全体には成功件数 `imported` と失敗件数 `failed` を含む。個別項目の失敗があっても全体の HTTP status は 200。
+
+### `POST /api/v1/library/tracks/{id}/rescan`
+
+登録済み ID の `source_path` を使って Qi Drive から読み直し、タグと音声情報を更新する。曲が登録されていない、または Qi Drive 側にない場合はエラー。
+
+再生または再スキャンで Qi Drive が 404 を返すと、カタログ行を残して `source_missing` を `true` にする。通信エラーではこの状態を変えない。同じパスの再生、再スキャン、再登録が成功すると `false` に戻る。移行直後の既存行は `false` で始まり、実際の確認は再生や再スキャン時に行う。
+
+### `GET /api/v1/library/tracks/{id}/cover`
+
+登録または再スキャン時に保存したジャケットを `image/jpeg` または `image/png` で返す。5 MiB 以下の画像から表紙を優先して1枚保存する。画像が保存されていれば曲情報の `has_cover` は `true`。未登録の曲や画像がない曲には 404 を返す。既存曲の画像を取得するには再スキャンする。
+
+### `GET /api/v1/library/tracks/{id}/audio`
+
+Qi Drive の `GET /api/v1/content?path=...` を呼び、本文を全量バッファせずにクライアントへ中継する。次の上流ヘッダーがあれば応答へコピーする。
+
+- `Content-Type`
+- `Content-Encoding`
+- `Content-Length`
+- `Content-Range`
+- `Accept-Ranges`
+- `ETag`
+- `Last-Modified`
+
+クライアントの `Range` と `If-Range` は Qi Drive へ転送する。上流の 206 と 416 はそのまま返す。上流が長さの分かる非圧縮の 200 を返し、リクエストに `If-Range` がない場合、Mujica は単一バイト範囲を切り出して 206 を返す。有効な範囲指定がファイルの外なら 416 を返す。この方式では指定位置まで上流から読み飛ばすため、後方へシークするほど転送量が増える。複数範囲と条件付きリクエストの代替処理は上流に委ねる。
+
+### `DELETE /api/v1/library/tracks/{id}`
+
+SQLite のカタログ行だけを削除し、成功時 204 No Content を返す。Qi Drive の削除 API は呼び出さない。存在しない ID は 404。
+
+## 5. 登録時の処理
+
+`POST` と `rescan` は次の順で動く。
+
+1. Qi Drive の `GET /api/v1/content` から音声を少しずつ読み込む。
+2. OS の一時ディレクトリに一時ファイルとして保存する。
+3. `spawn_blocking` 上で Lofty にファイル形式・タグ・音声特性を解析させる。
+4. SQLite transaction 内で曲を Insert / Upsert する。
+5. handler 終了時、一時ファイルを削除する。
+
+したがって、音声は Mujica の永続データには入りません。ただし現在のタグ解析はファイル全体を一時領域へ転送するため、登録中は音声ファイル相当の空き容量と転送時間が必要です。
+
+## 6. 読み取るタグ・音声情報
+
+`server/src/metadata.rs` は Lofty の primary tag を優先し、なければ最初に見つかる tag を読む。
+
+| JSON / DB field | 読み取り元 |
+|---|---|
+| `title` | embedded tag title |
+| `artist` | embedded tag artist |
+| `album_artist` | `AlbumArtist` item |
+| `album` | embedded tag album |
+| `genre` | embedded tag genre |
+| `year` | embedded tag year |
+| `track_number` | embedded tag track number |
+| `disc_number` | embedded tag disc number |
+| `duration_ms` | audio properties |
+| `format` | Lofty file type |
+| `bitrate_kbps` | overall bitrate |
+| `sample_rate_hz` | sample rate |
+| `channels` | channel count |
+| `file_size` | 解析用一時ファイルの byte size |
+
+Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、Speex、WAV、WavPack 等を扱う。形式ごとに扱えるタグは異なる。コメントと歌詞は保存対象外。
+
+## 7. SQLite スキーマと動作
+
+`tracks` テーブルのスキーマは `server/src/database.rs` にある。`source_path` は unique で、現在は Qi Drive Server 1 台を `QI_DRIVE_URL` で指定する設計。
+
+起動時に WAL と foreign key enforcement を有効にし、`PRAGMA user_version` を確認する。
+
+- version 0: `tracks` と一覧用 index を作成し、version 1 にする。
+- version 1: 参照切れフラグとジャケット用の列を追加して version 2 にする。
+- version 2: そのまま起動する。
+- 上記以外のバージョンでは起動を止める。
+
+SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
+
+## 8. エラー形式
+
+```json
+{
+  "error": {
+    "code": "invalid_source_path",
+    "message": "Qi Drive の相対パスを指定してください"
+  }
+}
+```
+
+| HTTP status | 主な code | 発生箇所 |
+|---|---|---|
+| 400 | `invalid_source_path` | import path が不正 |
+| 400 | `query_too_long` / `offset_too_large` | 曲一覧の q または offset が上限超過 |
+| 400 | `empty_import_batch` / `import_batch_too_large` | 一括取り込みの paths が空または 100 個超 |
+| 404 | `not_found` | 曲 ID がカタログにない |
+| 404 | `not_found` | ジャケットが保存されていない |
+| 404 | `qi_drive_file_unavailable` | Qi Drive が対象ファイルを 404 で返した |
+| 404 | `qi_drive_stream_failed` | 再生時に Qi Drive が 404 を返した |
+| 416 | — | 音声のバイト範囲がファイルの外。上流の 416 も中継する |
+| 422 | `unsupported_audio` | Lofty が形式を判定できない |
+| 422 | `invalid_audio` | 音声ファイルを解析できない |
+| 502 | `qi_drive_unreachable` | Qi Drive に接続できない |
+| 502 | `qi_drive_read_failed` | import 中の上流読み込みに失敗 |
+| 502 | `qi_drive_file_unavailable` / `qi_drive_stream_failed` | Qi Drive が他のエラーを返した |
+| 500 | `internal_error` | DB、一時ファイル、内部処理のエラー |
+
+## 9. 依存関係
+
+- Axum: HTTP routes と JSON API。
+- Tokio: async runtime と blocking 処理の分離。
+- Reqwest: Qi Drive API への HTTP client と stream。
+- Rusqlite: SQLite カタログ。
+- Lofty: audio tags と audio properties の読み取り。
+- Tempfile: タグ解析時だけ存在する一時ファイル。
+- UUID: Mujica の曲 ID。
