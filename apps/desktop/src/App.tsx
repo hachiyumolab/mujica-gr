@@ -102,7 +102,7 @@ function App() {
           </span>
           <span className="wordmark">
             {/* アプリ名のロゴ（.g は色付けする部分） */}
-            <span className="g">Mujic</span>@GR
+            <span className="g">Mujic</span>@ GR
           </span>
           {!isMobile && (
             <button

@@ -6,8 +6,14 @@ use crate::error::ApiError;
 use crate::metadata::AudioMetadata;
 use crate::models::Track;
 
-fn open(path: &Path) -> Result<Connection, ApiError> {
-    Connection::open(path).map_err(|e| ApiError::internal(format!("カタログ DB を開けません: {e}")))
+pub(crate) fn open(path: &Path) -> Result<Connection, ApiError> {
+    let connection = Connection::open(path)
+        .map_err(|e| ApiError::internal(format!("カタログ DB を開けません: {e}")))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .and_then(|_| connection.execute_batch("PRAGMA foreign_keys = ON;"))
+        .map_err(|e| ApiError::internal(format!("カタログ DB を設定できません: {e}")))?;
+    Ok(connection)
 }
 
 pub fn initialize(path: &Path) -> Result<(), ApiError> {
@@ -49,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1 | 2 => {}
+        1..=7 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -64,6 +70,105 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
             )
             .map_err(|e| ApiError::internal(format!("カタログ DB を移行できません: {e}")))?;
     }
+    if version < 3 {
+        connection
+            .execute_batch(
+                "BEGIN;
+             CREATE TABLE playlists (
+                 id TEXT PRIMARY KEY NOT NULL,
+                 name TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE TABLE playlist_entries (
+                 playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                 PRIMARY KEY (playlist_id, position)
+             );
+             CREATE INDEX playlist_entries_track ON playlist_entries(track_id);
+             PRAGMA user_version = 3;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("プレイリスト DB を移行できません: {e}")))?;
+    }
+    if version < 4 {
+        connection
+            .execute_batch(
+                "BEGIN;
+             CREATE TABLE playback_history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                 played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE INDEX playback_history_recent ON playback_history(id DESC);
+             CREATE INDEX playback_history_track ON playback_history(track_id);
+             PRAGMA user_version = 4;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("再生履歴 DB を移行できません: {e}")))?;
+    }
+    if version < 5 {
+        connection.execute_batch(
+            "BEGIN;
+             CREATE TABLE import_jobs (
+                 id TEXT PRIMARY KEY,
+                 source_path TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 total INTEGER NOT NULL DEFAULT 0,
+                 processed INTEGER NOT NULL DEFAULT 0,
+                 imported INTEGER NOT NULL DEFAULT 0,
+                 failed INTEGER NOT NULL DEFAULT 0,
+                 skipped_links INTEGER NOT NULL DEFAULT 0,
+                 error TEXT,
+                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE UNIQUE INDEX import_jobs_one_active ON import_jobs((1)) WHERE status IN ('queued', 'running');
+             CREATE TABLE import_job_failures (
+                 job_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+                 source_path TEXT NOT NULL,
+                 code TEXT NOT NULL,
+                 message TEXT NOT NULL
+             );
+             CREATE INDEX import_job_failures_job ON import_job_failures(job_id);
+             PRAGMA user_version = 5;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
+    if version < 6 {
+        connection.execute_batch(
+            "BEGIN;
+             DROP INDEX import_jobs_one_active;
+             CREATE UNIQUE INDEX import_jobs_one_active ON import_jobs((1)) WHERE status IN ('queued', 'running', 'cancelling');
+             ALTER TABLE import_jobs ADD COLUMN snapshot_ready INTEGER NOT NULL DEFAULT 0;
+             CREATE TABLE import_job_items (
+                 job_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 source_path TEXT NOT NULL,
+                 status TEXT NOT NULL DEFAULT 'pending',
+                 PRIMARY KEY(job_id, position)
+             );
+             PRAGMA user_version = 6;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
+    if version < 7 {
+        connection.execute_batch(
+            "BEGIN;
+             UPDATE import_job_items SET status = 'failed'
+             WHERE status = 'processed' AND EXISTS (
+                 SELECT 1 FROM import_job_failures f
+                 WHERE f.job_id = import_job_items.job_id AND f.source_path = import_job_items.source_path
+             );
+             PRAGMA user_version = 7;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
+    connection.execute(
+        "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
+        [],
+    ).map_err(|e| ApiError::internal(format!("取り込みジョブを復旧できません: {e}")))?;
     Ok(())
 }
 
@@ -130,11 +235,16 @@ pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
         .map_err(|e| ApiError::internal(format!("曲情報を取得できません: {e}")))
 }
 
-pub fn set_source_missing(path: &Path, id: &str, missing: bool) -> Result<(), ApiError> {
+pub fn set_source_missing(
+    path: &Path,
+    id: &str,
+    source_path: &str,
+    missing: bool,
+) -> Result<(), ApiError> {
     open(path)?
         .execute(
-            "UPDATE tracks SET source_missing = ?2 WHERE id = ?1",
-            params![id, missing],
+            "UPDATE tracks SET source_missing = ?3 WHERE id = ?1 AND source_path = ?2",
+            params![id, source_path, missing],
         )
         .map_err(|e| ApiError::internal(format!("参照状態を保存できません: {e}")))?;
     Ok(())
@@ -156,24 +266,48 @@ pub fn upsert(
     path: &Path,
     source_path: &str,
     metadata: &AudioMetadata,
-    rescan_id: Option<&str>,
+    expected: Option<(&str, &str)>,
 ) -> Result<Track, ApiError> {
     let mut connection = open(path)?;
     let transaction = connection
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| ApiError::internal(format!("カタログ更新を開始できません: {e}")))?;
-    if let Some(id) = rescan_id {
+    if let Some((id, old_path)) = expected {
         let exists: bool = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND source_path = ?2)",
-                params![id, source_path],
+                params![id, old_path],
                 |row| row.get(0),
             )
             .map_err(|e| ApiError::internal(format!("登録状態を確認できません: {e}")))?;
         if !exists {
-            return Err(ApiError::not_found(
-                "ライブラリに登録された曲が見つかりません",
+            return Err(ApiError::new(
+                axum::http::StatusCode::CONFLICT,
+                "track_changed",
+                "曲が削除または変更されました",
             ));
+        }
+        if source_path != old_path {
+            let taken: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE source_path = ?1 AND id <> ?2)",
+                    params![source_path, id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| ApiError::internal(format!("参照先を確認できません: {e}")))?;
+            if taken {
+                return Err(ApiError::new(
+                    axum::http::StatusCode::CONFLICT,
+                    "source_path_in_use",
+                    "指定されたファイルはすでに登録されています",
+                ));
+            }
+            transaction
+                .execute(
+                    "UPDATE tracks SET source_path = ?1 WHERE id = ?2",
+                    params![source_path, id],
+                )
+                .map_err(|e| ApiError::internal(format!("参照先を更新できません: {e}")))?;
         }
     }
     transaction
@@ -307,15 +441,54 @@ mod tests {
         };
         let track = upsert(&db, "audio.flac", &metadata, None).unwrap();
         assert!(track.has_cover);
-        set_source_missing(&db, &track.id, true).unwrap();
+        set_source_missing(&db, &track.id, "audio.flac", true).unwrap();
         assert!(get(&db, &track.id).unwrap().unwrap().source_missing);
-        let rescanned = upsert(&db, "audio.flac", &metadata, Some(&track.id)).unwrap();
+        let rescanned = upsert(
+            &db,
+            "audio.flac",
+            &metadata,
+            Some((&track.id, "audio.flac")),
+        )
+        .unwrap();
         assert_eq!(rescanned.id, track.id);
         assert!(!rescanned.source_missing);
         assert_eq!(cover(&db, &track.id).unwrap().unwrap().1, vec![1, 2, 3]);
         assert_eq!(list(&db, Some("曲名"), 10, 0).unwrap().1, 1);
+        let moved = upsert(
+            &db,
+            "moved.flac",
+            &metadata,
+            Some((&track.id, "audio.flac")),
+        )
+        .unwrap();
+        assert_eq!(moved.id, track.id);
+        assert_eq!(moved.source_path, "moved.flac");
+        set_source_missing(&db, &track.id, "audio.flac", true).unwrap();
+        assert!(!get(&db, &track.id).unwrap().unwrap().source_missing);
+        let other = upsert(&db, "other.flac", &metadata, None).unwrap();
+        assert!(upsert(
+            &db,
+            "other.flac",
+            &metadata,
+            Some((&track.id, "moved.flac"))
+        )
+        .is_err());
+        assert_eq!(
+            get(&db, &track.id).unwrap().unwrap().source_path,
+            "moved.flac"
+        );
+        assert_eq!(
+            get(&db, &other.id).unwrap().unwrap().source_path,
+            "other.flac"
+        );
         assert!(delete(&db, &track.id).unwrap());
         assert_eq!(std::fs::read(source).unwrap(), b"original audio");
-        assert!(upsert(&db, "audio.flac", &metadata, Some(&track.id)).is_err());
+        assert!(upsert(
+            &db,
+            "audio.flac",
+            &metadata,
+            Some((&track.id, "audio.flac"))
+        )
+        .is_err());
     }
 }

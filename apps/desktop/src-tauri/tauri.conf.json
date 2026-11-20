@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mujic@GR",
+  "productName": "Mujic@ GR",
   "version": "0.1.0",
   "identifier": "com.hachiyumolab.mujica-gr",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Mujic@GR",
+        "title": "Mujic@ GR",
         "width": 1000,
         "height": 700,
         "minWidth": 800,

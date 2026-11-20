@@ -13,12 +13,14 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 登録曲の一覧・検索・ページングと個別情報を返す。
 - 登録済み曲のタグを読み直す。
 - 複数曲をまとめて取り込み、曲ごとの成功・失敗を返す。
+- フォルダを再帰的に取り込むジョブを起動し、進捗と失敗を確認する。
 - Qi Drive の音声を HTTP ストリームでクライアントへ中継する。
 - 再生と再スキャンで Qi Drive の 404 を検出し、参照切れを記録する。
+- 移動先を指定して曲 ID を保ちながら参照先を更新する。
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
 - 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
 
-自動再リンク、プレイリスト、再生履歴は未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
+自動再リンクは未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
 
 ## 2. ディレクトリ
 
@@ -66,6 +68,31 @@ cargo run --manifest-path server/Cargo.toml
   "version": "0.1.0"
 }
 ```
+
+### `GET /api/v1/source/files?path={path}`
+
+Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保存ルート。応答の JSON とステータスは Qi Drive の `GET /api/v1/files` をそのまま中継する。
+
+### プレイリスト
+
+プレイリストは全クライアントで共有する。
+
+| API | 操作 |
+|---|---|
+| `GET /api/v1/playlists` | 全プレイリストを配列で取得 |
+| `POST /api/v1/playlists` | `{"name":"お気に入り"}` で作成 |
+| `GET /api/v1/playlists/{id}` | 1件を取得 |
+| `PATCH /api/v1/playlists/{id}` | `{"name":"新しい名前"}` で名前変更 |
+| `DELETE /api/v1/playlists/{id}` | プレイリストを削除 |
+| `PUT /api/v1/playlists/{id}/tracks` | `{"track_ids":["曲ID", "曲ID"]}` で曲順全体を置き換える |
+
+各プレイリストには `id`、`name`、`created_at`、`updated_at`、順序付きの `track_ids` が含まれる。同じ曲を複数回含められる。名前は前後の空白を除いて1〜200文字、曲は最大1万件。存在しない曲を含む更新は `400 track_not_found` を返し、変更を取り消す。プレイリストの削除は曲に影響しない。曲のライブラリ登録解除は各プレイリストからその曲の参照を取り除く。
+
+### 再生履歴
+
+クライアントは再生開始時に `POST /api/v1/history` へ `{"track_id":"曲ID"}` を送信する。成功時は 201 と `id`、`track_id`、UTC の `played_at` を返す。API は音声取得だけでは再生開始を判断できないため、履歴はクライアントからの送信で記録する。存在しない曲は 404。
+
+`GET /api/v1/history?limit=100&before_id=123` は新しい順の配列を返す。limit は既定100、1〜500に調整される。次のページでは最後の `id` を `before_id` に指定する。曲のライブラリ登録解除時に、その曲の履歴も削除する。
 
 ### `GET /api/v1/library/tracks?q={text}&limit={n}&offset={n}`
 
@@ -139,9 +166,32 @@ Request:
 
 Response は `items` の各要素に `path` と、成功時は `track`、失敗時は `error`（HTTP status、code、message）を返す。全体には成功件数 `imported` と失敗件数 `failed` を含む。個別項目の失敗があっても全体の HTTP status は 200。
 
+### フォルダ取り込みジョブ
+
+| API | 操作 |
+|---|---|
+| `POST /api/v1/import-jobs` | `{"path":"Music/Album"}` で開始。空文字または省略で Qi Drive のルート |
+| `GET /api/v1/import-jobs` | 最新100件を取得 |
+| `GET /api/v1/import-jobs/{id}` | 進捗と失敗を取得 |
+| `POST /api/v1/import-jobs/{id}/cancel` | 実行中のジョブに停止を要求 |
+| `POST /api/v1/import-jobs/{id}/resume` | 中断・取り消し・失敗したジョブを再開 |
+| `POST /api/v1/import-jobs/{id}/retry-failures` | 記録済みの失敗項目を再試行 |
+
+開始時に 202 とジョブを返す。同時に実行できるジョブは1件で、実行中に別のジョブを作ろうとすると 409 `import_job_active`。Qi Drive の tree API で下位フォルダも一覧し、対応拡張子のファイルを順番に登録する。拡張子で候補を絞り、解析に失敗したファイルは失敗として記録する。既に登録済みのパスはタグを再読み込みする。
+
+ジョブの `status` は `queued`、`running`、`cancelling`、`cancelled`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。Qi Drive の一覧が上限で切られた場合、一覧が32 MiBを超える場合、または一覧取得に失敗した場合はジョブ自体を `failed` にする。
+
+ジョブと対象ファイル一覧、処理結果を SQLite に保存する。取り消し要求後は処理中の1曲を完了し `cancelled` に移る。再開は `interrupted`、`cancelled`、`failed` が対象で、保存済み一覧の未処理項目から続行する。処理済みの失敗は再実行せず、詳細を維持する。一覧取得前に中断した場合や旧バージョンのジョブでは、再開時に一覧を取得し直す。処理結果の保存直前にサーバーが停止した曲は再処理されることがある。再起動時の実行中ジョブは `interrupted`、取り消し処理中のジョブは `cancelled` になる。サーバーは同じ DB を使って1プロセスで起動する。
+
+失敗分を再試行する場合は `retry-failures` を使う。失敗項目を未処理に戻し、以前の失敗詳細を消して同じジョブを再実行する。未処理の項目が残っていればそれも続行される。過去の対象一覧が保存されていない旧ジョブは再試行できないため、フォルダの再取り込みを行う。
+
 ### `POST /api/v1/library/tracks/{id}/rescan`
 
 登録済み ID の `source_path` を使って Qi Drive から読み直し、タグと音声情報を更新する。曲が登録されていない、または Qi Drive 側にない場合はエラー。
+
+### `POST /api/v1/library/tracks/{id}/relink`
+
+`{"path":"Music/移動先.flac"}` のように移動先の Qi Drive 相対パスを指定する。指定先を取得してタグを読み取った後、曲 ID と登録日時を保って参照先・タグ・ジャケットを更新する。別の曲がそのパスを使用している場合は 409 `source_path_in_use`、処理中に元の曲が削除または移動された場合は 409 `track_changed` を返し、カタログを変更しない。指定先の取得や解析が失敗した場合も元の参照を保つ。
 
 再生または再スキャンで Qi Drive が 404 を返すと、カタログ行を残して `source_missing` を `true` にする。通信エラーではこの状態を変えない。同じパスの再生、再スキャン、再登録が成功すると `false` に戻る。移行直後の既存行は `false` で始まり、実際の確認は再生や再スキャン時に行う。
 
@@ -210,7 +260,12 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 
 - version 0: `tracks` と一覧用 index を作成し、version 1 にする。
 - version 1: 参照切れフラグとジャケット用の列を追加して version 2 にする。
-- version 2: そのまま起動する。
+- version 2: プレイリスト用のテーブルを追加して version 3 にする。
+- version 3: 再生履歴のテーブルを追加して version 4 にする。
+- version 4: フォルダ取り込みジョブと失敗記録を追加して version 5 にする。
+- version 5: 取り込み対象の保存と取り消し状態を追加して version 6 にする。
+- version 6: 対象項目ごとの失敗状態を復元して version 7 にする。
+- version 7: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
@@ -229,6 +284,7 @@ SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めな�
 | HTTP status | 主な code | 発生箇所 |
 |---|---|---|
 | 400 | `invalid_source_path` | import path が不正 |
+| 409 | `source_path_in_use` / `track_changed` | 移動先が登録済み、または処理中に曲の参照が変更された |
 | 400 | `query_too_long` / `offset_too_large` | 曲一覧の q または offset が上限超過 |
 | 400 | `empty_import_batch` / `import_batch_too_large` | 一括取り込みの paths が空または 100 個超 |
 | 404 | `not_found` | 曲 ID がカタログにない |

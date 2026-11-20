@@ -4,7 +4,7 @@ export function Home() {
     <section className="screen">
       <div className="card welcome">
         <h2>ようこそ 👋</h2>
-        <p>Mujic@GR へようこそ。ここから音楽アプリを作っていきます。</p>
+        <p>Mujic@ GR へようこそ。ここから音楽アプリを作っていきます。</p>
       </div>
     </section>
   );

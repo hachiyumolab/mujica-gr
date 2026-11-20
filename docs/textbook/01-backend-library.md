@@ -38,7 +38,7 @@ Mujica DB: 相対パス + title / artist / album などのタグ + duration / co
 | `file_size` | 登録時に読んだファイルサイズ |
 | `added_at`, `updated_at` | カタログへの登録・更新日時 |
 
-DB の版は SQLite の `user_version` で管理します。現在はバージョン 2 で、曲の参照切れと埋め込みのジャケットも保存します。
+DB の版は SQLite の `user_version` で管理します。現在はバージョン 7 で、曲、プレイリスト、再生履歴、取り込みジョブと再開用の対象一覧を保存します。
 
 ## 4. API
 
@@ -49,7 +49,9 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 | 1曲取得 | `GET /api/v1/library/tracks/{id}` | カタログの1行を返す |
 | 登録・更新 | `POST /api/v1/library/tracks` | パスを受けて Qi Drive からタグを読み直す |
 | 一括登録 | `POST /api/v1/library/tracks/import-batch` | 最大 100 パスを順に処理し、曲単位の結果を返す |
+| フォルダ登録 | `POST /api/v1/import-jobs` | フォルダ以下を非同期で取り込み、ジョブ ID から進捗を確認する |
 | 再スキャン | `POST /api/v1/library/tracks/{id}/rescan` | 登録済みパスのタグと特性を読み直す |
+| 再リンク | `POST /api/v1/library/tracks/{id}/relink` | 指定した移動先を読み、曲 ID を保って参照先を更新する |
 | 再生 | `GET /api/v1/library/tracks/{id}/audio` | Qi Drive の音声をクライアントへ中継する |
 | ジャケット | `GET /api/v1/library/tracks/{id}/cover` | カタログに保存された JPEG または PNG を返す |
 | 登録解除 | `DELETE /api/v1/library/tracks/{id}` | カタログの行だけを削除する |
@@ -83,4 +85,4 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 - Qi Drive 内で移動・改名されたファイルの自動再リンク。再生と再スキャンでは 404 を検出してカタログに参照切れを記録します。
 - Qi Drive 側で直接バイト範囲を返す処理。
 - 複数の Qi Drive サーバーの登録。
-- ユーザー認証、プレイリスト、再生履歴。
+- ユーザー認証。再生履歴はクライアントが再生開始時に API へ通知する必要があります。
