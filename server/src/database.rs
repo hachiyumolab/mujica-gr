@@ -6,8 +6,14 @@ use crate::error::ApiError;
 use crate::metadata::AudioMetadata;
 use crate::models::Track;
 
-fn open(path: &Path) -> Result<Connection, ApiError> {
-    Connection::open(path).map_err(|e| ApiError::internal(format!("カタログ DB を開けません: {e}")))
+pub(crate) fn open(path: &Path) -> Result<Connection, ApiError> {
+    let connection = Connection::open(path)
+        .map_err(|e| ApiError::internal(format!("カタログ DB を開けません: {e}")))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .and_then(|_| connection.execute_batch("PRAGMA foreign_keys = ON;"))
+        .map_err(|e| ApiError::internal(format!("カタログ DB を設定できません: {e}")))?;
+    Ok(connection)
 }
 
 pub fn initialize(path: &Path) -> Result<(), ApiError> {
@@ -49,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1 | 2 => {}
+        1..=4 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -63,6 +69,44 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              COMMIT;",
             )
             .map_err(|e| ApiError::internal(format!("カタログ DB を移行できません: {e}")))?;
+    }
+    if version < 3 {
+        connection
+            .execute_batch(
+                "BEGIN;
+             CREATE TABLE playlists (
+                 id TEXT PRIMARY KEY NOT NULL,
+                 name TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE TABLE playlist_entries (
+                 playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                 PRIMARY KEY (playlist_id, position)
+             );
+             CREATE INDEX playlist_entries_track ON playlist_entries(track_id);
+             PRAGMA user_version = 3;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("プレイリスト DB を移行できません: {e}")))?;
+    }
+    if version < 4 {
+        connection
+            .execute_batch(
+                "BEGIN;
+             CREATE TABLE playback_history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                 played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE INDEX playback_history_recent ON playback_history(id DESC);
+             CREATE INDEX playback_history_track ON playback_history(track_id);
+             PRAGMA user_version = 4;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("再生履歴 DB を移行できません: {e}")))?;
     }
     Ok(())
 }

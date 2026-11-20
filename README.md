@@ -17,7 +17,7 @@ Even G2 / R1 専用の独立アプリは作らず、接続するスマートフ�
 
 Desktop アプリで Qi Drive 上の音声ファイルを選んでライブラリに登録します。音声データは Qi Drive に置いたまま、Mujica はファイルへの参照と音声タグを含むカタログ情報を管理します。ライブラリから削除しても、Qi Drive 上の実ファイルは削除しません。
 
-バックエンドの初期 API は実装済みで、Windows でのコンパイルと基本テストを確認しています。Qi Drive との実機接続確認は未実施です。Desktop は既存の Tauri UI のみで、Qi Drive / Mujica API との連携はこれからです。Android / iOS は構成と README のみで、ネイティブプロジェクトは未作成です。
+バックエンドの初期 API は実装済みで、Windows でのコンパイル、基本テスト、ローカル Qi Drive との接続を確認しています。Linux ホストでの確認は未実施です。Desktop は既存の Tauri UI のみで、Qi Drive / Mujica API との連携はこれからです。Android / iOS は構成と README のみで、ネイティブプロジェクトは未作成です。
 
 ## デスクトップアプリの開発
 

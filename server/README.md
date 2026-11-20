@@ -27,6 +27,7 @@ cargo run --manifest-path server/Cargo.toml
 ## API（初期実装）
 
 - `GET /api/v1/health` — サービス確認
+- `GET /api/v1/source/files?path=` — Qi Drive のフォルダ一覧
 - `GET /api/v1/library/tracks?q=&limit=&offset=` — 登録曲一覧、部分一致検索、ページング（limit 既定 100、上限 500）
 - `GET /api/v1/library/tracks/{id}` — 曲情報
 - `POST /api/v1/library/tracks` — `{"path":"Music/track.flac"}` で Qi Drive からタグを読み、参照を登録（同じパスなら情報を更新）
@@ -36,6 +37,8 @@ cargo run --manifest-path server/Cargo.toml
 - `GET /api/v1/library/tracks/{id}/audio` — Qi Drive の音声を中継。上流が Range を無視する場合は単一範囲を切り出す
 - `GET /api/v1/library/tracks/{id}/cover` — 登録または再スキャンで取得した埋め込みジャケット
 - `DELETE /api/v1/library/tracks/{id}` — カタログ登録だけを解除。Qi Drive の削除 API は呼ばない
+- `/api/v1/playlists` — プレイリストと曲順の管理
+- `GET /api/v1/history` / `POST /api/v1/history` — 再生履歴の取得と記録
 
 登録時のタグ解析に限り、Qi Drive から音声データを OS の一時領域へストリーミングし、解析後に一時ファイルを破棄する。カタログや永続データ領域に音声本体は保存しない。
 

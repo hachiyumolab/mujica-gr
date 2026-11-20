@@ -53,7 +53,7 @@ Mujica のカタログには、Qi Drive 上の音声ファイルを識別する�
 - Qi Drive が再生または再スキャン時に 404 を返した場合は参照切れを記録する。移動先を指定する再リンク API を提供する。移動先の自動検出は今後の課題。
 
 ### マイグレーション
-SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧用インデックスを作成し、バージョン 2 で参照切れとジャケット用の列を追加する。
+SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 で参照切れとジャケット、3 でプレイリスト、4 で再生履歴を追加する。
 
 ---
 
@@ -96,6 +96,7 @@ SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧�
 | Method / path | 動作 |
 |---|---|
 | `GET /api/v1/health` | Mujica API の稼働確認 |
+| `GET /api/v1/source/files?path=` | Qi Drive のフォルダ一覧を中継 |
 | `GET /api/v1/library/tracks?q=&limit=&offset=` | 曲一覧。タグ・相対パス等を返す。部分一致検索とページングに対応 |
 | `GET /api/v1/library/tracks/{id}` | 1曲の情報を返す |
 | `POST /api/v1/library/tracks` | `{"path":"Music/track.flac"}` を受け、Qi Drive から読み取って登録。既存パスならタグ等を更新 |
@@ -105,6 +106,8 @@ SQLite の `user_version` を使う。バージョン 1 で `tracks` と一覧�
 | `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す |
 | `GET /api/v1/library/tracks/{id}/cover` | 保存済みジャケットを返す |
 | `DELETE /api/v1/library/tracks/{id}` | カタログ行を削除。Qi Drive の音声ファイルは変更しない |
+| `/api/v1/playlists` | プレイリストの作成・取得・名前変更・削除と曲順の更新 |
+| `/api/v1/history` | クライアントからの再生開始を記録し、履歴を取得する |
 
 タグ読み取りは Lofty が対応する ID3、Vorbis Comments、MP4/iTunes metadata、RIFF INFO 等に依存する。初期カタログは曲名・アーティスト・アルバムアーティスト・アルバム・ジャンル・年・トラック番号・ディスク番号を保持し、タグが存在しない項目は空のままにする。
 
@@ -124,7 +127,7 @@ Desktop で Qi Drive のファイル・フォルダを閲覧する接続先と�
 
 | 領域 | 状況 |
 |---|---|
-| Linux backend | 初期カタログ API・タグ読取・音声中継のコードを追加済み。Windows でコンパイルと基本テストを確認済み。Linux と Qi Drive の結合確認は未実施 |
+| Linux backend | カタログ、プレイリスト、再生履歴、タグ読取、音声中継を実装。Windows のローカル Qi Drive と結合確認済み。Linux ホストでの確認は未実施 |
 | Desktop | Tauri の既存 UI はある。Qi Drive の選択、Mujica API 登録、ライブラリ再生は未接続 |
 | Android / iOS | 配置先と README のみ。ネイティブプロジェクト未作成 |
 | Range | Mujica が単一範囲の代替処理を実装。Qi Drive 側の直接対応と実機再生は未確認 |

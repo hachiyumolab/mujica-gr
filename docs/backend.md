@@ -19,7 +19,7 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
 - 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
 
-自動再リンク、プレイリスト、再生履歴は未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
+自動再リンクは未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
 
 ## 2. ディレクトリ
 
@@ -67,6 +67,31 @@ cargo run --manifest-path server/Cargo.toml
   "version": "0.1.0"
 }
 ```
+
+### `GET /api/v1/source/files?path={path}`
+
+Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保存ルート。応答の JSON とステータスは Qi Drive の `GET /api/v1/files` をそのまま中継する。
+
+### プレイリスト
+
+プレイリストは全クライアントで共有する。
+
+| API | 操作 |
+|---|---|
+| `GET /api/v1/playlists` | 全プレイリストを配列で取得 |
+| `POST /api/v1/playlists` | `{"name":"お気に入り"}` で作成 |
+| `GET /api/v1/playlists/{id}` | 1件を取得 |
+| `PATCH /api/v1/playlists/{id}` | `{"name":"新しい名前"}` で名前変更 |
+| `DELETE /api/v1/playlists/{id}` | プレイリストを削除 |
+| `PUT /api/v1/playlists/{id}/tracks` | `{"track_ids":["曲ID", "曲ID"]}` で曲順全体を置き換える |
+
+各プレイリストには `id`、`name`、`created_at`、`updated_at`、順序付きの `track_ids` が含まれる。同じ曲を複数回含められる。名前は前後の空白を除いて1〜200文字、曲は最大1万件。存在しない曲を含む更新は `400 track_not_found` を返し、変更を取り消す。プレイリストの削除は曲に影響しない。曲のライブラリ登録解除は各プレイリストからその曲の参照を取り除く。
+
+### 再生履歴
+
+クライアントは再生開始時に `POST /api/v1/history` へ `{"track_id":"曲ID"}` を送信する。成功時は 201 と `id`、`track_id`、UTC の `played_at` を返す。API は音声取得だけでは再生開始を判断できないため、履歴はクライアントからの送信で記録する。存在しない曲は 404。
+
+`GET /api/v1/history?limit=100&before_id=123` は新しい順の配列を返す。limit は既定100、1〜500に調整される。次のページでは最後の `id` を `before_id` に指定する。曲のライブラリ登録解除時に、その曲の履歴も削除する。
 
 ### `GET /api/v1/library/tracks?q={text}&limit={n}&offset={n}`
 
@@ -215,7 +240,9 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 
 - version 0: `tracks` と一覧用 index を作成し、version 1 にする。
 - version 1: 参照切れフラグとジャケット用の列を追加して version 2 にする。
-- version 2: そのまま起動する。
+- version 2: プレイリスト用のテーブルを追加して version 3 にする。
+- version 3: 再生履歴のテーブルを追加して version 4 にする。
+- version 4: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
