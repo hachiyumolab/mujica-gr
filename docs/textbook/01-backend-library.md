@@ -38,7 +38,7 @@ Mujica DB: 相対パス + title / artist / album などのタグ + duration / co
 | `file_size` | 登録時に読んだファイルサイズ |
 | `added_at`, `updated_at` | カタログへの登録・更新日時 |
 
-DB の版は SQLite の `user_version` で管理します。現在はバージョン 6 で、曲、プレイリスト、再生履歴、取り込みジョブと再開用の対象一覧を保存します。
+DB の版は SQLite の `user_version` で管理します。現在はバージョン 7 で、曲、プレイリスト、再生履歴、取り込みジョブと再開用の対象一覧を保存します。
 
 ## 4. API
 

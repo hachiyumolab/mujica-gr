@@ -60,6 +60,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/import-jobs/{id}", get(read))
         .route("/api/v1/import-jobs/{id}/cancel", post(cancel))
         .route("/api/v1/import-jobs/{id}/resume", post(resume))
+        .route(
+            "/api/v1/import-jobs/{id}/retry-failures",
+            post(retry_failures),
+        )
 }
 
 fn db_error(error: rusqlite::Error) -> ApiError {
@@ -195,6 +199,40 @@ async fn resume(
         tx.commit().map_err(db_error)?;
         Ok::<_, ApiError>(updated)
     }).await.map_err(|e| ApiError::internal(format!("ジョブ再開が中断されました: {e}")))??;
+    spawn_worker(state, id, value.source_path.clone());
+    Ok((StatusCode::ACCEPTED, Json(value)))
+}
+
+async fn retry_failures(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<Job>), ApiError> {
+    let path = state.database_path.clone();
+    let job_id = id.clone();
+    let value = tokio::task::spawn_blocking(move || {
+        let mut conn = database::open(&path)?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
+        let current = job(&tx, &job_id)?;
+        if !matches!(current.status.as_str(), "completed" | "interrupted" | "cancelled" | "failed") {
+            return Err(ApiError::new(StatusCode::CONFLICT, "job_not_resumable", "このジョブは再試行できません"));
+        }
+        let active: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM import_jobs WHERE status IN ('queued', 'running', 'cancelling'))", [], |row| row.get(0)
+        ).map_err(db_error)?;
+        if active {
+            return Err(ApiError::new(StatusCode::CONFLICT, "import_job_active", "別の取り込みジョブが実行中です"));
+        }
+        let count = tx.execute("UPDATE import_job_items SET status = 'pending' WHERE job_id = ?1 AND status = 'failed'", [&job_id]).map_err(db_error)?;
+        if count == 0 || count as i64 != current.failed {
+            return Err(ApiError::new(StatusCode::CONFLICT, "failures_not_retryable", "再試行可能な失敗項目がありません。旧ジョブはフォルダを再取り込みしてください"));
+        }
+        tx.execute("DELETE FROM import_job_failures WHERE job_id = ?1", [&job_id]).map_err(db_error)?;
+        tx.execute("UPDATE import_jobs SET status = 'queued', processed = processed - ?2, failed = 0, error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+            params![job_id, count as i64]).map_err(db_error)?;
+        let updated = job(&tx, &job_id)?;
+        tx.commit().map_err(db_error)?;
+        Ok::<_, ApiError>(updated)
+    }).await.map_err(|e| ApiError::internal(format!("失敗分の再試行が中断されました: {e}")))??;
     spawn_worker(state, id, value.source_path.clone());
     Ok((StatusCode::ACCEPTED, Json(value)))
 }
@@ -370,6 +408,11 @@ async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
         };
         let mut conn = database::open(&state.database_path)?;
         let tx = conn.transaction().map_err(db_error)?;
+        let item_status = if result.is_ok() {
+            "processed"
+        } else {
+            "failed"
+        };
         match result {
             Ok(_) => {
                 tx.execute("UPDATE import_jobs SET processed = processed + 1, imported = imported + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]).map_err(db_error)?;
@@ -381,8 +424,8 @@ async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
             }
         }
         tx.execute(
-            "UPDATE import_job_items SET status = 'processed' WHERE job_id = ?1 AND position = ?2",
-            params![id, position],
+            "UPDATE import_job_items SET status = ?3 WHERE job_id = ?1 AND position = ?2",
+            params![id, position, item_status],
         )
         .map_err(db_error)?;
         tx.commit().map_err(db_error)?;
@@ -490,6 +533,26 @@ mod tests {
         );
         assert_eq!(result.failures[0].path, "album/bad.mp3");
         assert_eq!(database::list(&db, None, 10, 0).unwrap().1, 1);
+        drop(conn);
+        let _ = retry_failures(State(state.clone()), Path("job".into()))
+            .await
+            .unwrap();
+        let mut retried = false;
+        for _ in 0..100 {
+            let current = job(&database::open(&db).unwrap(), "job").unwrap();
+            if current.status == "completed" {
+                assert_eq!(
+                    (current.processed, current.imported, current.failed),
+                    (2, 1, 1)
+                );
+                assert_eq!(current.failures.len(), 1);
+                retried = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(retried);
+        let conn = database::open(&db).unwrap();
         conn.execute(
             "INSERT INTO import_jobs(id, source_path, status) VALUES ('pending', '', 'running')",
             [],

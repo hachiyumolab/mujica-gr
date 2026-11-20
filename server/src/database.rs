@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=6 => {}
+        1..=7 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -150,6 +150,18 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
                  PRIMARY KEY(job_id, position)
              );
              PRAGMA user_version = 6;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
+    if version < 7 {
+        connection.execute_batch(
+            "BEGIN;
+             UPDATE import_job_items SET status = 'failed'
+             WHERE status = 'processed' AND EXISTS (
+                 SELECT 1 FROM import_job_failures f
+                 WHERE f.job_id = import_job_items.job_id AND f.source_path = import_job_items.source_path
+             );
+             PRAGMA user_version = 7;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
     }
