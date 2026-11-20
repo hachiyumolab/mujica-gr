@@ -22,5 +22,6 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # SQLite。bundled でSQLite本体を同梱（システム依存なし）。将来 bundled-sqlcipher に切替で暗号化。
 rusqlite = { version = "0.32", features = ["bundled"] }
