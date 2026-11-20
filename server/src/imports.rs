@@ -58,6 +58,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/import-jobs", post(start).get(list))
         .route("/api/v1/import-jobs/{id}", get(read))
+        .route("/api/v1/import-jobs/{id}/cancel", post(cancel))
+        .route("/api/v1/import-jobs/{id}/resume", post(resume))
 }
 
 fn db_error(error: rusqlite::Error) -> ApiError {
@@ -130,18 +132,71 @@ async fn start(
     })
     .await
     .map_err(|e| ApiError::internal(format!("ジョブ作成が中断されました: {e}")))??;
+    spawn_worker(state, id, source_path);
+    Ok((StatusCode::ACCEPTED, Json(initial)))
+}
+
+fn spawn_worker(state: AppState, id: String, source_path: String) {
     tokio::spawn(async move {
         if let Err(error) = run(&state, &id, &source_path).await {
             eprintln!("取り込みジョブ {id}: {}", error.message());
             if let Ok(conn) = database::open(&state.database_path) {
                 let _ = conn.execute(
-                    "UPDATE import_jobs SET status = 'failed', error = ?2, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+                    "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'failed' END, error = ?2, updated_at = CURRENT_TIMESTAMP WHERE id = ?1 AND status IN ('queued', 'running', 'cancelling')",
                     params![id, error.message()],
                 );
             }
         }
     });
-    Ok((StatusCode::ACCEPTED, Json(initial)))
+}
+
+async fn cancel(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Job>, ApiError> {
+    let path = state.database_path.clone();
+    let value = tokio::task::spawn_blocking(move || {
+        let mut conn = database::open(&path)?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
+        let current = job(&tx, &id)?;
+        match current.status.as_str() {
+            "queued" | "running" => {
+                tx.execute("UPDATE import_jobs SET status = 'cancelling', updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [&id]).map_err(db_error)?;
+            }
+            "cancelling" | "cancelled" => {}
+            _ => return Err(ApiError::new(StatusCode::CONFLICT, "job_not_active", "実行中のジョブではありません")),
+        }
+        let updated = job(&tx, &id)?;
+        tx.commit().map_err(db_error)?;
+        Ok::<_, ApiError>(updated)
+    }).await.map_err(|e| ApiError::internal(format!("ジョブ取り消しが中断されました: {e}")))??;
+    Ok(Json(value))
+}
+
+async fn resume(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<Job>), ApiError> {
+    let path = state.database_path.clone();
+    let job_id = id.clone();
+    let value = tokio::task::spawn_blocking(move || {
+        let mut conn = database::open(&path)?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
+        let current = job(&tx, &job_id)?;
+        if !matches!(current.status.as_str(), "interrupted" | "cancelled" | "failed") {
+            return Err(ApiError::new(StatusCode::CONFLICT, "job_not_resumable", "このジョブは再開できません"));
+        }
+        let active: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM import_jobs WHERE status IN ('queued', 'running', 'cancelling'))", [], |row| row.get(0)).map_err(db_error)?;
+        if active {
+            return Err(ApiError::new(StatusCode::CONFLICT, "import_job_active", "別の取り込みジョブが実行中です"));
+        }
+        tx.execute("UPDATE import_jobs SET status = 'queued', error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [&job_id]).map_err(db_error)?;
+        let updated = job(&tx, &job_id)?;
+        tx.commit().map_err(db_error)?;
+        Ok::<_, ApiError>(updated)
+    }).await.map_err(|e| ApiError::internal(format!("ジョブ再開が中断されました: {e}")))??;
+    spawn_worker(state, id, value.source_path.clone());
+    Ok((StatusCode::ACCEPTED, Json(value)))
 }
 
 async fn list(State(state): State<AppState>) -> Result<Json<Vec<Job>>, ApiError> {
@@ -204,77 +259,111 @@ fn audio_path(path: &str) -> bool {
 async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
     let conn = database::open(&state.database_path)?;
     conn.execute(
-        "UPDATE import_jobs SET status = 'running', updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+        "UPDATE import_jobs SET status = 'running', updated_at = CURRENT_TIMESTAMP WHERE id = ?1 AND status = 'queued'",
         [id],
     )
     .map_err(db_error)?;
+    let ready: bool = conn
+        .query_row(
+            "SELECT snapshot_ready FROM import_jobs WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
     drop(conn);
-    let mut response = state
-        .http
-        .get(format!(
-            "{}/api/v1/tree",
-            state.qi_drive_url.trim_end_matches('/')
-        ))
-        .timeout(std::time::Duration::from_secs(30))
-        .query(&[("path", folder)])
-        .send()
-        .await
-        .map_err(|e| {
-            ApiError::bad_gateway(
-                "qi_drive_unreachable",
-                format!("Qi Drive に接続できません: {e}"),
-            )
-        })?;
-    if !response.status().is_success() {
-        return Err(ApiError::bad_gateway(
-            "qi_drive_tree_failed",
-            format!(
-                "Qi Drive の一覧取得に失敗しました（HTTP {}）",
-                response.status()
-            ),
-        ));
+    if finish_if_cancelled(state, id)? {
+        return Ok(());
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| {
-        ApiError::bad_gateway("qi_drive_tree_failed", format!("一覧を読み取れません: {e}"))
-    })? {
-        if bytes.len().saturating_add(chunk.len()) > 32 * 1024 * 1024 {
+    if !ready {
+        let mut response = state
+            .http
+            .get(format!(
+                "{}/api/v1/tree",
+                state.qi_drive_url.trim_end_matches('/')
+            ))
+            .timeout(std::time::Duration::from_secs(30))
+            .query(&[("path", folder)])
+            .send()
+            .await
+            .map_err(|e| {
+                ApiError::bad_gateway(
+                    "qi_drive_unreachable",
+                    format!("Qi Drive に接続できません: {e}"),
+                )
+            })?;
+        if !response.status().is_success() {
             return Err(ApiError::bad_gateway(
-                "qi_drive_tree_too_large",
-                "Qi Drive の一覧が大きすぎます。小さいフォルダを指定してください",
+                "qi_drive_tree_failed",
+                format!(
+                    "Qi Drive の一覧取得に失敗しました（HTTP {}）",
+                    response.status()
+                ),
             ));
         }
-        bytes.extend_from_slice(&chunk);
-    }
-    let tree: Tree = serde_json::from_slice(&bytes).map_err(|e| {
-        ApiError::bad_gateway(
-            "qi_drive_tree_invalid",
-            format!("一覧の形式が不正です: {e}"),
-        )
-    })?;
-    if tree.truncated {
-        return Err(ApiError::bad_gateway(
-            "qi_drive_tree_truncated",
-            "Qi Drive の一覧が上限を超えました。小さいフォルダを指定してください",
-        ));
-    }
-    let files: Vec<String> = tree
-        .files
-        .into_iter()
-        .filter(|file| audio_path(&file.path))
-        .map(|file| {
-            if folder.is_empty() {
-                file.path
-            } else {
-                format!("{folder}/{}", file.path)
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| {
+            ApiError::bad_gateway("qi_drive_tree_failed", format!("一覧を読み取れません: {e}"))
+        })? {
+            if bytes.len().saturating_add(chunk.len()) > 32 * 1024 * 1024 {
+                return Err(ApiError::bad_gateway(
+                    "qi_drive_tree_too_large",
+                    "Qi Drive の一覧が大きすぎます。小さいフォルダを指定してください",
+                ));
             }
-        })
-        .collect();
-    let conn = database::open(&state.database_path)?;
-    conn.execute("UPDATE import_jobs SET total = ?2, skipped_links = ?3, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+            bytes.extend_from_slice(&chunk);
+        }
+        let tree: Tree = serde_json::from_slice(&bytes).map_err(|e| {
+            ApiError::bad_gateway(
+                "qi_drive_tree_invalid",
+                format!("一覧の形式が不正です: {e}"),
+            )
+        })?;
+        if tree.truncated {
+            return Err(ApiError::bad_gateway(
+                "qi_drive_tree_truncated",
+                "Qi Drive の一覧が上限を超えました。小さいフォルダを指定してください",
+            ));
+        }
+        let files: Vec<String> = tree
+            .files
+            .into_iter()
+            .filter(|file| audio_path(&file.path))
+            .map(|file| {
+                if folder.is_empty() {
+                    file.path
+                } else {
+                    format!("{folder}/{}", file.path)
+                }
+            })
+            .collect();
+        let mut conn = database::open(&state.database_path)?;
+        let tx = conn.transaction().map_err(db_error)?;
+        tx.execute("DELETE FROM import_job_failures WHERE job_id = ?1", [id])
+            .map_err(db_error)?;
+        tx.execute("DELETE FROM import_job_items WHERE job_id = ?1", [id])
+            .map_err(db_error)?;
+        {
+            let mut insert = tx.prepare("INSERT INTO import_job_items(job_id, position, source_path) VALUES (?1, ?2, ?3)").map_err(db_error)?;
+            for (position, path) in files.iter().enumerate() {
+                insert
+                    .execute(params![id, position as i64, path])
+                    .map_err(db_error)?;
+            }
+        }
+        tx.execute("UPDATE import_jobs SET total = ?2, processed = 0, imported = 0, failed = 0, skipped_links = ?3, snapshot_ready = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
         params![id, files.len() as i64, tree.links.len() as i64]).map_err(db_error)?;
-    drop(conn);
-    for path in files {
+        tx.commit().map_err(db_error)?;
+    }
+    loop {
+        if finish_if_cancelled(state, id)? {
+            return Ok(());
+        }
+        let next: Option<(i64, String)> = database::open(&state.database_path)?
+            .query_row("SELECT position, source_path FROM import_job_items WHERE job_id = ?1 AND status = 'pending' ORDER BY position LIMIT 1", [id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional().map_err(db_error)?;
+        let Some((position, path)) = next else {
+            break;
+        };
         let result = match api::normalize_source_path(&path) {
             Ok(path) => api::import_source_path(state.clone(), path, None).await,
             Err(error) => Err(error),
@@ -291,12 +380,23 @@ async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
                 tx.execute("UPDATE import_jobs SET processed = processed + 1, failed = failed + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]).map_err(db_error)?;
             }
         }
+        tx.execute(
+            "UPDATE import_job_items SET status = 'processed' WHERE job_id = ?1 AND position = ?2",
+            params![id, position],
+        )
+        .map_err(db_error)?;
         tx.commit().map_err(db_error)?;
     }
     database::open(&state.database_path)?.execute(
-        "UPDATE import_jobs SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]
+        "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'completed' END, updated_at = CURRENT_TIMESTAMP WHERE id = ?1 AND status IN ('running', 'cancelling')", [id]
     ).map_err(db_error)?;
     Ok(())
+}
+
+fn finish_if_cancelled(state: &AppState, id: &str) -> Result<bool, ApiError> {
+    let conn = database::open(&state.database_path)?;
+    let changed = conn.execute("UPDATE import_jobs SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?1 AND status = 'cancelling'", [id]).map_err(db_error)?;
+    Ok(changed > 0)
 }
 
 #[cfg(test)]
@@ -399,6 +499,36 @@ mod tests {
         database::initialize(&db).unwrap();
         let result = job(&database::open(&db).unwrap(), "pending").unwrap();
         assert_eq!(result.status, "interrupted");
+        let conn = database::open(&db).unwrap();
+        conn.execute("INSERT INTO import_jobs(id, source_path, status, total, processed, imported, snapshot_ready) VALUES ('resume-test', 'album', 'queued', 2, 1, 1, 1)", []).unwrap();
+        conn.execute("INSERT INTO import_job_items(job_id, position, source_path, status) VALUES ('resume-test', 0, 'album/existing.wav', 'processed'), ('resume-test', 1, 'album/song.wav', 'pending')", []).unwrap();
+        drop(conn);
+        let cancelled = cancel(State(state.clone()), Path("resume-test".into()))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(cancelled.status, "cancelling");
+        run(&state, "resume-test", "album").await.unwrap();
+        assert_eq!(
+            job(&database::open(&db).unwrap(), "resume-test")
+                .unwrap()
+                .status,
+            "cancelled"
+        );
+        let _ = resume(State(state.clone()), Path("resume-test".into()))
+            .await
+            .unwrap();
+        let mut completed = false;
+        for _ in 0..100 {
+            let result = job(&database::open(&db).unwrap(), "resume-test").unwrap();
+            if result.status == "completed" {
+                assert_eq!((result.total, result.processed, result.imported), (2, 2, 2));
+                completed = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(completed, "resumed job did not complete");
         upstream_task.abort();
     }
 }

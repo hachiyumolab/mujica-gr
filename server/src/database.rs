@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=5 => {}
+        1..=6 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -136,8 +136,25 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
     }
+    if version < 6 {
+        connection.execute_batch(
+            "BEGIN;
+             DROP INDEX import_jobs_one_active;
+             CREATE UNIQUE INDEX import_jobs_one_active ON import_jobs((1)) WHERE status IN ('queued', 'running', 'cancelling');
+             ALTER TABLE import_jobs ADD COLUMN snapshot_ready INTEGER NOT NULL DEFAULT 0;
+             CREATE TABLE import_job_items (
+                 job_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+                 position INTEGER NOT NULL,
+                 source_path TEXT NOT NULL,
+                 status TEXT NOT NULL DEFAULT 'pending',
+                 PRIMARY KEY(job_id, position)
+             );
+             PRAGMA user_version = 6;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
     connection.execute(
-        "UPDATE import_jobs SET status = 'interrupted', error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running')",
+        "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
         [],
     ).map_err(|e| ApiError::internal(format!("取り込みジョブを復旧できません: {e}")))?;
     Ok(())

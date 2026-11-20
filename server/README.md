@@ -33,6 +33,7 @@ cargo run --manifest-path server/Cargo.toml
 - `POST /api/v1/library/tracks` — `{"path":"Music/track.flac"}` で Qi Drive からタグを読み、参照を登録（同じパスなら情報を更新）
 - `POST /api/v1/library/tracks/import-batch` — 最大 100 個の相対パスをまとめて登録。曲ごとに成否を返す
 - `POST /api/v1/import-jobs` / `GET /api/v1/import-jobs/{id}` — フォルダを再帰的に取り込み、進捗を取得
+- `POST /api/v1/import-jobs/{id}/cancel` / `POST /api/v1/import-jobs/{id}/resume` — 取り込みの取り消し・再開
 - `POST /api/v1/library/tracks/{id}/rescan` — Qi Drive からタグと音声特性を読み直す
 - `POST /api/v1/library/tracks/{id}/relink` — 移動先のパスを指定して参照先を更新する
 - `GET /api/v1/library/tracks/{id}/audio` — Qi Drive の音声を中継。上流が Range を無視する場合は単一範囲を切り出す

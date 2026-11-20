@@ -1,4 +1,4 @@
-# Mujic@GR
+# Mujic@ GR
 
 Qi Drive（自宅サーバー）に保存した音楽を、Windows / macOS / Android / iPhone / iPad から聴くことを目指す個人用音楽アプリです。Even G2 / R1 をスマートフォンに接続し、再生を操作する機能も Android・iOS アプリに含めます。
 
