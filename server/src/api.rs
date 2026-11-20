@@ -8,7 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use reqwest::Client;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
 use crate::database;
@@ -46,6 +46,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
+        .route(
+            "/api/v1/library/tracks/{id}/relink-candidates",
+            get(relink_candidates),
+        )
         .merge(crate::playlists::router())
         .merge(crate::history::router())
         .merge(crate::imports::router())
@@ -247,6 +251,136 @@ async fn relink_track(
     Ok(Json(
         import_source_path(state, new_path, Some(expected)).await?,
     ))
+}
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    hits: Vec<SearchHit>,
+    truncated: bool,
+}
+
+#[derive(Deserialize)]
+struct SearchHit {
+    parent: String,
+    name: String,
+    kind: String,
+    size: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct Candidate {
+    path: String,
+    size: Option<u64>,
+    size_matches: bool,
+    already_registered: bool,
+}
+
+#[derive(Serialize)]
+struct CandidateResponse {
+    items: Vec<Candidate>,
+    truncated: bool,
+}
+
+async fn relink_candidates(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<CandidateResponse>, ApiError> {
+    let track = load_track(&state, id).await?;
+    let filename = track
+        .source_path
+        .rsplit('/')
+        .next()
+        .ok_or_else(|| ApiError::internal("曲のファイル名を取得できません"))?;
+    let url = format!("{}/api/v1/search", state.qi_drive_url.trim_end_matches('/'));
+    let mut response = state
+        .http
+        .get(url)
+        .query(&[("path", ""), ("q", filename)])
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| {
+            ApiError::bad_gateway(
+                "qi_drive_unreachable",
+                format!("Qi Drive に接続できません: {e}"),
+            )
+        })?;
+    if !response.status().is_success() {
+        return Err(ApiError::bad_gateway(
+            "qi_drive_search_failed",
+            format!(
+                "Qi Drive の検索に失敗しました（HTTP {}）",
+                response.status()
+            ),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        ApiError::bad_gateway(
+            "qi_drive_search_failed",
+            format!("検索結果を読み取れません: {e}"),
+        )
+    })? {
+        if bytes.len().saturating_add(chunk.len()) > 8 * 1024 * 1024 {
+            return Err(ApiError::bad_gateway(
+                "qi_drive_search_too_large",
+                "Qi Drive の検索結果が大きすぎます",
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let search: SearchResponse = serde_json::from_slice(&bytes).map_err(|e| {
+        ApiError::bad_gateway(
+            "qi_drive_search_invalid",
+            format!("検索結果の形式が不正です: {e}"),
+        )
+    })?;
+    let mut paths = Vec::new();
+    for hit in search.hits {
+        if hit.kind != "file"
+            || hit.name != filename
+            || hit.name.contains('/')
+            || hit.name.contains('\\')
+        {
+            continue;
+        }
+        let path = if hit.parent.is_empty() {
+            hit.name
+        } else {
+            format!("{}/{}", hit.parent, hit.name)
+        };
+        if path != track.source_path && normalize_source_path(&path).is_ok() {
+            paths.push((path, hit.size));
+        }
+    }
+    let db_path = state.database_path.clone();
+    let items = tokio::task::spawn_blocking(move || {
+        let conn = database::open(&db_path)?;
+        paths
+            .into_iter()
+            .map(|(path, size)| {
+                let already_registered: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM tracks WHERE source_path = ?1)",
+                        [&path],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| ApiError::internal(format!("登録状態を確認できません: {e}")))?;
+                Ok(Candidate {
+                    path,
+                    size,
+                    size_matches: size == Some(track.file_size),
+                    already_registered,
+                })
+            })
+            .collect::<Result<Vec<_>, ApiError>>()
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("候補の確認が中断されました: {e}")))??;
+    Ok(Json(CandidateResponse {
+        items,
+        truncated: search.truncated,
+    }))
 }
 
 pub(crate) async fn import_source_path(
@@ -607,5 +741,52 @@ mod tests {
         for path in ["", "/a", "a//b", "a/./b", "a/../b", "a/", "a\\b"] {
             assert!(normalize_source_path(path).is_err(), "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn relink_candidates_report_matching_paths_without_changing_tracks() {
+        use super::*;
+        let upstream = Router::new().route(
+            "/api/v1/search",
+            get(|| async {
+                Json(serde_json::json!({
+                    "hits": [
+                        {"parent":"new", "name":"song.flac", "kind":"file", "size":42},
+                        {"parent":"other", "name":"song.flac", "kind":"file", "size":99},
+                        {"parent":"new", "name":"song.flac.bak", "kind":"file", "size":42},
+                        {"parent":"unsafe/..", "name":"song.flac", "kind":"file", "size":42}
+                    ],
+                    "truncated": true
+                }))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let upstream_task =
+            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute("INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'old/song.flac', 0, 'Flac', 42), ('two', 'other/song.flac', 0, 'Flac', 99)", []).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db.clone()),
+            qi_drive_url: Arc::from(format!("http://{address}")),
+            http: Client::new(),
+        };
+        let result = relink_candidates(State(state), AxumPath("one".into()))
+            .await
+            .unwrap()
+            .0;
+        assert!(result.truncated);
+        assert_eq!(result.items.len(), 2);
+        assert_eq!(result.items[0].path, "new/song.flac");
+        assert!(result.items[0].size_matches && !result.items[0].already_registered);
+        assert!(!result.items[1].size_matches && result.items[1].already_registered);
+        assert_eq!(
+            database::get(&db, "one").unwrap().unwrap().source_path,
+            "old/song.flac"
+        );
+        upstream_task.abort();
     }
 }

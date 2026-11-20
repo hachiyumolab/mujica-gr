@@ -52,6 +52,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 | フォルダ登録 | `POST /api/v1/import-jobs` | フォルダ以下を非同期で取り込み、ジョブ ID から進捗を確認する |
 | 再スキャン | `POST /api/v1/library/tracks/{id}/rescan` | 登録済みパスのタグと特性を読み直す |
 | 再リンク | `POST /api/v1/library/tracks/{id}/relink` | 指定した移動先を読み、曲 ID を保って参照先を更新する |
+| 移動先候補 | `GET /api/v1/library/tracks/{id}/relink-candidates` | 同名ファイルを検索し、サイズと登録状態を確認する |
 | 再生 | `GET /api/v1/library/tracks/{id}/audio` | Qi Drive の音声をクライアントへ中継する |
 | ジャケット | `GET /api/v1/library/tracks/{id}/cover` | カタログに保存された JPEG または PNG を返す |
 | 登録解除 | `DELETE /api/v1/library/tracks/{id}` | カタログの行だけを削除する |
@@ -82,7 +83,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 
 ## 8. まだ実装していないこと
 
-- Qi Drive 内で移動・改名されたファイルの自動再リンク。再生と再スキャンでは 404 を検出してカタログに参照切れを記録します。
+- Qi Drive 内で改名されたファイルの候補検出。同名ファイルの候補検索と、選択したパスへの再リンクは利用できます。
 - Qi Drive 側で直接バイト範囲を返す処理。
 - 複数の Qi Drive サーバーの登録。
 - ユーザー認証。再生履歴はクライアントが再生開始時に API へ通知する必要があります。

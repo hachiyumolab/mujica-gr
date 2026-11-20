@@ -37,6 +37,7 @@ cargo run --manifest-path server/Cargo.toml
 - `POST /api/v1/import-jobs/{id}/retry-failures` — 失敗した取り込みの再試行
 - `POST /api/v1/library/tracks/{id}/rescan` — Qi Drive からタグと音声特性を読み直す
 - `POST /api/v1/library/tracks/{id}/relink` — 移動先のパスを指定して参照先を更新する
+- `GET /api/v1/library/tracks/{id}/relink-candidates` — Qi Drive から同名ファイルを検索する
 - `GET /api/v1/library/tracks/{id}/audio` — Qi Drive の音声を中継。上流が Range を無視する場合は単一範囲を切り出す
 - `GET /api/v1/library/tracks/{id}/cover` — 登録または再スキャンで取得した埋め込みジャケット
 - `DELETE /api/v1/library/tracks/{id}` — カタログ登録だけを解除。Qi Drive の削除 API は呼ばない
