@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>スタイルガイド</title>
+    <style>
+      :root { font-family: system-ui, -apple-system, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #0f1013; color: #e8e9ef; padding: 32px; }
+      h1 { font-size: 24px; margin: 0 0 4px; }
+      h2 { font-size: 16px; margin: 32px 0 12px; opacity: 0.7; font-weight: 600; }
+      p.lead { opacity: 0.6; margin: 0 0 8px; font-size: 13px; }
+      .row { display: flex; flex-wrap: wrap; gap: 12px; }
+      .swatch { width: 150px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); }
+      .chip { height: 72px; }
+      .meta { padding: 8px 10px; font-size: 12px; background: rgba(255,255,255,0.04); }
+      .meta .name { font-weight: 600; }
+      .meta .hex { opacity: 0.6; font-family: ui-monospace, monospace; }
+      .gradient { height: 56px; border-radius: 12px; margin-top: 4px;
+        background: linear-gradient(to right, #54a1e8, #a154e8, #e8549c); }
+      .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      @media (max-width: 640px) { .themes { grid-template-columns: 1fr; } }
+      .theme-card { border-radius: 14px; padding: 18px; border: 1px solid rgba(255,255,255,0.1); }
+      .theme-card h3 { margin: 0 0 12px; font-size: 14px; }
+      .line { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+      .dot { width: 34px; height: 34px; border-radius: 8px; flex: none; border: 1px solid rgba(128,128,128,0.35); }
+      .lbl { font-size: 13px; }
+      .lbl .hex { opacity: 0.6; font-family: ui-monospace, monospace; font-size: 12px; }
+      footer { margin-top: 36px; opacity: 0.45; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>スタイルガイド</h1>
+    <p class="lead">カラートークンの視覚リファレンス。値の本体は <code>src/index.css</code>、仕様は <code>docs/design.md</code>。</p>
+
+    <h2>ブランドカラー（アクセント3色 ＋ ゴールドの差し色）</h2>
+    <p class="lead">水色 → パープル → ピンク。＋ 蜜色のゴールドを“ひとつまみ”。ライト・ダーク 両テーマとも配色検証をパス。</p>
+    <div class="row">
+      <div class="swatch"><div class="chip" style="background:#54a1e8"></div>
+        <div class="meta"><div class="name">brand-blue</div><div class="hex">#54A1E8</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#a154e8"></div>
+        <div class="meta"><div class="name">brand-purple</div><div class="hex">#A154E8</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#e8549c"></div>
+        <div class="meta"><div class="name">brand-pink</div><div class="hex">#E8549C</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#ffc24b"></div>
+        <div class="meta"><div class="name">brand-gold（差し色）</div><div class="hex">#FFC24B</div></div></div>
+    </div>
+    <div class="gradient"></div>
+    <p class="lead" style="margin-top:10px">🍯 <b>ゴールドの使い方</b>：面積は最小・前面に一点だけ（お気に入り・特別な強調など）。明るい地の小さな文字/線は <b style="color:#b9820f">濃い金 #B9820F</b>、暗い地は <b style="color:#ffcf6b">明るい金 #FFCF6B</b> で視認性を確保。</p>
+
+    <h2>ニュートラル（背景・文字・線）</h2>
+    <div class="themes">
+      <!-- ライト -->
+      <div class="theme-card" style="background:#fcfbfe; color:#1d1a26; border-color:#e4dfef;">
+        <h3>☀️ ライトテーマ</h3>
+        <div class="line"><span class="dot" style="background:#fcfbfe"></span><span class="lbl">背景（ベース） <span class="hex">#FCFBFE</span></span></div>
+        <div class="line"><span class="dot" style="background:#f5f3fb"></span><span class="lbl">サブ背景（カード） <span class="hex">#F5F3FB</span></span></div>
+        <div class="line"><span class="dot" style="background:#ece8f5"></span><span class="lbl">入力欄背景 <span class="hex">#ECE8F5</span></span></div>
+        <div class="line"><span class="dot" style="background:#e4dfef"></span><span class="lbl">区切り線・枠線 <span class="hex">#E4DFEF</span></span></div>
+        <div class="line"><span class="dot" style="background:#1d1a26"></span><span class="lbl">テキスト（メイン） <span class="hex">#1D1A26</span></span></div>
+        <div class="line"><span class="dot" style="background:#6c667c"></span><span class="lbl">テキスト（サブ） <span class="hex">#6C667C</span></span></div>
+      </div>
+      <!-- ダーク -->
+      <div class="theme-card" style="background:#14101f; color:#ece8f6; border-color:#332c4a;">
+        <h3>🌙 ダークテーマ</h3>
+        <div class="line"><span class="dot" style="background:#14101f"></span><span class="lbl">背景（ベース） <span class="hex">#14101F</span></span></div>
+        <div class="line"><span class="dot" style="background:#1c1830"></span><span class="lbl">サブ背景（カード） <span class="hex">#1C1830</span></span></div>
+        <div class="line"><span class="dot" style="background:#282340"></span><span class="lbl">入力欄背景 <span class="hex">#282340</span></span></div>
+        <div class="line"><span class="dot" style="background:#332c4a"></span><span class="lbl">区切り線・枠線 <span class="hex">#332C4A</span></span></div>
+        <div class="line"><span class="dot" style="background:#ece8f6"></span><span class="lbl">テキスト（メイン） <span class="hex">#ECE8F6</span></span></div>
+        <div class="line"><span class="dot" style="background:#a49dbb"></span><span class="lbl">テキスト（サブ） <span class="hex">#A49DBB</span></span></div>
+      </div>
+    </div>
+
+    <h2>セマンティックカラー（増減・成否）</h2>
+    <p class="lead">「増えた／成功」「減った／エラー」など、意味を持つ数字や状態に使う色です。</p>
+    <div class="row">
+      <div class="swatch"><div class="chip" style="background:#05D48C"></div>
+        <div class="meta"><div class="name">プラス・増加・成功</div><div class="hex">#05D48C</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#4CAF50"></div>
+        <div class="meta"><div class="name">グラフの上昇（陽）</div><div class="hex">#4CAF50</div></div></div>
+    </div>
+    <div class="row">
+      <div class="swatch"><div class="chip" style="background:#EF454A"></div>
+        <div class="meta"><div class="name">マイナス・減少・エラー</div><div class="hex">#EF454A</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#B40000"></div>
+        <div class="meta"><div class="name">グラフの下降（陰）</div><div class="hex">#B40000</div></div></div>
+    </div>
+
+    <h2>インタラクティブ / リンク</h2>
+    <p class="lead">クリックできる文字（リンク）や操作要素の色。両テーマで読みやすいコントラストを確保する。</p>
+    <div class="themes">
+      <div class="theme-card" style="background:#fcfbfe; color:#1d1a26; border-color:#e4dfef;">
+        <h3>☀️ ライト</h3>
+        <div class="line"><span class="dot" style="background:#2881e2"></span><span class="lbl">リンク（通常） <span class="hex">#2881E2</span></span></div>
+        <div class="line"><span class="dot" style="background:#1c70ca"></span><span class="lbl">リンク（ホバー） <span class="hex">#1C70CA</span></span></div>
+        <div class="line"><span class="dot" style="background:#54a1e8"></span><span class="lbl">主役ボタン等 <span class="hex">#54A1E8</span></span></div>
+      </div>
+      <div class="theme-card" style="background:#14101f; color:#ece8f6; border-color:#332c4a;">
+        <h3>🌙 ダーク</h3>
+        <div class="line"><span class="dot" style="background:#81b6ee"></span><span class="lbl">リンク（通常） <span class="hex">#81B6EE</span></span></div>
+        <div class="line"><span class="dot" style="background:#a1c8f2"></span><span class="lbl">リンク（ホバー） <span class="hex">#A1C8F2</span></span></div>
+        <div class="line"><span class="dot" style="background:#81b6ee"></span><span class="lbl">主役ボタン等 <span class="hex">#81B6EE</span></span></div>
+      </div>
+    </div>
+    <p class="lead">💡 <b>役割</b>：リンク（通常）＝本文中のクリックできる文字。ホバー＝マウスを乗せた時。<b>ダークでは主役ブルーより明るめの青</b>にして、暗い背景でも視認性（コントラスト比）を確保するのがコツ。小さい文字ほど明るさが要る。</p>
+
+    <h2>予備カラー</h2>
+    <p class="lead">アプリに合わせて自由に足していくための予備。</p>
+    <div class="row">
+      <div class="swatch"><div class="chip" style="background:#FFDF96"></div>
+        <div class="meta"><div class="name">やさしいパステルイエロー</div><div class="hex">#FFDF96</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#22c55e"></div>
+        <div class="meta"><div class="name">アクセントグリーン</div><div class="hex">#22C55E</div></div></div>
+      <div class="swatch"><div class="chip" style="background:#1c1830; position:relative;">
+        <div style="position:absolute; left:50%; top:0; bottom:0; width:2px; background:rgba(154,159,176,0.6);"></div></div>
+        <div class="meta"><div class="name">罫線・区切り</div><div class="hex">--grid-line</div></div></div>
+    </div>
+
+    <footer>色を変えるときは src/index.css と docs/design.md、本ファイルを更新する。</footer>
+  </body>
+</html>

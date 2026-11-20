@@ -1,0 +1,222 @@
+/* =========================================================================
+   デザイントークン（実体）
+   仕様は docs/design.md、視覚見本は docs/styleguide.html。
+   色を変えるときは3つとも一緒に更新すること。
+   ========================================================================= */
+
+:root {
+  /* --- 面・文字・枠（ライト既定：ほんのりプラム寄り） --- */
+  --bg: #fcfbfe;
+  --surface: #f5f3fb;
+  --surface-raised: #ffffff;
+  --field: #ece8f5;
+  --border: #e4dfef;
+  --hover: rgba(40, 24, 64, 0.04);
+  --text: #1d1a26;
+  --text-muted: #6c667c;
+  --text-faint: #9b95aa;
+  --text-on-accent: #ffffff;
+
+  /* --- ブランド（主役＝ブルー） --- */
+  --accent: #54a1e8;
+  --accent-hover: #2881e2;
+  --accent-active: #1c70ca;
+  --accent-soft: rgba(84, 161, 232, 0.1);
+  --focus: rgba(84, 161, 232, 0.5);
+  --link: #2881e2;
+  --link-hover: #1c70ca;
+  --brand-purple: #a154e8;
+  --brand-pink: #e8549c;
+  --brand-gradient: linear-gradient(135deg, #54a1e8, #a154e8, #e8549c);
+
+  /* --- ゴールド（差し色＝“ひとつまみ”専用） --- */
+  --gold: #ffc24b;
+  --gold-strong: #b9820f; /* 明るい地に置く小さな金（文字・線）用の読みやすい濃さ */
+  --gold-soft: rgba(255, 194, 75, 0.14);
+
+  /* --- お金（純増減のみ） --- */
+  --pos: #07a96e;
+  --neg: #d83a3f;
+  --pos-fill: #05d48c;
+  --neg-fill: #ef454a;
+  --chart-up: #4caf50;
+  --chart-down: #b40000;
+
+  /* --- ステータス --- */
+  --success: #07a96e;
+  --warning: #c77f0e;
+  --warning-soft: #fff3d6;
+  --danger: #d83a3f;
+  --info: #54a1e8;
+
+  /* --- タイポグラフィ --- */
+  --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+
+  /* --- 余白（4px基準） --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* --- 角丸 --- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  /* --- 影（控えめ・プラムをほんのり） --- */
+  --shadow-sm: 0 1px 2px rgba(40, 24, 64, 0.06), 0 1px 3px rgba(40, 24, 64, 0.04);
+  --shadow-md: 0 6px 20px rgba(40, 24, 64, 0.1);
+}
+
+/* --- ダーク：OS設定（地をブランドのプラムへ） --- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14101f;
+    --surface: #1c1830;
+    --surface-raised: #241f3a;
+    --field: #282340;
+    --border: #332c4a;
+    --hover: rgba(255, 255, 255, 0.05);
+    --text: #ece8f6;
+    --text-muted: #a49dbb;
+    --text-faint: #6c6584;
+
+    --accent-hover: #81b6ee;
+    --accent-active: #a1c8f2;
+    --accent-soft: rgba(84, 161, 232, 0.18);
+    --focus: rgba(84, 161, 232, 0.55);
+    --link: #81b6ee;
+    --link-hover: #a1c8f2;
+
+    --gold-strong: #ffcf6b;
+    --gold-soft: rgba(255, 194, 75, 0.16);
+
+    --pos: #1fdb97;
+    --neg: #ff6469;
+
+    --success: #1fdb97;
+    --warning: #e7a93c;
+    --warning-soft: rgba(231, 169, 60, 0.16);
+    --danger: #ff6469;
+    --info: #81b6ee;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* --- 手動切替（OS設定より優先） --- */
+:root[data-theme="light"] {
+  --bg: #fcfbfe;
+  --surface: #f5f3fb;
+  --surface-raised: #ffffff;
+  --field: #ece8f5;
+  --border: #e4dfef;
+  --hover: rgba(40, 24, 64, 0.04);
+  --text: #1d1a26;
+  --text-muted: #6c667c;
+  --text-faint: #9b95aa;
+  --accent-hover: #2881e2;
+  --accent-active: #1c70ca;
+  --accent-soft: rgba(84, 161, 232, 0.1);
+  --focus: rgba(84, 161, 232, 0.5);
+  --link: #2881e2;
+  --link-hover: #1c70ca;
+  --gold-strong: #b9820f;
+  --gold-soft: rgba(255, 194, 75, 0.14);
+  --pos: #07a96e;
+  --neg: #d83a3f;
+  --success: #07a96e;
+  --warning: #c77f0e;
+  --warning-soft: #fff3d6;
+  --danger: #d83a3f;
+  --info: #54a1e8;
+  --shadow-sm: 0 1px 2px rgba(40, 24, 64, 0.06), 0 1px 3px rgba(40, 24, 64, 0.04);
+  --shadow-md: 0 6px 20px rgba(40, 24, 64, 0.1);
+}
+
+:root[data-theme="dark"] {
+  --bg: #14101f;
+  --surface: #1c1830;
+  --surface-raised: #241f3a;
+  --field: #282340;
+  --border: #332c4a;
+  --hover: rgba(255, 255, 255, 0.05);
+  --text: #ece8f6;
+  --text-muted: #a49dbb;
+  --text-faint: #6c6584;
+  --accent-hover: #81b6ee;
+  --accent-active: #a1c8f2;
+  --accent-soft: rgba(84, 161, 232, 0.18);
+  --focus: rgba(84, 161, 232, 0.55);
+  --link: #81b6ee;
+  --link-hover: #a1c8f2;
+  --gold-strong: #ffcf6b;
+  --gold-soft: rgba(255, 194, 75, 0.16);
+  --pos: #1fdb97;
+  --neg: #ff6469;
+  --success: #1fdb97;
+  --warning: #e7a93c;
+  --warning-soft: rgba(231, 169, 60, 0.16);
+  --danger: #ff6469;
+  --info: #81b6ee;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* --- 基本リセットとベース --- */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 金額など桁をそろえる数字に使う */
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* キーボード操作時のフォーカスを必ず可視化 */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
