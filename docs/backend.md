@@ -173,12 +173,14 @@ Response は `items` の各要素に `path` と、成功時は `track`、失敗�
 | `POST /api/v1/import-jobs` | `{"path":"Music/Album"}` で開始。空文字または省略で Qi Drive のルート |
 | `GET /api/v1/import-jobs` | 最新100件を取得 |
 | `GET /api/v1/import-jobs/{id}` | 進捗と失敗を取得 |
+| `POST /api/v1/import-jobs/{id}/cancel` | 実行中のジョブに停止を要求 |
+| `POST /api/v1/import-jobs/{id}/resume` | 中断・取り消し・失敗したジョブを再開 |
 
 開始時に 202 とジョブを返す。同時に実行できるジョブは1件で、実行中に別のジョブを作ろうとすると 409 `import_job_active`。Qi Drive の tree API で下位フォルダも一覧し、対応拡張子のファイルを順番に登録する。拡張子で候補を絞り、解析に失敗したファイルは失敗として記録する。既に登録済みのパスはタグを再読み込みする。
 
-ジョブの `status` は `queued`、`running`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。Qi Drive の一覧が上限で切られた場合、一覧が32 MiBを超える場合、または一覧取得に失敗した場合はジョブ自体を `failed` にする。
+ジョブの `status` は `queued`、`running`、`cancelling`、`cancelled`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。Qi Drive の一覧が上限で切られた場合、一覧が32 MiBを超える場合、または一覧取得に失敗した場合はジョブ自体を `failed` にする。
 
-ジョブと結果は SQLite に保存する。サーバーの再起動時に実行中だったジョブは `interrupted` と表示する。再開・取り消し API は未実装。同じフォルダを再度指定すれば登録済み曲を含めて再走査できる。サーバーは同じ DB を使って1プロセスで起動する。
+ジョブと対象ファイル一覧、処理結果を SQLite に保存する。取り消し要求後は処理中の1曲を完了し `cancelled` に移る。再開は `interrupted`、`cancelled`、`failed` が対象で、保存済み一覧の未処理項目から続行する。処理済みの失敗は再実行せず、詳細を維持する。一覧取得前に中断した場合や旧バージョンのジョブでは、再開時に一覧を取得し直す。処理結果の保存直前にサーバーが停止した曲は再処理されることがある。再起動時の実行中ジョブは `interrupted`、取り消し処理中のジョブは `cancelled` になる。サーバーは同じ DB を使って1プロセスで起動する。
 
 ### `POST /api/v1/library/tracks/{id}/rescan`
 
@@ -258,7 +260,8 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 2: プレイリスト用のテーブルを追加して version 3 にする。
 - version 3: 再生履歴のテーブルを追加して version 4 にする。
 - version 4: フォルダ取り込みジョブと失敗記録を追加して version 5 にする。
-- version 5: そのまま起動する。
+- version 5: 取り込み対象の保存と取り消し状態を追加して version 6 にする。
+- version 6: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。

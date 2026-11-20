@@ -18,7 +18,8 @@
 - 移動・改名した曲の新しい Qi Drive パスを指定し、曲 ID を維持して参照先とタグを更新する API を追加。
 - 共有プレイリスト、再生履歴、Qi Drive のフォルダ一覧を取得する API を追加。
 - フォルダの再帰取り込みジョブと、進捗・失敗一覧の API を追加。
-- プロジェクトを立ち上げ：アプリ名を「Mujic@GR」（識別子 `com.hachiyumolab.mujica-gr`、リポジトリ名 `mujica-gr`）に設定。
+- 取り込みジョブの取り消し・未処理項目からの再開を追加し、アプリ名を「Mujic@ GR」に統一。
+- プロジェクトを立ち上げ：アプリ名を「Mujic@ GR」（識別子 `com.hachiyumolab.mujica-gr`、リポジトリ名 `mujica-gr`）に設定。
 - 要件定義の初版（`docs/requirements.md`）を記入。当時の初期案は Mac のストリーミング再生を MVP とし、iPhone と EvenG2 操作を後続に置いていた（現在の要件は本履歴より後の更新を反映）。
 
 ### 追加

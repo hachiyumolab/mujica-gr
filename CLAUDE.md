@@ -7,7 +7,7 @@
 ---
 
 ## プロジェクト概要（1行）
-Qi Drive（自宅サーバー）の音楽を、Windows / macOS / Android / iPhone / iPad で再生する自分専用の音楽アプリ（アプリ名：Mujic@GR）。Even G2 / R1 は Android / iOS アプリから操作する。
+Qi Drive（自宅サーバー）の音楽を、Windows / macOS / Android / iPhone / iPad で再生する自分専用の音楽アプリ（アプリ名：Mujic@ GR）。Even G2 / R1 は Android / iOS アプリから操作する。
 
 - 企画：[`README.md`](README.md)
 - 要件（何を作るか）：[`docs/requirements.md`](docs/requirements.md)
