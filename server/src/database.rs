@@ -130,11 +130,16 @@ pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
         .map_err(|e| ApiError::internal(format!("曲情報を取得できません: {e}")))
 }
 
-pub fn set_source_missing(path: &Path, id: &str, missing: bool) -> Result<(), ApiError> {
+pub fn set_source_missing(
+    path: &Path,
+    id: &str,
+    source_path: &str,
+    missing: bool,
+) -> Result<(), ApiError> {
     open(path)?
         .execute(
-            "UPDATE tracks SET source_missing = ?2 WHERE id = ?1",
-            params![id, missing],
+            "UPDATE tracks SET source_missing = ?3 WHERE id = ?1 AND source_path = ?2",
+            params![id, source_path, missing],
         )
         .map_err(|e| ApiError::internal(format!("参照状態を保存できません: {e}")))?;
     Ok(())
@@ -156,24 +161,48 @@ pub fn upsert(
     path: &Path,
     source_path: &str,
     metadata: &AudioMetadata,
-    rescan_id: Option<&str>,
+    expected: Option<(&str, &str)>,
 ) -> Result<Track, ApiError> {
     let mut connection = open(path)?;
     let transaction = connection
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| ApiError::internal(format!("カタログ更新を開始できません: {e}")))?;
-    if let Some(id) = rescan_id {
+    if let Some((id, old_path)) = expected {
         let exists: bool = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND source_path = ?2)",
-                params![id, source_path],
+                params![id, old_path],
                 |row| row.get(0),
             )
             .map_err(|e| ApiError::internal(format!("登録状態を確認できません: {e}")))?;
         if !exists {
-            return Err(ApiError::not_found(
-                "ライブラリに登録された曲が見つかりません",
+            return Err(ApiError::new(
+                axum::http::StatusCode::CONFLICT,
+                "track_changed",
+                "曲が削除または変更されました",
             ));
+        }
+        if source_path != old_path {
+            let taken: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE source_path = ?1 AND id <> ?2)",
+                    params![source_path, id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| ApiError::internal(format!("参照先を確認できません: {e}")))?;
+            if taken {
+                return Err(ApiError::new(
+                    axum::http::StatusCode::CONFLICT,
+                    "source_path_in_use",
+                    "指定されたファイルはすでに登録されています",
+                ));
+            }
+            transaction
+                .execute(
+                    "UPDATE tracks SET source_path = ?1 WHERE id = ?2",
+                    params![source_path, id],
+                )
+                .map_err(|e| ApiError::internal(format!("参照先を更新できません: {e}")))?;
         }
     }
     transaction
@@ -307,15 +336,54 @@ mod tests {
         };
         let track = upsert(&db, "audio.flac", &metadata, None).unwrap();
         assert!(track.has_cover);
-        set_source_missing(&db, &track.id, true).unwrap();
+        set_source_missing(&db, &track.id, "audio.flac", true).unwrap();
         assert!(get(&db, &track.id).unwrap().unwrap().source_missing);
-        let rescanned = upsert(&db, "audio.flac", &metadata, Some(&track.id)).unwrap();
+        let rescanned = upsert(
+            &db,
+            "audio.flac",
+            &metadata,
+            Some((&track.id, "audio.flac")),
+        )
+        .unwrap();
         assert_eq!(rescanned.id, track.id);
         assert!(!rescanned.source_missing);
         assert_eq!(cover(&db, &track.id).unwrap().unwrap().1, vec![1, 2, 3]);
         assert_eq!(list(&db, Some("曲名"), 10, 0).unwrap().1, 1);
+        let moved = upsert(
+            &db,
+            "moved.flac",
+            &metadata,
+            Some((&track.id, "audio.flac")),
+        )
+        .unwrap();
+        assert_eq!(moved.id, track.id);
+        assert_eq!(moved.source_path, "moved.flac");
+        set_source_missing(&db, &track.id, "audio.flac", true).unwrap();
+        assert!(!get(&db, &track.id).unwrap().unwrap().source_missing);
+        let other = upsert(&db, "other.flac", &metadata, None).unwrap();
+        assert!(upsert(
+            &db,
+            "other.flac",
+            &metadata,
+            Some((&track.id, "moved.flac"))
+        )
+        .is_err());
+        assert_eq!(
+            get(&db, &track.id).unwrap().unwrap().source_path,
+            "moved.flac"
+        );
+        assert_eq!(
+            get(&db, &other.id).unwrap().unwrap().source_path,
+            "other.flac"
+        );
         assert!(delete(&db, &track.id).unwrap());
         assert_eq!(std::fs::read(source).unwrap(), b"original audio");
-        assert!(upsert(&db, "audio.flac", &metadata, Some(&track.id)).is_err());
+        assert!(upsert(
+            &db,
+            "audio.flac",
+            &metadata,
+            Some((&track.id, "audio.flac"))
+        )
+        .is_err());
     }
 }

@@ -50,6 +50,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 | 登録・更新 | `POST /api/v1/library/tracks` | パスを受けて Qi Drive からタグを読み直す |
 | 一括登録 | `POST /api/v1/library/tracks/import-batch` | 最大 100 パスを順に処理し、曲単位の結果を返す |
 | 再スキャン | `POST /api/v1/library/tracks/{id}/rescan` | 登録済みパスのタグと特性を読み直す |
+| 再リンク | `POST /api/v1/library/tracks/{id}/relink` | 指定した移動先を読み、曲 ID を保って参照先を更新する |
 | 再生 | `GET /api/v1/library/tracks/{id}/audio` | Qi Drive の音声をクライアントへ中継する |
 | ジャケット | `GET /api/v1/library/tracks/{id}/cover` | カタログに保存された JPEG または PNG を返す |
 | 登録解除 | `DELETE /api/v1/library/tracks/{id}` | カタログの行だけを削除する |

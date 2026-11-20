@@ -44,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/audio", get(stream_track))
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
+        .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .with_state(state)
 }
 
@@ -186,15 +187,29 @@ async fn rescan_track(
     AxumPath(id): AxumPath<String>,
 ) -> Result<Json<Track>, ApiError> {
     let track = load_track(&state, id).await?;
+    let expected = (track.id, track.source_path.clone());
     Ok(Json(
-        import_source_path(state, track.source_path, Some(track.id)).await?,
+        import_source_path(state, track.source_path, Some(expected)).await?,
+    ))
+}
+
+async fn relink_track(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(request): Json<ImportTrackRequest>,
+) -> Result<Json<Track>, ApiError> {
+    let new_path = normalize_source_path(&request.path)?;
+    let track = load_track(&state, id).await?;
+    let expected = (track.id, track.source_path);
+    Ok(Json(
+        import_source_path(state, new_path, Some(expected)).await?,
     ))
 }
 
 async fn import_source_path(
     state: AppState,
     source_path: String,
-    rescan_id: Option<String>,
+    expected: Option<(String, String)>,
 ) -> Result<Track, ApiError> {
     let temp_file = tempfile::NamedTempFile::new()
         .map_err(|e| ApiError::internal(format!("タグ解析用の一時ファイルを作れません: {e}")))?;
@@ -223,8 +238,10 @@ async fn import_source_path(
 
     if !response.status().is_success() {
         let status = if response.status() == StatusCode::NOT_FOUND {
-            if let Some(id) = rescan_id {
-                set_source_missing(&state, id, true).await?;
+            if let Some((id, old_path)) = &expected {
+                if *old_path == source_path {
+                    set_source_missing(&state, id.clone(), old_path.clone(), true).await?;
+                }
             }
             StatusCode::NOT_FOUND
         } else {
@@ -262,7 +279,14 @@ async fn import_source_path(
 
     let db_path = state.database_path.clone();
     let track = tokio::task::spawn_blocking(move || {
-        database::upsert(&db_path, &source_path, &metadata, rescan_id.as_deref())
+        database::upsert(
+            &db_path,
+            &source_path,
+            &metadata,
+            expected
+                .as_ref()
+                .map(|(id, path)| (id.as_str(), path.as_str())),
+        )
     })
     .await
     .map_err(|e| ApiError::internal(format!("曲登録が中断されました: {e}")))??;
@@ -301,9 +325,9 @@ async fn stream_track(
     })?;
     let status = upstream.status();
     if status == StatusCode::NOT_FOUND && !track.source_missing {
-        set_source_missing(&state, track.id.clone(), true).await?;
+        set_source_missing(&state, track.id.clone(), track.source_path.clone(), true).await?;
     } else if status.is_success() && track.source_missing {
-        set_source_missing(&state, track.id.clone(), false).await?;
+        set_source_missing(&state, track.id.clone(), track.source_path.clone(), false).await?;
     }
     if !status.is_success() && status != StatusCode::RANGE_NOT_SATISFIABLE {
         let mapped_status = if status == StatusCode::NOT_FOUND {
@@ -440,11 +464,18 @@ fn partial_audio(
         .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
 }
 
-async fn set_source_missing(state: &AppState, id: String, missing: bool) -> Result<(), ApiError> {
+async fn set_source_missing(
+    state: &AppState,
+    id: String,
+    source_path: String,
+    missing: bool,
+) -> Result<(), ApiError> {
     let path = state.database_path.clone();
-    tokio::task::spawn_blocking(move || database::set_source_missing(&path, &id, missing))
-        .await
-        .map_err(|e| ApiError::internal(format!("参照状態の更新が中断されました: {e}")))?
+    tokio::task::spawn_blocking(move || {
+        database::set_source_missing(&path, &id, &source_path, missing)
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("参照状態の更新が中断されました: {e}")))?
 }
 
 async fn track_cover(

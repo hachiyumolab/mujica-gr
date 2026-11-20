@@ -15,6 +15,7 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 複数曲をまとめて取り込み、曲ごとの成功・失敗を返す。
 - Qi Drive の音声を HTTP ストリームでクライアントへ中継する。
 - 再生と再スキャンで Qi Drive の 404 を検出し、参照切れを記録する。
+- 移動先を指定して曲 ID を保ちながら参照先を更新する。
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
 - 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
 
@@ -143,6 +144,10 @@ Response は `items` の各要素に `path` と、成功時は `track`、失敗�
 
 登録済み ID の `source_path` を使って Qi Drive から読み直し、タグと音声情報を更新する。曲が登録されていない、または Qi Drive 側にない場合はエラー。
 
+### `POST /api/v1/library/tracks/{id}/relink`
+
+`{"path":"Music/移動先.flac"}` のように移動先の Qi Drive 相対パスを指定する。指定先を取得してタグを読み取った後、曲 ID と登録日時を保って参照先・タグ・ジャケットを更新する。別の曲がそのパスを使用している場合は 409 `source_path_in_use`、処理中に元の曲が削除または移動された場合は 409 `track_changed` を返し、カタログを変更しない。指定先の取得や解析が失敗した場合も元の参照を保つ。
+
 再生または再スキャンで Qi Drive が 404 を返すと、カタログ行を残して `source_missing` を `true` にする。通信エラーではこの状態を変えない。同じパスの再生、再スキャン、再登録が成功すると `false` に戻る。移行直後の既存行は `false` で始まり、実際の確認は再生や再スキャン時に行う。
 
 ### `GET /api/v1/library/tracks/{id}/cover`
@@ -229,6 +234,7 @@ SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めな�
 | HTTP status | 主な code | 発生箇所 |
 |---|---|---|
 | 400 | `invalid_source_path` | import path が不正 |
+| 409 | `source_path_in_use` / `track_changed` | 移動先が登録済み、または処理中に曲の参照が変更された |
 | 400 | `query_too_long` / `offset_too_large` | 曲一覧の q または offset が上限超過 |
 | 400 | `empty_import_batch` / `import_batch_too_large` | 一括取り込みの paths が空または 100 個超 |
 | 404 | `not_found` | 曲 ID がカタログにない |
