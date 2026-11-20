@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=4 => {}
+        1..=5 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -108,6 +108,38 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
             )
             .map_err(|e| ApiError::internal(format!("再生履歴 DB を移行できません: {e}")))?;
     }
+    if version < 5 {
+        connection.execute_batch(
+            "BEGIN;
+             CREATE TABLE import_jobs (
+                 id TEXT PRIMARY KEY,
+                 source_path TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 total INTEGER NOT NULL DEFAULT 0,
+                 processed INTEGER NOT NULL DEFAULT 0,
+                 imported INTEGER NOT NULL DEFAULT 0,
+                 failed INTEGER NOT NULL DEFAULT 0,
+                 skipped_links INTEGER NOT NULL DEFAULT 0,
+                 error TEXT,
+                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE UNIQUE INDEX import_jobs_one_active ON import_jobs((1)) WHERE status IN ('queued', 'running');
+             CREATE TABLE import_job_failures (
+                 job_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+                 source_path TEXT NOT NULL,
+                 code TEXT NOT NULL,
+                 message TEXT NOT NULL
+             );
+             CREATE INDEX import_job_failures_job ON import_job_failures(job_id);
+             PRAGMA user_version = 5;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
+    }
+    connection.execute(
+        "UPDATE import_jobs SET status = 'interrupted', error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running')",
+        [],
+    ).map_err(|e| ApiError::internal(format!("取り込みジョブを復旧できません: {e}")))?;
     Ok(())
 }
 

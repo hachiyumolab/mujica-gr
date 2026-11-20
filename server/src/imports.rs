@@ -1,0 +1,404 @@
+use crate::{
+    api::{self, AppState},
+    database,
+    error::ApiError,
+};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    routing::{get, post},
+    Json, Router,
+};
+use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+struct StartRequest {
+    #[serde(default)]
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct Tree {
+    files: Vec<TreeFile>,
+    links: Vec<String>,
+    truncated: bool,
+}
+
+#[derive(Deserialize)]
+struct TreeFile {
+    path: String,
+}
+
+#[derive(Serialize)]
+struct Failure {
+    path: String,
+    code: String,
+    message: String,
+}
+
+#[derive(Serialize)]
+struct Job {
+    id: String,
+    source_path: String,
+    status: String,
+    total: i64,
+    processed: i64,
+    imported: i64,
+    failed: i64,
+    skipped_links: i64,
+    error: Option<String>,
+    created_at: String,
+    updated_at: String,
+    failures: Vec<Failure>,
+    failures_truncated: bool,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/import-jobs", post(start).get(list))
+        .route("/api/v1/import-jobs/{id}", get(read))
+}
+
+fn db_error(error: rusqlite::Error) -> ApiError {
+    ApiError::internal(format!("取り込みジョブの DB 操作に失敗しました: {error}"))
+}
+
+fn job(conn: &rusqlite::Connection, id: &str) -> Result<Job, ApiError> {
+    let mut job = conn.query_row(
+        "SELECT id, source_path, status, total, processed, imported, failed, skipped_links, error, created_at, updated_at
+         FROM import_jobs WHERE id = ?1",
+        [id],
+        |row| Ok(Job {
+            id: row.get(0)?, source_path: row.get(1)?, status: row.get(2)?,
+            total: row.get(3)?, processed: row.get(4)?, imported: row.get(5)?,
+            failed: row.get(6)?, skipped_links: row.get(7)?, error: row.get(8)?,
+            created_at: row.get(9)?, updated_at: row.get(10)?,
+            failures: Vec::new(), failures_truncated: false,
+        }),
+    ).optional().map_err(db_error)?
+        .ok_or_else(|| ApiError::not_found("取り込みジョブが見つかりません"))?;
+    let mut statement = conn.prepare(
+        "SELECT source_path, code, message FROM import_job_failures WHERE job_id = ?1 ORDER BY rowid LIMIT 100"
+    ).map_err(db_error)?;
+    job.failures = statement
+        .query_map([id], |row| {
+            Ok(Failure {
+                path: row.get(0)?,
+                code: row.get(1)?,
+                message: row.get(2)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_error)?;
+    job.failures_truncated = job.failed > job.failures.len() as i64;
+    Ok(job)
+}
+
+async fn start(
+    State(state): State<AppState>,
+    Json(request): Json<StartRequest>,
+) -> Result<(StatusCode, Json<Job>), ApiError> {
+    let source_path = if request.path.is_empty() {
+        String::new()
+    } else {
+        api::normalize_source_path(&request.path)?
+    };
+    let db_path = state.database_path.clone();
+    let folder = source_path.clone();
+    let id = uuid::Uuid::new_v4().to_string();
+    let job_id = id.clone();
+    let initial = tokio::task::spawn_blocking(move || {
+        let conn = database::open(&db_path)?;
+        conn.execute(
+            "INSERT INTO import_jobs(id, source_path, status) VALUES (?1, ?2, 'queued')",
+            params![job_id, folder],
+        )
+        .map_err(|e| {
+            if matches!(&e, rusqlite::Error::SqliteFailure(code, _) if code.extended_code == 2067) {
+                ApiError::new(
+                    StatusCode::CONFLICT,
+                    "import_job_active",
+                    "別の取り込みジョブが実行中です",
+                )
+            } else {
+                db_error(e)
+            }
+        })?;
+        job(&conn, &job_id)
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("ジョブ作成が中断されました: {e}")))??;
+    tokio::spawn(async move {
+        if let Err(error) = run(&state, &id, &source_path).await {
+            eprintln!("取り込みジョブ {id}: {}", error.message());
+            if let Ok(conn) = database::open(&state.database_path) {
+                let _ = conn.execute(
+                    "UPDATE import_jobs SET status = 'failed', error = ?2, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+                    params![id, error.message()],
+                );
+            }
+        }
+    });
+    Ok((StatusCode::ACCEPTED, Json(initial)))
+}
+
+async fn list(State(state): State<AppState>) -> Result<Json<Vec<Job>>, ApiError> {
+    let path = state.database_path.clone();
+    let jobs = tokio::task::spawn_blocking(move || {
+        let conn = database::open(&path)?;
+        let mut stmt = conn
+            .prepare("SELECT id FROM import_jobs ORDER BY rowid DESC LIMIT 100")
+            .map_err(db_error)?;
+        let ids = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(db_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_error)?;
+        ids.iter()
+            .map(|id| job(&conn, id))
+            .collect::<Result<Vec<_>, _>>()
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("ジョブ一覧の取得が中断されました: {e}")))??;
+    Ok(Json(jobs))
+}
+
+async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Job>, ApiError> {
+    let path = state.database_path.clone();
+    let value = tokio::task::spawn_blocking(move || job(&database::open(&path)?, &id))
+        .await
+        .map_err(|e| ApiError::internal(format!("ジョブ取得が中断されました: {e}")))??;
+    Ok(Json(value))
+}
+
+fn audio_path(path: &str) -> bool {
+    let ext = path
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    matches!(
+        ext.as_deref(),
+        Some(
+            "mp3"
+                | "flac"
+                | "m4a"
+                | "mp4"
+                | "aac"
+                | "wav"
+                | "aiff"
+                | "aif"
+                | "ogg"
+                | "opus"
+                | "ape"
+                | "mpc"
+                | "wv"
+                | "spx"
+        )
+    )
+}
+
+async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
+    let conn = database::open(&state.database_path)?;
+    conn.execute(
+        "UPDATE import_jobs SET status = 'running', updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+        [id],
+    )
+    .map_err(db_error)?;
+    drop(conn);
+    let mut response = state
+        .http
+        .get(format!(
+            "{}/api/v1/tree",
+            state.qi_drive_url.trim_end_matches('/')
+        ))
+        .timeout(std::time::Duration::from_secs(30))
+        .query(&[("path", folder)])
+        .send()
+        .await
+        .map_err(|e| {
+            ApiError::bad_gateway(
+                "qi_drive_unreachable",
+                format!("Qi Drive に接続できません: {e}"),
+            )
+        })?;
+    if !response.status().is_success() {
+        return Err(ApiError::bad_gateway(
+            "qi_drive_tree_failed",
+            format!(
+                "Qi Drive の一覧取得に失敗しました（HTTP {}）",
+                response.status()
+            ),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        ApiError::bad_gateway("qi_drive_tree_failed", format!("一覧を読み取れません: {e}"))
+    })? {
+        if bytes.len().saturating_add(chunk.len()) > 32 * 1024 * 1024 {
+            return Err(ApiError::bad_gateway(
+                "qi_drive_tree_too_large",
+                "Qi Drive の一覧が大きすぎます。小さいフォルダを指定してください",
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let tree: Tree = serde_json::from_slice(&bytes).map_err(|e| {
+        ApiError::bad_gateway(
+            "qi_drive_tree_invalid",
+            format!("一覧の形式が不正です: {e}"),
+        )
+    })?;
+    if tree.truncated {
+        return Err(ApiError::bad_gateway(
+            "qi_drive_tree_truncated",
+            "Qi Drive の一覧が上限を超えました。小さいフォルダを指定してください",
+        ));
+    }
+    let files: Vec<String> = tree
+        .files
+        .into_iter()
+        .filter(|file| audio_path(&file.path))
+        .map(|file| {
+            if folder.is_empty() {
+                file.path
+            } else {
+                format!("{folder}/{}", file.path)
+            }
+        })
+        .collect();
+    let conn = database::open(&state.database_path)?;
+    conn.execute("UPDATE import_jobs SET total = ?2, skipped_links = ?3, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+        params![id, files.len() as i64, tree.links.len() as i64]).map_err(db_error)?;
+    drop(conn);
+    for path in files {
+        let result = match api::normalize_source_path(&path) {
+            Ok(path) => api::import_source_path(state.clone(), path, None).await,
+            Err(error) => Err(error),
+        };
+        let mut conn = database::open(&state.database_path)?;
+        let tx = conn.transaction().map_err(db_error)?;
+        match result {
+            Ok(_) => {
+                tx.execute("UPDATE import_jobs SET processed = processed + 1, imported = imported + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]).map_err(db_error)?;
+            }
+            Err(error) => {
+                tx.execute("INSERT INTO import_job_failures(job_id, source_path, code, message) VALUES (?1, ?2, ?3, ?4)",
+                    params![id, path, error.code(), error.message()]).map_err(db_error)?;
+                tx.execute("UPDATE import_jobs SET processed = processed + 1, failed = failed + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]).map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)?;
+    }
+    database::open(&state.database_path)?.execute(
+        "UPDATE import_jobs SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?1", [id]
+    ).map_err(db_error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn folder_job_reports_success_failure_and_restart() {
+        let upstream = Router::new()
+            .route(
+                "/api/v1/tree",
+                get(|| async {
+                    Json(serde_json::json!({
+                        "files": [{"path":"song.wav"}, {"path":"bad.mp3"}, {"path":"note.txt"}],
+                        "links": ["linked-folder"], "truncated": false
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/content",
+                get(
+                    |axum::extract::Query(query): axum::extract::Query<
+                        std::collections::HashMap<String, String>,
+                    >| async move {
+                        if query
+                            .get("path")
+                            .is_some_and(|path| path.ends_with("bad.mp3"))
+                        {
+                            return vec![1, 2, 3];
+                        }
+                        let mut wav = vec![0u8; 16044];
+                        wav[0..4].copy_from_slice(b"RIFF");
+                        wav[4..8].copy_from_slice(&(16036u32).to_le_bytes());
+                        wav[8..16].copy_from_slice(b"WAVEfmt ");
+                        wav[16..20].copy_from_slice(&16u32.to_le_bytes());
+                        wav[20..22].copy_from_slice(&1u16.to_le_bytes());
+                        wav[22..24].copy_from_slice(&1u16.to_le_bytes());
+                        wav[24..28].copy_from_slice(&8000u32.to_le_bytes());
+                        wav[28..32].copy_from_slice(&16000u32.to_le_bytes());
+                        wav[32..34].copy_from_slice(&2u16.to_le_bytes());
+                        wav[34..36].copy_from_slice(&16u16.to_le_bytes());
+                        wav[36..40].copy_from_slice(b"data");
+                        wav[40..44].copy_from_slice(&16000u32.to_le_bytes());
+                        wav
+                    },
+                ),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let upstream_task =
+            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db.clone()),
+            qi_drive_url: Arc::from(format!("http://{address}")),
+            http: reqwest::Client::new(),
+        };
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO import_jobs(id, source_path, status) VALUES ('job', 'album', 'queued')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let conflict = start(
+            State(state.clone()),
+            Json(StartRequest {
+                path: String::new(),
+            }),
+        )
+        .await
+        .err()
+        .expect("active job must block a second job");
+        assert_eq!(conflict.status(), StatusCode::CONFLICT);
+        run(&state, "job", "album").await.unwrap();
+        let conn = database::open(&db).unwrap();
+        let result = job(&conn, "job").unwrap();
+        assert_eq!(result.status, "completed");
+        assert_eq!(
+            (
+                result.total,
+                result.processed,
+                result.imported,
+                result.failed,
+                result.skipped_links
+            ),
+            (2, 2, 1, 1, 1)
+        );
+        assert_eq!(result.failures[0].path, "album/bad.mp3");
+        assert_eq!(database::list(&db, None, 10, 0).unwrap().1, 1);
+        conn.execute(
+            "INSERT INTO import_jobs(id, source_path, status) VALUES ('pending', '', 'running')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        database::initialize(&db).unwrap();
+        let result = job(&database::open(&db).unwrap(), "pending").unwrap();
+        assert_eq!(result.status, "interrupted");
+        upstream_task.abort();
+    }
+}

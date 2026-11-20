@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .merge(crate::playlists::router())
         .merge(crate::history::router())
+        .merge(crate::imports::router())
         .with_state(state)
 }
 
@@ -248,7 +249,7 @@ async fn relink_track(
     ))
 }
 
-async fn import_source_path(
+pub(crate) async fn import_source_path(
     state: AppState,
     source_path: String,
     expected: Option<(String, String)>,
@@ -268,6 +269,7 @@ async fn import_source_path(
     let mut response = state
         .http
         .get(content_url)
+        .timeout(std::time::Duration::from_secs(600))
         .query(&[("path", source_path.as_str())])
         .send()
         .await
@@ -559,7 +561,7 @@ async fn remove_track(
     }
 }
 
-fn normalize_source_path(path: &str) -> Result<String, ApiError> {
+pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
     if path.trim().is_empty()
         || path.contains('\\')
         || path

@@ -13,6 +13,7 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 登録曲の一覧・検索・ページングと個別情報を返す。
 - 登録済み曲のタグを読み直す。
 - 複数曲をまとめて取り込み、曲ごとの成功・失敗を返す。
+- フォルダを再帰的に取り込むジョブを起動し、進捗と失敗を確認する。
 - Qi Drive の音声を HTTP ストリームでクライアントへ中継する。
 - 再生と再スキャンで Qi Drive の 404 を検出し、参照切れを記録する。
 - 移動先を指定して曲 ID を保ちながら参照先を更新する。
@@ -165,6 +166,20 @@ Request:
 
 Response は `items` の各要素に `path` と、成功時は `track`、失敗時は `error`（HTTP status、code、message）を返す。全体には成功件数 `imported` と失敗件数 `failed` を含む。個別項目の失敗があっても全体の HTTP status は 200。
 
+### フォルダ取り込みジョブ
+
+| API | 操作 |
+|---|---|
+| `POST /api/v1/import-jobs` | `{"path":"Music/Album"}` で開始。空文字または省略で Qi Drive のルート |
+| `GET /api/v1/import-jobs` | 最新100件を取得 |
+| `GET /api/v1/import-jobs/{id}` | 進捗と失敗を取得 |
+
+開始時に 202 とジョブを返す。同時に実行できるジョブは1件で、実行中に別のジョブを作ろうとすると 409 `import_job_active`。Qi Drive の tree API で下位フォルダも一覧し、対応拡張子のファイルを順番に登録する。拡張子で候補を絞り、解析に失敗したファイルは失敗として記録する。既に登録済みのパスはタグを再読み込みする。
+
+ジョブの `status` は `queued`、`running`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。Qi Drive の一覧が上限で切られた場合、一覧が32 MiBを超える場合、または一覧取得に失敗した場合はジョブ自体を `failed` にする。
+
+ジョブと結果は SQLite に保存する。サーバーの再起動時に実行中だったジョブは `interrupted` と表示する。再開・取り消し API は未実装。同じフォルダを再度指定すれば登録済み曲を含めて再走査できる。サーバーは同じ DB を使って1プロセスで起動する。
+
 ### `POST /api/v1/library/tracks/{id}/rescan`
 
 登録済み ID の `source_path` を使って Qi Drive から読み直し、タグと音声情報を更新する。曲が登録されていない、または Qi Drive 側にない場合はエラー。
@@ -242,7 +257,8 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 1: 参照切れフラグとジャケット用の列を追加して version 2 にする。
 - version 2: プレイリスト用のテーブルを追加して version 3 にする。
 - version 3: 再生履歴のテーブルを追加して version 4 にする。
-- version 4: そのまま起動する。
+- version 4: フォルダ取り込みジョブと失敗記録を追加して version 5 にする。
+- version 5: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
