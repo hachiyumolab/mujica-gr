@@ -23,17 +23,14 @@
 
 ```
 [Desktop / Android / iOS] --- Mujica API ---> [Linux Mujica Server] ---> [SQLite カタログ]
-          |                                           |
-          +-- Desktop のファイル選択は Qi Drive API   +-- 音声の取得・中継
-                                                         |
-                                                         v
-                                                    [Qi Drive API]
-                                                         |
-                                                         v
-                                                   [音声ファイル]
+                                                      |
+                                                      +-- フォルダ一覧・音声の取得
+                                                      |
+                                                      v
+                                                [Qi Drive API] ---> [音声ファイル]
 ```
 
-- **Desktop の画面**（`apps/desktop/src/screens/*.tsx`）は Tauri コマンドを通じ、Qi Drive の閲覧と Mujica API の登録操作を行う予定。現時点では API 連携未実装。
+- **Desktop の画面**（`apps/desktop/src/screens/*.tsx`）は Tauri コマンドを通じ、Mujica API で接続確認、Qi Drive の閲覧、曲の登録・一覧・登録解除を行う。音声とジャケットは、プレーヤーと画像要素から Mujica の配信 URL を参照する。
 - **Mujica API**（`server/`）はカタログの追加・取得・登録解除を行う。Qi Drive 上のファイルを変更・削除しない。
 - **Qi Drive API** は音声本体の保存元。再生時は Mujica API が Qi Drive から取得してクライアントへ中継する。
 
@@ -59,7 +56,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 
 ## 4. UI設計（アプリシェル）
 
-- **サイドバー**：ナビ項目＋新規作成ボタン＋アカウント欄。
+- **サイドバー**：ライブラリ・Qi Drive・取り込み状況・接続設定のナビ項目と「曲を追加」ボタン。
 - **レスポンシブ3段階**：
   - 広い（≥1024px）＝全開サイドバー
   - 中間（640〜1023px）＝アイコンだけのレール（クリックで一時展開）
@@ -85,11 +82,12 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 音楽本体は Qi Drive（自宅サーバー）に置いたままにし、このアプリは再生する側に徹する。
 
 - 接続：Tailscale 内のアドレスに対して、Qi Drive の HTTP API を使う。
-- Desktop の登録操作では Qi Drive の一覧 API を使い、選択したファイルを読み取り専用で扱う。
+- Desktop の登録操作では Mujica が中継する Qi Drive の一覧 API を使い、選択したファイルを読み取り専用で扱う。
 - Qi Drive の `GET /api/v1/media` は長さ・コーデック等の技術情報を返すが、曲名・アーティスト等のタグは返さない。
 - 初期実装では Mujica サーバーが Qi Drive の `GET /api/v1/content` から一時領域へストリーミングし、Lofty でタグを読み取る。解析後に一時ファイルを破棄し、カタログにはタグ情報と相対パスだけを保存する。
 - 音声は Qi Drive から Mujica API を通じてストリーミングする。Qi Drive が Range を無視した場合、Mujica が単一範囲を切り出す。上流の転送量を減らすには Qi Drive 側の Range 対応が必要。
 - ファイルの登録解除では Qi Drive API の削除操作を呼ばない。
+- フォルダの取り込みは共有サーバーで実行する。Desktop は「取り込み状況」を開いている間だけ読み取りを繰り返し、操作前の古い応答で最新の状態を上書きしない。ウィンドウを閉じたあとも、同じサーバーの履歴から状況を確認できる。
 
 ### 初期カタログ API
 
@@ -115,7 +113,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 
 Mujica API は `MUJICA_BIND` で指定したアドレスに bind する。既定値は `127.0.0.1:3920`。別端末から使う場合は Linux ホストの Tailscale IP に bind する。初期実装は個人用 tailnet 内に限定し、アプリ独自のユーザー認証を持たない。
 
-Desktop で Qi Drive のファイル・フォルダを閲覧する接続先と、Mujica サーバーから Qi Drive の音声を読む接続先を設定する。初期バックエンドは Qi Drive を 1 台だけ環境変数 `QI_DRIVE_URL` で指定する。
+Desktop の接続設定は Mujica API の URL 一つ。Qi Drive の閲覧と音声の取得先は、Mujica サーバーで環境変数 `QI_DRIVE_URL` に指定する。
 - Even G2 / R1 の操作は、接続中の Android / iOS アプリから受け取り、再生・停止・曲送りなどを実行する。SDK の利用条件と必要な操作 API は各ネイティブ実装時に確認する。
 - iOS のバックグラウンド再生・ロック画面操作と Android のバックグラウンド再生は、それぞれの OS のネイティブ再生機能で実装・実機検証する。
 
@@ -129,8 +127,8 @@ Desktop で Qi Drive のファイル・フォルダを閲覧する接続先と�
 
 | 領域 | 状況 |
 |---|---|
-| Linux backend | カタログ、プレイリスト、再生履歴、タグ読取、音声中継を実装。Windows のローカル Qi Drive と結合確認済み。Linux ホストでの確認は未実施 |
-| Desktop | Tauri の既存 UI はある。Qi Drive の選択、Mujica API 登録、ライブラリ再生は未接続 |
+| Linux backend | カタログ、プレイリスト、再生履歴、タグ読取、音声中継を実装。Mac の一時カタログでテスト音源の登録・中継・範囲取得・登録解除を確認済み。skyrocket に配置し、Mac から Tailscale 経由で Mujica の稼働・Qi Drive の一覧・新規カタログの取得を確認済み |
+| Desktop | 接続設定、Qi Drive の閲覧・単曲登録、曲一覧・検索・登録解除、再生操作を実装。デモでブラウザー操作を確認済み。Linux ホスト上の Mujica と実音源での通し確認は未実施 |
 | Android / iOS | 配置先と README のみ。ネイティブプロジェクト未作成 |
 | Range | Mujica が単一範囲の代替処理を実装。Qi Drive 側の直接対応と実機再生は未確認 |
 | 認証 | 未実装。tailnet 内利用を前提とする |

@@ -1,0 +1,16 @@
+services:
+  mujica:
+    image: mujica-server:local
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    environment:
+      QI_DRIVE_URL: ${QI_DRIVE_URL:?Set the Qi Drive URL}
+    ports:
+      - "${MUJICA_TAILSCALE_IP:?Set the server Tailscale IPv4}:3920:3920"
+    volumes:
+      - catalog:/data
+    restart: unless-stopped
+
+volumes:
+  catalog:

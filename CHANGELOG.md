@@ -25,6 +25,10 @@
 - 要件定義の初版（`docs/requirements.md`）を記入。当時の初期案は Mac のストリーミング再生を MVP とし、iPhone と EvenG2 操作を後続に置いていた（現在の要件は本履歴より後の更新を反映）。
 
 ### 追加
+- Desktop の曲一覧に「曲のファイル」を追加。タグの読み直し、同名ファイルの検索、移動・改名後の参照先の修復に対応。
+- Desktop の Qi Drive 画面にフォルダ一括取り込みを追加。進捗、履歴、停止・再開、失敗分の再試行に対応。
+- Desktop に接続テスト、Qi Drive の閲覧と単曲登録、曲の検索・登録解除、下部プレーヤー、デモモードを追加。
+- Linux で Mujica を起動するための Compose 設定を追加。カタログは専用ボリュームに保存し、API はホストの Tailscale IP で公開する。
 - アプリシェルUI（サイドバー・レスポンシブ・ライト/ダークテーマ）。
 - デザインシステム（初期配置は `src/index.css`。現在は `apps/desktop/src/index.css`。仕様は `docs/design.md`、見本は `docs/styleguide.html`）。
 - 学習用ドキュメント（`docs/glossary.md`）と、要件/設計の穴埋めテンプレ。
