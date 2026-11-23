@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { demoAudio } from "./demo";
-import { formatTime, mediaUrl } from "./mujica";
+import { formatTime, mediaUrl, messageFor } from "./mujica";
+import { recordPlayback } from "./history";
+import type { PlayedTrack } from "./history";
 import type { Track } from "./mujica";
 
 export function usePlayback(url: string, demo: boolean) {
   const audio = useRef<HTMLAudioElement>(null);
   const objectUrl = useRef<string | undefined>(undefined);
   const playAttempt = useRef(0);
+  const pendingHistory = useRef<Track | undefined>(undefined);
+  const historySession = useRef(0);
+  const historyWrites = useRef(Promise.resolve());
+  const [latestHistory, setLatestHistory] = useState<PlayedTrack>();
+  const [historyError, setHistoryError] = useState("");
   const selection = useRef({ queue: [] as Track[], index: -1 });
   const [{ queue, index }, setSelection] = useState(selection.current);
   const [playing, setPlaying] = useState(false);
@@ -23,7 +30,25 @@ export function usePlayback(url: string, demo: boolean) {
   function play(element: HTMLAudioElement) {
     const attempt = ++playAttempt.current;
     setError("");
-    void element.play().catch((failure: unknown) => {
+    void element.play().then(() => {
+      if (attempt !== playAttempt.current || !pendingHistory.current) return;
+      const started = pendingHistory.current;
+      pendingHistory.current = undefined;
+      if (demo) return;
+      const session = historySession.current;
+      // 再生が始まってから記録し、素早く曲を切り替えてもサーバーへの記録順を守る。
+      historyWrites.current = historyWrites.current.then(async () => {
+        try {
+          const entry = await recordPlayback(url, started);
+          if (historySession.current === session) {
+            setLatestHistory(entry);
+            setHistoryError("");
+          }
+        } catch (reason) {
+          if (historySession.current === session) setHistoryError(messageFor(reason));
+        }
+      });
+    }).catch((failure: unknown) => {
       if (attempt !== playAttempt.current) return;
       if (failure instanceof DOMException && failure.name === "AbortError") return;
       setError("曲を再生できませんでした。接続と音声形式を確認してください。");
@@ -49,11 +74,19 @@ export function usePlayback(url: string, demo: boolean) {
     selection.current = { queue: tracks, index: position };
     setSelection(selection.current);
     setSeconds(0);
+    pendingHistory.current = next;
     play(element);
   }
 
-  function reset() {
+  function reset(clearHistoryState = true) {
     playAttempt.current++;
+    pendingHistory.current = undefined;
+    if (clearHistoryState) {
+      historySession.current++;
+      historyWrites.current = Promise.resolve();
+      setLatestHistory(undefined);
+      setHistoryError("");
+    }
     const element = audio.current;
     element?.pause();
     element?.removeAttribute("src");
@@ -71,7 +104,7 @@ export function usePlayback(url: string, demo: boolean) {
   function toggle() {
     const element = audio.current;
     if (!track || !element) return;
-    if (element.error) start(queue, index);
+    if (element.error || element.ended) start(queue, index);
     else if (element.paused) play(element);
     else element.pause();
   }
@@ -83,6 +116,7 @@ export function usePlayback(url: string, demo: boolean) {
     if (selected?.id === updated.id && selected.source_path !== updated.source_path && audio.current) {
       // 同じ曲IDでも音声本体が変わるため、古いバッファを破棄する。
       playAttempt.current++;
+      pendingHistory.current = updated;
       audio.current.pause();
       audio.current.src = mediaUrl(url, updated, "audio");
       audio.current.load();
@@ -101,15 +135,14 @@ export function usePlayback(url: string, demo: boolean) {
   function forgetTrack(id: string) {
     // APIの応答を待つ間に次の曲へ進むことがあるので、操作時点のキューを読む。
     const current = selection.current;
-    const position = current.queue.findIndex((entry) => entry.id === id);
-    if (position === -1) return;
-    if (position === current.index) {
-      reset();
+    if (!current.queue.some((entry) => entry.id === id)) return;
+    if (current.queue[current.index]?.id === id) {
+      reset(false);
       return;
     }
     selection.current = {
       queue: current.queue.filter((entry) => entry.id !== id),
-      index: position < current.index ? current.index - 1 : current.index,
+      index: current.queue.slice(0, current.index).filter((entry) => entry.id !== id).length,
     };
     setSelection(selection.current);
   }
@@ -132,7 +165,7 @@ export function usePlayback(url: string, demo: boolean) {
   }
 
   return {
-    audio, track, playing, seconds, duration, volume, error,
+    audio, track, playing, seconds, duration, volume, error, latestHistory, historyError,
     hasNext: index >= 0 && index + 1 < queue.length,
     start, reset, toggle, syncTime, seek, changeVolume, setPlaying, forgetTrack, updateTrack,
     previous: () => start(queue, Math.max(index - 1, 0)),

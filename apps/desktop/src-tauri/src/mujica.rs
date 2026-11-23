@@ -8,18 +8,67 @@ use serde_json::{json, Value};
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Operation {
     Health,
-    Tracks { query: String, offset: u64 },
-    Files { path: String, quick: bool },
-    Import { path: String },
-    Remove { id: String },
-    GetTrack { id: String },
-    Candidates { id: String },
-    Rescan { id: String },
-    Relink { id: String, path: String },
+    Tracks {
+        query: String,
+        offset: u64,
+    },
+    Files {
+        path: String,
+        quick: bool,
+    },
+    Import {
+        path: String,
+    },
+    Remove {
+        id: String,
+    },
+    GetTrack {
+        id: String,
+    },
+    Candidates {
+        id: String,
+    },
+    Rescan {
+        id: String,
+    },
+    Relink {
+        id: String,
+        path: String,
+    },
+    ListHistory {
+        limit: u32,
+        before_id: Option<i64>,
+    },
+    RecordHistory {
+        track_id: String,
+    },
+    ListPlaylists,
+    CreatePlaylist {
+        name: String,
+    },
+    RenamePlaylist {
+        id: String,
+        name: String,
+    },
+    RemovePlaylist {
+        id: String,
+    },
+    ReplacePlaylistTracks {
+        id: String,
+        track_ids: Vec<String>,
+        expected_track_ids: Vec<String>,
+    },
     ListImportJobs,
-    ReadImportJob { id: String },
-    StartImportJob { path: String },
-    UpdateImportJob { id: String, action: JobAction },
+    ReadImportJob {
+        id: String,
+    },
+    StartImportJob {
+        path: String,
+    },
+    UpdateImportJob {
+        id: String,
+        action: JobAction,
+    },
 }
 
 #[derive(Deserialize)]
@@ -30,26 +79,16 @@ pub enum JobAction {
     RetryFailures,
 }
 
-fn job_path(id: &str) -> Result<String, String> {
+// 操作ごとに許可した経路へ、ひとつのIDだけを追加する。
+fn resource_path(resource: &str, id: &str) -> Result<String, String> {
     if id.is_empty()
         || !id
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
     {
-        return Err("取り込みのIDが正しくありません。".into());
+        return Err("IDの形式が正しくありません。".into());
     }
-    Ok(format!("/api/v1/import-jobs/{id}"))
-}
-
-fn track_path(id: &str) -> Result<String, String> {
-    if id.is_empty()
-        || !id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    {
-        return Err("曲のIDが正しくありません。".into());
-    }
-    Ok(format!("/api/v1/library/tracks/{id}"))
+    Ok(format!("/api/v1/{resource}/{id}"))
 }
 
 pub fn http_client() -> Client {
@@ -61,14 +100,13 @@ pub fn http_client() -> Client {
         .expect("Mujica の HTTP クライアントを初期化できません")
 }
 
-// 画面から呼べる操作を、ここで定義した Mujica API に限定する。
-#[tauri::command]
-pub async fn mujica_request(
-    base_url: String,
+// ブラウザーから呼べる操作を、ここで定義した Mujica API に限定する。
+fn api_request(
+    client: &Client,
+    base_url: &str,
     operation: Operation,
-    client: tauri::State<'_, Client>,
-) -> Result<Value, String> {
-    let mut url = Url::parse(&base_url).map_err(|_| "サーバーのURLを確認してください。")?;
+) -> Result<reqwest::RequestBuilder, String> {
+    let mut url = Url::parse(base_url).map_err(|_| "サーバーのURLを確認してください。")?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
         || !url.username().is_empty()
@@ -111,34 +149,77 @@ pub async fn mujica_request(
                 .json(&json!({ "path": path }))
         }
         Operation::Remove { id } => {
-            url.set_path(&track_path(&id)?);
+            url.set_path(&resource_path("library/tracks", &id)?);
             client.delete(url)
         }
         Operation::GetTrack { id } => {
-            url.set_path(&track_path(&id)?);
+            url.set_path(&resource_path("library/tracks", &id)?);
             client.get(url)
         }
         Operation::Candidates { id } => {
-            url.set_path(&format!("{}/relink-candidates", track_path(&id)?));
+            url.set_path(&format!(
+                "{}/relink-candidates",
+                resource_path("library/tracks", &id)?
+            ));
             client.get(url)
         }
         Operation::Rescan { id } => {
-            url.set_path(&format!("{}/rescan", track_path(&id)?));
+            url.set_path(&format!("{}/rescan", resource_path("library/tracks", &id)?));
             client.post(url).timeout(Duration::from_secs(620))
         }
         Operation::Relink { id, path } => {
-            url.set_path(&format!("{}/relink", track_path(&id)?));
+            url.set_path(&format!("{}/relink", resource_path("library/tracks", &id)?));
             client
                 .post(url)
                 .timeout(Duration::from_secs(620))
                 .json(&json!({ "path": path }))
+        }
+        Operation::ListHistory { limit, before_id } => {
+            url.set_path("/api/v1/history");
+            url.query_pairs_mut()
+                .append_pair("limit", &limit.to_string());
+            if let Some(id) = before_id {
+                url.query_pairs_mut()
+                    .append_pair("before_id", &id.to_string());
+            }
+            client.get(url)
+        }
+        Operation::RecordHistory { track_id } => {
+            url.set_path("/api/v1/history");
+            client.post(url).json(&json!({ "track_id": track_id }))
+        }
+        Operation::ListPlaylists => {
+            url.set_path("/api/v1/playlists");
+            client.get(url)
+        }
+        Operation::CreatePlaylist { name } => {
+            url.set_path("/api/v1/playlists");
+            client.post(url).json(&json!({ "name": name }))
+        }
+        Operation::RenamePlaylist { id, name } => {
+            url.set_path(&resource_path("playlists", &id)?);
+            client.patch(url).json(&json!({ "name": name }))
+        }
+        Operation::RemovePlaylist { id } => {
+            url.set_path(&resource_path("playlists", &id)?);
+            client.delete(url)
+        }
+        Operation::ReplacePlaylistTracks {
+            id,
+            track_ids,
+            expected_track_ids,
+        } => {
+            url.set_path(&format!("{}/tracks", resource_path("playlists", &id)?));
+            client
+                .put(url)
+                .json(&json!({ "track_ids": track_ids, "expected_track_ids": expected_track_ids }))
         }
         Operation::ListImportJobs => {
             url.set_path("/api/v1/import-jobs");
             client.get(url).timeout(Duration::from_secs(10))
         }
         Operation::ReadImportJob { id } => {
-            url.set_path(&job_path(&id)?);
+            url.set_path(&resource_path("import-jobs", &id)?);
             client.get(url).timeout(Duration::from_secs(10))
         }
         Operation::StartImportJob { path } => {
@@ -154,10 +235,20 @@ pub async fn mujica_request(
                 JobAction::Resume => "resume",
                 JobAction::RetryFailures => "retry-failures",
             };
-            url.set_path(&format!("{}/{suffix}", job_path(&id)?));
+            url.set_path(&format!("{}/{suffix}", resource_path("import-jobs", &id)?));
             client.post(url).timeout(Duration::from_secs(15))
         }
     };
+    Ok(request)
+}
+
+#[tauri::command]
+pub async fn mujica_request(
+    base_url: String,
+    operation: Operation,
+    client: tauri::State<'_, Client>,
+) -> Result<Value, String> {
+    let request = api_request(&client, &base_url, operation)?;
     let response = request.send().await.map_err(|error| {
         if error.is_timeout() {
             "サーバーからの応答がタイムアウトしました。"
@@ -179,4 +270,41 @@ pub async fn mujica_request(
         );
     }
     body.map_err(|_| "サーバーの応答形式が正しくありません。".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 画面と同じ JSON から、日時ページと曲順更新の実際の HTTP リクエストを組み立てる。
+    #[test]
+    fn history_and_playlist_operations_use_the_api_contract() {
+        let client = http_client();
+        let request = |operation| {
+            let operation = serde_json::from_value(operation).unwrap();
+            api_request(&client, "http://localhost:3920", operation)
+                .unwrap()
+                .build()
+                .unwrap()
+        };
+        let history = request(json!({ "type": "list_history", "limit": 20, "before_id": 103 }));
+        assert_eq!(history.method(), reqwest::Method::GET);
+        assert_eq!(
+            history.url().as_str(),
+            "http://localhost:3920/api/v1/history?limit=20&before_id=103"
+        );
+        let first = request(json!({ "type": "list_history", "limit": 20 }));
+        assert_eq!(first.url().query(), Some("limit=20"));
+
+        let change = request(json!({ "type": "replace_playlist_tracks", "id": "summer-1",
+            "track_ids": ["b", "a", "a"], "expected_track_ids": ["a", "b"] }));
+        assert_eq!(change.method(), reqwest::Method::PUT);
+        assert_eq!(change.url().path(), "/api/v1/playlists/summer-1/tracks");
+        let payload: Value =
+            serde_json::from_slice(change.body().unwrap().as_bytes().unwrap()).unwrap();
+        assert_eq!(
+            payload,
+            json!({ "track_ids": ["b", "a", "a"], "expected_track_ids": ["a", "b"] })
+        );
+    }
 }
