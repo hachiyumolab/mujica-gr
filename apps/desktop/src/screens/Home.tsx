@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatTime, listTracks, mediaUrl, messageFor } from "../mujica";
 import type { Track } from "../mujica";
 import { TrackFile } from "./TrackFile";
+import type { LibraryCursor } from "../Player";
 
 type Props = {
   url: string;
@@ -9,7 +10,7 @@ type Props = {
   demoLibrary: Track[];
   activeId: string | undefined;
   playing: boolean;
-  onPlay: (tracks: Track[], index: number) => void;
+  onPlay: (tracks: Track[], index: number, cursor?: LibraryCursor) => void;
   onAdd: () => void;
   onUpdated: (track: Track) => void;
   onRemove: (track: Track) => Promise<void>;
@@ -61,6 +62,11 @@ export function Home({ url, demo, demoLibrary, activeId, playing, onPlay, onAdd,
     : current?.items ?? [];
   const total = demo ? tracks.length : current?.total ?? 0;
   const loading = !demo && !failure && current?.count !== extraPages;
+
+  function playFrom(index: number) {
+    const more = !demo && pageSize > 0 && tracks.length < total;
+    onPlay(tracks, index, more ? { query: term, offset: tracks.length } : undefined);
+  }
 
   async function confirmRemove() {
     if (!removeTarget) return;
@@ -118,13 +124,13 @@ export function Home({ url, demo, demoLibrary, activeId, playing, onPlay, onAdd,
               <tr
                 key={track.id}
                 className={track.id === activeId ? "track-row current-track" : "track-row"}
-                onClick={() => onPlay(tracks, index)}
+                onClick={() => playFrom(index)}
               >
                 <td>
                   <button
                     className="track-name"
                     aria-label={`${track.title ?? "曲名なし"}を最初から再生`}
-                    onClick={(event) => { event.stopPropagation(); onPlay(tracks, index); }}
+                    onClick={(event) => { event.stopPropagation(); playFrom(index); }}
                   >
                     {track.has_cover && !demo
                       ? <img className="track-cover" src={mediaUrl(url, track, "cover")} alt="" loading="lazy" />
