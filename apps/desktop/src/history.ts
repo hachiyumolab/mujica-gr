@@ -1,4 +1,4 @@
-import { getTrack, request } from "./mujica";
+import { lookupTracks, request } from "./mujica";
 import type { Track } from "./mujica";
 
 type HistoryEntry = {
@@ -27,13 +27,7 @@ export async function loadHistoryPage(url: string, beforeId?: number, previous: 
     if (row.track) tracks.set(row.track.id, row.track);
   }
   const missing = [...new Set(entries.map((entry) => entry.track_id))].filter((id) => !tracks.has(id));
-  for (let offset = 0; offset < missing.length; offset += 4) {
-    const batch = missing.slice(offset, offset + 4);
-    const results = await Promise.allSettled(batch.map((id) => getTrack(url, id)));
-    for (const result of results) {
-      if (result.status === "fulfilled") tracks.set(result.value.id, result.value);
-    }
-  }
+  for (const track of await lookupTracks(url, missing)) tracks.set(track.id, track);
   const rows: HistoryRow[] = entries.map((entry) => ({ ...entry, track: tracks.get(entry.track_id) }));
   return { rows, hasMore: entries.length === PAGE_SIZE };
 }

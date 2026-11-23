@@ -24,6 +24,11 @@ pub enum Operation {
     },
     GetTrack {
         id: String,
+        #[serde(default)]
+        optional: bool,
+    },
+    LookupTracks {
+        ids: Vec<String>,
     },
     Candidates {
         id: String,
@@ -152,7 +157,11 @@ fn api_request(
             url.set_path(&resource_path("library/tracks", &id)?);
             client.delete(url)
         }
-        Operation::GetTrack { id } => {
+        Operation::LookupTracks { ids } => {
+            url.set_path("/api/v1/library/tracks/lookup");
+            client.post(url).json(&json!({ "ids": ids }))
+        }
+        Operation::GetTrack { id, .. } => {
             url.set_path(&resource_path("library/tracks", &id)?);
             client.get(url)
         }
@@ -248,6 +257,8 @@ pub async fn mujica_request(
     operation: Operation,
     client: tauri::State<'_, Client>,
 ) -> Result<Value, String> {
+    let lookup = matches!(operation, Operation::LookupTracks { .. });
+    let optional_track = matches!(operation, Operation::GetTrack { optional: true, .. });
     let request = api_request(&client, &base_url, operation)?;
     let response = request.send().await.map_err(|error| {
         if error.is_timeout() {
@@ -257,7 +268,15 @@ pub async fn mujica_request(
         }
     })?;
     let status = response.status();
-    if status == reqwest::StatusCode::NO_CONTENT {
+    // 旧サーバーには一括取得の経路がない。通信エラーと区別して個別取得へ戻せるようにする。
+    if (lookup
+        && matches!(
+            status,
+            reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED
+        ))
+        || (optional_track && status == reqwest::StatusCode::NOT_FOUND)
+        || status == reqwest::StatusCode::NO_CONTENT
+    {
         return Ok(Value::Null);
     }
     let body = response.json::<Value>().await;

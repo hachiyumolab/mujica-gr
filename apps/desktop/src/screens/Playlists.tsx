@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { formatTime, getTrack, listTracks, messageFor } from "../mujica";
+import { formatTime, lookupTracks, listTracks, messageFor } from "../mujica";
 import type { Track } from "../mujica";
 import { createPlaylist, listPlaylists, removePlaylist, renamePlaylist, setPlaylistTracks } from "../playlists";
 import type { Playlist } from "../playlists";
@@ -141,7 +141,7 @@ export function Playlists({ url, demo, demoLibrary, onPlay }: Props) {
   }, [url, demo, reload]);
 
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
     setTracks(undefined);
     setTrackError("");
     if (!ids || reading) return;
@@ -149,29 +149,18 @@ export function Playlists({ url, demo, demoLibrary, onPlay }: Props) {
     async function loadTracks(trackIds: string[]) {
       const known = cache.current;
       if (demo) demoLibrary.forEach((track) => known.set(track.id, track));
-      const missing = new Set(trackIds.filter((id) => !known.has(id)));
-      if (!demo && missing.size <= 4) {
-        const few = await Promise.all([...missing].map((id) => getTrack(url, id)));
-        if (!live) return;
-        few.forEach((track) => known.set(track.id, track));
-      } else if (!demo && missing.size) {
-        let start = 0;
-        while (missing.size && live) {
-          const page = await listTracks(url, "", start);
-          if (!live) return;
-          for (const track of page.items) {
-            if (missing.delete(track.id)) known.set(track.id, track);
-          }
-          start += page.items.length;
-          if (!page.items.length || start >= page.total) break;
-        }
+      if (!demo) {
+        const missing = trackIds.filter((id) => !known.has(id));
+        const fetched = await lookupTracks(url, missing, controller.signal);
+        if (controller.signal.aborted) return;
+        fetched.forEach((track) => known.set(track.id, track));
       }
       const result = trackIds.map((id) => known.get(id));
       if (!result.every((track) => track !== undefined)) throw new Error("曲の登録が変わりました。一覧を更新してください。");
-      if (live) setTracks(result);
+      setTracks(result);
     }
-    void loadTracks(ids).catch((failure) => { if (live) setTrackError(messageFor(failure)); });
-    return () => { live = false; };
+    void loadTracks(ids).catch((failure) => { if (!controller.signal.aborted) setTrackError(messageFor(failure)); });
+    return () => controller.abort();
   }, [url, demo, demoLibrary, ids, reading]);
 
   function openDialog(next: Dialog) {

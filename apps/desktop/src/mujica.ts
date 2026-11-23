@@ -53,7 +53,9 @@ type Operation =
   | { type: "tracks"; query: string; offset: number }
   | { type: "files"; path: string; quick: boolean }
   | { type: "import"; path: string }
-  | { type: "remove" | "get_track" | "candidates" | "rescan"; id: string }
+  | { type: "remove" | "candidates" | "rescan"; id: string }
+  | { type: "get_track"; id: string; optional?: boolean }
+  | { type: "lookup_tracks"; ids: string[] }
   | { type: "relink"; id: string; path: string }
   | { type: "list_import_jobs" }
   | { type: "read_import_job"; id: string }
@@ -125,6 +127,43 @@ export type CandidateList = {
 
 export function getTrack(baseUrl: string, id: string) {
   return request<Track>(baseUrl, { type: "get_track", id });
+}
+
+// 同じ曲が何度現れても、曲情報は1回だけ取得する。曲の表示順は呼び出し元が保持する。
+export async function lookupTracks(url: string, ids: Iterable<string>, signal?: AbortSignal) {
+  const unique = [...new Set(ids)];
+  const tracks: Track[] = [];
+  for (let start = 0; start < unique.length; start += 100) {
+    signal?.throwIfAborted();
+    const batch = unique.slice(start, start + 100);
+    const response = await request<{ items: Track[] } | null>(url, { type: "lookup_tracks", ids: batch });
+    if (response === null) {
+      const remaining = unique.slice(start);
+      if (remaining.length <= 24) {
+        // 旧サーバーで少数の曲を探す場合は、ライブラリ全体の走査を避ける。
+        for (let i = 0; i < remaining.length; i += 4) {
+          signal?.throwIfAborted();
+          const items = await Promise.all(remaining.slice(i, i + 4).map((id) =>
+            request<Track | null>(url, { type: "get_track", id, optional: true })));
+          for (const item of items) if (item) tracks.push(item);
+        }
+      } else {
+        const needed = new Set(remaining);
+        let offset = 0;
+        while (needed.size) {
+          signal?.throwIfAborted();
+          const page = await listTracks(url, "", offset);
+          for (const track of page.items) if (needed.delete(track.id)) tracks.push(track);
+          offset += page.items.length;
+          if (!page.items.length || offset >= page.total) break;
+        }
+      }
+      break;
+    }
+    if (!Array.isArray(response?.items)) throw new Error("曲情報を読み取れませんでした。");
+    tracks.push(...response.items);
+  }
+  return tracks;
 }
 
 export function findCandidates(baseUrl: string, id: string) {
