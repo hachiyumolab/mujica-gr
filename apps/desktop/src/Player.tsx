@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { demoAudio } from "./demo";
 import { formatTime, listTracks, mediaUrl, messageFor } from "./mujica";
 import { recordPlayback } from "./history";
+import { useMediaSession } from "./useMediaSession";
 import type { PlayedTrack } from "./history";
 import type { Track } from "./mujica";
 
@@ -158,13 +159,28 @@ export function usePlayback(url: string, demo: boolean) {
     setError("");
   }
 
-  function toggle() {
+  function resume() {
     const element = audio.current;
-    if (!track || !element) return;
+    const current = selection.current;
+    if (!element || current.index < 0) return;
     cancelPage();
-    if (element.error || element.ended) start(queue, index, cursor);
+    if (element.error || element.ended) start(current.queue, current.index, current.cursor);
     else if (element.paused) play(element);
-    else element.pause();
+  }
+
+  function pause() {
+    cancelPage();
+    audio.current?.pause();
+  }
+
+  function toggle() {
+    if (audio.current?.paused || audio.current?.error || audio.current?.ended) resume();
+    else pause();
+  }
+
+  function previous() {
+    const current = selection.current;
+    start(current.queue, Math.max(current.index - 1, 0), current.cursor);
   }
 
   function updateTrack(updated: Track) {
@@ -228,12 +244,18 @@ export function usePlayback(url: string, demo: boolean) {
     setVolume(value);
   }
 
+  const hasNext = index >= 0 && (index + 1 < queue.length || !!cursor);
+  useMediaSession({
+    audio, track, playing, hasNext,
+    artwork: !demo && track?.has_cover ? mediaUrl(url, track, "cover") : undefined,
+    actions: { play: resume, pause, stop: () => reset(false), nexttrack: next, previoustrack: previous },
+  });
+
   return {
     audio, track, playing, seconds, duration, volume, error, latestHistory, historyError,
-    hasNext: index >= 0 && (index + 1 < queue.length || !!cursor), loadingNext,
+    hasNext, loadingNext,
     start, reset, toggle, syncTime, seek, changeVolume, setPlaying, forgetTrack, updateTrack,
-    previous: () => start(queue, Math.max(index - 1, 0), cursor),
-    next,
+    previous, next,
     onError: () => {
       if (audio.current?.getAttribute("src") && audio.current.error) {
         setPlaying(false);
