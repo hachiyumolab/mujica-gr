@@ -170,3 +170,18 @@ export function importJobAction(
 ): Promise<ImportJob> {
   return invoke<ImportJob>("mujica_import_job_action", { baseUrl, id, action });
 }
+
+// 曲を端末に保存する（オフラインで聴くため）。保存したファイルのパスを返す。
+export function downloadTrack(baseUrl: string, id: string): Promise<string> {
+  return invoke<string>("mujica_download_track", { baseUrl, id });
+}
+
+// 端末に保存済みの曲（曲 ID → ファイルのパス）。
+export function offlineFiles(): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("mujica_offline_files");
+}
+
+// 端末の保存を消す（ライブラリや Qi Drive には影響しない）。
+export function deleteOffline(id: string): Promise<void> {
+  return invoke<void>("mujica_delete_offline", { id });
+}

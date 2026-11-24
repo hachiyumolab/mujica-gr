@@ -4,6 +4,43 @@
 // Mujica API との通信（webview から直接呼ぶと CORS で弾かれるため、ここを経由する）
 mod mujica;
 
+use tauri::Manager;
+
+// 端末の保存先（アプリのデータフォルダの中の offline。オフラインで聴く曲をここに置く）
+fn offline_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("offline"))
+        .map_err(|e| format!("保存先を決められません: {e}"))
+}
+
+// 曲を端末に保存する（保存したファイルのパスを返す）
+#[tauri::command]
+async fn mujica_download_track(
+    app: tauri::AppHandle,
+    base_url: String,
+    id: String,
+) -> Result<String, String> {
+    let dir = offline_dir(&app)?;
+    let path = mujica::download_track(&base_url, &id, &dir).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+// 端末に保存済みの曲（曲 ID → ファイルのパス）
+#[tauri::command]
+fn mujica_offline_files(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let dir = offline_dir(&app)?;
+    Ok(serde_json::Value::Object(mujica::offline_files(&dir)?))
+}
+
+// 端末の保存を消す（Mujica のライブラリや Qi Drive には影響しない）
+#[tauri::command]
+fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    mujica::checked_id(&id)?;
+    let dir = offline_dir(&app)?;
+    mujica::remove_offline_files(&dir, &id)
+}
+
 // 疎通確認：Mujica API のヘルスチェック
 #[tauri::command]
 async fn mujica_health(base_url: String) -> Result<serde_json::Value, String> {
@@ -142,6 +179,9 @@ pub fn run() {
             mujica_start_import_job,
             mujica_list_import_jobs,
             mujica_import_job_action,
+            mujica_download_track,
+            mujica_offline_files,
+            mujica_delete_offline,
             mujica_register_track
         ])
         .run(tauri::generate_context!())

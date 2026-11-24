@@ -3,7 +3,14 @@
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./Library.css";
-import type { Playlist, RelinkCandidates } from "../qiDrive/client";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import {
+  deleteOffline,
+  downloadTrack,
+  offlineFiles,
+  type Playlist,
+  type RelinkCandidates,
+} from "../qiDrive/client";
 import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { demoApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -54,6 +61,7 @@ export function Library() {
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
   const [relink, setRelink] = useState<{ trackId: string; result: RelinkCandidates } | null>(null); // 移動先の候補
+  const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
   const [view, setView] = useState<"table" | "albums">("table"); // 曲の表かジャケットの一覧か
   const [albumKey, setAlbumKey] = useState<string | null>(null); // 選んだアルバム（表を絞る）
@@ -139,6 +147,11 @@ export function Library() {
     if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
   }, [playlists, targetId]);
 
+  // 開いたときに、端末に保存済みの曲を読む
+  useEffect(() => {
+    void refreshOffline();
+  }, []);
+
   // 画面を閉じたら、デモ用に作った URL を捨てる
   useEffect(() => {
     return () => {
@@ -209,6 +222,49 @@ export function Library() {
       return;
     }
     void saveTracks(plist, next, "追加しました");
+  }
+
+  // 端末に保存済みの曲を読む（Tauri の外では読めないので、空のまま）
+  async function refreshOffline() {
+    try {
+      setOffline(await offlineFiles());
+    } catch {
+      setOffline({});
+    }
+  }
+
+  // 選んだ曲を端末に保存する（オフラインで聴けるようにする）
+  async function saveOfflineSelected() {
+    if (selectedId === null || !baseUrl || busy) return;
+    const id = selectedId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await downloadTrack(baseUrl, id);
+      await refreshOffline();
+      setNotice("端末に保存しました（通信がなくても聴けます）");
+    } catch (e) {
+      setNotice(`保存できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 選んだ曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
+  async function dropOfflineSelected() {
+    if (selectedId === null || busy) return;
+    const id = selectedId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteOffline(id);
+      await refreshOffline();
+      setNotice("端末の保存を消しました");
+    } catch (e) {
+      setNotice(`消せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   // 選んだ曲のタグを Qi Drive から読み直す
@@ -370,7 +426,11 @@ export function Library() {
     if (!audio) return;
     setPlayingId(id);
     setElapsed(0);
-    if (baseUrl) {
+    const local = offline[id];
+    if (local) {
+      // 端末に保存済みなら、通信せずに手元のファイルを流す
+      audio.src = convertFileSrc(local);
+    } else if (baseUrl) {
       audio.src = audioUrl(baseUrl, id);
     } else {
       // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
@@ -649,6 +709,22 @@ export function Library() {
           <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={rescanSelected}>
             タグを読み直す
           </button>
+          <button
+            type="button"
+            className="lib-create-btn"
+            disabled={busy || !baseUrl || selectedId === null || offline[selectedId ?? ""] !== undefined}
+            onClick={saveOfflineSelected}
+          >
+            端末に保存
+          </button>
+          <button
+            type="button"
+            className="lib-create-btn"
+            disabled={busy || selectedId === null || offline[selectedId ?? ""] === undefined}
+            onClick={dropOfflineSelected}
+          >
+            端末の保存を消す
+          </button>
           <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={findCandidates}>
             移動先を探す
           </button>
@@ -803,6 +879,9 @@ export function Library() {
                     >
                       <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
                       <td className="c-title">
+                        {offline[t.id] && (
+                          <span className="lib-offline" title="端末に保存済み（オフラインで聴けます）">● </span>
+                        )}
                         {t.missing && (
                           <span className="lib-missing" title="Qi Drive に見つかりません（参照切れ）">⚠ </span>
                         )}

@@ -109,7 +109,7 @@ fn checked_import_action(action: &str) -> Result<&str, String> {
 }
 
 /// 経路に入れる ID を確かめる。英数字・`-`・`_` だけを受け付け、それ以外は経路を壊すので拒否する。
-fn checked_id(id: &str) -> Result<&str, String> {
+pub(crate) fn checked_id(id: &str) -> Result<&str, String> {
     if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         Ok(id)
     } else {
@@ -221,6 +221,92 @@ pub async fn import_job_action(base: &str, id: &str, action: &str) -> Result<Val
     read_json(response).await
 }
 
+/// 音声の Content-Type から、保存するときの拡張子を決める（<audio> が再生できる形に寄せる）。
+/// 分からないものは `bin` にする（再生できないことがあるが、保存は残る）。
+pub fn extension_for(content_type: Option<&str>) -> &'static str {
+    let mime = content_type
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match mime.as_str() {
+        "audio/flac" | "audio/x-flac" => "flac",
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/mp4" | "audio/x-m4a" | "audio/aac" => "m4a",
+        "audio/ogg" => "ogg",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        _ => "bin",
+    }
+}
+
+/// 端末の保存（`dir`）から、曲 ID に対応するファイルを消す。同じ曲の古い保存（別の拡張子）も消す。
+/// 保存の途中の `.part` も対象に含める。
+pub fn remove_offline_files(dir: &std::path::Path, id: &str) -> Result<(), String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()), // 保存先が無ければ消すものも無い
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.split('.').next() == Some(id) {
+            std::fs::remove_file(entry.path()).map_err(|e| format!("保存を消せません: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// 端末に保存済みの曲（曲 ID → ファイルのパス）。途中の `.part` は含めない。
+pub fn offline_files(dir: &std::path::Path) -> Result<serde_json::Map<String, Value>, String> {
+    let mut found = serde_json::Map::new();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(found),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".part") {
+            continue;
+        }
+        if let Some(id) = name.split('.').next().filter(|s| !s.is_empty()) {
+            found.insert(id.to_string(), Value::String(entry.path().to_string_lossy().into_owned()));
+        }
+    }
+    Ok(found)
+}
+
+/// 曲の音声を端末に保存する（`GET .../audio` の中身を、`dir` に `<曲ID>.<拡張子>` として書く）。
+/// 途中で失敗しても中途半端なファイルは残らない（`.part` に書いてから名前を変える）。
+pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    let status = response.status();
+    if !status.is_success() {
+        let body: Value = response.json().await.unwrap_or(Value::Null);
+        return Err(error_message(status, &body));
+    }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let ext = extension_for(content_type.as_deref());
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("音声の読み込みに失敗しました: {e}"))?;
+
+    std::fs::create_dir_all(dir).map_err(|e| format!("保存先を作れません: {e}"))?;
+    remove_offline_files(dir, id)?;
+    let part = dir.join(format!("{id}.{ext}.part"));
+    let path = dir.join(format!("{id}.{ext}"));
+    std::fs::write(&part, &bytes).map_err(|e| format!("保存できません: {e}"))?;
+    std::fs::rename(&part, &path).map_err(|e| format!("保存を完了できません: {e}"))?;
+    Ok(path)
+}
+
 /// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
 pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/playlists/{}", checked_id(id)?);
@@ -278,6 +364,43 @@ mod tests {
         assert!(build_url("ftp://example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("", "/api/v1/health", &[]).is_err());
+    }
+
+    #[test]
+    fn audio_content_types_map_to_playable_extensions() {
+        assert_eq!(extension_for(Some("audio/flac")), "flac");
+        assert_eq!(extension_for(Some("audio/mpeg; charset=binary")), "mp3");
+        assert_eq!(extension_for(Some("AUDIO/MP4")), "m4a");
+        assert_eq!(extension_for(Some("application/octet-stream")), "bin");
+        assert_eq!(extension_for(None), "bin");
+    }
+
+    #[test]
+    fn offline_files_list_and_remove_only_the_given_track() {
+        // 端末の保存先は、テスト専用のフォルダ（プロセス ID で他と分ける）。終わったら中身と一緒に消す。
+        let dir = std::env::temp_dir().join(format!("mujica-offline-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = ["a1.mp3", "a1.flac.part", "b2.m4a", "a10.wav"];
+        for name in names {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+
+        // `.part` は一覧に出ない。曲 ID は完全一致（a1 と a10 を取り違えない）
+        let listed = offline_files(&dir).unwrap();
+        let mut ids: Vec<&str> = listed.keys().map(String::as_str).collect();
+        ids.sort();
+        assert_eq!(ids, vec!["a1", "a10", "b2"]);
+
+        remove_offline_files(&dir, "a1").unwrap();
+        let after = offline_files(&dir).unwrap();
+        assert!(!after.contains_key("a1"));
+        assert!(after.contains_key("a10"));
+        assert!(after.contains_key("b2"));
+
+        for name in ["a10.wav", "b2.m4a"] {
+            std::fs::remove_file(dir.join(name)).unwrap();
+        }
+        std::fs::remove_dir(&dir).unwrap();
     }
 
     #[test]
