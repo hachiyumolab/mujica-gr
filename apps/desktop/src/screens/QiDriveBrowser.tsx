@@ -2,7 +2,8 @@
 // Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
-import { listFolder, registerTrack, startImportJob, type FolderListing } from "../qiDrive/client";
+import { open } from "@tauri-apps/plugin-dialog";
+import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing } from "../qiDrive/client";
 import { breadcrumbs, formatSize, joinPath, parentPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 
@@ -14,6 +15,7 @@ export function QiDriveBrowser() {
   const [error, setError] = useState<string | null>(null); // 一覧の読み込みエラー
   const [notice, setNotice] = useState<string | null>(null); // 登録などの結果
   const [busy, setBusy] = useState(false); // 通信中（二重操作を防ぐ）
+  const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
 
   // 接続先か場所が変わったら、フォルダの中身を読み直す
   useEffect(() => {
@@ -33,9 +35,38 @@ export function QiDriveBrowser() {
     return () => {
       cancelled = true;
     };
-  }, [baseUrl, path]);
+  }, [baseUrl, path, reload]);
 
   // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
+  // 端末の音声ファイルを選んで、今のフォルダにアップロードする（Qi Drive に保存して登録する）
+  async function uploadHere() {
+    if (busy) return;
+    const picked = await open({
+      multiple: true,
+      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
+    });
+    if (picked === null) return;
+    const files = Array.isArray(picked) ? picked : [picked];
+    setBusy(true);
+    setNotice(null);
+    const failed: string[] = [];
+    for (const [i, file] of files.entries()) {
+      setNotice(`アップロード中（${i + 1} / ${files.length}）…`);
+      try {
+        await uploadFile(baseUrl, path, file);
+      } catch (e) {
+        failed.push(`${file}：${String(e)}`);
+      }
+    }
+    setNotice(
+      failed.length === 0
+        ? `${files.length} 件をアップロードしました`
+        : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
+    );
+    setBusy(false);
+    setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
+  }
+
   async function importFolder(name: string) {
     setBusy(true);
     setNotice(null);
@@ -90,6 +121,11 @@ export function QiDriveBrowser() {
             )}
           </nav>
 
+          <div className="qi-row">
+            <button type="button" className="qi-button" disabled={busy} onClick={uploadHere}>
+              この場所に音声をアップロード
+            </button>
+          </div>
           {notice && <p className="qi-message" role="status">{notice}</p>}
           {error && <p className="qi-error" role="alert">{error}</p>}
 
