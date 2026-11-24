@@ -446,3 +446,8 @@
   gap: 6px;
   margin-bottom: 6px;
 }
+
+/* 端末に保存済みの曲の印 */
+.lib-offline {
+  color: var(--success);
+}
