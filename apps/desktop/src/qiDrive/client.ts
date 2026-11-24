@@ -73,6 +73,11 @@ export function renamePlaylist(baseUrl: string, id: string, name: string): Promi
   return invoke<Playlist>("mujica_rename_playlist", { baseUrl, id, name });
 }
 
+// 曲をライブラリから外す。Qi Drive 上のファイルは消えない（カタログの行だけが消える）。
+export function removeTrack(baseUrl: string, id: string): Promise<unknown> {
+  return invoke("mujica_remove_track", { baseUrl, id });
+}
+
 // プレイリストを削除する（曲そのものは消えない。プレイリストとの対応だけが消える）。
 export function deletePlaylist(baseUrl: string, id: string): Promise<unknown> {
   return invoke("mujica_delete_playlist", { baseUrl, id });
