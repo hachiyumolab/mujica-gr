@@ -54,6 +54,16 @@ test("ページング：空のページが来たら、総数が多くても止�
   assert.equal(calls, 2);
 });
 
+test("ページング：ページごとに、そこまでの曲を通知する", async () => {
+  const { fetchPage } = fakeLibrary(5);
+  const sizes: number[] = [];
+  const result = await fetchAllTracks(fetchPage, 2, () => false, (loaded) => {
+    sizes.push(loaded.items.length);
+  });
+  assert.deepEqual(sizes, [2, 4, 5]);
+  assert.equal(result?.items.length, 5);
+});
+
 test("ページング：途中で取り消されたら null を返す", async () => {
   const { fetchPage } = fakeLibrary(5);
   let cancelled = false;
