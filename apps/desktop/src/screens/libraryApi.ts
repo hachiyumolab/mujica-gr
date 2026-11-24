@@ -6,11 +6,15 @@ import {
   deletePlaylist,
   listPlaylists,
   listTracks,
+  relinkCandidates,
+  relinkTrack,
   removeTrack,
   renamePlaylist,
+  rescanTrack,
   setPlaylistTracks,
   type ApiTrack,
   type Playlist,
+  type RelinkCandidates,
   type TrackList,
 } from "../qiDrive/client";
 import { playlistNameError } from "./libraryData";
@@ -23,6 +27,9 @@ export type LibraryApi = {
   renamePlaylist(id: string, name: string): Promise<Playlist>;
   deletePlaylist(id: string): Promise<unknown>;
   removeTrack(id: string): Promise<unknown>;
+  rescanTrack(id: string): Promise<ApiTrack>;
+  relinkCandidates(id: string): Promise<RelinkCandidates>;
+  relinkTrack(id: string, path: string): Promise<ApiTrack>;
 };
 
 // Mujica API を使う窓口。
@@ -35,6 +42,9 @@ export function serverApi(baseUrl: string): LibraryApi {
     renamePlaylist: (id, name) => renamePlaylist(baseUrl, id, name),
     deletePlaylist: (id) => deletePlaylist(baseUrl, id),
     removeTrack: (id) => removeTrack(baseUrl, id),
+    rescanTrack: (id) => rescanTrack(baseUrl, id),
+    relinkCandidates: (id) => relinkCandidates(baseUrl, id),
+    relinkTrack: (id, path) => relinkTrack(baseUrl, id, path),
   };
 }
 
@@ -122,6 +132,18 @@ export const demoApi: LibraryApi = {
     // プレイリストからも外れる（サーバーと同じ）
     demoLists = demoLists.map((p) => ({ ...p, track_ids: p.track_ids.filter((t) => t !== id) }));
     return undefined;
+  },
+  async rescanTrack(id) {
+    const found = demoTracks.find((t) => t.id === id);
+    if (!found) throw new Error("曲が見つかりません");
+    return { ...found };
+  },
+  async relinkCandidates() {
+    // デモには Qi Drive のファイルが無いので、移動先の候補も無い
+    return { items: [], truncated: false };
+  },
+  async relinkTrack() {
+    throw new Error("デモでは移動先を直せません");
   },
 };
 

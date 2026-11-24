@@ -323,3 +323,52 @@
   display: inline-flex;
   gap: 6px;
 }
+
+/* 参照切れの印（Qi Drive に見つからない曲） */
+.lib-missing {
+  color: var(--warning);
+}
+
+/* 移動先の候補の一覧 */
+.lib-relink {
+  margin: 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+}
+
+.lib-relink-head {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+
+.lib-relink-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lib-relink-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lib-relink-path {
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-relink-meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}

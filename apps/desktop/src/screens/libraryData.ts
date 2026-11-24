@@ -2,7 +2,7 @@
 // 曲の情報は Mujica API（タグから読んだもの）をそのまま使い、ファイル名からは推測しない。
 import type { ApiTrack } from "../qiDrive/client";
 
-// 画面で使う1曲分の情報。durationSec は秒。
+// 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
 export type Track = {
   id: string;
   title: string;
@@ -10,6 +10,7 @@ export type Track = {
   album: string;
   genre: string;
   durationSec: number;
+  missing: boolean;
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -28,6 +29,7 @@ export function toTrack(raw: ApiTrack): Track {
     album: raw.album?.trim() || UNSET.album,
     genre: raw.genre?.trim() ?? "",
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
+    missing: raw.source_missing === true,
   };
 }
 

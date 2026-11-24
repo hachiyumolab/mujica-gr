@@ -21,6 +21,7 @@ const track = (id: string): Track => ({
   album: "",
   genre: "",
   durationSec: 1,
+  missing: false,
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -137,7 +138,12 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     album: "夏",
     genre: "ポップス",
     durationSec: 215,
+    missing: false,
   });
+});
+
+test("曲の変換：参照切れの印を引き継ぐ", () => {
+  assert.equal(toTrack({ ...full, source_missing: true }).missing, true);
 });
 
 test("曲の変換：タグがない項目は表示用の文言にする（ファイル名では代用しない）", () => {

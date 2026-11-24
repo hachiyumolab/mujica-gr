@@ -65,6 +65,28 @@ async fn mujica_remove_track(base_url: String, id: String) -> Result<serde_json:
     mujica::remove_track(&base_url, &id).await
 }
 
+// 曲のタグを Qi Drive から読み直す（Mujica API 経由）
+#[tauri::command]
+async fn mujica_rescan_track(base_url: String, id: String) -> Result<serde_json::Value, String> {
+    mujica::rescan_track(&base_url, &id).await
+}
+
+// 参照切れの曲の移動先の候補（Mujica API 経由）
+#[tauri::command]
+async fn mujica_relink_candidates(base_url: String, id: String) -> Result<serde_json::Value, String> {
+    mujica::relink_candidates(&base_url, &id).await
+}
+
+// 曲の参照先を移動先に直す（Mujica API 経由。曲 ID は変わらない）
+#[tauri::command]
+async fn mujica_relink_track(
+    base_url: String,
+    id: String,
+    path: String,
+) -> Result<serde_json::Value, String> {
+    mujica::relink_track(&base_url, &id, &path).await
+}
+
 // プレイリストを削除する（Mujica API 経由）
 #[tauri::command]
 async fn mujica_delete_playlist(base_url: String, id: String) -> Result<serde_json::Value, String> {
@@ -92,6 +114,9 @@ pub fn run() {
             mujica_rename_playlist,
             mujica_delete_playlist,
             mujica_remove_track,
+            mujica_rescan_track,
+            mujica_relink_candidates,
+            mujica_relink_track,
             mujica_register_track
         ])
         .run(tauri::generate_context!())
