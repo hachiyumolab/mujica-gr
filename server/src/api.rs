@@ -73,7 +73,8 @@ async fn source_files(
     State(state): State<AppState>,
     Query(query): Query<SourceFilesQuery>,
 ) -> Result<Response, ApiError> {
-    let path = if query.path.is_empty() {
+    // Qi Drive と同じく、`/` だけの指定は保存ルート（空の相対パス）として扱う
+    let path = if query.path.trim_matches('/').is_empty() {
         String::new()
     } else {
         normalize_source_path(&query.path)?
@@ -695,10 +696,15 @@ async fn remove_track(
     }
 }
 
+// Qi Drive の相対パスとして正しいかを確かめ、正規化した形を返す。
+// Qi Drive 本体（storage.rs の split_relative）と同じく、前後の `/` は取り除いてから判定する。
+// 取り除いた形を返すので、`/a.flac` と `a.flac` は同じ曲（同じ source_path）になる。
 pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
-    if path.trim().is_empty()
-        || path.contains('\\')
-        || path
+    let trimmed = path.trim_matches('/');
+    if trimmed.trim().is_empty()
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+        || trimmed
             .split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
     {
@@ -707,7 +713,7 @@ pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
             "Qi Drive の相対パスを指定してください",
         ));
     }
-    let parsed = Path::new(path);
+    let parsed = Path::new(trimmed);
     if parsed
         .components()
         .any(|component| !matches!(component, Component::Normal(_)))
@@ -717,7 +723,7 @@ pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
             "相対パスに空要素や親フォルダ指定は使えません",
         ));
     }
-    Ok(path.to_owned())
+    Ok(trimmed.to_owned())
 }
 
 #[cfg(test)]
@@ -737,9 +743,12 @@ mod tests {
 
     #[test]
     fn source_paths_reject_aliases_and_traversal() {
-        assert!(normalize_source_path("音楽/曲.flac").is_ok());
-        for path in ["", "/a", "a//b", "a/./b", "a/../b", "a/", "a\\b"] {
-            assert!(normalize_source_path(path).is_err(), "{path}");
+        assert_eq!(normalize_source_path("音楽/曲.flac").unwrap(), "音楽/曲.flac");
+        // 前後の `/` は取り除いて、Qi Drive と同じ形にそろえる
+        assert_eq!(normalize_source_path("/音楽/曲.flac").unwrap(), "音楽/曲.flac");
+        assert_eq!(normalize_source_path("音楽/").unwrap(), "音楽");
+        for path in ["", "/", "//", "a//b", "a/./b", "a/../b", "a\\b", "a\0b"] {
+            assert!(normalize_source_path(path).is_err(), "{path:?}");
         }
     }
 

@@ -106,7 +106,8 @@ async fn start(
     State(state): State<AppState>,
     Json(request): Json<StartRequest>,
 ) -> Result<(StatusCode, Json<Job>), ApiError> {
-    let source_path = if request.path.is_empty() {
+    // `/` だけの指定は保存ルートとして扱う（Qi Drive と同じ）
+    let source_path = if request.path.trim_matches('/').is_empty() {
         String::new()
     } else {
         api::normalize_source_path(&request.path)?

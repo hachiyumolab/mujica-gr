@@ -27,14 +27,13 @@ Qi Drive の `FileEntry` は `name`・`kind`・`size`・`modified`、`ListRespon
 | `\` を含む | 拒否 | 拒否 |
 | NUL 文字（`\0`） | 拒否（明示的に検査） | 明示的な検査はない（後段で弾かれる可能性） |
 
-**差分の要点**：先頭・末尾の `/` を Qi Drive は受け付け、Mujica は拒否します。Mujica 側の既存テスト（`source_paths_reject_aliases_and_traversal`）は、`/a` と `a/` を拒否する仕様として書かれています。意図的な設計と読めるため、この文書では変更していません。
+**対応（作業者の判断）**：作業者の判断で、Mujica を Qi Drive に合わせました。
+- `normalize_source_path` は前後の `/` を取り除いてから判定し、取り除いた形を返す。`/音楽/曲.flac` と `音楽/曲.flac` は同じ `source_path` になる。
+- NUL 文字は明示的に拒否する。
+- `/` だけの指定は保存ルート（空の相対パス）として扱う（`source_files` と取り込みジョブ）。
+- 既存テスト `source_paths_reject_aliases_and_traversal` を、この仕様に合わせて書き直した。
 
-## 3. 決めてほしいこと
-
-1. 先頭・末尾の `/` を Mujica も受け付けて取り除くか（Qi Drive と同じ）。取り除く場合は、カタログの一意キーになる `source_path` が同じ形になるよう、保存前に正規化が必要です。
-2. NUL 文字を Mujica でも明示的に拒否するか（Qi Drive と同じ）。
-
-## 4. 未確認（Rust 環境がないため、テストは未実行）
+## 3. 未確認（Rust 環境がないため、テストは未実行）
 
 - この環境には Rust（cargo）が入っていない。`server/` のテストは実行できていない。
 - Qi Drive の `/api/v1/content` の Range 応答と 404 の扱い。Mujica の `stream_track` と突き合わせていない。
