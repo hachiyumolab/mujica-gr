@@ -451,3 +451,45 @@
 .lib-offline {
   color: var(--success);
 }
+
+/* ライブラリの選択（上の横並び）。アプリのサイドバーの中に、もう一つサイドバーを置かないための表示 */
+.lib {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.lib-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.lib-tabs .lib-src {
+  width: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lib-tabs .lib-src.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.lib-tabs .lib-create {
+  padding: 0;
+  margin-left: auto;
+}
+
+.lib-tabs .lib-create-input {
+  width: 180px;
+}
