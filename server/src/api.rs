@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap, HeaderName, StatusCode};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/library/tracks/{id}/audio", get(stream_track))
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
+        .route("/api/v1/library/upload", put(crate::uploads::upload_track))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .route(

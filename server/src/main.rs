@@ -7,6 +7,7 @@ mod imports;
 mod metadata;
 mod models;
 mod playlists;
+mod uploads;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
