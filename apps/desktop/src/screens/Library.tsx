@@ -11,7 +11,9 @@ import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
   audioUrl,
+  coverUrl,
   fetchAllTracks,
+  groupAlbums,
   moveTrackId,
   playlistNameError,
   playlistTracks,
@@ -52,6 +54,8 @@ export function Library() {
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
   const [relink, setRelink] = useState<{ trackId: string; result: RelinkCandidates } | null>(null); // 移動先の候補
+  const [view, setView] = useState<"table" | "albums">("table"); // 曲の表かジャケットの一覧か
+  const [albumKey, setAlbumKey] = useState<string | null>(null); // 選んだアルバム（表を絞る）
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +156,10 @@ export function Library() {
     playlistId === null
       ? tracks
       : playlistTracks(tracks, playlists.find((p) => p.id === playlistId)?.track_ids ?? []);
+
+  // 表に出す曲：アルバムを選んでいれば、そのアルバムの曲だけ
+  const shown =
+    albumKey === null ? visible : visible.filter((t) => `${t.artist}\u0000${t.album}` === albumKey);
 
   const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
   const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
@@ -676,9 +684,65 @@ export function Library() {
           </div>
         )}
 
+        {/* 表示の切り替え：曲の表／ジャケットの一覧（アルバムを選んでいれば、その絞りを解除できる） */}
+        <div className="lib-actions">
+          <button
+            type="button"
+            className={view === "table" && albumKey === null ? "lib-create-btn on" : "lib-create-btn"}
+            onClick={() => {
+              setView("table");
+              setAlbumKey(null);
+            }}
+          >
+            表
+          </button>
+          <button
+            type="button"
+            className={view === "albums" && albumKey === null ? "lib-create-btn on" : "lib-create-btn"}
+            onClick={() => {
+              setView("albums");
+              setAlbumKey(null);
+            }}
+          >
+            ジャケット
+          </button>
+          {albumKey !== null && (
+            <button type="button" className="lib-create-btn" onClick={() => setAlbumKey(null)}>
+              アルバムの絞りを解除
+            </button>
+          )}
+        </div>
+
         {/* ===== 下：曲の一覧 ===== */}
         <div className="lib-table-wrap">
-          {(
+          {view === "albums" && albumKey === null ? (
+            <div className="lib-albums">
+              {groupAlbums(visible).map((album) => (
+                <button
+                  key={album.key}
+                  type="button"
+                  className="lib-album"
+                  onClick={() => {
+                    setAlbumKey(album.key);
+                    setView("table");
+                  }}
+                >
+                  <div className="lib-album-cover">
+                    {album.coverTrackId && baseUrl ? (
+                      <img src={coverUrl(baseUrl, album.coverTrackId)} alt="" loading="lazy" />
+                    ) : (
+                      <span aria-hidden="true">♪</span>
+                    )}
+                  </div>
+                  <div className="lib-album-title">{album.title}</div>
+                  <div className="lib-album-sub">
+                    {album.artist} ・ {album.trackIds.length} 曲
+                  </div>
+                </button>
+              ))}
+              {visible.length === 0 && <p className="lib-empty">該当する曲がありません</p>}
+            </div>
+          ) : (
             <table className="lib-table">
               <thead>
                 <tr>
@@ -696,7 +760,7 @@ export function Library() {
                     <td colSpan={6} className="lib-empty">読み込み中…</td>
                   </tr>
                 )}
-                {!loading && visible.length === 0 && (
+                {!loading && shown.length === 0 && (
                   <tr>
                     <td colSpan={6} className="lib-empty">
                       {playlistId !== null
@@ -707,7 +771,7 @@ export function Library() {
                     </td>
                   </tr>
                 )}
-                {visible.map((t, i) => {
+                {shown.map((t, i) => {
                   const playing = t.id === playingId;
                   return (
                     <tr

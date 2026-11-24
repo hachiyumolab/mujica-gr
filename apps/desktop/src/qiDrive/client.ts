@@ -36,6 +36,8 @@ export type ApiTrack = {
   format: string;
   // Qi Drive 上のファイルが見つからないとき true（参照切れ）
   source_missing?: boolean;
+  // ジャケット（カバー画像）が保存されているか
+  has_cover?: boolean;
 };
 
 // 移動先の候補（同じファイル名の項目）。

@@ -372,3 +372,71 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
+
+/* ジャケットの一覧（アルバムごとのタイル） */
+.lib-albums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+  padding: 12px;
+}
+
+.lib-album {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.lib-album:hover {
+  background: var(--accent-soft);
+}
+
+.lib-album-cover {
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: var(--text-xl);
+  overflow: hidden;
+}
+
+.lib-album-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lib-album-title,
+.lib-album-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-album-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.lib-album-sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* 選ばれている切り替えボタン */
+.lib-create-btn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
