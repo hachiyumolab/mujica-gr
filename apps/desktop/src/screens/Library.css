@@ -1,0 +1,234 @@
+/* ライブラリ画面のスタイル。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
+
+.lib {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+/* ===== 左：サイドバー ===== */
+.lib-side {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: var(--space-3) var(--space-2);
+  overflow-y: auto;
+}
+.lib-side-head {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  padding: var(--space-3) var(--space-2) var(--space-1);
+}
+.lib-src {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  font: inherit;
+}
+.lib-src:hover {
+  background: var(--hover);
+}
+.lib-src.on {
+  background: var(--accent-soft);
+  color: var(--accent-active);
+}
+
+/* ===== 右：再生コントロールと一覧 ===== */
+.lib-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lib-transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.lib-btns {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lib-btn {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.lib-btn:hover {
+  background: var(--hover);
+}
+.lib-btn.big {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  width: 40px;
+  height: 40px;
+}
+.lib-btn.big:hover {
+  background: var(--accent-hover);
+}
+
+.lib-now {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.lib-now-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-now-sub {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--field);
+  cursor: pointer;
+}
+.lib-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.lib-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lib-vol {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lib-vol input {
+  width: 80px;
+}
+
+.lib-search {
+  width: 180px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+.lib-search:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+/* ===== 曲の一覧 ===== */
+.lib-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.lib-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lib-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.lib-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 0;
+}
+.lib-table tbody tr {
+  cursor: default;
+  user-select: none;
+}
+.lib-table tbody tr:hover {
+  background: var(--hover);
+}
+.lib-table tbody tr.selected {
+  background: var(--accent-soft);
+}
+.lib-table tbody tr.playing .c-title {
+  color: var(--accent-active);
+  font-weight: 600;
+}
+.lib-table .c-num {
+  width: 48px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lib-table .c-time {
+  width: 64px;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lib-empty {
+  text-align: center;
+  color: var(--text-faint);
+  padding: var(--space-8) var(--space-4);
+}
+
+.lib-foot {
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* 狭い画面：サイドバーを上に畳み、一覧を広く使う */
+@media (max-width: 640px) {
+  .lib {
+    grid-template-columns: 1fr;
+  }
+  .lib-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    max-height: 140px;
+  }
+  .lib-transport {
+    flex-wrap: wrap;
+  }
+  .lib-search {
+    width: 100%;
+  }
+}

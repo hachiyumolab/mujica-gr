@@ -2,11 +2,23 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import "./App.css";
 import { Home } from "./screens/Home";
+import { Library } from "./screens/Library";
 
 // サイドバーのナビ項目。画面を増やすときは、ここにキーを足していく。
-type NavKey = "home";
+type NavKey = "library" | "home";
 
 const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
+  {
+    key: "library",
+    label: "ライブラリ",
+    icon: (
+      <svg className="ic" viewBox="0 0 24 24">
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    ),
+  },
   {
     key: "home",
     label: "ホーム",
@@ -21,12 +33,13 @@ const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
 ];
 
 const TITLES: Record<NavKey, string> = {
+  library: "ライブラリ",
   home: "ホーム",
 };
 
 function App() {
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
-  const [active, setActive] = useState<NavKey>("home"); // 表示中の画面
+  const [active, setActive] = useState<NavKey>("library"); // 表示中の画面
   const [menuOpen, setMenuOpen] = useState(false); // アカウントメニュー
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
@@ -223,6 +236,7 @@ function App() {
         </div>
 
         <div className="content">
+          {active === "library" && <Library />}
           {active === "home" && <Home />}
         </div>
       </div>
