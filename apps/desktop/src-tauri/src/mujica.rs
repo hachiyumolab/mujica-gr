@@ -100,6 +100,40 @@ pub async fn list_playlists(base: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// 経路に入れる ID を確かめる。英数字・`-`・`_` だけを受け付け、それ以外は経路を壊すので拒否する。
+fn checked_id(id: &str) -> Result<&str, String> {
+    if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        Ok(id)
+    } else {
+        Err("プレイリストの ID が正しくありません".to_string())
+    }
+}
+
+/// プレイリストを作る（`POST /api/v1/playlists` に `{"name"}`）。応答は作られたプレイリスト。
+pub async fn create_playlist(base: &str, name: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/playlists", &[])?;
+    let response = client(SHORT_TIMEOUT)?
+        .post(url)
+        .json(&serde_json::json!({ "name": name }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// プレイリストの曲を、指定の並びに置き換える（`PUT /api/v1/playlists/{id}/tracks`）。
+pub async fn replace_playlist_tracks(base: &str, id: &str, track_ids: &[String]) -> Result<Value, String> {
+    let route = format!("/api/v1/playlists/{}/tracks", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(SHORT_TIMEOUT)?
+        .put(url)
+        .json(&serde_json::json!({ "track_ids": track_ids }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 曲をライブラリに登録する（`POST /api/v1/library/tracks` に `{"path"}`）。
 pub async fn register_track(base: &str, path: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/library/tracks", &[])?;
@@ -149,6 +183,14 @@ mod tests {
         assert!(build_url("ftp://example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("", "/api/v1/health", &[]).is_err());
+    }
+
+    #[test]
+    fn playlist_ids_must_not_break_the_route() {
+        assert!(checked_id("abc-123_X").is_ok());
+        for id in ["", "a/b", "../x", "a b", "a?b=1", "a#b"] {
+            assert!(checked_id(id).is_err(), "{id:?}");
+        }
     }
 
     #[test]

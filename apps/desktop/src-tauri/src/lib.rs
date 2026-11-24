@@ -33,6 +33,22 @@ async fn mujica_list_playlists(base_url: String) -> Result<serde_json::Value, St
     mujica::list_playlists(&base_url).await
 }
 
+// プレイリストを作る（Mujica API 経由）
+#[tauri::command]
+async fn mujica_create_playlist(base_url: String, name: String) -> Result<serde_json::Value, String> {
+    mujica::create_playlist(&base_url, &name).await
+}
+
+// プレイリストの曲を、指定の並びに置き換える（Mujica API 経由）
+#[tauri::command]
+async fn mujica_set_playlist_tracks(
+    base_url: String,
+    id: String,
+    track_ids: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    mujica::replace_playlist_tracks(&base_url, &id, &track_ids).await
+}
+
 // 曲をライブラリに登録する（Mujica API 経由。Qi Drive からタグを読む）
 #[tauri::command]
 async fn mujica_register_track(base_url: String, path: String) -> Result<serde_json::Value, String> {
@@ -49,6 +65,8 @@ pub fn run() {
             mujica_list_folder,
             mujica_list_tracks,
             mujica_list_playlists,
+            mujica_create_playlist,
+            mujica_set_playlist_tracks,
             mujica_register_track
         ])
         .run(tauri::generate_context!())

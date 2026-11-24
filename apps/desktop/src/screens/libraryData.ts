@@ -59,6 +59,16 @@ export async function fetchAllTracks(
   return { items, total };
 }
 
+// 曲 ID を末尾に足した並びを返す。すでに入っていれば null（重複させない）。
+export function appendTrackId(trackIds: string[], id: string): string[] | null {
+  return trackIds.includes(id) ? null : [...trackIds, id];
+}
+
+// 曲 ID を外した並びを返す。入っていなければ null。
+export function withoutTrackId(trackIds: string[], id: string): string[] | null {
+  return trackIds.includes(id) ? trackIds.filter((t) => t !== id) : null;
+}
+
 // プレイリストの曲を、プレイリストの並び順で取り出す。
 // 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {

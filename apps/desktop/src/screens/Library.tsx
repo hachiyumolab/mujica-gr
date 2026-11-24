@@ -3,9 +3,17 @@
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useEffect, useRef, useState } from "react";
 import "./Library.css";
-import { listPlaylists, listTracks, type Playlist } from "../qiDrive/client";
+import { createPlaylist, listPlaylists, listTracks, setPlaylistTracks, type Playlist } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
-import { audioUrl, fetchAllTracks, playlistTracks, toTrack, type Track } from "./libraryData";
+import {
+  appendTrackId,
+  audioUrl,
+  fetchAllTracks,
+  playlistTracks,
+  toTrack,
+  withoutTrackId,
+  type Track,
+} from "./libraryData";
 import { nextIndex, prevIndex, formatTime } from "./playback";
 
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
@@ -29,6 +37,10 @@ export function Library() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [total, setTotal] = useState(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [newName, setNewName] = useState(""); // 新しいプレイリストの名前
+  const [targetId, setTargetId] = useState(""); // 曲を足す先のプレイリスト
+  const [busy, setBusy] = useState(false); // プレイリストを保存中
+  const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -96,6 +108,11 @@ export function Library() {
     };
   }, [baseUrl]);
 
+  // 曲を足す先は、最初のプレイリストを既定にする
+  useEffect(() => {
+    if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
+  }, [playlists, targetId]);
+
   // 音量は音声要素に反映する
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume;
@@ -110,6 +127,61 @@ export function Library() {
 
   const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
   const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
+
+  // 新しいプレイリストを作る
+  async function createNewPlaylist() {
+    const name = newName.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const created = await createPlaylist(baseUrl, name);
+      setPlaylists((ps) => [...ps, created]);
+      setNewName("");
+      setTargetId(created.id);
+      setNotice(`作成しました：${created.name}`);
+    } catch (e) {
+      setNotice(`作成できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // プレイリストの曲を保存し、一覧の表示も更新する
+  async function saveTracks(plist: Playlist, trackIds: string[], done: string) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await setPlaylistTracks(baseUrl, plist.id, trackIds);
+      setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
+      setNotice(`${done}：${plist.name}`);
+    } catch (e) {
+      setNotice(`変更できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 選んだ曲を、選んだプレイリストの末尾に足す
+  function addSelected() {
+    const plist = playlists.find((p) => p.id === targetId);
+    if (!plist || selectedId === null) return;
+    const next = appendTrackId(plist.track_ids, selectedId);
+    if (next === null) {
+      setNotice(`その曲は「${plist.name}」にすでにあります`);
+      return;
+    }
+    void saveTracks(plist, next, "追加しました");
+  }
+
+  // 表示中のプレイリストから、選んだ曲を外す
+  function removeSelected() {
+    const plist = playlists.find((p) => p.id === playlistId);
+    if (!plist || selectedId === null) return;
+    const next = withoutTrackId(plist.track_ids, selectedId);
+    if (next === null) return;
+    void saveTracks(plist, next, "外しました");
+  }
 
   // 指定の曲の音声を読み込んで再生する
   function loadAndPlay(id: string) {
@@ -192,6 +264,25 @@ export function Library() {
             </button>
           );
         })}
+        <form
+          className="lib-create"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void createNewPlaylist();
+          }}
+        >
+          <input
+            className="lib-create-input"
+            placeholder="新しいプレイリスト"
+            aria-label="新しいプレイリストの名前"
+            maxLength={200}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <button type="submit" className="lib-create-btn" disabled={busy || !newName.trim()}>
+            作成
+          </button>
+        </form>
       </aside>
 
       <section className="lib-main">
@@ -271,6 +362,49 @@ export function Library() {
         </div>
 
         {error && <p className="lib-error" role="alert">{error}</p>}
+        {notice && <p className="lib-notice" role="status">{notice}</p>}
+
+        {/* 選んだ曲の操作：プレイリストへの追加・外す */}
+        {baseUrl && playlists.length > 0 && (
+          <div className="lib-actions">
+            {playlistId === null ? (
+              <>
+                <label className="lib-actions-label">
+                  プレイリストに追加
+                  <select
+                    className="lib-select"
+                    value={targetId}
+                    onChange={(e) => setTargetId(e.target.value)}
+                    aria-label="曲を足すプレイリスト"
+                  >
+                    {playlists.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="lib-create-btn"
+                  disabled={busy || selectedId === null || targetId === ""}
+                  onClick={addSelected}
+                >
+                  選んだ曲を追加
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="lib-create-btn"
+                disabled={busy || selectedId === null}
+                onClick={removeSelected}
+              >
+                選んだ曲を外す
+              </button>
+            )}
+          </div>
+        )}
 
         {/* ===== 下：曲の一覧 ===== */}
         <div className="lib-table-wrap">
