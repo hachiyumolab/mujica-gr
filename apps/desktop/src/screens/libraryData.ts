@@ -31,6 +31,31 @@ export function toTrack(raw: ApiTrack): Track {
   };
 }
 
+// 1 ページの応答（曲と総数）。
+export type TrackPage = { items: ApiTrack[]; total: number };
+
+// 曲を最後まで読む。総数に達するか、空のページが来たら止まる（総数が増え続けても無限に読まない）。
+// isCancelled が真になったら途中で止め、null を返す（接続先や検索語が変わった古い読み込み）。
+export async function fetchAllTracks(
+  fetchPage: (offset: number, limit: number) => Promise<TrackPage>,
+  pageSize: number,
+  isCancelled: () => boolean = () => false,
+): Promise<TrackPage | null> {
+  const items: ApiTrack[] = [];
+  let offset = 0;
+  let total = 0;
+  for (;;) {
+    const page = await fetchPage(offset, pageSize);
+    if (isCancelled()) return null;
+    total = page.total;
+    if (page.items.length === 0) break;
+    items.push(...page.items);
+    offset += page.items.length;
+    if (offset >= total) break;
+  }
+  return { items, total };
+}
+
 // プレイリストの曲を、プレイリストの並び順で取り出す。
 // 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
