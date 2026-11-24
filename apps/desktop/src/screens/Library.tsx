@@ -1,13 +1,18 @@
-// ライブラリ画面（ポンチ絵版）。
-// iTunes 風の「サイドバー／再生コントロール／曲の一覧」の配置を、架空のデータで試す。
-// Qi Drive や Mujica API にはまだ繋がっていない。データは下の MOCK_TRACKS だけ。
-import { useEffect, useMemo, useState } from "react";
+// ライブラリ画面。
+// Mujica API の曲一覧を表示し、音声は API 経由の URL を <audio> 要素で再生する。
+// 検索は API 側で行う（検索語は少し待ってから送る）。
+import { useEffect, useRef, useState } from "react";
 import "./Library.css";
-import { MOCK_TRACKS, PLAYLISTS, type Track } from "./libraryData";
+import { listTracks } from "../qiDrive/client";
+import { loadBaseUrl } from "../qiDrive/settings";
+import { audioUrl, toTrack, type Track } from "./libraryData";
 import { nextIndex, prevIndex, formatTime } from "./playback";
 
-// サイドバーの項目。key が一覧の絞り込み条件になる。
-type SourceKey = "songs" | "albums" | "artists" | `pl:${string}`;
+const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限
+const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
+
+// サイドバーの項目。今は一覧の見せ方だけを切り替える（絞り込みは検索語で行う）。
+type SourceKey = "songs" | "albums" | "artists";
 
 const SOURCES: { key: SourceKey; label: string }[] = [
   { key: "songs", label: "曲" },
@@ -16,91 +21,122 @@ const SOURCES: { key: SourceKey; label: string }[] = [
 ];
 
 export function Library() {
-  const [source, setSource] = useState<SourceKey>("songs"); // 左の選択
-  const [query, setQuery] = useState(""); // 検索語
-  const [selectedId, setSelectedId] = useState<number | null>(null); // 選択中の行
-  const [playingId, setPlayingId] = useState<number | null>(null); // 再生中の曲
-  const [isPlaying, setIsPlaying] = useState(false); // 再生中か一時停止か
+  const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（Qi Drive 画面の設定と同じ）
+  const [source, setSource] = useState<SourceKey>("songs");
+  const [query, setQuery] = useState(""); // 入力中の検索語
+  const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null); // 再生中の曲
+  const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0); // 再生位置（秒）
-  const [volume, setVolume] = useState(0.7); // 音量（見た目だけ）
+  const [volume, setVolume] = useState(0.7);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
-  // 左の選択に応じて表示する曲を決める
-  const visible = useMemo(() => {
-    let list = MOCK_TRACKS;
-    if (source.startsWith("pl:")) {
-      const plId = source.slice(3);
-      const ids = PLAYLISTS.find((p) => p.id === plId)?.trackIds ?? [];
-      list = list.filter((t) => ids.includes(t.id));
-    }
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter((t) =>
-        [t.title, t.artist, t.album].some((s) => s.toLowerCase().includes(q)),
-      );
-    }
-    return list;
-  }, [source, query]);
-
-  // 今かかっている曲（無ければ null）
-  const current: Track | null = MOCK_TRACKS.find((t) => t.id === playingId) ?? null;
-
-  // 再生中は 0.5 秒ごとに位置を進める（曲が変わったら作り直す）
+  // 検索語は入力が止まってから送る
   useEffect(() => {
-    if (!isPlaying || playingId === null) return;
-    const timer = window.setInterval(() => setElapsed((sec) => sec + 0.5), 500);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, playingId]);
+    const timer = window.setTimeout(() => setSearch(query.trim()), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
-  // 曲の終わりを検知したら、表示中の一覧の次の曲へ。最後の曲なら止まる
+  // 一覧を読む（接続先か検索語が変わったとき）。古い応答は捨てる
   useEffect(() => {
-    if (!isPlaying || !current || elapsed < current.durationSec) return;
-    const i = visible.findIndex((t) => t.id === current.id);
-    const next = nextIndex(i, visible.length);
+    if (!baseUrl) return;
+    let live = true;
+    setLoading(true);
+    setError(null);
+    listTracks(baseUrl, search, PAGE_SIZE, 0)
+      .then((page) => {
+        if (!live) return;
+        setTracks(page.items.map(toTrack));
+        setTotal(page.total);
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setTracks([]);
+        setTotal(0);
+        setError(String(e));
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [baseUrl, search]);
+
+  // 音量は音声要素に反映する
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
+  const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
+
+  // 指定の曲の音声を読み込んで再生する
+  function loadAndPlay(id: string) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setPlayingId(id);
+    setElapsed(0);
+    audio.src = audioUrl(baseUrl, id);
+    audio.play().catch(() => {
+      setIsPlaying(false);
+      setError("再生できませんでした。接続先と曲の状態を確かめてください。");
+    });
+  }
+
+  // 再生ボタン：曲が選ばれていなければ一覧の先頭から。再生中なら止める／再開する
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playingId === null) {
+      const first = tracks[0];
+      if (first) loadAndPlay(first.id);
+      return;
+    }
+    if (audio.paused) {
+      audio.play().catch(() => setError("再生できませんでした。"));
+    } else {
+      audio.pause();
+    }
+  }
+
+  // 次の曲・前の曲（一覧の中で移動する）
+  function step(dir: 1 | -1) {
+    const i = tracks.findIndex((t) => t.id === playingId);
+    const target = dir === 1 ? nextIndex(i, tracks.length) : prevIndex(i, tracks.length);
+    if (target === null) return;
+    loadAndPlay(tracks[target].id);
+  }
+
+  // 再生位置のバーをクリックしたら、そこへ飛ぶ
+  function seek(ratio: number) {
+    const audio = audioRef.current;
+    if (!audio || !current) return;
+    const at = Math.max(0, Math.min(current.durationSec, ratio * current.durationSec));
+    audio.currentTime = at;
+    setElapsed(at);
+  }
+
+  // 曲の終わり：一覧の次の曲へ。最後の曲なら止まる
+  function onEnded() {
+    const i = tracks.findIndex((t) => t.id === playingId);
+    const next = nextIndex(i, tracks.length);
     if (next === null) {
       setIsPlaying(false);
       setElapsed(0);
     } else {
-      setPlayingId(visible[next].id);
-      setElapsed(0);
+      loadAndPlay(tracks[next].id);
     }
-  }, [elapsed, isPlaying, current, visible]);
-
-  // 曲を指定して再生を始める
-  const playTrack = (id: number) => {
-    setPlayingId(id);
-    setElapsed(0);
-    setIsPlaying(true);
-  };
-
-  // 再生ボタン：何も選ばれていなければ一覧の先頭から
-  const togglePlay = () => {
-    if (!current) {
-      const first = visible[0] ?? MOCK_TRACKS[0];
-      if (first) playTrack(first.id);
-      return;
-    }
-    setIsPlaying((v) => !v);
-  };
-
-  // 次の曲・前の曲（一覧の中で移動する）
-  const step = (dir: 1 | -1) => {
-    const i = visible.findIndex((t) => t.id === playingId);
-    const target = dir === 1 ? nextIndex(i, visible.length) : prevIndex(i, visible.length);
-    if (target === null) return;
-    playTrack(visible[target].id);
-  };
-
-  // 再生位置のバーをクリックしたら、そこへ飛ぶ
-  const seek = (ratio: number) => {
-    if (!current) return;
-    setElapsed(Math.max(0, Math.min(current.durationSec, ratio * current.durationSec)));
-  };
-
-  const progress = current ? elapsed / current.durationSec : 0;
+  }
 
   return (
     <div className="lib">
-      {/* ===== 左：サイドバー（ライブラリ・プレイリスト） ===== */}
+      {/* ===== 左：サイドバー ===== */}
       <aside className="lib-side" aria-label="ライブラリの選択">
         <div className="lib-side-head">ライブラリ</div>
         {SOURCES.map((s) => (
@@ -112,22 +148,23 @@ export function Library() {
             {s.label}
           </button>
         ))}
-        <div className="lib-side-head">プレイリスト</div>
-        {PLAYLISTS.map((p) => {
-          const key: SourceKey = `pl:${p.id}`;
-          return (
-            <button
-              key={p.id}
-              className={source === key ? "lib-src on" : "lib-src"}
-              onClick={() => setSource(key)}
-            >
-              {p.name}
-            </button>
-          );
-        })}
       </aside>
 
       <section className="lib-main">
+        {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
+        <audio
+          ref={audioRef}
+          preload="none"
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={onEnded}
+          onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
+          onError={() => {
+            setIsPlaying(false);
+            setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
+          }}
+        />
+
         {/* ===== 上：再生コントロールと今の曲 ===== */}
         <div className="lib-transport">
           <div className="lib-btns">
@@ -189,49 +226,62 @@ export function Library() {
           />
         </div>
 
+        {error && <p className="lib-error" role="alert">{error}</p>}
+
         {/* ===== 下：曲の一覧 ===== */}
         <div className="lib-table-wrap">
-          <table className="lib-table">
-            <thead>
-              <tr>
-                <th className="c-num">#</th>
-                <th>曲名</th>
-                <th>アーティスト</th>
-                <th>アルバム</th>
-                <th>ジャンル</th>
-                <th className="c-time">時間</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.length === 0 && (
+          {!baseUrl ? (
+            <p className="lib-empty">接続先が未設定です。「Qi Drive」画面で Mujica API の接続先を入力してください。</p>
+          ) : (
+            <table className="lib-table">
+              <thead>
                 <tr>
-                  <td colSpan={6} className="lib-empty">該当する曲がありません</td>
+                  <th className="c-num">#</th>
+                  <th>曲名</th>
+                  <th>アーティスト</th>
+                  <th>アルバム</th>
+                  <th>ジャンル</th>
+                  <th className="c-time">時間</th>
                 </tr>
-              )}
-              {visible.map((t, i) => {
-                const playing = t.id === playingId;
-                return (
-                  <tr
-                    key={t.id}
-                    className={[playing && "playing", selectedId === t.id && "selected"].filter(Boolean).join(" ")}
-                    onClick={() => setSelectedId(t.id)}
-                    onDoubleClick={() => playTrack(t.id)}
-                  >
-                    <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
-                    <td className="c-title">{t.title}</td>
-                    <td>{t.artist}</td>
-                    <td>{t.album}</td>
-                    <td>{t.genre}</td>
-                    <td className="c-time">{formatTime(t.durationSec)}</td>
+              </thead>
+              <tbody>
+                {loading && tracks.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="lib-empty">読み込み中…</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                )}
+                {!loading && tracks.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="lib-empty">
+                      {search ? "該当する曲がありません" : "ライブラリに曲がありません。Qi Drive から登録してください。"}
+                    </td>
+                  </tr>
+                )}
+                {tracks.map((t, i) => {
+                  const playing = t.id === playingId;
+                  return (
+                    <tr
+                      key={t.id}
+                      className={[playing && "playing", selectedId === t.id && "selected"].filter(Boolean).join(" ")}
+                      onClick={() => setSelectedId(t.id)}
+                      onDoubleClick={() => loadAndPlay(t.id)}
+                    >
+                      <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
+                      <td className="c-title">{t.title}</td>
+                      <td>{t.artist}</td>
+                      <td>{t.album}</td>
+                      <td>{t.genre}</td>
+                      <td className="c-time">{formatTime(t.durationSec)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <div className="lib-foot">
-          {visible.length} 曲 ・ 音量 {Math.round(volume * 100)}%
+          {baseUrl && `${tracks.length} 曲（ライブラリ全体 ${total} 曲）・音量 ${Math.round(volume * 100)}%`}
         </div>
       </section>
     </div>

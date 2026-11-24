@@ -78,6 +78,21 @@ pub async fn list_folder(base: &str, path: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// ライブラリの曲一覧（`GET /api/v1/library/tracks?q=&limit=&offset=`）。
+/// 検索語が空なら `q` は付けない。応答は `{items, total, limit, offset}` をそのまま返す。
+pub async fn list_tracks(base: &str, q: &str, limit: u32, offset: u64) -> Result<Value, String> {
+    let limit = limit.to_string();
+    let offset = offset.to_string();
+    let search = q.trim();
+    let mut query: Vec<(&str, &str)> = vec![("limit", limit.as_str()), ("offset", offset.as_str())];
+    if !search.is_empty() {
+        query.push(("q", search));
+    }
+    let url = build_url(base, "/api/v1/library/tracks", &query)?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 曲をライブラリに登録する（`POST /api/v1/library/tracks` に `{"path"}`）。
 pub async fn register_track(base: &str, path: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/library/tracks", &[])?;
@@ -104,6 +119,20 @@ mod tests {
             url.query_pairs().find(|(k, _)| k == "path").unwrap().1,
             "音楽/a b.flac"
         );
+    }
+
+    #[test]
+    fn track_list_url_carries_paging_and_search() {
+        let url = build_url(
+            "http://mujica.test",
+            "/api/v1/library/tracks",
+            &[("limit", "100"), ("offset", "200"), ("q", "青い 波")],
+        )
+        .unwrap();
+        let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into(), v.into())).collect();
+        assert!(pairs.contains(&("limit".into(), "100".into())));
+        assert!(pairs.contains(&("offset".into(), "200".into())));
+        assert!(pairs.contains(&("q".into(), "青い 波".into())));
     }
 
     #[test]

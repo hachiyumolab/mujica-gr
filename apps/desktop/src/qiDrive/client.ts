@@ -24,6 +24,31 @@ export type RegisteredTrack = {
   artist: string | null;
 };
 
+// Mujica API の曲（Track の応答の形。タグがない項目は null）。
+export type ApiTrack = {
+  id: string;
+  source_path: string;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  genre: string | null;
+  duration_ms: number;
+  format: string;
+};
+
+// 曲一覧の応答（ページング情報つき）。
+export type TrackList = {
+  items: ApiTrack[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+// ライブラリの曲一覧を取る。q は検索語（空なら全部）。
+export function listTracks(baseUrl: string, q: string, limit: number, offset: number): Promise<TrackList> {
+  return invoke<TrackList>("mujica_list_tracks", { baseUrl, q, limit, offset });
+}
+
 // 疎通確認。Mujica API の応答（サービス名とバージョン）を返す。
 export function checkHealth(baseUrl: string): Promise<unknown> {
   return invoke("mujica_health", { baseUrl });
