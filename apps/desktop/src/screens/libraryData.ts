@@ -12,6 +12,7 @@ export type Track = {
   durationSec: number;
   missing: boolean;
   hasCover: boolean;
+  sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -32,6 +33,7 @@ export function toTrack(raw: ApiTrack): Track {
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
     missing: raw.source_missing === true,
     hasCover: raw.has_cover === true,
+    sourcePath: raw.source_path,
   };
 }
 
@@ -105,6 +107,26 @@ export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
 export function coverUrl(baseUrl: string, id: string): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
   return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/cover`;
+}
+
+// アルバムの曲が置かれているフォルダのうち、一番多いものを送り先にする。
+// 同数のときは先に出てきたほう。どれも無い（ルートだけ、または空）ときは保存ルート（空文字）。
+export function suggestFolder(sourcePaths: string[]): string {
+  const counts = new Map<string, number>();
+  for (const path of sourcePaths) {
+    const i = path.lastIndexOf("/");
+    const folder = i < 0 ? "" : path.slice(0, i);
+    counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  }
+  let best = "";
+  let bestCount = 0;
+  for (const [folder, count] of counts) {
+    if (count > bestCount) {
+      best = folder;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 // アルバムの一覧の 1 項目。曲はアーティストとアルバムの組で束ねる。

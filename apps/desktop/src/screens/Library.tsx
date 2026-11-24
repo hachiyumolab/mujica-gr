@@ -4,12 +4,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   deleteOffline,
   downloadTrack,
   offlineFiles,
   type Playlist,
   type RelinkCandidates,
+  uploadFile,
 } from "../qiDrive/client";
 import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
@@ -19,6 +21,7 @@ import {
   appendTrackId,
   audioUrl,
   coverUrl,
+  suggestFolder,
   fetchAllTracks,
   groupAlbums,
   moveTrackId,
@@ -65,6 +68,7 @@ export function Library() {
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
   const [view, setView] = useState<"table" | "albums">("table"); // 曲の表かジャケットの一覧か
   const [albumKey, setAlbumKey] = useState<string | null>(null); // 選んだアルバム（表を絞る）
+  const [reloadKey, setReloadKey] = useState(0); // 増えると、曲の一覧を読み直す
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +118,7 @@ export function Library() {
     return () => {
       live = false;
     };
-  }, [api, search]);
+  }, [api, search, reloadKey]);
 
   // プレイリストの一覧を読む（接続先が変わったとき）
   useEffect(() => {
@@ -265,6 +269,36 @@ export function Library() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // 選んだアルバムに、端末の音声を追加する。送り先はアルバムの曲が多く置かれているフォルダ
+  async function uploadToAlbum() {
+    if (!baseUrl || busy || albumKey === null) return;
+    const folder = suggestFolder(shown.map((t) => t.sourcePath));
+    const picked = await open({
+      multiple: true,
+      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
+    });
+    if (picked === null) return;
+    const files = Array.isArray(picked) ? picked : [picked];
+    setBusy(true);
+    setNotice(null);
+    let failed = 0;
+    for (const [i, file] of files.entries()) {
+      setNotice(`追加中（${i + 1} / ${files.length}）…`);
+      try {
+        await uploadFile(baseUrl, folder, file);
+      } catch {
+        failed += 1;
+      }
+    }
+    setNotice(
+      failed === 0
+        ? `${files.length} 件をアルバムに追加しました（保存先：${folder || "ルート"}）`
+        : `${files.length - failed} 件を追加しました。${failed} 件は失敗しました`,
+    );
+    setBusy(false);
+    setReloadKey((k) => k + 1); // 追加した曲を一覧に出す
   }
 
   // 選んだ曲のタグを Qi Drive から読み直す
@@ -801,6 +835,11 @@ export function Library() {
           >
             ジャケット
           </button>
+          {albumKey !== null && baseUrl && (
+            <button type="button" className="lib-create-btn" disabled={busy} onClick={uploadToAlbum}>
+              このアルバムに音声を追加（保存先：{suggestFolder(shown.map((t) => t.sourcePath)) || "ルート"}）
+            </button>
+          )}
           {albumKey !== null && (
             <button type="button" className="lib-create-btn" onClick={() => setAlbumKey(null)}>
               アルバムの絞りを解除
