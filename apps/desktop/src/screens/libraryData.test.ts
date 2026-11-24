@@ -1,8 +1,27 @@
 // ライブラリの曲の変換と、再生 URL のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTrack, audioUrl } from "./libraryData.ts";
+import { toTrack, audioUrl, playlistTracks } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
+import type { Track } from "./libraryData.ts";
+
+const track = (id: string): Track => ({
+  id,
+  title: `曲${id}`,
+  artist: "",
+  album: "",
+  genre: "",
+  durationSec: 1,
+});
+
+test("プレイリスト：並び順どおりに取り出し、読み込んでいない id は飛ばす", () => {
+  const all = [track("1"), track("2"), track("3")];
+  assert.deepEqual(
+    playlistTracks(all, ["3", "9", "1"]).map((t) => t.id),
+    ["3", "1"],
+  );
+  assert.deepEqual(playlistTracks(all, []), []);
+});
 
 const full: ApiTrack = {
   id: "7",

@@ -49,6 +49,20 @@ export function listTracks(baseUrl: string, q: string, limit: number, offset: nu
   return invoke<TrackList>("mujica_list_tracks", { baseUrl, q, limit, offset });
 }
 
+// プレイリスト（Mujica API の応答の形。track_ids は並び順どおりの曲 ID）。
+export type Playlist = {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  track_ids: string[];
+};
+
+// プレイリストの一覧を取る。
+export function listPlaylists(baseUrl: string): Promise<Playlist[]> {
+  return invoke<Playlist[]>("mujica_list_playlists", { baseUrl });
+}
+
 // 疎通確認。Mujica API の応答（サービス名とバージョン）を返す。
 export function checkHealth(baseUrl: string): Promise<unknown> {
   return invoke("mujica_health", { baseUrl });

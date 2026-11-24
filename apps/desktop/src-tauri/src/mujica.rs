@@ -93,6 +93,13 @@ pub async fn list_tracks(base: &str, q: &str, limit: u32, offset: u64) -> Result
     read_json(response).await
 }
 
+/// プレイリストの一覧（`GET /api/v1/playlists`）。応答は各プレイリストの `track_ids` を含む配列。
+pub async fn list_playlists(base: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/playlists", &[])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 曲をライブラリに登録する（`POST /api/v1/library/tracks` に `{"path"}`）。
 pub async fn register_track(base: &str, path: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/library/tracks", &[])?;

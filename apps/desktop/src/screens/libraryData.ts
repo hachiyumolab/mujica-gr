@@ -31,6 +31,16 @@ export function toTrack(raw: ApiTrack): Track {
   };
 }
 
+// プレイリストの曲を、プレイリストの並び順で取り出す。
+// 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
+export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
+  const byId = new Map(all.map((t) => [t.id, t] as const));
+  return trackIds.flatMap((id) => {
+    const track = byId.get(id);
+    return track ? [track] : [];
+  });
+}
+
 // 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。
 // 末尾の `/` は取り除き、曲 ID は URL に入る形にエスケープする。
 export function audioUrl(baseUrl: string, id: string): string {
