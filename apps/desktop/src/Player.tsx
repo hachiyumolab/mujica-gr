@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { demoAudio } from "./demo";
-import { formatTime, mediaUrl, messageFor } from "./mujica";
+import { formatTime, listTracks, mediaUrl, messageFor } from "./mujica";
 import { recordPlayback } from "./history";
 import type { PlayedTrack } from "./history";
 import type { Track } from "./mujica";
+
+export type LibraryCursor = { query: string; offset: number };
+type Selection = { queue: Track[]; index: number; cursor?: LibraryCursor };
 
 export function usePlayback(url: string, demo: boolean) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -14,8 +17,10 @@ export function usePlayback(url: string, demo: boolean) {
   const historyWrites = useRef(Promise.resolve());
   const [latestHistory, setLatestHistory] = useState<PlayedTrack>();
   const [historyError, setHistoryError] = useState("");
-  const selection = useRef({ queue: [] as Track[], index: -1 });
-  const [{ queue, index }, setSelection] = useState(selection.current);
+  const selection = useRef<Selection>({ queue: [], index: -1 });
+  const [{ queue, index, cursor }, setSelection] = useState(selection.current);
+  const pendingPage = useRef<symbol | undefined>(undefined);
+  const [loadingNext, setLoadingNext] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -55,14 +60,21 @@ export function usePlayback(url: string, demo: boolean) {
     });
   }
 
-  // クリック時に表示されていた順番を再生キューとして保存する。
-  function start(tracks: Track[], position: number) {
+  function cancelPage() {
+    pendingPage.current = undefined;
+    setLoadingNext(false);
+  }
+
+  // ライブラリの続きがある場合だけ、選曲時点の検索条件と次の読み取り位置を保持する。
+  function start(tracks: Track[], position: number, continuation?: LibraryCursor) {
     const next = tracks[position];
     const element = audio.current;
     if (!next || !element) return;
 
+    cancelPage();
+    const current = selection.current;
     const source = demo ? objectUrl.current : mediaUrl(url, next, "audio");
-    if (next.id === track?.id && source && element.getAttribute("src") === source && !element.error) {
+    if (next.id === current.queue[current.index]?.id && source && element.getAttribute("src") === source && !element.error) {
       element.currentTime = 0;
     } else {
       const oldUrl = objectUrl.current;
@@ -71,14 +83,59 @@ export function usePlayback(url: string, demo: boolean) {
       if (oldUrl) URL.revokeObjectURL(oldUrl);
       setDuration(next.duration_ms / 1000);
     }
-    selection.current = { queue: tracks, index: position };
+    selection.current = { queue: tracks, index: position, cursor: continuation };
     setSelection(selection.current);
     setSeconds(0);
     pendingHistory.current = next;
     play(element);
   }
 
+  async function next() {
+    const current = selection.current;
+    if (current.index < 0 || pendingPage.current) return;
+    if (current.index + 1 < current.queue.length) {
+      start(current.queue, current.index + 1, current.cursor);
+      return;
+    }
+    if (!current.cursor) return;
+
+    const token = Symbol();
+    pendingPage.current = token;
+    setLoadingNext(true);
+    setError("");
+    const query = current.cursor.query;
+    let offset = current.cursor.offset;
+    try {
+      while (pendingPage.current === token) {
+        const page = await listTracks(url, query, offset);
+        if (pendingPage.current !== token) return;
+        const active = selection.current;
+        // 別端末の追加でページがずれた場合、既に読み込んだ曲を重ねて再生しない。
+        const known = new Set(active.queue.map((item) => item.id));
+        const extra = page.items.filter((item) => !known.has(item.id));
+        offset += page.items.length;
+        const more = page.items.length > 0 && offset < page.total;
+        if (extra.length) {
+          start([...active.queue, ...extra], active.queue.length, more ? { query, offset } : undefined);
+          return;
+        }
+        if (!more) {
+          selection.current = { ...active, cursor: undefined };
+          setSelection(selection.current);
+          break;
+        }
+      }
+    } catch (reason) {
+      if (pendingPage.current === token) {
+        setError(`次の曲を取得できませんでした。「次の曲」で再試行できます。${messageFor(reason)}`);
+      }
+    } finally {
+      if (pendingPage.current === token) cancelPage();
+    }
+  }
+
   function reset(clearHistoryState = true) {
+    cancelPage();
     playAttempt.current++;
     pendingHistory.current = undefined;
     if (clearHistoryState) {
@@ -104,7 +161,8 @@ export function usePlayback(url: string, demo: boolean) {
   function toggle() {
     const element = audio.current;
     if (!track || !element) return;
-    if (element.error || element.ended) start(queue, index);
+    cancelPage();
+    if (element.error || element.ended) start(queue, index, cursor);
     else if (element.paused) play(element);
     else element.pause();
   }
@@ -115,6 +173,7 @@ export function usePlayback(url: string, demo: boolean) {
     const selected = current.queue[current.index];
     if (selected?.id === updated.id && selected.source_path !== updated.source_path && audio.current) {
       // 同じ曲IDでも音声本体が変わるため、古いバッファを破棄する。
+      cancelPage();
       playAttempt.current++;
       pendingHistory.current = updated;
       audio.current.pause();
@@ -126,7 +185,7 @@ export function usePlayback(url: string, demo: boolean) {
       setError("");
     }
     selection.current = {
-      index: current.index,
+      ...current,
       queue: current.queue.map((entry) => entry.id === updated.id ? updated : entry),
     };
     setSelection(selection.current);
@@ -140,11 +199,16 @@ export function usePlayback(url: string, demo: boolean) {
       reset(false);
       return;
     }
+    const retryNext = !!pendingPage.current;
+    cancelPage();
     selection.current = {
       queue: current.queue.filter((entry) => entry.id !== id),
       index: current.queue.slice(0, current.index).filter((entry) => entry.id !== id).length,
+      // ライブラリのキューには各曲が一度だけ含まれる。削除された分だけ続きが前にずれる。
+      cursor: current.cursor && { ...current.cursor, offset: current.cursor.offset - 1 },
     };
     setSelection(selection.current);
+    if (retryNext) void next();
   }
 
   function syncTime(element: HTMLAudioElement) {
@@ -166,10 +230,10 @@ export function usePlayback(url: string, demo: boolean) {
 
   return {
     audio, track, playing, seconds, duration, volume, error, latestHistory, historyError,
-    hasNext: index >= 0 && index + 1 < queue.length,
+    hasNext: index >= 0 && (index + 1 < queue.length || !!cursor), loadingNext,
     start, reset, toggle, syncTime, seek, changeVolume, setPlaying, forgetTrack, updateTrack,
-    previous: () => start(queue, Math.max(index - 1, 0)),
-    next: () => start(queue, index + 1),
+    previous: () => start(queue, Math.max(index - 1, 0), cursor),
+    next,
     onError: () => {
       if (audio.current?.getAttribute("src") && audio.current.error) {
         setPlaying(false);
@@ -199,7 +263,7 @@ export function Player({ playback, url, demo }: {
         onTimeUpdate={(event) => playback.syncTime(event.currentTarget)}
         onPlaying={() => playback.setPlaying(true)}
         onPause={() => playback.setPlaying(false)}
-        onEnded={() => { playback.setPlaying(false); playback.next(); }}
+        onEnded={() => { playback.setPlaying(false); void playback.next(); }}
         onError={playback.onError}
       />
       <div className="now-playing">
@@ -222,7 +286,8 @@ export function Player({ playback, url, demo }: {
         >
           {playing ? "Ⅱ" : "▶"}
         </button>
-        <button title="次の曲" aria-label="次の曲" disabled={!playback.hasNext} onClick={playback.next}>▶|</button>
+        <button title="次の曲" aria-label="次の曲" disabled={!playback.hasNext || playback.loadingNext} aria-busy={playback.loadingNext}
+          onClick={() => void playback.next()}>{playback.loadingNext ? "…" : "▶|"}</button>
       </div>
       <div className="progress-area">
         <span>{formatTime(seconds)}</span>
