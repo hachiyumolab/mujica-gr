@@ -528,9 +528,8 @@ export function Library() {
 
   return (
     <div className="lib">
-      {/* ===== 左：サイドバー ===== */}
-      <aside className="lib-side" aria-label="ライブラリの選択">
-        <div className="lib-side-head">ライブラリ</div>
+      {/* ===== 上：ライブラリの選択（曲・アルバム・アーティスト・プレイリスト）。アプリ全体のサイドバーの中には置かない ===== */}
+      <nav className="lib-tabs" aria-label="ライブラリの選択">
         {SOURCES.map((s) => (
           <button
             key={s.key}
@@ -540,7 +539,6 @@ export function Library() {
             {s.label}
           </button>
         ))}
-        {playlists.length > 0 && <div className="lib-side-head">プレイリスト</div>}
         {playlists.map((p) => {
           const key: SourceKey = `pl:${p.id}`;
           return (
@@ -568,7 +566,7 @@ export function Library() {
             作成
           </button>
         </form>
-      </aside>
+      </nav>
 
       <section className="lib-main">
         {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
