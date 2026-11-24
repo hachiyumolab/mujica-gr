@@ -4,19 +4,32 @@ import { demoTracks } from "./demo";
 import { SERVER_KEY, removeTrack, serverAddress } from "./mujica";
 import type { ImportJob, Track } from "./mujica";
 import { Player, usePlayback } from "./Player";
+import { forgetDemoPlaylistTrack } from "./playlists";
+import { Playlists } from "./screens/Playlists";
+import { History } from "./screens/History";
 import { Home } from "./screens/Home";
 import { Imports } from "./screens/Imports";
 import { Settings } from "./screens/Settings";
 import { Source } from "./screens/Source";
 import "./App.css";
 
-type NavKey = "library" | "source" | "imports" | "settings";
+type NavKey = "playlists" | "history" | "library" | "source" | "imports" | "settings";
 
 const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
   {
     key: "library",
     label: "ライブラリ",
     icon: <path d="M4 5h3v14H4zM10 5h3v14h-3zM16 5l3-1 4 14-3 1z" />,
+  },
+  {
+    key: "playlists",
+    label: "プレイリスト",
+    icon: <path d="M3 6h13M3 11h10M3 16h6m6-4v8l6-4z" />,
+  },
+  {
+    key: "history",
+    label: "再生履歴",
+    icon: <><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></>,
   },
   {
     key: "source",
@@ -117,6 +130,7 @@ function App() {
 
   async function onRemove(track: Track) {
     if (demo) {
+      forgetDemoPlaylistTrack(track.id);
       setDemoLibrary((tracks) => tracks.filter((entry) => entry.id !== track.id));
     } else {
       await removeTrack(serverUrl, track.id);
@@ -155,7 +169,7 @@ function App() {
         </div>
 
         <nav className="navscroll" aria-label="メインメニュー">
-          {NAV.filter(({ key }) => !demo || key !== "imports").map(({ key, label, icon }) => (
+          {NAV.filter(({ key }) => !demo || (key !== "imports" && key !== "history")).map(({ key, label, icon }) => (
             <button
               key={key}
               className={key === active ? "nav active" : "nav"}
@@ -209,6 +223,13 @@ function App() {
               onRemove={onRemove}
               onUpdated={playback.updateTrack}
             />
+          )}
+          {active === "playlists" && (
+            <Playlists key={libraryKey} url={serverUrl} demo={demo} demoLibrary={demoLibrary} onPlay={playback.start} />
+          )}
+          {active === "history" && !demo && (
+            <History key={libraryKey} url={serverUrl} latest={playback.latestHistory}
+              writeError={playback.historyError} onPlay={playback.start} />
           )}
           {active === "settings" && <Settings url={serverUrl} demo={demo} onSave={saveServer} onDemo={openDemo} />}
           {active === "source" && (

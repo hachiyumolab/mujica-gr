@@ -26,6 +26,7 @@ struct NameRequest {
 #[derive(Deserialize)]
 struct TracksRequest {
     track_ids: Vec<String>,
+    expected_track_ids: Option<Vec<String>>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -193,7 +194,12 @@ async fn replace_tracks(
     let item = tokio::task::spawn_blocking(move || {
         let mut conn = database::open(&path)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
-        playlist(&tx, &id)?;
+        let current = playlist(&tx, &id)?;
+        // 読み取りと書き込みを同じトランザクションで行い、別端末の編集を保護する。
+        if request.expected_track_ids.as_ref().is_some_and(|ids| ids != &current.track_ids) {
+            return Err(ApiError::new(StatusCode::CONFLICT, "playlist_changed",
+                "ほかの端末で曲順が変更されました。最新のプレイリストを確認してください。"));
+        }
         for track_id in &request.track_ids {
             let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)", [track_id], |row| row.get(0)).map_err(db_error)?;
             if !exists {
@@ -262,6 +268,23 @@ mod tests {
             .put(&url)
             .header("content-type", "application/json")
             .body(r#"{"track_ids":["one","one"]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        // 古い空のリストを見ていた別端末からの保存は、直前の2曲を消さない。
+        let response = client
+            .put(&url)
+            .header("content-type", "application/json")
+            .body(r#"{"expected_track_ids":[],"track_ids":[]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let response = client
+            .put(&url)
+            .header("content-type", "application/json")
+            .body(r#"{"expected_track_ids":["one","one"],"track_ids":["one","one"]}"#)
             .send()
             .await
             .unwrap();

@@ -1,5 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
+import type { PlaylistOperation } from "./playlists";
+
 export type Track = {
   id: string;
   source_path: string;
@@ -44,6 +46,9 @@ export type ImportJob = {
 };
 
 type Operation =
+  | PlaylistOperation
+  | { type: "list_history"; limit: number; before_id?: number }
+  | { type: "record_history"; track_id: string }
   | { type: "health" }
   | { type: "tracks"; query: string; offset: number }
   | { type: "files"; path: string; quick: boolean }
@@ -78,7 +83,7 @@ export function messageFor(error: unknown) {
   return "処理を完了できませんでした。";
 }
 
-function request<T>(baseUrl: string, operation: Operation) {
+export function request<T>(baseUrl: string, operation: Operation) {
   if (!isTauri()) {
     return Promise.reject(new Error("実際のサーバーに接続するにはデスクトップアプリを起動してください。"));
   }
