@@ -50,6 +50,21 @@
   min-height: 0;
 }
 
+/* 並び：一覧を中央に、プレーヤーを下部に置く（要件：一時停止からの再開は下部のプレーヤーで行う） */
+.lib-table-wrap {
+  order: 1;
+}
+
+.lib-transport {
+  order: 2;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+
+.lib-foot {
+  order: 3;
+}
+
 .lib-transport {
   display: flex;
   align-items: center;

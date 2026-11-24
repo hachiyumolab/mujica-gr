@@ -403,7 +403,7 @@ export function Library() {
               <div className="lib-bar-fill" style={{ width: `${progress * 100}%` }} />
             </div>
             <div className="lib-now-sub">
-              {current ? `${current.artist} — ${current.album}` : "曲をダブルクリックして再生"}
+              {current ? `${current.artist} — ${current.album}` : "曲をクリックして再生"}
             </div>
           </div>
 
@@ -559,8 +559,10 @@ export function Library() {
                     <tr
                       key={t.id}
                       className={[playing && "playing", selectedId === t.id && "selected"].filter(Boolean).join(" ")}
-                      onClick={() => setSelectedId(t.id)}
-                      onDoubleClick={() => loadAndPlay(t.id)}
+                      onClick={() => {
+                        setSelectedId(t.id);
+                        loadAndPlay(t.id);
+                      }}
                     >
                       <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
                       <td className="c-title">{t.title}</td>
