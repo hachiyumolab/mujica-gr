@@ -77,6 +77,16 @@ export function withoutTrackId(trackIds: string[], id: string): string[] | null 
   return trackIds.includes(id) ? trackIds.filter((t) => t !== id) : null;
 }
 
+// 曲を 1 つ上（-1）か下（+1）に動かした並びを返す。端で動かせない・曲が無いときは null。
+export function moveTrackId(trackIds: string[], id: string, dir: -1 | 1): string[] | null {
+  const from = trackIds.indexOf(id);
+  const to = from + dir;
+  if (from < 0 || to < 0 || to >= trackIds.length) return null;
+  const next = [...trackIds];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
 // プレイリストの曲を、プレイリストの並び順で取り出す。
 // 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {

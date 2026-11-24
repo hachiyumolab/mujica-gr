@@ -17,6 +17,7 @@ import {
   appendTrackId,
   audioUrl,
   fetchAllTracks,
+  moveTrackId,
   playlistNameError,
   playlistTracks,
   toTrack,
@@ -234,6 +235,15 @@ export function Library() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // 表示中のプレイリストで、選んだ曲を 1 つ上（-1）か下（+1）に動かす
+  function moveSelected(dir: -1 | 1) {
+    const plist = playlists.find((p) => p.id === playlistId);
+    if (!plist || selectedId === null) return;
+    const next = moveTrackId(plist.track_ids, selectedId, dir);
+    if (next === null) return;
+    void saveTracks(plist, next, "並べ替えました");
   }
 
   // 表示中のプレイリストから、選んだ曲を外す
@@ -464,6 +474,24 @@ export function Library() {
                   onClick={removeSelected}
                 >
                   選んだ曲を外す
+                </button>
+                <button
+                  type="button"
+                  className="lib-create-btn"
+                  aria-label="選んだ曲を上へ"
+                  disabled={busy || selectedId === null}
+                  onClick={() => moveSelected(-1)}
+                >
+                  ↑ 上へ
+                </button>
+                <button
+                  type="button"
+                  className="lib-create-btn"
+                  aria-label="選んだ曲を下へ"
+                  disabled={busy || selectedId === null}
+                  onClick={() => moveSelected(1)}
+                >
+                  ↓ 下へ
                 </button>
                 <form
                   className="lib-rename"
