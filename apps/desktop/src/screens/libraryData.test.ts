@@ -21,6 +21,7 @@ const track = (id: string): Track => ({
   id,
   title: `曲${id}`,
   artist: "",
+  albumArtist: "",
   album: "",
   genre: "",
   durationSec: 1,
@@ -140,6 +141,7 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     id: "7",
     title: "海",
     artist: "青い波",
+    albumArtist: "青い波",
     album: "夏",
     genre: "ポップス",
     durationSec: 215,
@@ -176,9 +178,9 @@ test("ジャケット：ジャケットの URL は曲 ID をエスケープし�
 
 test("アルバム：アーティストとアルバムの組でまとめ、初めて出た順にする", () => {
   const tracks: Track[] = [
-    { ...track("1"), artist: "A", album: "X" },
-    { ...track("2"), artist: "B", album: "Y", hasCover: true },
-    { ...track("3"), artist: "A", album: "X", hasCover: true },
+    { ...track("1"), albumArtist: "A", album: "X" },
+    { ...track("2"), albumArtist: "B", album: "Y", hasCover: true },
+    { ...track("3"), albumArtist: "A", album: "X", hasCover: true },
   ];
   const albums = groupAlbums(tracks);
   assert.deepEqual(albums.map((a) => [a.title, a.artist]), [["X", "A"], ["Y", "B"]]);
@@ -189,7 +191,7 @@ test("アルバム：アーティストとアルバムの組でまとめ、初�
 });
 
 test("アルバム：ジャケットが無ければ coverTrackId は null", () => {
-  const albums = groupAlbums([{ ...track("1"), artist: "A", album: "X" }]);
+  const albums = groupAlbums([{ ...track("1"), albumArtist: "A", album: "X" }]);
   assert.equal(albums[0].coverTrackId, null);
 });
 
@@ -203,4 +205,18 @@ test("送り先：アルバムの曲が一番多く置かれているフォル�
   assert.equal(suggestFolder(["x/a.flac", "y/b.flac"]), "x"); // 同数は先に出てきたほう
   assert.equal(suggestFolder(["a.flac"]), ""); // ルートだけならルート
   assert.equal(suggestFolder([]), "");
+});
+
+test("アルバム：アーティストが違っても、アルバムアーティストが同じなら同じアルバム", () => {
+  const albums = groupAlbums([
+    { ...track("1"), albumArtist: "青い波", artist: "客演A", album: "夏" },
+    { ...track("2"), albumArtist: "青い波", artist: "客演B", album: "夏" },
+  ]);
+  assert.equal(albums.length, 1);
+  assert.deepEqual(albums[0].trackIds, ["1", "2"]);
+});
+
+test("曲の変換：アルバムアーティストが無ければアーティストで代用する", () => {
+  assert.equal(toTrack({ ...full, album_artist: null }).albumArtist, "青い波");
+  assert.equal(toTrack({ ...full, album_artist: "まとめ" }).albumArtist, "まとめ");
 });

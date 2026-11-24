@@ -177,7 +177,7 @@ export function Library() {
 
   // 表に出す曲：アルバムを選んでいれば、そのアルバムの曲だけ
   const shown =
-    albumKey === null ? visible : visible.filter((t) => `${t.artist}\u0000${t.album}` === albumKey);
+    albumKey === null ? visible : visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === albumKey);
 
   const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
   const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
