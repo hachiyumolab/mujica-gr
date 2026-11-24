@@ -1,19 +1,12 @@
 // ライブラリ画面。
 // Mujica API の曲一覧を表示し、音声は API 経由の URL を <audio> 要素で再生する。
 // 検索は API 側で行う（検索語は少し待ってから送る）。
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./Library.css";
-import {
-  createPlaylist,
-  deletePlaylist,
-  listPlaylists,
-  listTracks,
-  removeTrack,
-  renamePlaylist,
-  setPlaylistTracks,
-  type Playlist,
-} from "../qiDrive/client";
+import type { Playlist } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
+import { demoApi, serverApi, type LibraryApi } from "./libraryApi";
+import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
   audioUrl,
@@ -42,6 +35,9 @@ const SOURCES: { key: SourceKey; label: string }[] = [
 
 export function Library() {
   const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（Qi Drive 画面の設定と同じ）
+  // 接続先が無ければ、端末の中だけのデモで動く
+  const api: LibraryApi = useMemo(() => (baseUrl ? serverApi(baseUrl) : demoApi), [baseUrl]);
+  const demoUrl = useRef<string | null>(null); // デモの再生用に作った URL（次に作るときに捨てる）
   const [source, setSource] = useState<SourceKey>("songs");
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
@@ -72,13 +68,12 @@ export function Library() {
 
   // 一覧を読む（接続先か検索語が変わったとき）。古い応答は捨てる
   useEffect(() => {
-    if (!baseUrl) return;
     let live = true;
     setLoading(true);
     setError(null);
     // 総数に達するまで、ページを続けて読む。読んだ分から順に表示する
     fetchAllTracks(
-      (offset, limit) => listTracks(baseUrl, search, limit, offset),
+      (offset, limit) => api.listTracks(search, limit, offset),
       PAGE_SIZE,
       () => !live,
       (loaded) => {
@@ -104,13 +99,12 @@ export function Library() {
     return () => {
       live = false;
     };
-  }, [baseUrl, search]);
+  }, [api, search]);
 
   // プレイリストの一覧を読む（接続先が変わったとき）
   useEffect(() => {
-    if (!baseUrl) return;
     let live = true;
-    listPlaylists(baseUrl)
+    api.listPlaylists()
       .then((items) => {
         if (live) setPlaylists(items);
       })
@@ -120,7 +114,7 @@ export function Library() {
     return () => {
       live = false;
     };
-  }, [baseUrl]);
+  }, [api]);
 
   // 別のプレイリストや一覧に移ったら、削除の確認を取り消す
   useEffect(() => {
@@ -136,6 +130,13 @@ export function Library() {
   useEffect(() => {
     if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
   }, [playlists, targetId]);
+
+  // 画面を閉じたら、デモ用に作った URL を捨てる
+  useEffect(() => {
+    return () => {
+      if (demoUrl.current) URL.revokeObjectURL(demoUrl.current);
+    };
+  }, []);
 
   // 音量は音声要素に反映する
   useEffect(() => {
@@ -159,7 +160,7 @@ export function Library() {
     setBusy(true);
     setNotice(null);
     try {
-      const created = await createPlaylist(baseUrl, name);
+      const created = await api.createPlaylist(name);
       setPlaylists((ps) => [...ps, created]);
       setNewName("");
       setTargetId(created.id);
@@ -176,7 +177,7 @@ export function Library() {
     setBusy(true);
     setNotice(null);
     try {
-      const updated = await setPlaylistTracks(baseUrl, plist.id, trackIds);
+      const updated = await api.setPlaylistTracks(plist.id, trackIds);
       setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
       setNotice(`${done}：${plist.name}`);
     } catch (e) {
@@ -209,7 +210,7 @@ export function Library() {
     setBusy(true);
     setNotice(null);
     try {
-      await removeTrack(baseUrl, id);
+      await api.removeTrack(id);
       if (playingId === id) {
         const audio = audioRef.current;
         if (audio) {
@@ -226,7 +227,7 @@ export function Library() {
       setSelectedId(null);
       setConfirmRemove(false);
       // プレイリストからも外れるので、読み直す
-      setPlaylists(await listPlaylists(baseUrl));
+      setPlaylists(await api.listPlaylists());
       setNotice("ライブラリから外しました（Qi Drive のファイルは残ります）");
     } catch (e) {
       setNotice(`外せませんでした：${String(e)}`);
@@ -247,7 +248,7 @@ export function Library() {
     setBusy(true);
     setNotice(null);
     try {
-      const updated = await renamePlaylist(baseUrl, plist.id, renameText.trim());
+      const updated = await api.renamePlaylist(plist.id, renameText.trim());
       setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
       setRenameText("");
       setNotice(`名前を変えました：${updated.name}`);
@@ -269,7 +270,7 @@ export function Library() {
     setBusy(true);
     setNotice(null);
     try {
-      await deletePlaylist(baseUrl, plist.id);
+      await api.deletePlaylist(plist.id);
       setPlaylists((ps) => ps.filter((p) => p.id !== plist.id));
       setConfirmDelete(false);
       setSource("songs");
@@ -305,7 +306,17 @@ export function Library() {
     if (!audio) return;
     setPlayingId(id);
     setElapsed(0);
-    audio.src = audioUrl(baseUrl, id);
+    if (baseUrl) {
+      audio.src = audioUrl(baseUrl, id);
+    } else {
+      // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
+      const track = tracks.find((t) => t.id === id);
+      if (demoUrl.current) URL.revokeObjectURL(demoUrl.current);
+      demoUrl.current = URL.createObjectURL(
+        new Blob([silentWavBytes(track?.durationSec ?? 1)], { type: "audio/wav" }),
+      );
+      audio.src = demoUrl.current;
+    }
     audio.play().catch(() => {
       setIsPlaying(false);
       setError("再生できませんでした。接続先と曲の状態を確かめてください。");
@@ -477,11 +488,16 @@ export function Library() {
           />
         </div>
 
+        {!baseUrl && (
+          <p className="lib-notice" role="status">
+            デモの表示です。接続先を設定すると実際のライブラリを使います（デモの変更はサーバーに届きません）。
+          </p>
+        )}
         {error && <p className="lib-error" role="alert">{error}</p>}
         {notice && <p className="lib-notice" role="status">{notice}</p>}
 
         {/* 選んだ曲の操作：プレイリストへの追加・外す */}
-        {baseUrl && playlists.length > 0 && (
+        {playlists.length > 0 && (
           <div className="lib-actions">
             {playlistId === null ? (
               <>
@@ -565,24 +581,20 @@ export function Library() {
         )}
 
         {/* 選んだ曲をライブラリから外す（Qi Drive のファイルは消えない） */}
-        {baseUrl && (
-          <div className="lib-actions">
-            <button
-              type="button"
-              className="lib-create-btn"
-              disabled={busy || selectedId === null}
-              onClick={removeFromLibrary}
-            >
-              {confirmRemove ? "本当にライブラリから外す" : "選んだ曲をライブラリから外す"}
-            </button>
-          </div>
-        )}
+        <div className="lib-actions">
+          <button
+            type="button"
+            className="lib-create-btn"
+            disabled={busy || selectedId === null}
+            onClick={removeFromLibrary}
+          >
+            {confirmRemove ? "本当にライブラリから外す" : "選んだ曲をライブラリから外す"}
+          </button>
+        </div>
 
         {/* ===== 下：曲の一覧 ===== */}
         <div className="lib-table-wrap">
-          {!baseUrl ? (
-            <p className="lib-empty">接続先が未設定です。「Qi Drive」画面で Mujica API の接続先を入力してください。</p>
-          ) : (
+          {(
             <table className="lib-table">
               <thead>
                 <tr>
@@ -637,8 +649,7 @@ export function Library() {
         </div>
 
         <div className="lib-foot">
-          {baseUrl &&
-            `${visible.length} 曲（ライブラリ全体 ${total} 曲）${loading ? "・読み込み中…" : ""}・音量 ${Math.round(volume * 100)}%`}
+          {`${visible.length} 曲（ライブラリ全体 ${total} 曲）${loading ? "・読み込み中…" : ""}・音量 ${Math.round(volume * 100)}%`}
         </div>
       </section>
     </div>
