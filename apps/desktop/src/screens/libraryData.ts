@@ -59,6 +59,14 @@ export async function fetchAllTracks(
   return { items, total };
 }
 
+// プレイリスト名の検査。前後の空白を除いて 1〜200 文字。問題があれば理由を返す（無ければ null）。
+export function playlistNameError(name: string): string | null {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return "名前を入力してください";
+  if ([...trimmed].length > 200) return "名前は 200 文字以内にしてください";
+  return null;
+}
+
 // 曲 ID を末尾に足した並びを返す。すでに入っていれば null（重複させない）。
 export function appendTrackId(trackIds: string[], id: string): string[] | null {
   return trackIds.includes(id) ? null : [...trackIds, id];
