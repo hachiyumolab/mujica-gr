@@ -100,6 +100,14 @@ pub async fn list_playlists(base: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// 取り込みジョブの操作名を確かめる。使えるのは 3 つだけ（経路に入るので、それ以外は拒否する）。
+fn checked_import_action(action: &str) -> Result<&str, String> {
+    match action {
+        "cancel" | "resume" | "retry-failures" => Ok(action),
+        _ => Err("この操作は使えません".to_string()),
+    }
+}
+
 /// 経路に入れる ID を確かめる。英数字・`-`・`_` だけを受け付け、それ以外は経路を壊すので拒否する。
 fn checked_id(id: &str) -> Result<&str, String> {
     if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -185,6 +193,34 @@ pub async fn relink_track(base: &str, id: &str, path: &str) -> Result<Value, Str
     read_json(response).await
 }
 
+/// フォルダの取り込みを始める（`POST /api/v1/import-jobs` に `{"path"}`）。応答はジョブ。
+pub async fn start_import_job(base: &str, path: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/import-jobs", &[])?;
+    let response = client(SHORT_TIMEOUT)?
+        .post(url)
+        .json(&serde_json::json!({ "path": path }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// 取り込みジョブの一覧（`GET /api/v1/import-jobs`）。
+pub async fn list_import_jobs(base: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/import-jobs", &[])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// ジョブへの操作。使えるのは停止（cancel）・再開（resume）・失敗分の再試行（retry-failures）だけ。
+pub async fn import_job_action(base: &str, id: &str, action: &str) -> Result<Value, String> {
+    let action = checked_import_action(action)?;
+    let route = format!("/api/v1/import-jobs/{}/{}", checked_id(id)?, action);
+    let url = build_url(base, &route, &[])?;
+    let response = client(SHORT_TIMEOUT)?.post(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
 pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/playlists/{}", checked_id(id)?);
@@ -242,6 +278,15 @@ mod tests {
         assert!(build_url("ftp://example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("", "/api/v1/health", &[]).is_err());
+    }
+
+    #[test]
+    fn import_job_actions_are_limited_to_the_three_known_ones() {
+        assert!(checked_import_action("cancel").is_ok());
+        assert!(checked_import_action("resume").is_ok());
+        assert!(checked_import_action("retry-failures").is_ok());
+        assert!(checked_import_action("delete").is_err());
+        assert!(checked_import_action("cancel/../x").is_err());
     }
 
     #[test]
