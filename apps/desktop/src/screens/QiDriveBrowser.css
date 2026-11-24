@@ -1,0 +1,157 @@
+/* Qi Drive ブラウザー画面。色は必ずデザイントークン（CSS変数）から取る。 */
+
+.qi-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qi-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qi-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.qi-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qi-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+
+.qi-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.qi-button {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.qi-button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.qi-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.qi-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--text-sm);
+}
+
+.qi-crumb {
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.qi-crumb:disabled {
+  color: var(--text);
+  cursor: default;
+}
+
+.qi-sep {
+  color: var(--text-faint);
+}
+
+.qi-up {
+  margin-left: auto;
+}
+
+.qi-message {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.qi-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.qi-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.qi-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.qi-item:last-child {
+  border-bottom: 0;
+}
+
+.qi-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.qi-folder {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.qi-size {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 狭い画面では、登録ボタンを次の行に回す */
+@media (max-width: 639px) {
+  .qi-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .qi-item > .qi-button {
+    grid-column: 1 / -1;
+  }
+}

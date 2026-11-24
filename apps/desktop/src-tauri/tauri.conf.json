@@ -15,8 +15,8 @@
         "title": "Mujic@ GR",
         "width": 1000,
         "height": 700,
-        "minWidth": 380,
-        "minHeight": 460
+        "minWidth": 800,
+        "minHeight": 600
       }
     ],
     "security": {
