@@ -2,7 +2,7 @@
 // Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
-import { checkHealth, listFolder, registerTrack, type FolderListing } from "../qiDrive/client";
+import { checkHealth, listFolder, registerTrack, startImportJob, type FolderListing } from "../qiDrive/client";
 import { breadcrumbs, formatSize, joinPath, parentPath } from "../qiDrive/paths";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 
@@ -48,6 +48,20 @@ export function QiDriveBrowser() {
       setNotice("接続できました");
     } catch (e) {
       setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
+  async function importFolder(name: string) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const job = await startImportJob(baseUrl, joinPath(path, name));
+      setNotice(`取り込みを始めました：${job.source_path || "（ルート）"}。「取り込み状況」で進みを確認できます。`);
+    } catch (e) {
+      setNotice(`取り込めませんでした：${String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -137,6 +151,11 @@ export function QiDriveBrowser() {
                   {entry.kind === "file" && (
                     <button type="button" className="qi-button" disabled={busy} onClick={() => register(entry.name)}>
                       ライブラリに登録
+                    </button>
+                  )}
+                  {entry.kind === "folder" && (
+                    <button type="button" className="qi-button" disabled={busy} onClick={() => importFolder(entry.name)}>
+                      フォルダを取り込む
                     </button>
                   )}
                 </li>

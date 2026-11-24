@@ -132,3 +132,39 @@ export function listFolder(baseUrl: string, path: string): Promise<FolderListing
 export function registerTrack(baseUrl: string, path: string): Promise<RegisteredTrack> {
   return invoke<RegisteredTrack>("mujica_register_track", { baseUrl, path });
 }
+
+// 取り込みジョブ（Mujica API の応答の形）。
+export type ImportJob = {
+  id: string;
+  source_path: string;
+  status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed" | "interrupted";
+  total: number;
+  processed: number;
+  imported: number;
+  failed: number;
+  skipped_links: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+  failures: { path: string; code: string; message: string }[];
+  failures_truncated: boolean;
+};
+
+// フォルダの取り込みを始める。応答はジョブ。
+export function startImportJob(baseUrl: string, path: string): Promise<ImportJob> {
+  return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path });
+}
+
+// 取り込みジョブの一覧。
+export function listImportJobs(baseUrl: string): Promise<ImportJob[]> {
+  return invoke<ImportJob[]>("mujica_list_import_jobs", { baseUrl });
+}
+
+// ジョブの停止（cancel）・再開（resume）・失敗分の再試行（retry-failures）。
+export function importJobAction(
+  baseUrl: string,
+  id: string,
+  action: "cancel" | "resume" | "retry-failures",
+): Promise<ImportJob> {
+  return invoke<ImportJob>("mujica_import_job_action", { baseUrl, id, action });
+}

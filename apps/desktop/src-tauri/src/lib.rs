@@ -87,6 +87,28 @@ async fn mujica_relink_track(
     mujica::relink_track(&base_url, &id, &path).await
 }
 
+// フォルダの取り込みを始める（Mujica API 経由。ジョブ ID を返す）
+#[tauri::command]
+async fn mujica_start_import_job(base_url: String, path: String) -> Result<serde_json::Value, String> {
+    mujica::start_import_job(&base_url, &path).await
+}
+
+// 取り込みジョブの一覧（Mujica API 経由）
+#[tauri::command]
+async fn mujica_list_import_jobs(base_url: String) -> Result<serde_json::Value, String> {
+    mujica::list_import_jobs(&base_url).await
+}
+
+// 取り込みジョブの停止・再開・失敗分の再試行（Mujica API 経由）
+#[tauri::command]
+async fn mujica_import_job_action(
+    base_url: String,
+    id: String,
+    action: String,
+) -> Result<serde_json::Value, String> {
+    mujica::import_job_action(&base_url, &id, &action).await
+}
+
 // プレイリストを削除する（Mujica API 経由）
 #[tauri::command]
 async fn mujica_delete_playlist(base_url: String, id: String) -> Result<serde_json::Value, String> {
@@ -117,6 +139,9 @@ pub fn run() {
             mujica_rescan_track,
             mujica_relink_candidates,
             mujica_relink_track,
+            mujica_start_import_job,
+            mujica_list_import_jobs,
+            mujica_import_job_action,
             mujica_register_track
         ])
         .run(tauri::generate_context!())
