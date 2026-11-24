@@ -856,4 +856,89 @@ mod tests {
         assert_eq!(value["error"]["code"], "invalid_path");
         upstream_task.abort();
     }
+
+    // Qi Drive の音声 API を模す。Range は見ず、常に全量を 200 で返す（Qi Drive の実装と同じ）。
+    // `missing.flac` だけは 404 を返す。
+    async fn spawn_content_upstream() -> (String, tokio::task::JoinHandle<()>) {
+        use super::*;
+        use axum::response::IntoResponse;
+        let upstream = Router::new().route(
+            "/api/v1/content",
+            get(|Query(query): Query<std::collections::HashMap<String, String>>| async move {
+                let path = query.get("path").cloned().unwrap_or_default();
+                if path == "missing.flac" {
+                    return (
+                        axum::http::StatusCode::NOT_FOUND,
+                        Json(serde_json::json!({"error": {"code": "not_found", "message": "none"}})),
+                    )
+                        .into_response();
+                }
+                (axum::http::StatusCode::OK, "0123456789").into_response()
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        (format!("http://{address}"), task)
+    }
+
+    fn stream_state(qi_drive_url: String, db: &std::path::Path) -> super::AppState {
+        use std::sync::Arc;
+        super::AppState {
+            database_path: Arc::new(db.to_path_buf()),
+            qi_drive_url: Arc::from(qi_drive_url),
+            http: reqwest::Client::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn stream_answers_range_even_when_qi_drive_ignores_it() {
+        use super::*;
+        let (url, upstream_task) = spawn_content_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        // Range を付けると、上流が全量を返しても Mujica が 2〜5 バイト目だけを 206 で返す
+        let mut headers = HeaderMap::new();
+        headers.insert(header::RANGE, "bytes=2-5".parse().unwrap());
+        let response = stream_track(State(state), AxumPath("one".into()), headers)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(&body[..], b"2345");
+        upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn stream_marks_track_missing_when_qi_drive_returns_404() {
+        use super::*;
+        let (url, upstream_task) = spawn_content_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        let result = stream_track(State(state), AxumPath("gone".into()), HeaderMap::new()).await;
+        let error = result.err().expect("404 は音声を返さない");
+        use axum::response::IntoResponse;
+        assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
+        // 上流の 404 は参照切れとして記録される
+        assert!(database::get(&db, "gone").unwrap().unwrap().source_missing);
+        upstream_task.abort();
+    }
 }

@@ -39,7 +39,10 @@ Qi Drive の `FileEntry` は `name`・`kind`・`size`・`modified`、`ListRespon
 - 応答の形（`/search`・`/tree`・`/files`）と、エラー応答の形（`{error:{code,message}}`）は、両方で一致。
 - `/api/v1/content` は Qi Drive 側が Range を見ず、全量を 200 で返す。Mujica の `stream_track` は上流の Range を渡し、上流が無視した場合は自分で切り出す。404 は両方とも参照切れとして扱う。
 
+- `stream_track` の通信は、テストで確かめている（`stream_answers_range_even_when_qi_drive_ignores_it`・`stream_marks_track_missing_when_qi_drive_returns_404`）。上流が Range を無視しても 206 で正しい範囲を返し、上流の 404 は参照切れとして記録する。
+
+**決定：上流の 400 は 502 のまま**。Mujica は正しい形のパスしか Qi Drive に送らない（2 の規則で検査済み）。そのため、上流が `not_a_file`・`invalid_path` を 400 で返したら、それは上流の不具合か設定の食い違いである。利用者から見ると「上流の不調」なので、502 が正しい。
+
 ## 4. 未確認
 
-- Qi Drive の `not_a_file`（400）と `invalid_path`（400）は、Mujica の `stream_track` で 502 に変換される。上流の 400 をどう扱うかは、設計として決めていない。
 - 検証は `cargo test --locked`（server）のみ。Qi Drive 本体と Mujica を並べた結合確認は未実施。
