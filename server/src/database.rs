@@ -219,6 +219,30 @@ pub fn list(
     Ok((items, total))
 }
 
+pub fn lookup(path: &Path, ids: &[String]) -> Result<Vec<Track>, ApiError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let connection = open(path)?;
+    // ID 自体は SQL に埋め込まず、個数分のプレースホルダーへバインドする。
+    // IN の検索なので重複 ID は一度だけ返し、未登録 ID は結果に含めない。
+    let placeholders = vec!["?"; ids.len()].join(", ");
+    let mut statement = connection
+        .prepare(&format!(
+            "SELECT id, source_path, title, artist, album_artist, album, genre, year,
+                    track_number, disc_number, duration_ms, format, bitrate_kbps,
+                    sample_rate_hz, channels, file_size, added_at, updated_at,
+                    source_missing, cover_data IS NOT NULL
+             FROM tracks WHERE id IN ({placeholders})"
+        ))
+        .map_err(|e| ApiError::internal(format!("曲情報の一括取得を準備できません: {e}")))?;
+    let rows = statement
+        .query_map(rusqlite::params_from_iter(ids), row_to_track)
+        .map_err(|e| ApiError::internal(format!("曲情報を一括取得できません: {e}")))?;
+    rows.map(|row| row.map_err(|e| ApiError::internal(format!("曲情報を読み込めません: {e}"))))
+        .collect()
+}
+
 pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
     let connection = open(path)?;
     connection

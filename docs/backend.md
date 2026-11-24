@@ -136,6 +136,16 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
 
 1 曲の情報を `Track` 形式で返す。該当 ID がなければ 404。
 
+### `POST /api/v1/library/tracks/lookup`
+
+プレイリストや再生履歴に必要な曲を ID で一括取得する。ライブラリ全体のページングや、曲ごとの HTTP 要求を行わずに詳細を取得できる。
+
+Request は `{"ids":["曲ID", "別の曲ID"]}`。入力配列は重複を含めて最大100個で、101個以上は `400 track_lookup_too_large`。空配列も受け付ける。
+
+成功時は 200 と `{"items":[Track, ...]}` を返す。重複 ID は一度だけ返し、未登録・登録解除済みの ID は結果から省略する。すべて未登録の場合や空の入力には `{"items":[]}` を返す。結果の順序は保証しないので、クライアントは ID をキーにして元のプレイリスト・履歴の順番へ戻す。
+
+検索はバインドした ID に対する1回の SQL で行う。Qi Drive には接続せず、タグ情報と `has_cover` 等の通常の `Track` 情報だけを返す。音声本体やジャケット画像のバイナリは含まない。
+
 ### `POST /api/v1/library/tracks`
 
 Qi Drive のルートからの相対パスを受け取り、その音声ファイルを読み、タグをカタログに登録または更新する。
@@ -293,6 +303,7 @@ SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めな�
 | 409 | `source_path_in_use` / `track_changed` | 移動先が登録済み、または処理中に曲の参照が変更された |
 | 400 | `query_too_long` / `offset_too_large` | 曲一覧の q または offset が上限超過 |
 | 400 | `empty_import_batch` / `import_batch_too_large` | 一括取り込みの paths が空または 100 個超 |
+| 400 | `track_lookup_too_large` | 曲情報の一括取得の ids が重複を含めて 100 個超 |
 | 404 | `not_found` | 曲 ID がカタログにない |
 | 404 | `not_found` | ジャケットが保存されていない |
 | 404 | `qi_drive_file_unavailable` | Qi Drive が対象ファイルを 404 で返した |

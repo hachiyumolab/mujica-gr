@@ -29,6 +29,7 @@ cargo run --manifest-path server/Cargo.toml
 - `GET /api/v1/health` — サービス確認
 - `GET /api/v1/source/files?path=` — Qi Drive のフォルダ一覧
 - `GET /api/v1/library/tracks?q=&limit=&offset=` — 登録曲一覧、部分一致検索、ページング（limit 既定 100、上限 500）
+- `POST /api/v1/library/tracks/lookup` — `{"ids":["曲ID", "曲ID"]}` で最大100個の ID から曲情報を一括取得。重複はまとめ、未登録 ID は省略する
 - `GET /api/v1/library/tracks/{id}` — 曲情報
 - `POST /api/v1/library/tracks` — `{"path":"Music/track.flac"}` で Qi Drive からタグを読み、参照を登録（同じパスなら情報を更新）
 - `POST /api/v1/library/tracks/import-batch` — 最大 100 個の相対パスをまとめて登録。曲ごとに成否を返す

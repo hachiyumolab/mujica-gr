@@ -16,7 +16,7 @@ use crate::error::ApiError;
 use crate::metadata;
 use crate::models::{
     BatchImportError, BatchImportItem, BatchImportRequest, BatchImportResponse, Health,
-    ImportTrackRequest, Track, TrackList,
+    ImportTrackRequest, Track, TrackList, TrackLookupRequest, TrackLookupResponse,
 };
 
 #[derive(Clone)]
@@ -34,6 +34,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/library/tracks",
             get(list_tracks).post(import_track),
         )
+        .route("/api/v1/library/tracks/lookup", post(lookup_tracks))
         .route(
             "/api/v1/library/tracks/import-batch",
             post(import_tracks_batch),
@@ -147,6 +148,24 @@ struct TrackListQuery {
     q: Option<String>,
     limit: Option<u32>,
     offset: Option<u64>,
+}
+
+async fn lookup_tracks(
+    State(state): State<AppState>,
+    Json(request): Json<TrackLookupRequest>,
+) -> Result<Json<TrackLookupResponse>, ApiError> {
+    // 履歴やプレイリストに必要な曲だけ取得し、カタログ全体の走査を避ける。
+    if request.ids.len() > 100 {
+        return Err(ApiError::bad_request(
+            "track_lookup_too_large",
+            "1 回に取得できる曲 ID は 100 個までです",
+        ));
+    }
+    let path = state.database_path.clone();
+    let items = tokio::task::spawn_blocking(move || database::lookup(&path, &request.ids))
+        .await
+        .map_err(|e| ApiError::internal(format!("曲情報の一括取得が中断されました: {e}")))??;
+    Ok(Json(TrackLookupResponse { items }))
 }
 
 async fn import_track(
@@ -741,6 +760,99 @@ mod tests {
         for path in ["", "/a", "a//b", "a/./b", "a/../b", "a/", "a\\b"] {
             assert!(normalize_source_path(path).is_err(), "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn track_lookup_http_handles_limits_duplicates_missing_and_bound_ids() {
+        use super::*;
+
+        async fn lookup(client: &Client, url: &str, ids: &[String]) -> reqwest::Response {
+            client
+                .post(url)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(serde_json::json!({ "ids": ids }).to_string())
+                .send()
+                .await
+                .unwrap()
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        let ids: Vec<String> = (0..100).map(|index| format!("track-{index}")).collect();
+        for id in &ids {
+            conn.execute(
+                "INSERT INTO tracks(id, source_path, title, duration_ms, format, file_size)
+                 VALUES (?1, ?2, ?3, 1000, 'Wav', 42)",
+                rusqlite::params![id, format!("Music/{id}.wav"), format!("曲 {id}")],
+            )
+            .unwrap();
+        }
+        // SQL として解釈されそうな文字列も、ID の値としてだけ検索する。
+        let quoted_id = "one') OR 1=1 --".to_owned();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, cover_mime, cover_data)
+             VALUES (?1, 'Music/quoted.wav', 1000, 'Wav', 42, 'image/png', x'010203')",
+            [&quoted_id],
+        )
+        .unwrap();
+        drop(conn);
+        let state = AppState {
+            database_path: Arc::new(db),
+            // lookup は Qi Drive に接続せず、カタログだけから取得する。
+            qi_drive_url: Arc::from("http://127.0.0.1:9"),
+            http: Client::new(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router(state)).await.unwrap();
+        });
+        let client = Client::new();
+        let url = format!("http://{address}/api/v1/library/tracks/lookup");
+
+        let response = lookup(&client, &url, &[]).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.text().await.unwrap(), r#"{"items":[]}"#);
+
+        let response = lookup(&client, &url, &ids).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let value: serde_json::Value =
+            serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        assert_eq!(value["items"].as_array().unwrap().len(), 100);
+
+        let response = lookup(&client, &url, &vec![ids[0].clone(); 101]).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let value: serde_json::Value =
+            serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        assert_eq!(value["error"]["code"], "track_lookup_too_large");
+
+        let response = lookup(
+            &client,
+            &url,
+            &[quoted_id.clone(), quoted_id.clone(), "missing".into()],
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let value: serde_json::Value =
+            serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        let items = value["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["id"], quoted_id);
+        assert_eq!(items[0]["has_cover"], true);
+        assert!(items[0].get("cover_data").is_none());
+        assert!(items[0].get("cover_mime").is_none());
+        assert!(items[0].get("audio").is_none());
+
+        // 固定ルートの追加後も、既存の曲詳細取得が使える。
+        let response = client
+            .get(format!("http://{address}/api/v1/library/tracks/{}", ids[0]))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        server.abort();
     }
 
     #[tokio::test]

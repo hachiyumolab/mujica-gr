@@ -11,6 +11,16 @@ pub struct BatchImportRequest {
     pub paths: Vec<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct TrackLookupRequest {
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TrackLookupResponse {
+    pub items: Vec<Track>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct BatchImportItem {
     pub path: String,
