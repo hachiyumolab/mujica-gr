@@ -307,6 +307,19 @@ pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Resu
     Ok(path)
 }
 
+/// 端末の音声を Mujica に送り、Qi Drive の `folder` に保存して登録する（`PUT /api/v1/library/upload`）。
+/// 応答は登録された曲。送るのは本文のバイト列で、同じ名前があれば保存名が変わる（サーバーが付ける）。
+pub async fn upload_file(base: &str, folder: &str, name: &str, bytes: Vec<u8>) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/library/upload", &[("folder", folder), ("name", name)])?;
+    let response = client(REGISTER_TIMEOUT)?
+        .put(url)
+        .body(bytes)
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
 pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/playlists/{}", checked_id(id)?);
@@ -355,6 +368,20 @@ mod tests {
         assert!(pairs.contains(&("limit".into(), "100".into())));
         assert!(pairs.contains(&("offset".into(), "200".into())));
         assert!(pairs.contains(&("q".into(), "青い 波".into())));
+    }
+
+    #[test]
+    fn upload_url_carries_folder_and_name_as_is() {
+        let url = build_url(
+            "http://mujica.test",
+            "/api/v1/library/upload",
+            &[("folder", "音楽/夏"), ("name", "海 1.flac")],
+        )
+        .unwrap();
+        let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into(), v.into())).collect();
+        assert!(pairs.contains(&("folder".into(), "音楽/夏".into())));
+        assert!(pairs.contains(&("name".into(), "海 1.flac".into())));
+        assert_eq!(url.path(), "/api/v1/library/upload");
     }
 
     #[test]

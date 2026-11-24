@@ -146,6 +146,24 @@ async fn mujica_import_job_action(
     mujica::import_job_action(&base_url, &id, &action).await
 }
 
+// 端末の音声ファイルを、Qi Drive の `folder` に保存して登録する（Mujica API 経由）。
+// local_path は端末のファイルの場所（ファイル選択で得たもの）。ファイル名はその名前を使う。
+#[tauri::command]
+async fn mujica_upload_file(
+    base_url: String,
+    folder: String,
+    local_path: String,
+) -> Result<serde_json::Value, String> {
+    let path = std::path::PathBuf::from(&local_path);
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "ファイル名を読めません".to_string())?
+        .to_string();
+    let bytes = std::fs::read(&path).map_err(|e| format!("ファイルを読めません: {e}"))?;
+    mujica::upload_file(&base_url, &folder, &name, bytes).await
+}
+
 // プレイリストを削除する（Mujica API 経由）
 #[tauri::command]
 async fn mujica_delete_playlist(base_url: String, id: String) -> Result<serde_json::Value, String> {
@@ -162,6 +180,8 @@ async fn mujica_register_track(base_url: String, path: String) -> Result<serde_j
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // ファイル選択（端末のファイルをアップロードするため）
+        .plugin(tauri_plugin_dialog::init())
         // コマンドを追加したら、ここの配列に登録する
         .invoke_handler(tauri::generate_handler![
             mujica_health,
@@ -182,6 +202,7 @@ pub fn run() {
             mujica_download_track,
             mujica_offline_files,
             mujica_delete_offline,
+            mujica_upload_file,
             mujica_register_track
         ])
         .run(tauri::generate_context!())

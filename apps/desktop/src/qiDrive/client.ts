@@ -185,3 +185,9 @@ export function offlineFiles(): Promise<Record<string, string>> {
 export function deleteOffline(id: string): Promise<void> {
   return invoke<void>("mujica_delete_offline", { id });
 }
+
+// 端末の音声ファイルを、Qi Drive の folder に保存して登録する（Mujica 経由）。
+// localPath は端末のファイルの場所（ファイル選択で得たもの）。応答は登録された曲。
+export function uploadFile(baseUrl: string, folder: string, localPath: string): Promise<ApiTrack> {
+  return invoke<ApiTrack>("mujica_upload_file", { baseUrl, folder, localPath });
+}
