@@ -11,6 +11,7 @@ export type Track = {
   genre: string;
   durationSec: number;
   missing: boolean;
+  hasCover: boolean;
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -30,6 +31,7 @@ export function toTrack(raw: ApiTrack): Track {
     genre: raw.genre?.trim() ?? "",
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
     missing: raw.source_missing === true,
+    hasCover: raw.has_cover === true,
   };
 }
 
@@ -97,6 +99,37 @@ export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
     const track = byId.get(id);
     return track ? [track] : [];
   });
+}
+
+// アルバムのジャケットの URL（Mujica API が保存したジャケットを返す）。ジャケットが無い曲では使わない。
+export function coverUrl(baseUrl: string, id: string): string {
+  const base = baseUrl.trim().replace(/\/+$/, "");
+  return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/cover`;
+}
+
+// アルバムの一覧の 1 項目。曲はアーティストとアルバムの組で束ねる。
+export type Album = {
+  key: string;
+  title: string;
+  artist: string;
+  trackIds: string[];
+  coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
+};
+
+// 曲をアルバム（アーティストとアルバム名の組）ごとにまとめる。並びは曲の並びの順（初めて出た順）。
+export function groupAlbums(tracks: Track[]): Album[] {
+  const byKey = new Map<string, Album>();
+  for (const t of tracks) {
+    const key = `${t.artist}\u0000${t.album}`;
+    let album = byKey.get(key);
+    if (!album) {
+      album = { key, title: t.album, artist: t.artist, trackIds: [], coverTrackId: null };
+      byKey.set(key, album);
+    }
+    album.trackIds.push(t.id);
+    if (album.coverTrackId === null && t.hasCover) album.coverTrackId = t.id;
+  }
+  return [...byKey.values()];
 }
 
 // 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。

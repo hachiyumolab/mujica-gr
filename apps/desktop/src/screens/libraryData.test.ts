@@ -10,6 +10,8 @@ import {
   withoutTrackId,
   moveTrackId,
   playlistNameError,
+  groupAlbums,
+  coverUrl,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
@@ -22,6 +24,7 @@ const track = (id: string): Track => ({
   genre: "",
   durationSec: 1,
   missing: false,
+  hasCover: false,
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -139,6 +142,7 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     genre: "ポップス",
     durationSec: 215,
     missing: false,
+    hasCover: false,
   });
 });
 
@@ -156,6 +160,34 @@ test("曲の変換：タグがない項目は表示用の文言にする（フ�
 
 test("曲の変換：長さが負や欠けていても 0 秒以上にする", () => {
   assert.equal(toTrack({ ...full, duration_ms: -5 }).durationSec, 0);
+});
+
+test("ジャケット：曲の変換でジャケットの有無を引き継ぐ", () => {
+  assert.equal(toTrack({ ...full, has_cover: true }).hasCover, true);
+  assert.equal(toTrack(full).hasCover, false);
+});
+
+test("ジャケット：ジャケットの URL は曲 ID をエスケープして作る", () => {
+  assert.equal(coverUrl("http://h:1/", "a b"), "http://h:1/api/v1/library/tracks/a%20b/cover");
+});
+
+test("アルバム：アーティストとアルバムの組でまとめ、初めて出た順にする", () => {
+  const tracks: Track[] = [
+    { ...track("1"), artist: "A", album: "X" },
+    { ...track("2"), artist: "B", album: "Y", hasCover: true },
+    { ...track("3"), artist: "A", album: "X", hasCover: true },
+  ];
+  const albums = groupAlbums(tracks);
+  assert.deepEqual(albums.map((a) => [a.title, a.artist]), [["X", "A"], ["Y", "B"]]);
+  assert.deepEqual(albums[0].trackIds, ["1", "3"]);
+  // ジャケットは、持つ曲のうち先頭の曲
+  assert.equal(albums[0].coverTrackId, "3");
+  assert.equal(albums[1].coverTrackId, "2");
+});
+
+test("アルバム：ジャケットが無ければ coverTrackId は null", () => {
+  const albums = groupAlbums([{ ...track("1"), artist: "A", album: "X" }]);
+  assert.equal(albums[0].coverTrackId, null);
 });
 
 test("再生 URL：接続先の末尾の / を取り除き、曲 ID をエスケープする", () => {
