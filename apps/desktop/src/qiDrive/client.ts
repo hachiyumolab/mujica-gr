@@ -68,6 +68,16 @@ export function createPlaylist(baseUrl: string, name: string): Promise<Playlist>
   return invoke<Playlist>("mujica_create_playlist", { baseUrl, name });
 }
 
+// プレイリストの名前を変える。
+export function renamePlaylist(baseUrl: string, id: string, name: string): Promise<Playlist> {
+  return invoke<Playlist>("mujica_rename_playlist", { baseUrl, id, name });
+}
+
+// プレイリストを削除する（曲そのものは消えない。プレイリストとの対応だけが消える）。
+export function deletePlaylist(baseUrl: string, id: string): Promise<unknown> {
+  return invoke("mujica_delete_playlist", { baseUrl, id });
+}
+
 // プレイリストの曲を、指定の並びに置き換える。
 export function setPlaylistTracks(baseUrl: string, id: string, trackIds: string[]): Promise<Playlist> {
   return invoke<Playlist>("mujica_set_playlist_tracks", { baseUrl, id, trackIds });

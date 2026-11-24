@@ -3,12 +3,21 @@
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useEffect, useRef, useState } from "react";
 import "./Library.css";
-import { createPlaylist, listPlaylists, listTracks, setPlaylistTracks, type Playlist } from "../qiDrive/client";
+import {
+  createPlaylist,
+  deletePlaylist,
+  listPlaylists,
+  listTracks,
+  renamePlaylist,
+  setPlaylistTracks,
+  type Playlist,
+} from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
 import {
   appendTrackId,
   audioUrl,
   fetchAllTracks,
+  playlistNameError,
   playlistTracks,
   toTrack,
   withoutTrackId,
@@ -40,6 +49,8 @@ export function Library() {
   const [newName, setNewName] = useState(""); // 新しいプレイリストの名前
   const [targetId, setTargetId] = useState(""); // 曲を足す先のプレイリスト
   const [busy, setBusy] = useState(false); // プレイリストを保存中
+  const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
+  const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +119,11 @@ export function Library() {
     };
   }, [baseUrl]);
 
+  // 別のプレイリストや一覧に移ったら、削除の確認を取り消す
+  useEffect(() => {
+    setConfirmDelete(false);
+  }, [source]);
+
   // 曲を足す先は、最初のプレイリストを既定にする
   useEffect(() => {
     if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
@@ -172,6 +188,52 @@ export function Library() {
       return;
     }
     void saveTracks(plist, next, "追加しました");
+  }
+
+  // 表示中のプレイリストの名前を変える
+  async function renameCurrent() {
+    const plist = playlists.find((p) => p.id === playlistId);
+    if (!plist || busy) return;
+    const error = playlistNameError(renameText);
+    if (error) {
+      setNotice(error);
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await renamePlaylist(baseUrl, plist.id, renameText.trim());
+      setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
+      setRenameText("");
+      setNotice(`名前を変えました：${updated.name}`);
+    } catch (e) {
+      setNotice(`名前を変えられませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 表示中のプレイリストを削除する。一度目は確認、二度目で実行する（曲そのものは消えない）
+  async function deleteCurrent() {
+    const plist = playlists.find((p) => p.id === playlistId);
+    if (!plist || busy) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deletePlaylist(baseUrl, plist.id);
+      setPlaylists((ps) => ps.filter((p) => p.id !== plist.id));
+      setConfirmDelete(false);
+      setSource("songs");
+      setNotice(`削除しました：${plist.name}`);
+    } catch (e) {
+      setNotice(`削除できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   // 表示中のプレイリストから、選んだ曲を外す
@@ -394,14 +456,38 @@ export function Library() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="lib-create-btn"
-                disabled={busy || selectedId === null}
-                onClick={removeSelected}
-              >
-                選んだ曲を外す
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="lib-create-btn"
+                  disabled={busy || selectedId === null}
+                  onClick={removeSelected}
+                >
+                  選んだ曲を外す
+                </button>
+                <form
+                  className="lib-rename"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void renameCurrent();
+                  }}
+                >
+                  <input
+                    className="lib-create-input"
+                    placeholder="新しい名前"
+                    aria-label="プレイリストの新しい名前"
+                    maxLength={200}
+                    value={renameText}
+                    onChange={(e) => setRenameText(e.target.value)}
+                  />
+                  <button type="submit" className="lib-create-btn" disabled={busy || !renameText.trim()}>
+                    名前を変える
+                  </button>
+                </form>
+                <button type="button" className="lib-create-btn" disabled={busy} onClick={deleteCurrent}>
+                  {confirmDelete ? "本当に削除する" : "プレイリストを削除"}
+                </button>
+              </>
             )}
           </div>
         )}

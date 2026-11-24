@@ -134,6 +134,27 @@ pub async fn replace_playlist_tracks(base: &str, id: &str, track_ids: &[String])
     read_json(response).await
 }
 
+/// プレイリストの名前を変える（`PATCH /api/v1/playlists/{id}` に `{"name"}`）。
+pub async fn rename_playlist(base: &str, id: &str, name: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/playlists/{}", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(SHORT_TIMEOUT)?
+        .patch(url)
+        .json(&serde_json::json!({ "name": name }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
+pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/playlists/{}", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(SHORT_TIMEOUT)?.delete(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 曲をライブラリに登録する（`POST /api/v1/library/tracks` に `{"path"}`）。
 pub async fn register_track(base: &str, path: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/library/tracks", &[])?;

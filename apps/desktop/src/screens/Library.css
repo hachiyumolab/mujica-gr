@@ -303,3 +303,8 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+
+.lib-rename {
+  display: inline-flex;
+  gap: 6px;
+}

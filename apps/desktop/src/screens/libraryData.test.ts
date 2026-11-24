@@ -1,7 +1,15 @@
 // ライブラリの曲の変換と、再生 URL のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTrack, audioUrl, playlistTracks, fetchAllTracks, appendTrackId, withoutTrackId } from "./libraryData.ts";
+import {
+  toTrack,
+  audioUrl,
+  playlistTracks,
+  fetchAllTracks,
+  appendTrackId,
+  withoutTrackId,
+  playlistNameError,
+} from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
 
@@ -73,6 +81,13 @@ test("ページング：途中で取り消されたら null を返す", async ()
     return stop;
   });
   assert.equal(result, null);
+});
+
+test("プレイリスト名：空や 200 文字超は理由を返し、正しければ null", () => {
+  assert.equal(playlistNameError("  "), "名前を入力してください");
+  assert.equal(playlistNameError("a".repeat(200)), null);
+  assert.equal(playlistNameError("a".repeat(201)), "名前は 200 文字以内にしてください");
+  assert.equal(playlistNameError(" 朝 "), null);
 });
 
 test("プレイリストの編集：末尾に足すが、入っている曲は足さない（null）", () => {
