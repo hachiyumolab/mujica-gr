@@ -35,11 +35,13 @@ export function toTrack(raw: ApiTrack): Track {
 export type TrackPage = { items: ApiTrack[]; total: number };
 
 // 曲を最後まで読む。総数に達するか、空のページが来たら止まる（総数が増え続けても無限に読まない）。
+// ページを 1 つ読むたびに onProgress へ、そこまでの曲を渡す（読みながら表示するため）。
 // isCancelled が真になったら途中で止め、null を返す（接続先や検索語が変わった古い読み込み）。
 export async function fetchAllTracks(
   fetchPage: (offset: number, limit: number) => Promise<TrackPage>,
   pageSize: number,
   isCancelled: () => boolean = () => false,
+  onProgress: (loaded: TrackPage) => void = () => {},
 ): Promise<TrackPage | null> {
   const items: ApiTrack[] = [];
   let offset = 0;
@@ -51,6 +53,7 @@ export async function fetchAllTracks(
     if (page.items.length === 0) break;
     items.push(...page.items);
     offset += page.items.length;
+    onProgress({ items: [...items], total });
     if (offset >= total) break;
   }
   return { items, total };

@@ -50,8 +50,17 @@ export function Library() {
     let live = true;
     setLoading(true);
     setError(null);
-    // 総数に達するまで、ページを続けて読む
-    fetchAllTracks((offset, limit) => listTracks(baseUrl, search, limit, offset), PAGE_SIZE, () => !live)
+    // 総数に達するまで、ページを続けて読む。読んだ分から順に表示する
+    fetchAllTracks(
+      (offset, limit) => listTracks(baseUrl, search, limit, offset),
+      PAGE_SIZE,
+      () => !live,
+      (loaded) => {
+        if (!live) return;
+        setTracks(loaded.items.map(toTrack));
+        setTotal(loaded.total);
+      },
+    )
       .then((page) => {
         if (!live || page === null) return;
         setTracks(page.items.map(toTrack));
@@ -320,7 +329,8 @@ export function Library() {
         </div>
 
         <div className="lib-foot">
-          {baseUrl && `${visible.length} 曲（ライブラリ全体 ${total} 曲）・音量 ${Math.round(volume * 100)}%`}
+          {baseUrl &&
+            `${visible.length} 曲（ライブラリ全体 ${total} 曲）${loading ? "・読み込み中…" : ""}・音量 ${Math.round(volume * 100)}%`}
         </div>
       </section>
     </div>
