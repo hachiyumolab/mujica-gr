@@ -8,6 +8,7 @@ import {
   deletePlaylist,
   listPlaylists,
   listTracks,
+  removeTrack,
   renamePlaylist,
   setPlaylistTracks,
   type Playlist,
@@ -52,6 +53,7 @@ export function Library() {
   const [busy, setBusy] = useState(false); // プレイリストを保存中
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
+  const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +127,11 @@ export function Library() {
     setConfirmDelete(false);
   }, [source]);
 
+  // 選ぶ曲が変わったら、ライブラリから外す確認を取り消す
+  useEffect(() => {
+    setConfirmRemove(false);
+  }, [selectedId]);
+
   // 曲を足す先は、最初のプレイリストを既定にする
   useEffect(() => {
     if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
@@ -189,6 +196,43 @@ export function Library() {
       return;
     }
     void saveTracks(plist, next, "追加しました");
+  }
+
+  // 選んだ曲をライブラリから外す（二度押しで実行）。Qi Drive のファイルは消えない
+  async function removeFromLibrary() {
+    if (selectedId === null || busy) return;
+    if (!confirmRemove) {
+      setConfirmRemove(true);
+      return;
+    }
+    const id = selectedId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await removeTrack(baseUrl, id);
+      if (playingId === id) {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        }
+        setPlayingId(null);
+        setIsPlaying(false);
+        setElapsed(0);
+      }
+      setTracks((ts) => ts.filter((t) => t.id !== id));
+      setTotal((n) => Math.max(0, n - 1));
+      setSelectedId(null);
+      setConfirmRemove(false);
+      // プレイリストからも外れるので、読み直す
+      setPlaylists(await listPlaylists(baseUrl));
+      setNotice("ライブラリから外しました（Qi Drive のファイルは残ります）");
+    } catch (e) {
+      setNotice(`外せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   // 表示中のプレイリストの名前を変える
@@ -517,6 +561,20 @@ export function Library() {
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {/* 選んだ曲をライブラリから外す（Qi Drive のファイルは消えない） */}
+        {baseUrl && (
+          <div className="lib-actions">
+            <button
+              type="button"
+              className="lib-create-btn"
+              disabled={busy || selectedId === null}
+              onClick={removeFromLibrary}
+            >
+              {confirmRemove ? "本当にライブラリから外す" : "選んだ曲をライブラリから外す"}
+            </button>
           </div>
         )}
 

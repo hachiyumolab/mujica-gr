@@ -147,6 +147,15 @@ pub async fn rename_playlist(base: &str, id: &str, name: &str) -> Result<Value, 
     read_json(response).await
 }
 
+/// 曲をライブラリから外す（`DELETE /api/v1/library/tracks/{id}`）。Qi Drive の実ファイルは消えない。
+/// 成功時の本文は無い（204）。
+pub async fn remove_track(base: &str, id: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/library/tracks/{}", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(SHORT_TIMEOUT)?.delete(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
 pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/playlists/{}", checked_id(id)?);
