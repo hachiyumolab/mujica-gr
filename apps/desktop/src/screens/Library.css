@@ -440,3 +440,9 @@
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+
+.lib-relink-manual {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}

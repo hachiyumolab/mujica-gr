@@ -54,6 +54,7 @@ export function Library() {
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
   const [relink, setRelink] = useState<{ trackId: string; result: RelinkCandidates } | null>(null); // 移動先の候補
+  const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
   const [view, setView] = useState<"table" | "albums">("table"); // 曲の表かジャケットの一覧か
   const [albumKey, setAlbumKey] = useState<string | null>(null); // 選んだアルバム（表を絞る）
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
@@ -666,6 +667,24 @@ export function Library() {
             <div className="lib-relink-head">
               移動先の候補（同じファイル名）{relink.result.truncated ? "・多すぎるため一部のみ" : ""}
             </div>
+            <form
+              className="lib-relink-manual"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void relinkTo(manualPath.trim());
+              }}
+            >
+              <input
+                className="lib-create-input"
+                placeholder="候補に無い移動先のパス（例：音楽/夏/海.flac）"
+                aria-label="移動先のパスを手で入力"
+                value={manualPath}
+                onChange={(e) => setManualPath(e.target.value)}
+              />
+              <button type="submit" className="lib-create-btn" disabled={busy || !manualPath.trim()}>
+                このパスに直す
+              </button>
+            </form>
             <ul className="lib-relink-list">
               {relink.result.items.map((c) => (
                 <li key={c.path} className="lib-relink-item">
