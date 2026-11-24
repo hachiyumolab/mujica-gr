@@ -31,6 +31,7 @@ export type ApiTrack = {
   title: string | null;
   artist: string | null;
   album: string | null;
+  album_artist?: string | null;
   genre: string | null;
   duration_ms: number;
   format: string;

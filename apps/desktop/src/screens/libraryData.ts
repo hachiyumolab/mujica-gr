@@ -7,6 +7,7 @@ export type Track = {
   id: string;
   title: string;
   artist: string;
+  albumArtist: string; // アルバムアーティスト（無ければアーティスト）
   album: string;
   genre: string;
   durationSec: number;
@@ -28,6 +29,7 @@ export function toTrack(raw: ApiTrack): Track {
     id: raw.id,
     title: raw.title?.trim() || UNSET.title,
     artist: raw.artist?.trim() || UNSET.artist,
+    albumArtist: raw.album_artist?.trim() || raw.artist?.trim() || UNSET.artist,
     album: raw.album?.trim() || UNSET.album,
     genre: raw.genre?.trim() ?? "",
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
@@ -129,7 +131,7 @@ export function suggestFolder(sourcePaths: string[]): string {
   return best;
 }
 
-// アルバムの一覧の 1 項目。曲はアーティストとアルバムの組で束ねる。
+// アルバムの一覧の 1 項目（アルバムアーティスト＋アルバム名で同じアルバムと判定する）。曲はアーティストとアルバムの組で束ねる。
 export type Album = {
   key: string;
   title: string;
@@ -142,10 +144,10 @@ export type Album = {
 export function groupAlbums(tracks: Track[]): Album[] {
   const byKey = new Map<string, Album>();
   for (const t of tracks) {
-    const key = `${t.artist}\u0000${t.album}`;
+    const key = `${t.albumArtist}\u0000${t.album}`;
     let album = byKey.get(key);
     if (!album) {
-      album = { key, title: t.album, artist: t.artist, trackIds: [], coverTrackId: null };
+      album = { key, title: t.album, artist: t.albumArtist, trackIds: [], coverTrackId: null };
       byKey.set(key, album);
     }
     album.trackIds.push(t.id);
