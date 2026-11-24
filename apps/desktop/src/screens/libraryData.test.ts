@@ -1,7 +1,7 @@
 // ライブラリの曲の変換と、再生 URL のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTrack, audioUrl, playlistTracks } from "./libraryData.ts";
+import { toTrack, audioUrl, playlistTracks, fetchAllTracks } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
 
@@ -12,6 +12,57 @@ const track = (id: string): Track => ({
   album: "",
   genre: "",
   durationSec: 1,
+});
+
+// 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
+function fakeLibrary(total: number) {
+  const calls: Array<[number, number]> = [];
+  const fetchPage = async (offset: number, limit: number) => {
+    calls.push([offset, limit]);
+    const items = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
+      ...full,
+      id: String(offset + i),
+    }));
+    return { items, total };
+  };
+  return { fetchPage, calls };
+}
+
+test("ページング：総数に達するまで、続きの位置から読む", async () => {
+  const { fetchPage, calls } = fakeLibrary(5);
+  const result = await fetchAllTracks(fetchPage, 2);
+  assert.equal(result?.items.length, 5);
+  assert.deepEqual(result?.items.map((t) => t.id), ["0", "1", "2", "3", "4"]);
+  assert.deepEqual(calls, [[0, 2], [2, 2], [4, 2]]);
+});
+
+test("ページング：曲が無いときは 1 回だけ読んで終わる", async () => {
+  const { fetchPage, calls } = fakeLibrary(0);
+  const result = await fetchAllTracks(fetchPage, 500);
+  assert.deepEqual(result, { items: [], total: 0 });
+  assert.equal(calls.length, 1);
+});
+
+test("ページング：空のページが来たら、総数が多くても止まる", async () => {
+  let calls = 0;
+  const fetchPage = async () => {
+    calls += 1;
+    return calls === 1 ? { items: [{ ...full, id: "a" }], total: 10 } : { items: [], total: 10 };
+  };
+  const result = await fetchAllTracks(fetchPage, 1);
+  assert.equal(result?.items.length, 1);
+  assert.equal(calls, 2);
+});
+
+test("ページング：途中で取り消されたら null を返す", async () => {
+  const { fetchPage } = fakeLibrary(5);
+  let cancelled = false;
+  const result = await fetchAllTracks(fetchPage, 2, () => {
+    const stop = cancelled;
+    cancelled = true;
+    return stop;
+  });
+  assert.equal(result, null);
 });
 
 test("プレイリスト：並び順どおりに取り出し、読み込んでいない id は飛ばす", () => {

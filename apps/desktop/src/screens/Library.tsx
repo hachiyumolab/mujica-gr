@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import "./Library.css";
 import { listPlaylists, listTracks, type Playlist } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
-import { audioUrl, playlistTracks, toTrack, type Track } from "./libraryData";
+import { audioUrl, fetchAllTracks, playlistTracks, toTrack, type Track } from "./libraryData";
 import { nextIndex, prevIndex, formatTime } from "./playback";
 
-const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限
+const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 
 // サイドバーの項目。`pl:` の後ろはプレイリストの ID。
@@ -50,9 +50,10 @@ export function Library() {
     let live = true;
     setLoading(true);
     setError(null);
-    listTracks(baseUrl, search, PAGE_SIZE, 0)
+    // 総数に達するまで、ページを続けて読む
+    fetchAllTracks((offset, limit) => listTracks(baseUrl, search, limit, offset), PAGE_SIZE, () => !live)
       .then((page) => {
-        if (!live) return;
+        if (!live || page === null) return;
         setTracks(page.items.map(toTrack));
         setTotal(page.total);
       })
