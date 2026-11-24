@@ -34,6 +34,21 @@ export type ApiTrack = {
   genre: string | null;
   duration_ms: number;
   format: string;
+  // Qi Drive 上のファイルが見つからないとき true（参照切れ）
+  source_missing?: boolean;
+};
+
+// 移動先の候補（同じファイル名の項目）。
+export type RelinkCandidate = {
+  path: string;
+  size: number | null;
+  size_matches: boolean;
+  already_registered: boolean;
+};
+
+export type RelinkCandidates = {
+  items: RelinkCandidate[];
+  truncated: boolean;
 };
 
 // 曲一覧の応答（ページング情報つき）。
@@ -71,6 +86,21 @@ export function createPlaylist(baseUrl: string, name: string): Promise<Playlist>
 // プレイリストの名前を変える。
 export function renamePlaylist(baseUrl: string, id: string, name: string): Promise<Playlist> {
   return invoke<Playlist>("mujica_rename_playlist", { baseUrl, id, name });
+}
+
+// 曲のタグと音声特性を、Qi Drive から読み直す。
+export function rescanTrack(baseUrl: string, id: string): Promise<ApiTrack> {
+  return invoke<ApiTrack>("mujica_rescan_track", { baseUrl, id });
+}
+
+// 参照切れの曲について、同じ名前の移動先の候補を探す。
+export function relinkCandidates(baseUrl: string, id: string): Promise<RelinkCandidates> {
+  return invoke<RelinkCandidates>("mujica_relink_candidates", { baseUrl, id });
+}
+
+// 曲の参照先を、選んだ移動先のパスに直す（曲 ID は変わらない）。
+export function relinkTrack(baseUrl: string, id: string, path: string): Promise<ApiTrack> {
+  return invoke<ApiTrack>("mujica_relink_track", { baseUrl, id, path });
 }
 
 // 曲をライブラリから外す。Qi Drive 上のファイルは消えない（カタログの行だけが消える）。

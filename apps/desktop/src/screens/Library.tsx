@@ -3,7 +3,8 @@
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./Library.css";
-import type { Playlist } from "../qiDrive/client";
+import type { Playlist, RelinkCandidates } from "../qiDrive/client";
+import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { demoApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
@@ -50,6 +51,7 @@ export function Library() {
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
+  const [relink, setRelink] = useState<{ trackId: string; result: RelinkCandidates } | null>(null); // 移動先の候補
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,9 +123,10 @@ export function Library() {
     setConfirmDelete(false);
   }, [source]);
 
-  // 選ぶ曲が変わったら、ライブラリから外す確認を取り消す
+  // 選ぶ曲が変わったら、ライブラリから外す確認と移動先の候補を取り消す
   useEffect(() => {
     setConfirmRemove(false);
+    setRelink(null);
   }, [selectedId]);
 
   // 曲を足す先は、最初のプレイリストを既定にする
@@ -197,6 +200,58 @@ export function Library() {
       return;
     }
     void saveTracks(plist, next, "追加しました");
+  }
+
+  // 選んだ曲のタグを Qi Drive から読み直す
+  async function rescanSelected() {
+    if (selectedId === null || busy) return;
+    const id = selectedId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await api.rescanTrack(id);
+      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
+      setNotice("タグを読み直しました");
+    } catch (e) {
+      setNotice(`読み直せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 選んだ曲の移動先の候補（同じファイル名）を探す
+  async function findCandidates() {
+    if (selectedId === null || busy) return;
+    const id = selectedId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await api.relinkCandidates(id);
+      setRelink({ trackId: id, result });
+      if (result.items.length === 0) setNotice("同じ名前の移動先は見つかりませんでした");
+    } catch (e) {
+      setNotice(`候補を探せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 候補の場所に、曲の参照先を直す（曲 ID は変わらない）
+  async function relinkTo(path: string) {
+    if (!relink || busy) return;
+    const id = relink.trackId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await api.relinkTrack(id, path);
+      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
+      setRelink(null);
+      setNotice(`参照先を直しました：${path}`);
+    } catch (e) {
+      setNotice(`直せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   // 選んだ曲をライブラリから外す（二度押しで実行）。Qi Drive のファイルは消えない
@@ -582,6 +637,12 @@ export function Library() {
 
         {/* 選んだ曲をライブラリから外す（Qi Drive のファイルは消えない） */}
         <div className="lib-actions">
+          <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={rescanSelected}>
+            タグを読み直す
+          </button>
+          <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={findCandidates}>
+            移動先を探す
+          </button>
           <button
             type="button"
             className="lib-create-btn"
@@ -591,6 +652,29 @@ export function Library() {
             {confirmRemove ? "本当にライブラリから外す" : "選んだ曲をライブラリから外す"}
           </button>
         </div>
+
+        {relink && (
+          <div className="lib-relink">
+            <div className="lib-relink-head">
+              移動先の候補（同じファイル名）{relink.result.truncated ? "・多すぎるため一部のみ" : ""}
+            </div>
+            <ul className="lib-relink-list">
+              {relink.result.items.map((c) => (
+                <li key={c.path} className="lib-relink-item">
+                  <span className="lib-relink-path">{c.path}</span>
+                  <span className="lib-relink-meta">
+                    {formatSize(c.size)}
+                    {c.size_matches ? "・サイズ一致" : ""}
+                    {c.already_registered ? "・登録済み" : ""}
+                  </span>
+                  <button type="button" className="lib-create-btn" disabled={busy} onClick={() => relinkTo(c.path)}>
+                    ここに直す
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* ===== 下：曲の一覧 ===== */}
         <div className="lib-table-wrap">
@@ -635,7 +719,12 @@ export function Library() {
                       }}
                     >
                       <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
-                      <td className="c-title">{t.title}</td>
+                      <td className="c-title">
+                        {t.missing && (
+                          <span className="lib-missing" title="Qi Drive に見つかりません（参照切れ）">⚠ </span>
+                        )}
+                        {t.title}
+                      </td>
                       <td>{t.artist}</td>
                       <td>{t.album}</td>
                       <td>{t.genre}</td>

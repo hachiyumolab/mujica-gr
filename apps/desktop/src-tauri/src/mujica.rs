@@ -156,6 +156,35 @@ pub async fn remove_track(base: &str, id: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// 曲のタグと音声特性を、Qi Drive から読み直す（`POST /api/v1/library/tracks/{id}/rescan`）。
+pub async fn rescan_track(base: &str, id: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/library/tracks/{}/rescan", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(REGISTER_TIMEOUT)?.post(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// 参照切れの曲について、移動先の候補を探す（`GET .../relink-candidates`）。
+pub async fn relink_candidates(base: &str, id: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/library/tracks/{}/relink-candidates", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// 曲の参照先を、選んだ移動先のパスに直す（`POST .../relink` に `{"path"}`）。曲 ID は変わらない。
+pub async fn relink_track(base: &str, id: &str, path: &str) -> Result<Value, String> {
+    let route = format!("/api/v1/library/tracks/{}/relink", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let response = client(REGISTER_TIMEOUT)?
+        .post(url)
+        .json(&serde_json::json!({ "path": path }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// プレイリストを削除する（`DELETE /api/v1/playlists/{id}`）。成功時の本文は無い（204）。
 pub async fn delete_playlist(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/playlists/{}", checked_id(id)?);
