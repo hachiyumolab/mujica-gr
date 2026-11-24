@@ -3,16 +3,17 @@
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useEffect, useRef, useState } from "react";
 import "./Library.css";
-import { listTracks } from "../qiDrive/client";
+import { listPlaylists, listTracks, type Playlist } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
-import { audioUrl, toTrack, type Track } from "./libraryData";
+import { audioUrl, playlistTracks, toTrack, type Track } from "./libraryData";
 import { nextIndex, prevIndex, formatTime } from "./playback";
 
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 
-// サイドバーの項目。今は一覧の見せ方だけを切り替える（絞り込みは検索語で行う）。
-type SourceKey = "songs" | "albums" | "artists";
+// サイドバーの項目。`pl:` の後ろはプレイリストの ID。
+// 曲・アルバム・アーティストは今は同じ一覧（絞り込みは検索語で行う）。
+type SourceKey = "songs" | "albums" | "artists" | `pl:${string}`;
 
 const SOURCES: { key: SourceKey; label: string }[] = [
   { key: "songs", label: "曲" },
@@ -27,6 +28,7 @@ export function Library() {
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
   const [tracks, setTracks] = useState<Track[]>([]);
   const [total, setTotal] = useState(0);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -68,10 +70,33 @@ export function Library() {
     };
   }, [baseUrl, search]);
 
+  // プレイリストの一覧を読む（接続先が変わったとき）
+  useEffect(() => {
+    if (!baseUrl) return;
+    let live = true;
+    listPlaylists(baseUrl)
+      .then((items) => {
+        if (live) setPlaylists(items);
+      })
+      .catch((e: unknown) => {
+        if (live) setError(`プレイリストを読めませんでした：${String(e)}`);
+      });
+    return () => {
+      live = false;
+    };
+  }, [baseUrl]);
+
   // 音量は音声要素に反映する
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume;
   }, [volume]);
+
+  // 表示する曲：プレイリストを選んでいれば、その並び順。それ以外は読み込んだ曲
+  const playlistId = source.startsWith("pl:") ? source.slice(3) : null;
+  const visible: Track[] =
+    playlistId === null
+      ? tracks
+      : playlistTracks(tracks, playlists.find((p) => p.id === playlistId)?.track_ids ?? []);
 
   const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
   const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
@@ -94,7 +119,7 @@ export function Library() {
     const audio = audioRef.current;
     if (!audio) return;
     if (playingId === null) {
-      const first = tracks[0];
+      const first = visible[0];
       if (first) loadAndPlay(first.id);
       return;
     }
@@ -105,12 +130,12 @@ export function Library() {
     }
   }
 
-  // 次の曲・前の曲（一覧の中で移動する）
+  // 次の曲・前の曲（表示中の一覧の中で移動する）
   function step(dir: 1 | -1) {
-    const i = tracks.findIndex((t) => t.id === playingId);
-    const target = dir === 1 ? nextIndex(i, tracks.length) : prevIndex(i, tracks.length);
+    const i = visible.findIndex((t) => t.id === playingId);
+    const target = dir === 1 ? nextIndex(i, visible.length) : prevIndex(i, visible.length);
     if (target === null) return;
-    loadAndPlay(tracks[target].id);
+    loadAndPlay(visible[target].id);
   }
 
   // 再生位置のバーをクリックしたら、そこへ飛ぶ
@@ -124,13 +149,13 @@ export function Library() {
 
   // 曲の終わり：一覧の次の曲へ。最後の曲なら止まる
   function onEnded() {
-    const i = tracks.findIndex((t) => t.id === playingId);
-    const next = nextIndex(i, tracks.length);
+    const i = visible.findIndex((t) => t.id === playingId);
+    const next = nextIndex(i, visible.length);
     if (next === null) {
       setIsPlaying(false);
       setElapsed(0);
     } else {
-      loadAndPlay(tracks[next].id);
+      loadAndPlay(visible[next].id);
     }
   }
 
@@ -148,6 +173,15 @@ export function Library() {
             {s.label}
           </button>
         ))}
+        {playlists.length > 0 && <div className="lib-side-head">プレイリスト</div>}
+        {playlists.map((p) => {
+          const key: SourceKey = `pl:${p.id}`;
+          return (
+            <button key={p.id} className={source === key ? "lib-src on" : "lib-src"} onClick={() => setSource(key)}>
+              {p.name}
+            </button>
+          );
+        })}
       </aside>
 
       <section className="lib-main">
@@ -250,14 +284,18 @@ export function Library() {
                     <td colSpan={6} className="lib-empty">読み込み中…</td>
                   </tr>
                 )}
-                {!loading && tracks.length === 0 && (
+                {!loading && visible.length === 0 && (
                   <tr>
                     <td colSpan={6} className="lib-empty">
-                      {search ? "該当する曲がありません" : "ライブラリに曲がありません。Qi Drive から登録してください。"}
+                      {playlistId !== null
+                        ? "このプレイリストに表示できる曲がありません"
+                        : search
+                          ? "該当する曲がありません"
+                          : "ライブラリに曲がありません。Qi Drive から登録してください。"}
                     </td>
                   </tr>
                 )}
-                {tracks.map((t, i) => {
+                {visible.map((t, i) => {
                   const playing = t.id === playingId;
                   return (
                     <tr
@@ -281,7 +319,7 @@ export function Library() {
         </div>
 
         <div className="lib-foot">
-          {baseUrl && `${tracks.length} 曲（ライブラリ全体 ${total} 曲）・音量 ${Math.round(volume * 100)}%`}
+          {baseUrl && `${visible.length} 曲（ライブラリ全体 ${total} 曲）・音量 ${Math.round(volume * 100)}%`}
         </div>
       </section>
     </div>

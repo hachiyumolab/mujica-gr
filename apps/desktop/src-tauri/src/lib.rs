@@ -27,6 +27,12 @@ async fn mujica_list_tracks(
     mujica::list_tracks(&base_url, &q, limit, offset).await
 }
 
+// プレイリストの一覧（Mujica API 経由）
+#[tauri::command]
+async fn mujica_list_playlists(base_url: String) -> Result<serde_json::Value, String> {
+    mujica::list_playlists(&base_url).await
+}
+
 // 曲をライブラリに登録する（Mujica API 経由。Qi Drive からタグを読む）
 #[tauri::command]
 async fn mujica_register_track(base_url: String, path: String) -> Result<serde_json::Value, String> {
@@ -42,6 +48,7 @@ pub fn run() {
             mujica_health,
             mujica_list_folder,
             mujica_list_tracks,
+            mujica_list_playlists,
             mujica_register_track
         ])
         .run(tauri::generate_context!())
