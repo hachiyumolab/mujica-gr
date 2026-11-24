@@ -63,6 +63,16 @@ export function listPlaylists(baseUrl: string): Promise<Playlist[]> {
   return invoke<Playlist[]>("mujica_list_playlists", { baseUrl });
 }
 
+// プレイリストを作る（名前は前後の空白を除いて 1〜200 文字）。
+export function createPlaylist(baseUrl: string, name: string): Promise<Playlist> {
+  return invoke<Playlist>("mujica_create_playlist", { baseUrl, name });
+}
+
+// プレイリストの曲を、指定の並びに置き換える。
+export function setPlaylistTracks(baseUrl: string, id: string, trackIds: string[]): Promise<Playlist> {
+  return invoke<Playlist>("mujica_set_playlist_tracks", { baseUrl, id, trackIds });
+}
+
 // 疎通確認。Mujica API の応答（サービス名とバージョン）を返す。
 export function checkHealth(baseUrl: string): Promise<unknown> {
   return invoke("mujica_health", { baseUrl });

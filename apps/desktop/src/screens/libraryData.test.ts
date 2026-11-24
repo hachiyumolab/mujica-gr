@@ -1,7 +1,7 @@
 // ライブラリの曲の変換と、再生 URL のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTrack, audioUrl, playlistTracks, fetchAllTracks } from "./libraryData.ts";
+import { toTrack, audioUrl, playlistTracks, fetchAllTracks, appendTrackId, withoutTrackId } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
 
@@ -73,6 +73,16 @@ test("ページング：途中で取り消されたら null を返す", async ()
     return stop;
   });
   assert.equal(result, null);
+});
+
+test("プレイリストの編集：末尾に足すが、入っている曲は足さない（null）", () => {
+  assert.deepEqual(appendTrackId(["1", "2"], "3"), ["1", "2", "3"]);
+  assert.equal(appendTrackId(["1", "2"], "2"), null);
+});
+
+test("プレイリストの編集：曲を外す。入っていなければ null", () => {
+  assert.deepEqual(withoutTrackId(["1", "2", "3"], "2"), ["1", "3"]);
+  assert.equal(withoutTrackId(["1"], "9"), null);
 });
 
 test("プレイリスト：並び順どおりに取り出し、読み込んでいない id は飛ばす", () => {

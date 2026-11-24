@@ -240,3 +240,66 @@
   color: var(--danger);
   font-size: var(--text-sm);
 }
+
+/* プレイリストの作成フォーム（サイドバーの下） */
+.lib-create {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.lib-create-input,
+.lib-select {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.lib-create-input {
+  flex: 1 1 0;
+}
+
+.lib-create-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.lib-create-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 選んだ曲の操作（プレイリストへの追加・外す） */
+.lib-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: var(--text-sm);
+}
+
+.lib-actions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.lib-notice {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
