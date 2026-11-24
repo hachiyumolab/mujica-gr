@@ -1,0 +1,129 @@
+// Mujica API との通信（Desktop の Rust 側）。
+// webview から直接呼ぶと CORS で弾かれるため、ここを経由する。
+// Tauri に依存しない部分だけを置き、コマンドの受け口は lib.rs に書く（この部分だけ単独で検査できるように）。
+
+use serde_json::Value;
+use std::time::Duration;
+
+/// 一覧や確認の通信の上限。
+const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
+/// タグの読み取りを含む登録の上限（Qi Drive からファイルを読むため長めにする）。
+const REGISTER_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// 接続先（基底 URL）に API の経路とクエリを付けた URL を作る。
+/// 接続先は `http` か `https` のみ受け付け、末尾の `/` は取り除く。
+pub fn build_url(base: &str, route: &str, query: &[(&str, &str)]) -> Result<reqwest::Url, String> {
+    let base = base.trim().trim_end_matches('/');
+    if !(base.starts_with("http://") || base.starts_with("https://")) {
+        return Err("接続先は http:// か https:// で始まる URL を指定してください".to_string());
+    }
+    let mut url = reqwest::Url::parse(&format!("{base}{route}"))
+        .map_err(|e| format!("接続先の URL が正しくありません: {e}"))?;
+    if !query.is_empty() {
+        url.query_pairs_mut().extend_pairs(query.iter().copied());
+    }
+    Ok(url)
+}
+
+/// 応答のエラー本文（`{"error":{"code","message"}}`）から、利用者向けの文を作る。
+/// 本文がその形でなければ、HTTP の状態だけを伝える。
+pub fn error_message(status: reqwest::StatusCode, body: &Value) -> String {
+    match (
+        body.pointer("/error/message").and_then(Value::as_str),
+        body.pointer("/error/code").and_then(Value::as_str),
+    ) {
+        (Some(message), Some(code)) => format!("{message}（{code}）"),
+        (Some(message), None) => message.to_string(),
+        _ => format!("Mujica API の応答が失敗しました（HTTP {status}）"),
+    }
+}
+
+/// 応答を JSON として読み、成功なら値を、失敗なら利用者向けの文を返す。
+async fn read_json(response: reqwest::Response) -> Result<Value, String> {
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .unwrap_or(Value::Null);
+    if status.is_success() {
+        Ok(body)
+    } else {
+        Err(error_message(status, &body))
+    }
+}
+
+fn client(timeout: Duration) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|e| format!("通信の準備に失敗しました: {e}"))
+}
+
+fn transport_error(e: reqwest::Error) -> String {
+    format!("Mujica API に接続できません: {e}")
+}
+
+/// 疎通確認（`GET /api/v1/health`）。
+pub async fn health(base: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/health", &[])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// Qi Drive のフォルダ一覧（`GET /api/v1/source/files?path=`）。
+/// 応答は Qi Drive の `{path, entries}` をそのまま返す。
+pub async fn list_folder(base: &str, path: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/source/files", &[("path", path)])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// 曲をライブラリに登録する（`POST /api/v1/library/tracks` に `{"path"}`）。
+pub async fn register_track(base: &str, path: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/library/tracks", &[])?;
+    let response = client(REGISTER_TIMEOUT)?
+        .post(url)
+        .json(&serde_json::json!({ "path": path }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::StatusCode;
+    use serde_json::json;
+
+    #[test]
+    fn build_url_joins_route_and_encodes_query() {
+        let url = build_url("http://100.1.2.3:3920/", "/api/v1/source/files", &[("path", "音楽/a b.flac")]).unwrap();
+        assert_eq!(url.path(), "/api/v1/source/files");
+        assert_eq!(
+            url.query_pairs().find(|(k, _)| k == "path").unwrap().1,
+            "音楽/a b.flac"
+        );
+    }
+
+    #[test]
+    fn build_url_trims_trailing_slashes_and_rejects_other_schemes() {
+        let url = build_url("  https://example.test///  ", "/api/v1/health", &[]).unwrap();
+        assert_eq!(url.as_str(), "https://example.test/api/v1/health");
+        assert!(build_url("ftp://example.test", "/api/v1/health", &[]).is_err());
+        assert!(build_url("example.test", "/api/v1/health", &[]).is_err());
+        assert!(build_url("", "/api/v1/health", &[]).is_err());
+    }
+
+    #[test]
+    fn error_message_uses_the_server_error_body() {
+        let body = json!({"error": {"code": "invalid_source_path", "message": "bad"}});
+        assert_eq!(error_message(StatusCode::BAD_REQUEST, &body), "bad（invalid_source_path）");
+    }
+
+    #[test]
+    fn error_message_falls_back_to_status_when_body_is_unknown() {
+        let message = error_message(StatusCode::BAD_GATEWAY, &Value::Null);
+        assert!(message.contains("502"), "{message}");
+    }
+}
