@@ -50,6 +50,20 @@ cargo run --manifest-path server/Cargo.toml
 
 ## Docker
 
+skyrocket などの Linux ホストに常設する場合は、Mujica 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`QI_DRIVE_URL` にコンテナから到達できる Qi Drive の URL を指定する。
+
+```bash
+MUJICA_TAILSCALE_IP=100.x.y.z \
+QI_DRIVE_URL=http://100.x.y.z:9191 \
+docker compose -p mujica -f server/compose.yaml up -d --build
+```
+
+起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Mujica と Qi Drive の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存する。Qi Drive の音声フォルダはマウントしない。
+
+skyrocket の配置先は `~/mujica-gr-deploy`。状態は、そのディレクトリで `docker compose --env-file connection.env -p mujica -f server/compose.yaml ps` を実行して確認する。
+
+単体で起動する場合:
+
 ```bash
 docker build -f server/Dockerfile -t mujica-server .
 docker run --rm \

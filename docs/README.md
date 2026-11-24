@@ -15,4 +15,4 @@
 - `apps/ios/` — Swift アプリの予定地。
 - `server/` — Rust API と SQLite カタログ。Linux で動かす。
 
-Desktop の Qi Drive / Mujica API 連携と Android / iOS の実装はまだ始まっていません。backend は Windows のローカル Qi Drive で基本の結合確認を実施済みです。API の現状は [アーキテクチャ設計](architecture.md#初期カタログ-api) と [backend README](../server/README.md) を参照してください。
+Desktop には接続設定、曲の登録・一覧・再生とデモモードがあります。Android / iOS は配置先と README のみです。backend は Windows のローカル Qi Drive で基本の結合確認を実施済みです。API の現状は [アーキテクチャ設計](architecture.md#初期カタログ-api) と [backend README](../server/README.md) を参照してください。
