@@ -12,6 +12,7 @@ import {
   playlistNameError,
   groupAlbums,
   coverUrl,
+  suggestFolder,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
@@ -25,6 +26,7 @@ const track = (id: string): Track => ({
   durationSec: 1,
   missing: false,
   hasCover: false,
+  sourcePath: `${id}.flac`,
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -143,6 +145,7 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     durationSec: 215,
     missing: false,
     hasCover: false,
+    sourcePath: "音楽/夏/海.flac",
   });
 });
 
@@ -193,4 +196,11 @@ test("アルバム：ジャケットが無ければ coverTrackId は null", () =
 test("再生 URL：接続先の末尾の / を取り除き、曲 ID をエスケープする", () => {
   assert.equal(audioUrl("http://100.1.2.3:3920/", "7"), "http://100.1.2.3:3920/api/v1/library/tracks/7/audio");
   assert.equal(audioUrl(" http://h:1 ", "a/b"), "http://h:1/api/v1/library/tracks/a%2Fb/audio");
+});
+
+test("送り先：アルバムの曲が一番多く置かれているフォルダにする", () => {
+  assert.equal(suggestFolder(["音楽/夏/a.flac", "音楽/夏/b.flac", "音楽/冬/c.flac"]), "音楽/夏");
+  assert.equal(suggestFolder(["x/a.flac", "y/b.flac"]), "x"); // 同数は先に出てきたほう
+  assert.equal(suggestFolder(["a.flac"]), ""); // ルートだけならルート
+  assert.equal(suggestFolder([]), "");
 });
