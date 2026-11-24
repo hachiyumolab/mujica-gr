@@ -1,0 +1,70 @@
+# CI：Mujica の Backend と Desktop の検査を、Linux・Windows・macOS で実行する。
+# Desktop（Tauri）は、ローカルでは Linux の system ライブラリが無くビルドできないため、ここで確かめる。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  server:
+    name: server（Rust API）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: cargo test --locked --manifest-path server/Cargo.toml
+
+  desktop-web:
+    name: desktop（画面の型チェック・テスト・ビルド）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build
+
+  desktop-tauri:
+    name: desktop（Tauri 本体：${{ matrix.os }}）
+    needs: desktop-web
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux の system ライブラリ（Tauri 用）
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: フロントエンドを作る（Tauri のビルドに dist が要る）
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build
+      - name: Tauri 本体の型検査とテスト
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
