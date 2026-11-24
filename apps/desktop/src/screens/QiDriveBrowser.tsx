@@ -2,13 +2,13 @@
 // Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
-import { checkHealth, listFolder, registerTrack, startImportJob, type FolderListing } from "../qiDrive/client";
+import { listFolder, registerTrack, startImportJob, type FolderListing } from "../qiDrive/client";
 import { breadcrumbs, formatSize, joinPath, parentPath } from "../qiDrive/paths";
-import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
+import { loadBaseUrl } from "../qiDrive/settings";
 
 export function QiDriveBrowser() {
-  const [baseUrl, setBaseUrl] = useState(loadBaseUrl()); // Mujica API の接続先
-  const [draftUrl, setDraftUrl] = useState(baseUrl); // 入力欄の値（保存前）
+  // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
+  const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [error, setError] = useState<string | null>(null); // 一覧の読み込みエラー
@@ -34,24 +34,6 @@ export function QiDriveBrowser() {
       cancelled = true;
     };
   }, [baseUrl, path]);
-
-  // 接続先を保存し、接続確認をしてから一覧を開く
-  async function connect() {
-    const value = draftUrl.trim();
-    setBusy(true);
-    setNotice(null);
-    try {
-      await checkHealth(value);
-      saveBaseUrl(value);
-      setBaseUrl(value);
-      setPath("");
-      setNotice("接続できました");
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
   async function importFolder(name: string) {
@@ -83,26 +65,8 @@ export function QiDriveBrowser() {
 
   return (
     <section className="screen qi-browser">
-      <div className="card qi-settings">
-        <label className="qi-label" htmlFor="qi-base-url">
-          Mujica API の接続先
-        </label>
-        <div className="qi-row">
-          <input
-            id="qi-base-url"
-            className="qi-input"
-            value={draftUrl}
-            placeholder="http://100.x.y.z:3920"
-            onChange={(e) => setDraftUrl(e.target.value)}
-          />
-          <button type="button" className="qi-button" disabled={busy || !draftUrl.trim()} onClick={connect}>
-            接続確認
-          </button>
-        </div>
-      </div>
-
       {!baseUrl ? (
-        <p className="qi-message">接続先を入力して「接続確認」を押してください。</p>
+        <p className="qi-message">接続先が未設定です。「設定」画面で Mujica API の接続先を入力してください。</p>
       ) : (
         <>
           <nav className="qi-crumbs" aria-label="現在のフォルダ">

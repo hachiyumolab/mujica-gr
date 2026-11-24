@@ -4,10 +4,11 @@ import "./App.css";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { ImportJobs } from "./screens/ImportJobs";
+import { Settings } from "./screens/Settings";
 import { QiDriveBrowser } from "./screens/QiDriveBrowser";
 
 // サイドバーのナビ項目。画面を増やすときは、ここにキーを足していく。
-type NavKey = "library" | "home" | "qi" | "jobs";
+type NavKey = "library" | "home" | "qi" | "jobs" | "settings";
 
 const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
   {
@@ -52,6 +53,16 @@ const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
       </svg>
     ),
   },
+  {
+    key: "settings",
+    label: "設定",
+    icon: (
+      <svg className="ic" viewBox="0 0 24 24">
+        <path d="M4 6h16M4 12h16M4 18h16" />
+        <path d="M8 4v4m8 2v4m-6 2v4" />
+      </svg>
+    ),
+  },
 ];
 
 const TITLES: Record<NavKey, string> = {
@@ -59,6 +70,7 @@ const TITLES: Record<NavKey, string> = {
   home: "ホーム",
   qi: "Qi Drive",
   jobs: "取り込み状況",
+  settings: "設定",
 };
 
 function App() {
@@ -264,6 +276,7 @@ function App() {
           {active === "home" && <Home />}
           {active === "qi" && <QiDriveBrowser />}
           {active === "jobs" && <ImportJobs />}
+          {active === "settings" && <Settings />}
         </div>
       </div>
       {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
