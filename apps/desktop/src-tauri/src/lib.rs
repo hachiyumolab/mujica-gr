@@ -1,11 +1,37 @@
+// アプリの中核（Rust）エントリポイント。
+// 画面(React)から呼ばれるコマンドは、ここに追加していく。
+
+// Mujica API との通信（webview から直接呼ぶと CORS で弾かれるため、ここを経由する）
 mod mujica;
+
+// 疎通確認：Mujica API のヘルスチェック
+#[tauri::command]
+async fn mujica_health(base_url: String) -> Result<serde_json::Value, String> {
+    mujica::health(&base_url).await
+}
+
+// Qi Drive のフォルダ一覧（Mujica API 経由）
+#[tauri::command]
+async fn mujica_list_folder(base_url: String, path: String) -> Result<serde_json::Value, String> {
+    mujica::list_folder(&base_url, &path).await
+}
+
+// 曲をライブラリに登録する（Mujica API 経由。Qi Drive からタグを読む）
+#[tauri::command]
+async fn mujica_register_track(base_url: String, path: String) -> Result<serde_json::Value, String> {
+    mujica::register_track(&base_url, &path).await
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(mujica::http_client())
-        .invoke_handler(tauri::generate_handler![mujica::mujica_request])
+        // コマンドを追加したら、ここの配列に登録する
+        .invoke_handler(tauri::generate_handler![
+            mujica_health,
+            mujica_list_folder,
+            mujica_register_track
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

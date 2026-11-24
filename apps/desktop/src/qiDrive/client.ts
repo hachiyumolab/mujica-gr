@@ -1,0 +1,40 @@
+// Mujica API を Rust 側のコマンド経由で呼ぶ窓口。
+// webview から直接 fetch すると CORS で弾かれるため、通信は src-tauri/src/lib.rs のコマンドに任せる。
+import { invoke } from "@tauri-apps/api/core";
+
+// Qi Drive のフォルダの中の1項目（Qi Drive の FileEntry と同じ形）。
+export type Entry = {
+  name: string;
+  kind: "file" | "folder";
+  size: number | null;
+  modified: number | null;
+};
+
+// フォルダの中身（Qi Drive の ListResponse と同じ形）。
+export type FolderListing = {
+  path: string;
+  entries: Entry[];
+};
+
+// 登録された曲の情報（必要な項目だけ）。タグがない項目は null。
+export type RegisteredTrack = {
+  id: string;
+  source_path: string;
+  title: string | null;
+  artist: string | null;
+};
+
+// 疎通確認。Mujica API の応答（サービス名とバージョン）を返す。
+export function checkHealth(baseUrl: string): Promise<unknown> {
+  return invoke("mujica_health", { baseUrl });
+}
+
+// Qi Drive のフォルダ一覧を取る。path は保存ルートからの相対パス（ルートは空文字）。
+export function listFolder(baseUrl: string, path: string): Promise<FolderListing> {
+  return invoke<FolderListing>("mujica_list_folder", { baseUrl, path });
+}
+
+// 曲をライブラリに登録する。Mujica API が Qi Drive からタグを読む。
+export function registerTrack(baseUrl: string, path: string): Promise<RegisteredTrack> {
+  return invoke<RegisteredTrack>("mujica_register_track", { baseUrl, path });
+}
