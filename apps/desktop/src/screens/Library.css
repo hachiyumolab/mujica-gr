@@ -232,3 +232,11 @@
     width: 100%;
   }
 }
+
+/* 再生や一覧の読み込みでのエラー表示 */
+.lib-error {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
