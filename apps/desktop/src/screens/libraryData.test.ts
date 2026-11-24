@@ -8,6 +8,7 @@ import {
   fetchAllTracks,
   appendTrackId,
   withoutTrackId,
+  moveTrackId,
   playlistNameError,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
@@ -81,6 +82,14 @@ test("ページング：途中で取り消されたら null を返す", async ()
     return stop;
   });
   assert.equal(result, null);
+});
+
+test("並び替え：上下に 1 つ動かす。端や無い曲は null", () => {
+  assert.deepEqual(moveTrackId(["1", "2", "3"], "2", -1), ["2", "1", "3"]);
+  assert.deepEqual(moveTrackId(["1", "2", "3"], "2", 1), ["1", "3", "2"]);
+  assert.equal(moveTrackId(["1", "2", "3"], "1", -1), null);
+  assert.equal(moveTrackId(["1", "2", "3"], "3", 1), null);
+  assert.equal(moveTrackId(["1", "2"], "9", 1), null);
 });
 
 test("プレイリスト名：空や 200 文字超は理由を返し、正しければ null", () => {
