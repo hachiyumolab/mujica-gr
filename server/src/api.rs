@@ -73,11 +73,13 @@ async fn source_files(
     State(state): State<AppState>,
     Query(query): Query<SourceFilesQuery>,
 ) -> Result<Response, ApiError> {
-    // Qi Drive と同じく、`/` だけの指定は保存ルート（空の相対パス）として扱う
+    // 一覧はカタログに保存しないので、パスの検査は Qi Drive に任せる。
+    // そうすると、不正なパスでも Qi Drive と同じ応答（同じエラーコード）になる。
+    // `/` だけの指定は保存ルート（空の相対パス）として渡す。
     let path = if query.path.trim_matches('/').is_empty() {
         String::new()
     } else {
-        normalize_source_path(&query.path)?
+        query.path
     };
     let url = format!("{}/api/v1/files", state.qi_drive_url.trim_end_matches('/'));
     let upstream = state
@@ -796,6 +798,62 @@ mod tests {
             database::get(&db, "one").unwrap().unwrap().source_path,
             "old/song.flac"
         );
+        upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn source_files_passes_paths_and_errors_through_from_qi_drive() {
+        use super::*;
+        // 上流の Qi Drive を模した応答。`..` を含むパスは Qi Drive と同じ 400 を返す
+        let upstream = Router::new().route(
+            "/api/v1/files",
+            get(|Query(query): Query<std::collections::HashMap<String, String>>| async move {
+                let path = query.get("path").cloned().unwrap_or_default();
+                if path.split('/').any(|part| part == "..") {
+                    return (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({"error": {"code": "invalid_path", "message": "bad"}})),
+                    );
+                }
+                (
+                    axum::http::StatusCode::OK,
+                    Json(serde_json::json!({"path": path, "entries": []})),
+                )
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let upstream_task =
+            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db.clone()),
+            qi_drive_url: Arc::from(format!("http://{address}")),
+            http: Client::new(),
+        };
+
+        // 先頭の `/` は Qi Drive がそのまま扱うので、Mujica は変えずに渡す
+        let response = source_files(
+            State(state.clone()),
+            Query(SourceFilesQuery { path: "/音楽".into() }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        // 不正なパスは Mujica で弾かず、Qi Drive の 400（invalid_path）をそのまま返す
+        let response = source_files(
+            State(state),
+            Query(SourceFilesQuery { path: "a/../b".into() }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], "invalid_path");
         upstream_task.abort();
     }
 }

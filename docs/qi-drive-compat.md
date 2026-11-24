@@ -11,7 +11,7 @@ Qi Drive の型は `qi-drive/shared/src/lib.rs` にある。
 |---|---|---|
 | `GET /api/v1/search` | `hits[]` の `parent`・`name`・`kind`（小文字の `"file"` / `"folder"`）・`size`、`truncated` | 一致 |
 | `GET /api/v1/tree` | `files[].path`、`links`、`truncated`。`folders` と `files[].size` は読まない | 一致（読まない項目は無視） |
-| `GET /api/v1/files` | `source_files` が中継している（中継の仕方は未確認） | 未確認 |
+| `GET /api/v1/files` | `source_files` が応答の状態とボディをそのまま中継する | 一致（パスの検査も Qi Drive に任せる） |
 
 Qi Drive の `FileEntry` は `name`・`kind`・`size`・`modified`、`ListResponse` は `path`・`entries` を持つ。
 
@@ -32,10 +32,14 @@ Qi Drive の `FileEntry` は `name`・`kind`・`size`・`modified`、`ListRespon
 - NUL 文字は明示的に拒否する。
 - `/` だけの指定は保存ルート（空の相対パス）として扱う（`source_files` と取り込みジョブ）。
 - 既存テスト `source_paths_reject_aliases_and_traversal` を、この仕様に合わせて書き直した。
+- `source_files` は Mujica で検査せず、Qi Drive に渡す。不正なパスでも Qi Drive と同じ `invalid_path`（400）を返す。カタログに保存しないため、検査を Mujica で重ねる必要はない。
 
-## 3. 未確認（Rust 環境がないため、テストは未実行）
+## 3. 確認済みの項目
 
-- この環境には Rust（cargo）が入っていない。`server/` のテストは実行できていない。
-- Qi Drive の `/api/v1/content` の Range 応答と 404 の扱い。Mujica の `stream_track` と突き合わせていない。
-- Qi Drive のエラー応答 `{error:{code,message}}` の各コードと、Mujica のエラーコードの対応。
-- `GET /api/v1/files` の中継方法。
+- 応答の形（`/search`・`/tree`・`/files`）と、エラー応答の形（`{error:{code,message}}`）は、両方で一致。
+- `/api/v1/content` は Qi Drive 側が Range を見ず、全量を 200 で返す。Mujica の `stream_track` は上流の Range を渡し、上流が無視した場合は自分で切り出す。404 は両方とも参照切れとして扱う。
+
+## 4. 未確認
+
+- Qi Drive の `not_a_file`（400）と `invalid_path`（400）は、Mujica の `stream_track` で 502 に変換される。上流の 400 をどう扱うかは、設計として決めていない。
+- 検証は `cargo test --locked`（server）のみ。Qi Drive 本体と Mujica を並べた結合確認は未実施。
