@@ -236,3 +236,12 @@ export function createLocalPlaylist(name: string): Promise<LocalPlaylist> {
 export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<void> {
   return invoke<void>("local_set_playlist_tracks", { id, trackIds });
 }
+
+// サーバーの同期の一覧（曲の内容のハッシュ、まだ無い曲は null）。
+export type SyncManifest = {
+  tracks: { id: string; content_hash: string | null }[];
+};
+
+export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
+  return invoke<SyncManifest>("mujica_sync_manifest", { baseUrl });
+}
