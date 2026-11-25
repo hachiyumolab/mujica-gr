@@ -39,3 +39,24 @@ export function canRetryFailures(job: Pick<ImportJob, "status" | "failed">): boo
 export function progressText(job: Pick<ImportJob, "processed" | "total" | "imported" | "failed">): string {
   return `${job.processed} / ${job.total} 件（成功 ${job.imported}・失敗 ${job.failed}）`;
 }
+
+// 進み具合の割合（0〜1）。完了なら 1、件数がまだ分からない（total が 0）なら 0。
+export function progressRatio(job: Pick<ImportJob, "status" | "processed" | "total">): number {
+  if (job.status === "completed") return 1;
+  if (job.total <= 0) return 0;
+  return Math.min(1, Math.max(0, job.processed / job.total));
+}
+
+// ジョブの対象の表示名。空（保存ルート）は「Qi Drive 全体」。
+export function jobTarget(sourcePath: string): string {
+  return sourcePath || "Qi Drive 全体";
+}
+
+// 開始時刻の表示（例：「11/25 12:05」）。今年でなければ年も付ける。読めない値は空文字。
+export function formatJobTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${d.getFullYear()}/${day}`;
+}

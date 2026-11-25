@@ -8,6 +8,7 @@ import { QiDriveBrowser } from "./screens/QiDriveBrowser";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
 import { loadBaseUrl } from "./qiDrive/settings";
+import { checkHealth } from "./qiDrive/client";
 
 // サイドバーのナビ項目。画面を増やすときは、ここにキーを足していく。
 type NavKey = "library" | "qi" | "jobs" | "settings";
@@ -63,6 +64,8 @@ const TITLES: Record<NavKey, string> = {
   settings: "設定",
 };
 
+const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
+
 // 接続先の URL から、表示用にホスト名（とポート）だけを取り出す。読めなければそのまま返す。
 function hostOf(url: string): string {
   try {
@@ -75,6 +78,8 @@ function hostOf(url: string): string {
 function App() {
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [active, setActive] = useState<NavKey>("library"); // 表示中の画面
+  // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
+  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -82,6 +87,26 @@ function App() {
   );
   // 接続先は設定画面で変わるので、画面を移るたびに読み直す（描画のたびに読むだけで足りる）
   const baseUrl = loadBaseUrl();
+  // サーバーにつながるか（サイドバーの下端の丸の色に使う）
+  const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking");
+
+  // 接続先があれば、開いたときと、そのあと一定の間隔で、つながるかを確かめる
+  useEffect(() => {
+    if (!baseUrl) return;
+    let live = true;
+    const check = () => {
+      checkHealth(baseUrl)
+        .then(() => live && setHealth("ok"))
+        .catch(() => live && setHealth("ng"));
+    };
+    setHealth("checking");
+    check();
+    const timer = window.setInterval(check, HEALTH_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [baseUrl]);
 
   // ウィンドウ幅を監視（レスポンシブ判定）
   useEffect(() => {
@@ -121,6 +146,8 @@ function App() {
   function go(key: NavKey) {
     setActive(key);
     setDrawerOpen(false);
+    // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
+    setReveal(null);
   }
 
   return (
@@ -193,13 +220,15 @@ function App() {
           <button
             type="button"
             className="conn"
-            data-label={baseUrl ? `接続先：${hostOf(baseUrl)}` : "デモ（接続先なし）"}
+            data-label={
+              !baseUrl ? "デモ（接続先なし）" : health === "ng" ? `つながりません：${hostOf(baseUrl)}` : `接続先：${hostOf(baseUrl)}`
+            }
             onClick={() => go("settings")}
             title="接続先の設定を開く"
           >
-            <span className={baseUrl ? "conn-dot on" : "conn-dot"} aria-hidden="true" />
+            <span className={!baseUrl ? "conn-dot" : `conn-dot ${health}`} aria-hidden="true" />
             <span className="lbl conn-text">
-              <span className="conn-head">{baseUrl ? "接続先" : "デモで表示中"}</span>
+              <span className="conn-head">{!baseUrl ? "デモで表示中" : health === "ng" ? "つながりません" : "接続先"}</span>
               <span className="conn-sub">{baseUrl ? hostOf(baseUrl) : "接続先を設定する"}</span>
             </span>
           </button>
@@ -233,14 +262,21 @@ function App() {
           </div>
 
           <div className="content">
-            {active === "library" && <Library onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
-            {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} />}
+            {active === "library" && (
+              <Library reveal={reveal} onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />
+            )}
+            {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
             {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
             {active === "settings" && <Settings />}
           </div>
 
           {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
-          <PlayerBar />
+          <PlayerBar
+            onReveal={(id) => {
+              go("library");
+              setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+            }}
+          />
         </div>
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
       </div>

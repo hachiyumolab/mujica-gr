@@ -39,3 +39,13 @@ export function formatSize(bytes: number | null): string {
   const digits = unit === 0 ? 0 : 1;
   return `${value.toFixed(digits)} ${units[unit]}`;
 }
+
+// 取り込める音声ファイルの拡張子（端末のファイル選択の絞り込みにも使う）。
+export const AUDIO_EXTENSIONS = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"];
+
+// 名前の拡張子から、音声ファイルかどうかを決める（大文字・小文字は区別しない）。
+export function isAudioFile(name: string): boolean {
+  const i = name.lastIndexOf(".");
+  if (i <= 0) return false;
+  return AUDIO_EXTENSIONS.includes(name.slice(i + 1).toLowerCase());
+}
