@@ -673,3 +673,35 @@
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: var(--space-4) var(--space-3);
 }
+
+/* 並べ替えできる見出し（押すと昇順 → 降順 → 元の並び） */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.th-sort:hover,
+.th-sort.on {
+  color: var(--text);
+}
+.lib-table .c-time .th-sort {
+  flex-direction: row-reverse;
+}
+.sort-ind {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.sort-ind.up {
+  transform: rotate(-90deg);
+}
+.sort-ind.down {
+  transform: rotate(90deg);
+}

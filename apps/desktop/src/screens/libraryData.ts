@@ -162,3 +162,48 @@ export function audioUrl(baseUrl: string, id: string): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
   return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
 }
+
+// 曲の表の並べ替えに使える列。
+export type SortKey = "title" | "artist" | "album" | "genre" | "time";
+export type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
+
+// 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる：「曲2」は「曲10」より前）
+const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+
+// 曲を並べ替えた新しい配列を返す（元の配列は変えない）。sort が null なら元の並びのまま。
+// 同じ値どうしは、アーティスト → アルバム → 元の並び の順で決める（毎回同じ結果になるように）。
+export function sortTracks(tracks: Track[], sort: Sort): Track[] {
+  if (sort === null) return tracks;
+  const sign = sort.dir === "asc" ? 1 : -1;
+  const primary = (a: Track, b: Track): number => {
+    switch (sort.key) {
+      case "title":
+        return collator.compare(a.title, b.title);
+      case "artist":
+        return collator.compare(a.artist, b.artist);
+      case "album":
+        return collator.compare(a.album, b.album);
+      case "genre":
+        return collator.compare(a.genre, b.genre);
+      case "time":
+        return a.durationSec - b.durationSec;
+    }
+  };
+  return tracks
+    .map((t, i) => ({ t, i }))
+    .sort(
+      (x, y) =>
+        sign * primary(x.t, y.t) ||
+        collator.compare(x.t.artist, y.t.artist) ||
+        collator.compare(x.t.album, y.t.album) ||
+        x.i - y.i,
+    )
+    .map((x) => x.t);
+}
+
+// 見出しを押したときの次の並び：昇順 → 降順 → 元の並び（別の列なら昇順から）
+export function nextSort(current: Sort, key: SortKey): Sort {
+  if (current === null || current.key !== key) return { key, dir: "asc" };
+  if (current.dir === "asc") return { key, dir: "desc" };
+  return null;
+}

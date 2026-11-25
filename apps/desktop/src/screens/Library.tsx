@@ -31,10 +31,14 @@ import {
   fetchAllTracks,
   groupAlbums,
   moveTrackId,
+  nextSort,
   playlistNameError,
   playlistTracks,
+  sortTracks,
   toTrack,
   withoutTrackId,
+  type Sort,
+  type SortKey,
   type Track,
 } from "./libraryData";
 import { formatTime } from "./playback";
@@ -42,6 +46,7 @@ import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import {
   BackIcon,
+  ChevronRightIcon,
   DownloadedIcon,
   EqIcon,
   MoreIcon,
@@ -83,6 +88,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const onServer = mode === "server"; // サーバー（またはデモ）の一覧を見ているか
   const [source, setSource] = useState<SourceKey>("songs");
   const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
+  const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -198,10 +204,12 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const album = albums.find((a) => a.key === albumKey) ?? null;
 
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
-  const shown: Track[] = useMemo(
-    () => (album === null ? visible : visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key)),
-    [visible, album],
-  );
+  // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
+  const sortable = source === "songs";
+  const shown: Track[] = useMemo(() => {
+    if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
+    return sortable ? sortTracks(visible, sort) : visible;
+  }, [visible, album, sortable, sort]);
   const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
   const rowArt = onServer && !!baseUrl && album === null;
@@ -648,6 +656,20 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;
   const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
 
+  // 表の見出しのセル。「曲」の一覧では押すと並べ替える（昇順 → 降順 → 元の並び）
+  function headCell(key: SortKey, label: string, className: string) {
+    if (!sortable) return <th className={className}>{label}</th>;
+    const on = sort?.key === key ? sort.dir : null;
+    return (
+      <th className={className} aria-sort={on === "asc" ? "ascending" : on === "desc" ? "descending" : "none"}>
+        <button type="button" className={on ? "th-sort on" : "th-sort"} onClick={() => setSort((s) => nextSort(s, key))}>
+          {label}
+          {on && <ChevronRightIcon className={on === "asc" ? "sort-ind up" : "sort-ind down"} />}
+        </button>
+      </th>
+    );
+  }
+
   // 一覧が空のときに出す文言
   function emptyText(): { title: string; body: string } {
     if (search) return { title: "見つかりませんでした", body: `「${search}」に当てはまる曲はありません。` };
@@ -979,11 +1001,11 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
             <thead>
               <tr>
                 <th className="c-num">#</th>
-                <th>曲名</th>
-                <th className="c-artist">アーティスト</th>
-                {album === null && <th className="c-album">アルバム</th>}
-                <th className="c-genre">ジャンル</th>
-                <th className="c-time">時間</th>
+                {headCell("title", "曲名", "")}
+                {headCell("artist", "アーティスト", "c-artist")}
+                {album === null && headCell("album", "アルバム", "c-album")}
+                {headCell("genre", "ジャンル", "c-genre")}
+                {headCell("time", "時間", "c-time")}
                 <th className="c-more" aria-label="操作" />
               </tr>
             </thead>

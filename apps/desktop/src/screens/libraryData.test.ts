@@ -13,6 +13,8 @@ import {
   groupAlbums,
   coverUrl,
   suggestFolder,
+  sortTracks,
+  nextSort,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
@@ -219,4 +221,34 @@ test("アルバム：アーティストが違っても、アルバムアーテ�
 test("曲の変換：アルバムアーティストが無ければアーティストで代用する", () => {
   assert.equal(toTrack({ ...full, album_artist: null }).albumArtist, "青い波");
   assert.equal(toTrack({ ...full, album_artist: "まとめ" }).albumArtist, "まとめ");
+});
+
+test("並べ替え：曲名の昇順・降順。数字は数として比べる", () => {
+  const list = [{ ...track("a"), title: "曲10" }, { ...track("b"), title: "曲2" }, { ...track("c"), title: "あさ" }];
+  assert.deepEqual(sortTracks(list, { key: "title", dir: "asc" }).map((t) => t.id), ["c", "b", "a"]);
+  assert.deepEqual(sortTracks(list, { key: "title", dir: "desc" }).map((t) => t.id), ["a", "b", "c"]);
+});
+
+test("並べ替え：時間は長さで比べ、null なら元の並びのまま（元の配列は変えない）", () => {
+  const list = [{ ...track("a"), durationSec: 300 }, { ...track("b"), durationSec: 60 }];
+  assert.deepEqual(sortTracks(list, { key: "time", dir: "asc" }).map((t) => t.id), ["b", "a"]);
+  assert.equal(sortTracks(list, null), list);
+  assert.deepEqual(list.map((t) => t.id), ["a", "b"]);
+});
+
+test("並べ替え：同じ値どうしはアーティスト → アルバム → 元の並び", () => {
+  const list = [
+    { ...track("a"), genre: "Jazz", artist: "B" },
+    { ...track("b"), genre: "Jazz", artist: "A", album: "y" },
+    { ...track("c"), genre: "Jazz", artist: "A", album: "x" },
+    { ...track("d"), genre: "Jazz", artist: "A", album: "x" },
+  ];
+  assert.deepEqual(sortTracks(list, { key: "genre", dir: "asc" }).map((t) => t.id), ["c", "d", "b", "a"]);
+});
+
+test("並べ替えの切り替え：昇順 → 降順 → 元の並び、別の列は昇順から", () => {
+  assert.deepEqual(nextSort(null, "title"), { key: "title", dir: "asc" });
+  assert.deepEqual(nextSort({ key: "title", dir: "asc" }, "title"), { key: "title", dir: "desc" });
+  assert.equal(nextSort({ key: "title", dir: "desc" }, "title"), null);
+  assert.deepEqual(nextSort({ key: "title", dir: "desc" }, "artist"), { key: "artist", dir: "asc" });
 });
