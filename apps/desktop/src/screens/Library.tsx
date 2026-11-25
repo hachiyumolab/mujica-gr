@@ -20,6 +20,7 @@ import {
   uploadFile,
 } from "../qiDrive/client";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
+import { syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -707,6 +708,21 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
 
   // ===== 端末とサーバーのやりとり =====
 
+  // 端末とサーバーのプレイリストを合わせる（片方だけの名前は作り、同じ名前は統合しない）
+  async function syncPlaylistsNow() {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      setNotice(await syncPlaylists(baseUrl));
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setNotice(`プレイリストを合わせられませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // サーバーにだけある曲を、端末に取り込む。内容のハッシュで比べ、足りない曲だけを取り込む。
   async function receiveServerOnly() {
     if (!baseUrl || busy) return;
@@ -1094,6 +1110,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
           </button>
           <button type="button" className="btn" disabled={busy || !baseUrl} onClick={receiveServerOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
             サーバーだけの曲を端末に取り込む
+          </button>
+          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={syncPlaylistsNow} title={baseUrl ? "" : "接続先を設定すると使えます"}>
+            プレイリストを合わせる
           </button>
         </div>
       )}
