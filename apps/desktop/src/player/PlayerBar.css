@@ -54,6 +54,22 @@
   font-size: var(--text-base);
   font-weight: 600;
 }
+/* 曲名は押せる（ライブラリのその曲へ移る） */
+.pl-reveal {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.pl-reveal:hover {
+  text-decoration: underline;
+}
 .pl-sub {
   font-size: var(--text-xs);
   color: var(--text-muted);

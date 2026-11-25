@@ -705,3 +705,14 @@
 .sort-ind.down {
   transform: rotate(90deg);
 }
+
+/* プレーヤーの曲名から場所を見せた行を、少しのあいだ光らせる */
+.lib-table tbody tr.flash td {
+  animation: row-flash 1.6s ease;
+}
+@keyframes row-flash {
+  0%,
+  40% {
+    background: var(--accent-soft);
+  }
+}

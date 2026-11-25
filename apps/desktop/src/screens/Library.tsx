@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 検索は API 側で行う（検索語は少し待ってから送る）。
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -72,11 +72,12 @@ function formatTotal(sec: number): string {
 }
 
 type Props = {
+  reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
 };
 
-export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
+export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const player = usePlayer();
   const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（設定画面で保存したもの）
   // 接続先が無ければ、端末の中だけのデモで動く
@@ -109,6 +110,9 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果（少しすると消える）
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null); // 場所を見せた曲（少しのあいだ光らせる）
+  const pendingReveal = useRef<string | null>(null); // 一覧を切り替えてから見せる曲
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // 検索語は入力が止まってから送る
   useEffect(() => {
@@ -253,6 +257,54 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     if (list.length === 0) return;
     player.playQueue(toQueue(list), i);
   }
+
+  // 曲の行までスクロールし、少しのあいだ光らせる。行が無ければ何もしない（false を返す）
+  function scrollToRow(id: string): boolean {
+    const row = document.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(id)}"]`);
+    if (!row) return false;
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    setFlashId(id);
+    window.setTimeout(() => setFlashId((f) => (f === id ? null : f)), 1600);
+    return true;
+  }
+
+  // プレーヤーの曲名が押されたら、その曲を見せる。今の一覧に無ければ、検索を消して「曲」の一覧で探す
+  useEffect(() => {
+    if (!reveal) return;
+    if (shown.some((t) => t.id === reveal.id) && !showGrid) {
+      scrollToRow(reveal.id);
+      return;
+    }
+    pendingReveal.current = reveal.id;
+    setQuery("");
+    setSearch("");
+    setSource("songs");
+    // 合図（reveal）が変わったときだけ動かす。一覧が変わるたびには動かさない
+  }, [reveal]);
+
+  // 一覧を切り替えたあと、探していた曲が表に出たらスクロールする
+  useEffect(() => {
+    const id = pendingReveal.current;
+    if (id === null || showGrid || !shown.some((t) => t.id === id)) return;
+    pendingReveal.current = null;
+    // 表が描かれてから動かす
+    window.requestAnimationFrame(() => scrollToRow(id));
+  }, [shown, showGrid]);
+
+  // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
+      const find = (e.key === "f" || e.key === "F") && (e.metaKey || e.ctrlKey);
+      if (!find && (e.key !== "/" || typing)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // ===== プレイリスト =====
 
@@ -695,6 +747,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         <label className="lib-search">
           <SearchIcon />
           <input
+            ref={searchRef}
             type="search"
             placeholder="曲・アーティスト・アルバムを検索"
             aria-label="曲を検索"
@@ -1015,8 +1068,16 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
                 return (
                   <tr
                     key={t.id}
+                    data-id={t.id}
                     tabIndex={0}
-                    className={[playing && "playing", menu?.id === t.id && "menu-open", t.missing && "missing"].filter(Boolean).join(" ")}
+                    className={[
+                      playing && "playing",
+                      menu?.id === t.id && "menu-open",
+                      t.missing && "missing",
+                      flashId === t.id && "flash",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                     onClick={() => playFrom(shown, i)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") playFrom(shown, i);

@@ -7,7 +7,11 @@ import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "../icons";
 
-export function PlayerBar() {
+type Props = {
+  onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
+};
+
+export function PlayerBar({ onReveal }: Props) {
   const p = usePlayer();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -39,7 +43,18 @@ export function PlayerBar() {
           {p.current?.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
         </div>
         <div className="pl-meta">
-          <div className="pl-title">{p.current ? p.current.title : "再生していません"}</div>
+          {p.current ? (
+            <button
+              type="button"
+              className="pl-title pl-reveal"
+              title="ライブラリでこの曲を表示"
+              onClick={() => p.current && onReveal(p.current.id)}
+            >
+              {p.current.title}
+            </button>
+          ) : (
+            <div className="pl-title">再生していません</div>
+          )}
           {p.error ? (
             <div className="pl-sub pl-error" role="alert">
               {p.error}

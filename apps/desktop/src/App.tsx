@@ -75,6 +75,8 @@ function hostOf(url: string): string {
 function App() {
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [active, setActive] = useState<NavKey>("library"); // 表示中の画面
+  // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
+  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -121,6 +123,8 @@ function App() {
   function go(key: NavKey) {
     setActive(key);
     setDrawerOpen(false);
+    // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
+    setReveal(null);
   }
 
   return (
@@ -233,14 +237,21 @@ function App() {
           </div>
 
           <div className="content">
-            {active === "library" && <Library onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
+            {active === "library" && (
+              <Library reveal={reveal} onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />
+            )}
             {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
             {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
             {active === "settings" && <Settings />}
           </div>
 
           {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
-          <PlayerBar />
+          <PlayerBar
+            onReveal={(id) => {
+              go("library");
+              setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+            }}
+          />
         </div>
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
       </div>
