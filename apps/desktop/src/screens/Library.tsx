@@ -16,7 +16,7 @@ import {
   listLocalTracks,
   uploadFile,
 } from "../qiDrive/client";
-import { planSync } from "./syncPlan";
+import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
 import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -286,7 +286,48 @@ export function Library() {
     }
   }
 
-  // 端末のライブラリとサーバーの曲を、内容のハッシュで比べ、件数を表示する（送ることは次の段階）
+  // 端末にだけある曲を、サーバーに送る。送り先は、そのアルバムの曲が多いサーバーのフォルダ（無ければルート）。
+  // 同じ内容はサーバーが一つにまとめるので、二重にはならない。
+  async function sendDeviceOnly() {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const [local, manifest] = await Promise.all([listLocalTracks(""), fetchSyncManifest(baseUrl)]);
+      const plan = planSync(
+        local.map((t) => t.content_hash),
+        manifest.tracks.map((t) => t.content_hash),
+      );
+      const pending = new Set(plan.onlyDevice);
+      const folders = uploadFolders(manifest.tracks);
+      // 同じ内容は一度だけ送る
+      const targets = local
+        .filter((t) => pending.has(t.content_hash))
+        .filter((t, i, all) => all.findIndex((x) => x.content_hash === t.content_hash) === i);
+      let sent = 0;
+      let failed = 0;
+      for (const [i, track] of targets.entries()) {
+        setNotice(`送っています（${i + 1} / ${targets.length}）…`);
+        const folder = folders.get(albumKeyOf(track.album_artist, track.artist, track.album)) ?? "";
+        try {
+          await uploadFile(baseUrl, folder, track.path);
+          sent += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      setNotice(
+        `${sent} 件を送りました${failed > 0 ? `（${failed} 件は失敗）` : ""}。送り先はアルバムごとのフォルダです。`,
+      );
+    } catch (e) {
+      setNotice(`送れませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 端末のライブラリとサーバーの曲を、内容のハッシュで比べ、件数を表示する
+
   async function compareWithServer() {
     if (!baseUrl || busy) return;
     setBusy(true);
@@ -820,6 +861,9 @@ export function Library() {
             </button>
             <button type="button" className="lib-create-btn" disabled={busy || !baseUrl} onClick={compareWithServer}>
               サーバーと比べる
+            </button>
+            <button type="button" className="lib-create-btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly}>
+              端末だけの曲をサーバーに送る
             </button>
           </div>
         )}

@@ -1,3 +1,5 @@
+import { suggestFolder } from "./libraryData.ts";
+
 // 端末のライブラリとサーバーの曲を、内容のハッシュで比べる（同期の下準備）。
 // 同じ内容は同じハッシュになるので、タグや名前が違っても同じ曲として見分けられる。
 
@@ -20,4 +22,28 @@ export function planSync(deviceHashes: string[], serverHashes: (string | null)[]
   }
   const onlyServer = [...server].filter((hash) => !device.has(hash));
   return { onlyDevice, onlyServer, shared };
+}
+
+// アルバムの同じ判定（アルバムアーティスト＋アルバム名。アルバムアーティストが無ければアーティスト）。
+export function albumKeyOf(albumArtist: string | null, artist: string | null, album: string | null): string {
+  return `${(albumArtist ?? artist ?? "").trim()}\u0000${(album ?? "").trim()}`;
+}
+
+// サーバーの曲から、アルバムごとの送り先のフォルダを決める（そのアルバムの曲が一番多いフォルダ）。
+// 同じアルバムの曲がサーバーに無ければ、そのアルバムは載っていない（呼び出し側がルートにする）。
+export function uploadFolders(
+  serverTracks: { source_path: string; artist: string | null; album_artist: string | null; album: string | null }[],
+): Map<string, string> {
+  const pathsByAlbum = new Map<string, string[]>();
+  for (const track of serverTracks) {
+    const key = albumKeyOf(track.album_artist, track.artist, track.album);
+    const list = pathsByAlbum.get(key) ?? [];
+    list.push(track.source_path);
+    pathsByAlbum.set(key, list);
+  }
+  const folders = new Map<string, string>();
+  for (const [key, paths] of pathsByAlbum) {
+    folders.set(key, suggestFolder(paths));
+  }
+  return folders;
 }
