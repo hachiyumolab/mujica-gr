@@ -177,3 +177,23 @@ export const CheckIcon = (p: IconProps) => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Line>
 );
+
+export const ShuffleIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M16 4h4v4M20 4l-6.5 6.5M4 20l6-6M16 20h4v-4M20 20L4 4" />
+  </Line>
+);
+
+// リピート（one が真なら「1 曲だけ」の印の 1 を中に描く）
+export const RepeatIcon = (p: IconProps & { one?: boolean }) => {
+  const { one, ...rest } = p;
+  return (
+    <Line {...rest}>
+      <path d="M17 2l3 3-3 3" />
+      <path d="M4 11V9a4 4 0 0 1 4-4h12" />
+      <path d="M7 22l-3-3 3-3" />
+      <path d="M20 13v2a4 4 0 0 1-4 4H4" />
+      {one && <path d="M11.2 10.6l1.3-.9v5" strokeWidth={1.6} />}
+    </Line>
+  );
+};

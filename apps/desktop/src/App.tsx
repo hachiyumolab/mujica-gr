@@ -65,6 +65,18 @@ const TITLES: Record<NavKey, string> = {
 };
 
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
+const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（選んでいなければ OS の設定に従う）
+
+// 最初のテーマ：自分で選んだものがあればそれ、無ければ OS の設定
+function loadTheme(): "light" | "dark" {
+  try {
+    const saved = window.localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // 読めない環境では OS の設定に従う
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 // 接続先の URL から、表示用にホスト名（とポート）だけを取り出す。読めなければそのまま返す。
 function hostOf(url: string): string {
@@ -82,9 +94,7 @@ function App() {
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-  );
+  const [theme, setTheme] = useState<"light" | "dark">(loadTheme);
   // 接続先は設定画面で変わるので、画面を移るたびに読み直す（描画のたびに読むだけで足りる）
   const baseUrl = loadBaseUrl();
   // サーバーにつながるか（サイドバーの下端の丸の色に使う）
@@ -141,6 +151,17 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // ライト／ダークを切り替え、次に開いたときのために覚えておく
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // 保存できない環境では、この回だけの切り替えにする
+    }
+  }
 
   // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）
   function go(key: NavKey) {
@@ -244,7 +265,7 @@ function App() {
             <span className="grow" />
             <button
               className="tgl"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onClick={toggleTheme}
               aria-label="ライト/ダークを切り替え"
               title="ライト/ダークを切り替え"
             >

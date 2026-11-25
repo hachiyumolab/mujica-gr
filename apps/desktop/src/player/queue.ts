@@ -1,0 +1,41 @@
+// 再生の順番（シャッフル・リピート）を決める小さな関数。プレーヤー（PlayerContext）から使う。
+// 「順番」は、キューの添字を流す順に並べた配列。シャッフルしていなければ [0, 1, 2, …] のまま。
+import { nextIndex, prevIndex } from "../screens/playback";
+
+export type Repeat = "off" | "all" | "one";
+
+// 0 から length-1 までを順に並べた順番（シャッフルなし）
+export function straightOrder(length: number): number[] {
+  return Array.from({ length }, (_, i) => i);
+}
+
+// first を先頭にし、残りをばらばらに並べた順番（シャッフルあり）。
+// random は 0 以上 1 未満の数を返す関数（テストでは決まった値を返す関数を渡す）。
+export function shuffledOrder(length: number, first: number, random: () => number = Math.random): number[] {
+  if (length <= 0) return [];
+  const rest = straightOrder(length).filter((i) => i !== first);
+  // フィッシャー–イェーツのシャッフル（どの並びも同じ確率で出る）
+  for (let i = rest.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return first >= 0 && first < length ? [first, ...rest] : rest;
+}
+
+// 順番の中で、pos から dir の向きに 1 つ進めた位置。端で止まるなら null。
+// wrap が真（すべてリピート）なら、端から反対の端へ回る。
+export function stepOrder(pos: number, length: number, dir: 1 | -1, wrap: boolean): number | null {
+  const target = dir === 1 ? nextIndex(pos, length) : prevIndex(pos, length);
+  if (target !== null || !wrap || length <= 0) return target;
+  return dir === 1 ? 0 : length - 1;
+}
+
+// キューから removed 番目を外したあとの順番（外した添字を抜き、それより後ろの添字を 1 つ詰める）
+export function withoutFromOrder(order: number[], removed: number): number[] {
+  return order.filter((i) => i !== removed).map((i) => (i > removed ? i - 1 : i));
+}
+
+// リピートの切り替え：オフ → すべて → 1 曲 → オフ
+export function nextRepeat(r: Repeat): Repeat {
+  return r === "off" ? "all" : r === "all" ? "one" : "off";
+}

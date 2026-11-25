@@ -5,7 +5,14 @@ import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
-import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "../icons";
+import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
+
+// リピートの状態の説明（ボタンのヒントに出す）
+const REPEAT_LABEL = {
+  off: "リピート：オフ",
+  all: "リピート：すべて",
+  one: "リピート：1 曲",
+} as const;
 
 type Props = {
   onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
@@ -72,11 +79,21 @@ export function PlayerBar({ onReveal }: Props) {
         <div className="pl-btns">
           <button
             type="button"
+            className={p.shuffle ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
+            onClick={p.toggleShuffle}
+            aria-pressed={p.shuffle}
+            aria-label="シャッフル"
+            title={p.shuffle ? "シャッフル：オン" : "シャッフル：オフ"}
+          >
+            <ShuffleIcon />
+          </button>
+          <button
+            type="button"
             className="pl-btn"
             onClick={p.prev}
             disabled={!p.hasPrev}
             aria-label="前の曲"
-            title="前の曲"
+            title="前の曲（⌘←）"
           >
             <PrevIcon />
           </button>
@@ -95,9 +112,18 @@ export function PlayerBar({ onReveal }: Props) {
             onClick={p.next}
             disabled={!p.hasNext}
             aria-label="次の曲"
-            title="次の曲"
+            title="次の曲（⌘→）"
           >
             <NextIcon />
+          </button>
+          <button
+            type="button"
+            className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
+            onClick={p.cycleRepeat}
+            aria-label="リピート"
+            title={REPEAT_LABEL[p.repeat]}
+          >
+            <RepeatIcon one={p.repeat === "one"} />
           </button>
         </div>
         <div className="pl-progress">

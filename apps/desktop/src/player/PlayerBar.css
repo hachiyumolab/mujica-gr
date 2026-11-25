@@ -119,6 +119,29 @@
   color: var(--text-faint);
   cursor: default;
 }
+/* シャッフル・リピート：ふだんは控えめに、オンのときは主役の色と下の点で示す */
+.pl-mode {
+  position: relative;
+  color: var(--text-muted);
+}
+.pl-mode svg {
+  width: 16px;
+  height: 16px;
+}
+.pl-mode.on {
+  color: var(--accent);
+}
+.pl-mode.on::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
 /* 再生ボタンだけ主役の色で大きく（押す場所が一目で分かるように） */
 .pl-play {
   width: 40px;
@@ -244,6 +267,7 @@
   left: 0;
   right: 0;
 }
-.app.mobile .pl-time {
+.app.mobile .pl-time,
+.app.mobile .pl-mode {
   display: none;
 }
