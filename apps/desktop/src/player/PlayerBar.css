@@ -23,6 +23,8 @@
   width: 48px;
   height: 48px;
   flex: none;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-sm);
   background: var(--field);
   color: var(--text-faint);
@@ -30,6 +32,19 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.pl-art:disabled {
+  cursor: default;
+}
+/* 押せることが分かるよう、ホバーで少し持ち上げる */
+.pl-art:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.pl-art.on {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 .pl-art svg {
   width: 22px;

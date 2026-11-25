@@ -17,9 +17,11 @@ const REPEAT_LABEL = {
 
 type Props = {
   onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
+  nowOpen: boolean; // 再生画面を開いているか
+  onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
 };
 
-export function PlayerBar({ onReveal }: Props) {
+export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   const p = usePlayer();
   const { elapsed, duration } = usePlayerTime();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
@@ -50,9 +52,18 @@ export function PlayerBar({ onReveal }: Props) {
     <footer className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
       {/* ===== 左：今の曲 ===== */}
       <div className="pl-now">
-        <div className="pl-art" aria-hidden="true">
+        {/* ジャケット：曲があるときは押すと再生画面を開く */}
+        <button
+          type="button"
+          className={nowOpen ? "pl-art on" : "pl-art"}
+          disabled={!p.current}
+          onClick={onToggleNow}
+          aria-pressed={nowOpen}
+          aria-label={nowOpen ? "再生画面を閉じる" : "再生画面を開く"}
+          title={nowOpen ? "再生画面を閉じる" : "再生画面を開く"}
+        >
           {p.current?.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
-        </div>
+        </button>
         <div className="pl-meta">
           {p.current ? (
             <button

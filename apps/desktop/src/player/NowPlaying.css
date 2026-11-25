@@ -1,0 +1,196 @@
+/* 再生画面。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
+
+/* メイン（上部のバーと本文）の上にかぶせる。下部のプレーヤーは隠さない */
+.now {
+  position: absolute;
+  inset: 0 0 var(--player-h) 0;
+  z-index: 30;
+  overflow: hidden;
+  background: var(--bg);
+  animation: now-in 0.2s ease;
+}
+@keyframes now-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* 背景：ジャケットを大きくぼかし、上に背景色を重ねて文字を読みやすくする */
+.now-bg {
+  position: absolute;
+  inset: -60px;
+  background-image: var(--now-art);
+  background-size: cover;
+  background-position: center;
+  filter: blur(60px) saturate(1.3);
+  opacity: 0.55;
+}
+.now-bg.plain {
+  background-image: var(--brand-gradient);
+  opacity: 0.25;
+}
+.now::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.now-close {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-6);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  cursor: pointer;
+  /* 下向きの矢印にする（下に閉じる、の意味） */
+  transform: rotate(-90deg);
+}
+.now-close:hover {
+  background: var(--field);
+}
+.now-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 中身：左に大きなジャケット、右に曲の情報と次の曲 */
+.now-main {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 5vw, 64px);
+  padding: var(--space-12) clamp(24px, 6vw, 80px);
+}
+.now-art {
+  width: min(42vh, 38vw, 420px);
+  aspect-ratio: 1 / 1;
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--field);
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+.now-art svg {
+  width: 30%;
+  height: 30%;
+}
+.now-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.now-info {
+  min-width: 0;
+  max-width: 460px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.now-kind {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--accent);
+}
+.now-title {
+  margin: 0;
+  font-size: clamp(24px, 3.2vw, 36px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.now-artist {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.now-album {
+  color: var(--text-muted);
+}
+
+/* 次に再生（数曲だけ） */
+.now-next {
+  margin-top: var(--space-8);
+}
+.now-next-label {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.now-next ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.now-next button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 7px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.now-next button:hover {
+  background: var(--hover);
+}
+.now-next-title,
+.now-next-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now-next-artist,
+.now-next-time {
+  color: var(--text-muted);
+}
+.now-next-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 狭い幅：ジャケットの下に情報を並べる */
+.app.mobile .now-main,
+.app.medium .now-main {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.app.mobile .now-art,
+.app.medium .now-art {
+  width: min(40vh, 70vw);
+}
+.app.mobile .now-info,
+.app.medium .now-info {
+  align-items: center;
+  flex: none;
+  width: 100%;
+}
+.app.mobile .now-next,
+.app.medium .now-next {
+  display: none;
+}

@@ -413,6 +413,7 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
   flex-direction: column;
   min-width: 0;

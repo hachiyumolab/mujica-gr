@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import "./App.css";
 import { Library } from "./screens/Library";
@@ -7,6 +7,7 @@ import { Settings } from "./screens/Settings";
 import { QiDriveBrowser } from "./screens/QiDriveBrowser";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
+import { NowPlaying } from "./player/NowPlaying";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 
@@ -98,6 +99,8 @@ function App() {
   // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
+  const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
+  const closeNow = useCallback(() => setNowOpen(false), []);
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
@@ -197,6 +200,7 @@ function App() {
     if (contentRef.current) scrollPos.current[active] = contentRef.current.scrollTop;
     setActive(key);
     setDrawerOpen(false);
+    setNowOpen(false); // 画面を選んだら、再生画面は閉じて、その画面を見せる
     // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
     setReveal(null);
   }
@@ -330,7 +334,11 @@ function App() {
           </div>
 
           {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
+          {nowOpen && <NowPlaying onClose={closeNow} />}
+
           <PlayerBar
+            nowOpen={nowOpen}
+            onToggleNow={() => setNowOpen((v) => !v)}
             onReveal={(id) => {
               go("library");
               setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
