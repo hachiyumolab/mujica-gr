@@ -11,11 +11,12 @@ import {
   offlineFiles,
   type Playlist,
   type RelinkCandidates,
+  importLocalFiles,
   uploadFile,
 } from "../qiDrive/client";
 import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
-import { demoApi, serverApi, type LibraryApi } from "./libraryApi";
+import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
@@ -49,7 +50,11 @@ const SOURCES: { key: SourceKey; label: string }[] = [
 export function Library() {
   const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（Qi Drive 画面の設定と同じ）
   // 接続先が無ければ、端末の中だけのデモで動く
-  const api: LibraryApi = useMemo(() => (baseUrl ? serverApi(baseUrl) : demoApi), [baseUrl]);
+  const [mode, setMode] = useState<"server" | "device">("server"); // 参照先：Mujica のライブラリ／この端末のライブラリ
+  const api: LibraryApi = useMemo(() => {
+    if (mode === "device") return localApi;
+    return baseUrl ? serverApi(baseUrl) : demoApi;
+  }, [baseUrl, mode]);
   const demoUrl = useRef<string | null>(null); // デモの再生用に作った URL（次に作るときに捨てる）
   const [source, setSource] = useState<SourceKey>("songs");
   const [query, setQuery] = useState(""); // 入力中の検索語
@@ -150,6 +155,13 @@ export function Library() {
   useEffect(() => {
     if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
   }, [playlists, targetId]);
+
+  // 参照先を切り替えたら、再生を止めて選択を外す
+  useEffect(() => {
+    audioRef.current?.pause();
+    setPlayingId(null);
+    setSelectedId(null);
+  }, [mode]);
 
   // 開いたときに、端末に保存済みの曲を読む
   useEffect(() => {
@@ -266,6 +278,28 @@ export function Library() {
       setNotice("端末の保存を消しました");
     } catch (e) {
       setNotice(`消せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 端末の音声ファイルを選んで、この端末のライブラリに取り込む
+  async function importToDevice() {
+    if (busy) return;
+    const picked = await open({
+      multiple: true,
+      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
+    });
+    if (picked === null) return;
+    const files = Array.isArray(picked) ? picked : [picked];
+    setBusy(true);
+    setNotice(null);
+    try {
+      const imported = await importLocalFiles(files);
+      setNotice(`${imported.length} 件を端末のライブラリに取り込みました（同じ内容は一つにまとめます）`);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setNotice(`取り込めませんでした：${String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -461,7 +495,11 @@ export function Library() {
     setPlayingId(id);
     setElapsed(0);
     const local = offline[id];
-    if (local) {
+    if (mode === "device") {
+      // 端末のライブラリ：取り込んだファイルの場所を、そのまま流す
+      const track = tracks.find((t) => t.id === id);
+      if (track) audio.src = convertFileSrc(track.sourcePath);
+    } else if (local) {
       // 端末に保存済みなら、通信せずに手元のファイルを流す
       audio.src = convertFileSrc(local);
     } else if (baseUrl) {
@@ -530,6 +568,20 @@ export function Library() {
     <div className="lib">
       {/* ===== 上：ライブラリの選択（曲・アルバム・アーティスト・プレイリスト）。アプリ全体のサイドバーの中には置かない ===== */}
       <nav className="lib-tabs" aria-label="ライブラリの選択">
+        <button
+          type="button"
+          className={mode === "server" ? "lib-src on" : "lib-src"}
+          onClick={() => setMode("server")}
+        >
+          サーバーのライブラリ
+        </button>
+        <button
+          type="button"
+          className={mode === "device" ? "lib-src on" : "lib-src"}
+          onClick={() => setMode("device")}
+        >
+          この端末のライブラリ
+        </button>
         {SOURCES.map((s) => (
           <button
             key={s.key}
@@ -737,6 +789,13 @@ export function Library() {
         )}
 
         {/* 選んだ曲をライブラリから外す（Qi Drive のファイルは消えない） */}
+        {mode === "device" && (
+          <div className="lib-actions">
+            <button type="button" className="lib-create-btn" disabled={busy} onClick={importToDevice}>
+              端末の音声を取り込む
+            </button>
+          </div>
+        )}
         <div className="lib-actions">
           <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={rescanSelected}>
             タグを読み直す
@@ -744,7 +803,7 @@ export function Library() {
           <button
             type="button"
             className="lib-create-btn"
-            disabled={busy || !baseUrl || selectedId === null || offline[selectedId ?? ""] !== undefined}
+            disabled={busy || !baseUrl || mode === "device" || selectedId === null || offline[selectedId ?? ""] !== undefined}
             onClick={saveOfflineSelected}
           >
             端末に保存
@@ -833,7 +892,7 @@ export function Library() {
           >
             ジャケット
           </button>
-          {albumKey !== null && baseUrl && (
+          {albumKey !== null && baseUrl && mode === "server" && (
             <button type="button" className="lib-create-btn" disabled={busy} onClick={uploadToAlbum}>
               このアルバムに音声を追加（保存先：{suggestFolder(shown.map((t) => t.sourcePath)) || "ルート"}）
             </button>
