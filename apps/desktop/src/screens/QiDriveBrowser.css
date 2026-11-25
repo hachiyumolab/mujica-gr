@@ -1,157 +1,177 @@
 /* Qi Drive ブラウザー画面。色は必ずデザイントークン（CSS変数）から取る。 */
 
 .qi-browser {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: var(--space-4);
 }
 
-.qi-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.qi-label {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-.qi-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.qi-input {
-  flex: 1 1 240px;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-}
-
-.qi-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.qi-button {
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.qi-button:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-
-.qi-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.qi-crumbs {
+/* ===== 上：今いる場所と、この場所への操作 ===== */
+.qi-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  font-size: var(--text-sm);
+  gap: var(--space-3);
 }
-
+.qi-crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.qi-crumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
 .qi-crumb {
+  max-width: 240px;
+  padding: 4px 8px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
-  color: var(--link);
+  color: var(--text-muted);
   font: inherit;
-  padding: 2px 4px;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
-
-.qi-crumb:disabled {
+.qi-crumb:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--text);
+}
+/* 今いるフォルダは太字で示す（押せない） */
+.qi-crumb.here {
+  color: var(--text);
+  font-weight: 600;
   cursor: default;
 }
-
 .qi-sep {
+  width: 14px;
+  height: 14px;
+  flex: none;
   color: var(--text-faint);
 }
-
-.qi-up {
-  margin-left: auto;
+.qi-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.qi-message {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.qi-error {
-  color: var(--danger);
-  font-size: var(--text-sm);
-}
-
+/* ===== 一覧 ===== */
 .qi-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
 }
-
 .qi-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 88px 120px;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-2) 0 0;
+  border-radius: var(--radius-sm);
 }
-
-.qi-item:last-child {
-  border-bottom: 0;
+.qi-item:hover {
+  background: var(--hover);
 }
-
+/* 名前の部分（フォルダは押すと中に入る） */
+.qi-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.qi-open.static {
+  cursor: default;
+}
+.qi-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--text-faint);
+}
+.qi-icon.folder {
+  color: var(--accent);
+}
+.qi-icon.audio {
+  color: var(--brand-purple);
+}
 .qi-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text);
 }
-
-.qi-folder {
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  color: var(--link);
-  cursor: pointer;
+/* 音声ではないファイル（写真・文書など）は登録できないので、淡く見せる */
+.qi-item.other .qi-name,
+.qi-item.other .qi-size {
+  color: var(--text-faint);
 }
-
 .qi-size {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* 行の操作：ふだんは隠し、ホバー中の行だけ出す（登録済みの印は常に出す） */
+.qi-act {
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0;
+}
+.qi-item:hover .qi-act,
+.qi-act:focus-within,
+.qi-act.shown {
+  opacity: 1;
+}
+.qi-act .btn {
+  height: 30px;
+  padding: 0 12px;
+}
+.qi-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--success);
+}
+.qi-done svg {
+  width: 14px;
+  height: 14px;
 }
 
-/* 狭い画面では、登録ボタンを次の行に回す */
-@media (max-width: 639px) {
-  .qi-item {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+.qi-loading,
+.qi-foot {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.qi-loading {
+  padding: var(--space-10) 0;
+}
 
-  .qi-item > .qi-button {
-    grid-column: 1 / -1;
-  }
+/* ===== 狭い幅：サイズを省き、操作は常に出す（ホバーできないため） ===== */
+.app.mobile .qi-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.app.mobile .qi-size {
+  display: none;
+}
+.app.mobile .qi-act {
+  opacity: 1;
 }

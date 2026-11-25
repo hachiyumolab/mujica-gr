@@ -27,36 +27,6 @@
   gap: var(--space-2);
 }
 
-/* 2 つから 1 つを選ぶ切り替え（セグメント） */
-.seg {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--field);
-  border: 1px solid var(--border);
-}
-.seg button {
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.seg button:hover {
-  color: var(--text);
-}
-.seg button.on {
-  background: var(--surface-raised);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
-}
-
 /* 検索欄（虫めがねのアイコン付き） */
 .lib-search {
   display: flex;
@@ -170,28 +140,6 @@
 }
 .lib-new input {
   width: 200px;
-}
-
-/* ===== お知らせの帯 ===== */
-.lib-banner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-.lib-banner.danger {
-  background: var(--warning-soft);
-  color: var(--danger);
-}
-.lib-banner svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
 }
 
 /* ===== 見出し（プレイリスト・アルバムを開いているとき） ===== */
@@ -353,10 +301,11 @@
   table-layout: fixed;
   font-size: var(--text-sm);
 }
-/* 見出しの行は、スクロールしても上に残す */
+/* 見出しの行は、スクロールしても上に残す。
+   スクロールする本文（.content）の上余白のぶんだけ上にずらして、本文の一番上にぴったり止める */
 .lib-table th {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--content-pad-top));
   z-index: 1;
   background: var(--bg);
   color: var(--text-faint);
@@ -408,7 +357,6 @@
   width: 52px;
   text-align: center;
   padding: 0;
-  position: relative;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
@@ -448,9 +396,39 @@
   vertical-align: middle;
 }
 
-/* 曲名の列 */
+/* 曲名の列（小さなジャケット＋曲名） */
 .lib-table .c-title {
   color: var(--text);
+}
+.title-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.title-body {
+  min-width: 0;
+}
+.row-art {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.row-art svg {
+  width: 16px;
+  height: 16px;
+}
+.row-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .title-line {
   display: flex;
@@ -664,4 +642,109 @@
 .app.mobile .lib-albums {
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: var(--space-4) var(--space-3);
+}
+
+/* 並べ替えできる見出し（押すと昇順 → 降順 → 元の並び） */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.th-sort:hover,
+.th-sort.on {
+  color: var(--text);
+}
+.lib-table .c-time .th-sort {
+  flex-direction: row-reverse;
+}
+.sort-ind {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.sort-ind.up {
+  transform: rotate(-90deg);
+}
+.sort-ind.down {
+  transform: rotate(90deg);
+}
+
+/* プレーヤーの曲名から場所を見せた行を、少しのあいだ光らせる */
+.lib-table tbody tr.flash td {
+  animation: row-flash 1.6s ease;
+}
+@keyframes row-flash {
+  0%,
+  40% {
+    background: var(--accent-soft);
+  }
+}
+
+/* ===== ドラッグ（プレイリストへの追加・並べ替え） ===== */
+/* 曲を落とせるプレイリストのタブ */
+.lib-tab.drop-target {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-bottom-color: var(--accent);
+}
+.lib-table tbody tr.dragging td {
+  opacity: 0.4;
+}
+/* 落とす先を、行の上か下の線で示す */
+.lib-table tbody tr.drop-before td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.lib-table tbody tr.drop-after td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* ===== 複数選択（⌘ / Shift を押しながらのクリック） ===== */
+.lib-table tbody tr.selected td {
+  background: var(--accent-soft);
+}
+.lib-table tbody tr.selected .title-text {
+  color: var(--text);
+}
+/* 選んだ曲をまとめて操作する帯：一覧の下端に貼り付き、スクロールしても見える */
+.selbar {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 3;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+  animation: toast-in 0.16s ease;
+}
+.selbar-count {
+  margin-right: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.selbar .btn {
+  height: 30px;
+  border-radius: var(--radius-pill);
+}
+.selbar-clear {
+  margin: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+.app.mobile .selbar {
+  border-radius: var(--radius-lg);
 }

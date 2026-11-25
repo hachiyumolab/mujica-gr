@@ -2,8 +2,8 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 検索は API 側で行う（検索語は少し待ってから送る）。
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -19,29 +19,40 @@ import {
   uploadFile,
 } from "../qiDrive/client";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
-import { formatSize } from "../qiDrive/paths";
-import { loadBaseUrl } from "../qiDrive/settings";
+import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
+import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
+  appendTrackIds,
   audioUrl,
   coverUrl,
   suggestFolder,
   fetchAllTracks,
   groupAlbums,
   moveTrackId,
+  moveTrackIdTo,
+  nextSort,
   playlistNameError,
   playlistTracks,
+  rangeIds,
+  sortTracks,
   toTrack,
   withoutTrackId,
+  withoutTrackIds,
+  type Sort,
+  type SortKey,
   type Track,
 } from "./libraryData";
 import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
+import { ServerUnreachable } from "./ServerUnreachable";
+import { TrackInfo } from "./TrackInfo";
 import {
   BackIcon,
+  ChevronRightIcon,
   DownloadedIcon,
   EqIcon,
   MoreIcon,
@@ -55,7 +66,7 @@ import {
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
-const AUDIO_EXTENSIONS = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"];
+const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
 
 // 表示する一覧。`pl:` の後ろはプレイリストの ID。
 type SourceKey = "songs" | "albums" | `pl:${string}`;
@@ -68,13 +79,15 @@ function formatTotal(sec: number): string {
 }
 
 type Props = {
+  active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
+  baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
+  reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
 };
 
-export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
+export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const player = usePlayer();
-  const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（設定画面で保存したもの）
   // 接続先が無ければ、端末の中だけのデモで動く
   const [mode, setMode] = useState<"server" | "device">("server"); // 参照先：Mujica のライブラリ／この端末のライブラリ
   const api: LibraryApi = useMemo(() => {
@@ -84,6 +97,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const onServer = mode === "server"; // サーバー（またはデモ）の一覧を見ているか
   const [source, setSource] = useState<SourceKey>("songs");
   const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
+  const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -104,6 +118,20 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果（少しすると消える）
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null); // 場所を見せた曲（少しのあいだ光らせる）
+  const pendingReveal = useRef<string | null>(null); // 一覧を切り替えてから見せる曲
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [rowLimit, setRowLimit] = useState(ROW_STEP); // 曲の表で描く行数
+  // プレイリストの行をドラッグで並べ替えているとき：動かしている曲と、落とす先（その曲の前か後ろ）
+  const [dragIds, setDragIds] = useState<string[]>([]); // ドラッグしている曲（選んだ曲をまとめて動かすこともある）
+  // ⌘ / Shift を押しながらのクリックで選んだ曲（まとめて操作する）。anchor は Shift での範囲選択の起点
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const anchorRef = useRef<string | null>(null);
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null); // 選んだ曲を足すプレイリストの選択肢
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
+  const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
+  const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
   useEffect(() => {
@@ -161,7 +189,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, reloadKey]);
 
   // 別の一覧に移ったら、途中の確認や入力を取り消す
   useEffect(() => {
@@ -199,11 +227,16 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   const album = albums.find((a) => a.key === albumKey) ?? null;
 
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
-  const shown: Track[] = useMemo(
-    () => (album === null ? visible : visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key)),
-    [visible, album],
-  );
+  // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
+  const sortable = source === "songs";
+  const shown: Track[] = useMemo(() => {
+    if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
+    return sortable ? sortTracks(visible, sort) : visible;
+  }, [visible, album, sortable, sort]);
+  const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
+  // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
+  const rowArt = onServer && !!baseUrl && album === null;
 
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
   const artOf = useCallback(
@@ -244,6 +277,112 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     if (list.length === 0) return;
     player.playQueue(toQueue(list), i);
   }
+
+  // 曲の行までスクロールし、少しのあいだ光らせる。行が無ければ何もしない（false を返す）
+  function scrollToRow(id: string): boolean {
+    const row = document.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(id)}"]`);
+    if (!row) return false;
+    // 近ければなめらかに、遠ければ（画面 2 つ分より先なら）一気に動かす（長い距離のなめらかなスクロールは待たされるため）
+    const far = Math.abs(row.getBoundingClientRect().top - window.innerHeight / 2) > window.innerHeight * 2;
+    row.scrollIntoView({ block: "center", behavior: far ? "auto" : "smooth" });
+    setFlashId(id);
+    window.setTimeout(() => setFlashId((f) => (f === id ? null : f)), 1600);
+    return true;
+  }
+
+  // 一覧の種類・検索・参照先が変わったら、選択を外す
+  useEffect(() => {
+    setSelected(new Set());
+    setPicker(null);
+    anchorRef.current = null;
+  }, [source, search, mode, albumKey]);
+
+  // 表から消えた曲（ライブラリから外したなど）は、選択からも外す
+  useEffect(() => {
+    setSelected((cur) => {
+      if (cur.size === 0) return cur;
+      const keep = new Set([...cur].filter((id) => shownIds.includes(id)));
+      return keep.size === cur.size ? cur : keep;
+    });
+  }, [shownIds]);
+
+  // 一覧の種類・検索・並べ替えが変わったら、描く行数を最初に戻す
+  // （曲の情報を読み直したときなどには戻さない。戻すとスクロールの位置が飛んでしまうため）
+  useEffect(() => {
+    setRowLimit(ROW_STEP);
+  }, [source, search, sort, albumKey, mode]);
+
+  // 表の下端の目印が見えてきたら（少し手前から）、続きの行を描く
+  useEffect(() => {
+    const target = moreRef.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setRowLimit((n) => n + ROW_STEP);
+      },
+      { root: target.closest(".content"), rootMargin: "800px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [rowLimit, shown.length]);
+
+  // プレーヤーの曲名が押されたら、その曲を見せる。今の一覧に無ければ、検索を消して「曲」の一覧で探す
+  useEffect(() => {
+    if (!reveal) return;
+    pendingReveal.current = reveal.id;
+    if (shown.some((t) => t.id === reveal.id) && !showGrid) return;
+    setQuery("");
+    setSearch("");
+    setSource("songs");
+    // 合図（reveal）が変わったときだけ動かす。一覧が変わるたびには動かさない
+  }, [reveal]);
+
+  // 探していた曲が表に出たら、その行まで描いてからスクロールする
+  useEffect(() => {
+    const id = pendingReveal.current;
+    if (id === null || showGrid) return;
+    const at = shown.findIndex((t) => t.id === id);
+    if (at < 0) return;
+    if (at >= rowLimit) {
+      setRowLimit(at + ROW_STEP);
+      return;
+    }
+    pendingReveal.current = null;
+    // 表が描かれてから動かす
+    window.requestAnimationFrame(() => scrollToRow(id));
+  }, [reveal, shown, showGrid, rowLimit]);
+
+  // Esc で選択を外す（メニューなどが開いていれば、そちらが先に閉じる）
+  useEffect(() => {
+    if (!active || selected.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // ほかの部品（メニューや小さな窓）がこの Esc で閉じたときは、選択はそのままにする。
+      // どの部品が先に Esc を受け取るかは登録の順で変わるので、Esc の処理が全部終わってから確かめる
+      window.setTimeout(() => {
+        if (!e.defaultPrevented) clearSelection();
+      }, 0);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, selected.size]);
+
+  // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
+      const find = (e.key === "f" || e.key === "F") && (e.metaKey || e.ctrlKey);
+      if (!find && (e.key !== "/" || typing)) return;
+      if (document.querySelector("[aria-modal='true']")) return; // 小さな窓が開いているあいだは移らない
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
 
   // ===== プレイリスト =====
 
@@ -296,6 +435,117 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     const next = moveTrackId(playlist.track_ids, id, dir);
     if (next === null) return;
     void saveTracks(playlist, next, "並べ替えました");
+  }
+
+  // ===== ドラッグ =====
+  // 曲の行はどの一覧でもドラッグできる。プレイリストのタブに落とすと、そのプレイリストに追加する。
+  // プレイリストを見ているときは、行の間に落とすと並べ替える。
+  const draggable = !busy;
+
+  function endDrag() {
+    setDragIds([]);
+    setDropAt(null);
+    setDropTab(null);
+  }
+
+  // プレイリストのタブに入ったとき・上を動いているあいだ（今見ているプレイリスト自身には落とせない）
+  // 入ったときにも「落としてよい」と返す（すばやく落とすと、上を動く出来事が起きないまま離されるため）
+  function dragOverTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
+    if (dragIds.length === 0 || p.id === playlist?.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (dropTab !== p.id) setDropTab(p.id);
+  }
+
+  // プレイリストのタブに落としたら、その曲（選んだ曲をまとめて動かしていれば、その全部）を追加する
+  function dropOnTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
+    e.preventDefault();
+    if (dragIds.length > 0 && p.id !== playlist?.id) addManyTo(p, dragIds);
+    endDrag();
+  }
+
+  // 行に入ったとき・上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
+  // （並べ替えはプレイリストの中で、1 曲だけ動かしているとき）
+  function dragOverRow(e: DragEvent<HTMLTableRowElement>, id: string) {
+    if (dragIds.length !== 1 || playlist === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const r = e.currentTarget.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    if (dropAt?.id !== id || dropAt.after !== after) setDropAt({ id, after });
+  }
+
+  // 落としたら、新しい並びを保存する
+  function dropOnRow(e: DragEvent<HTMLTableRowElement>) {
+    e.preventDefault();
+    if (playlist && dragIds.length === 1 && dropAt !== null) {
+      const next = moveTrackIdTo(playlist.track_ids, dragIds[0], dropAt.id, dropAt.after);
+      if (next !== null) void saveTracks(playlist, next, "並べ替えました");
+    }
+    endDrag();
+  }
+
+  // ===== まとめての操作（⌘ / Shift を押しながらのクリックで選んだ曲） =====
+
+  // 選んだ曲（表の並びの順）
+  const selectedIds = useMemo(() => shownIds.filter((id) => selected.has(id)), [shownIds, selected]);
+
+  function clearSelection() {
+    setSelected(new Set());
+    setPicker(null);
+  }
+
+  // 行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまでを選ぶ、何も押していなければ再生する
+  function clickRow(e: MouseEvent, id: string, i: number) {
+    if (e.metaKey || e.ctrlKey) {
+      setSelected((cur) => {
+        const next = new Set(cur);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      anchorRef.current = id;
+      return;
+    }
+    if (e.shiftKey) {
+      setSelected(new Set(rangeIds(shownIds, anchorRef.current ?? id, id)));
+      return;
+    }
+    if (selected.size > 0) clearSelection();
+    anchorRef.current = id;
+    playFrom(shown, i);
+  }
+
+  // 複数の曲を、プレイリストの末尾に足す（入っている曲は飛ばす）
+  function addManyTo(plist: Playlist, ids: string[]) {
+    if (ids.length === 1) {
+      addTo(plist, ids[0]);
+      return;
+    }
+    const next = appendTrackIds(plist.track_ids, ids);
+    if (next === null) {
+      setNotice(`選んだ曲は、すべて「${plist.name}」にあります`);
+      return;
+    }
+    void saveTracks(plist, next, `「${plist.name}」に ${next.length - plist.track_ids.length} 曲を追加しました`);
+  }
+
+  // 選んだ曲を、表示中のプレイリストから外す
+  function removeSelectedFromPlaylist() {
+    if (!playlist) return;
+    const next = withoutTrackIds(playlist.track_ids, selectedIds);
+    if (next === null) return;
+    void saveTracks(playlist, next, `「${playlist.name}」から ${playlist.track_ids.length - next.length} 曲を外しました`);
+    clearSelection();
+  }
+
+  // 選んだ曲を再生キューへ（next が真なら次に再生、偽ならキューの最後）
+  function queueSelected(next: boolean) {
+    const items = toQueue(shown.filter((t) => selected.has(t.id)));
+    if (next) player.playNext(items);
+    else player.addToQueue(items);
+    setNotice(next ? `${items.length} 曲を次に再生します` : `${items.length} 曲をキューの最後に追加しました`);
+    clearSelection();
   }
 
   // 表示中のプレイリストから、曲を外す（曲そのものはライブラリに残る）
@@ -566,6 +816,11 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     setConfirmRemove(false);
   }, []);
 
+  // 別の画面に移ったら、開いていたメニューを閉じる（戻ったときに古い位置に残らないように）
+  useEffect(() => {
+    if (!active) closeMenu();
+  }, [active, closeMenu]);
+
   // 「…」ボタンや右クリックで、その曲のメニューを開く
   function openMenu(e: MouseEvent, id: string) {
     e.preventDefault();
@@ -584,7 +839,32 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
   // 曲のメニューの項目（参照先や、プレイリストを見ているかで変わる）
   function menuEntries(track: Track): MenuEntry[] {
     const entries: MenuEntry[] = [];
-    const add = (entry: MenuEntry) => entries.push(entry);
+    const add = (entry: MenuEntry) => {
+      // 区切り線は、直前が区切り線のときは足さない（2 本続かないように）
+      if (entry.kind === "divider" && entries[entries.length - 1]?.kind === "divider") return;
+      entries.push(entry);
+    };
+    // 最後に区切り線が残っていたら外して返す
+    const done = () => (entries[entries.length - 1]?.kind === "divider" ? entries.slice(0, -1) : entries);
+
+    // 再生キューへの追加（どの一覧・参照先でも使える）
+    add({
+      kind: "item",
+      label: "次に再生",
+      onSelect: () => {
+        player.playNext(toQueue([track]));
+        setNotice(`「${track.title}」を次に再生します`);
+      },
+    });
+    add({
+      kind: "item",
+      label: "キューの最後に追加",
+      onSelect: () => {
+        player.addToQueue(toQueue([track]));
+        setNotice(`「${track.title}」をキューの最後に追加しました`);
+      },
+    });
+    add({ kind: "divider" });
 
     if (playlist !== null) {
       const i = playlist.track_ids.indexOf(track.id);
@@ -609,9 +889,12 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
       }
     }
 
+    add({ kind: "divider" });
+    add({ kind: "item", label: "曲の情報", onSelect: () => setInfo(track) });
+
     // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
-    if (!onServer) return entries;
-    if (entries.length > 0) add({ kind: "divider" });
+    if (!onServer) return done();
+    add({ kind: "divider" });
     if (baseUrl) {
       add(
         offline[track.id]
@@ -641,11 +924,27 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         void removeFromLibrary(track.id);
       },
     });
-    return entries;
+    return done();
   }
 
   const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;
+  // サーバーにつながらない（届かなかった）ときは、一覧の代わりに案内を出す
+  const offlineServer = error !== null && isConnectionError(error);
   const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
+
+  // 表の見出しのセル。「曲」の一覧では押すと並べ替える（昇順 → 降順 → 元の並び）
+  function headCell(key: SortKey, label: string, className: string) {
+    if (!sortable) return <th className={className}>{label}</th>;
+    const on = sort?.key === key ? sort.dir : null;
+    return (
+      <th className={className} aria-sort={on === "asc" ? "ascending" : on === "desc" ? "descending" : "none"}>
+        <button type="button" className={on ? "th-sort on" : "th-sort"} onClick={() => setSort((s) => nextSort(s, key))}>
+          {label}
+          {on && <ChevronRightIcon className={on === "asc" ? "sort-ind up" : "sort-ind down"} />}
+        </button>
+      </th>
+    );
+  }
 
   // 一覧が空のときに出す文言
   function emptyText(): { title: string; body: string } {
@@ -672,6 +971,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         <label className="lib-search">
           <SearchIcon />
           <input
+            ref={searchRef}
             type="search"
             placeholder="曲・アーティスト・アルバムを検索"
             aria-label="曲を検索"
@@ -693,7 +993,16 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         {playlists.map((p) => {
           const key: SourceKey = `pl:${p.id}`;
           return (
-            <button key={p.id} type="button" className={source === key ? "lib-tab on" : "lib-tab"} onClick={() => setSource(key)}>
+            <button
+              key={p.id}
+              type="button"
+              className={["lib-tab", source === key && "on", dropTab === p.id && "drop-target"].filter(Boolean).join(" ")}
+              onClick={() => setSource(key)}
+              onDragEnter={(e) => dragOverTab(e, p)}
+              onDragOver={(e) => dragOverTab(e, p)}
+              onDragLeave={() => setDropTab((t) => (t === p.id ? null : t))}
+              onDrop={(e) => dropOnTab(e, p)}
+            >
               {p.name}
             </button>
           );
@@ -751,17 +1060,20 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
 
       {/* ===== お知らせ ===== */}
       {!baseUrl && onServer && (
-        <div className="lib-banner" role="status">
+        <div className="banner" role="status">
           <span>デモの曲を表示しています。変更はサーバーに届きません。</span>
           <button type="button" className="link" onClick={onOpenSettings}>
             接続先を設定する
           </button>
         </div>
       )}
-      {error && (
-        <div className="lib-banner danger" role="alert">
+      {error && !offlineServer && (
+        <div className="banner danger" role="alert">
           <WarningIcon />
           <span>{error}</span>
+          <button type="button" className="link" disabled={loading} onClick={() => setReloadKey((k) => k + 1)}>
+            もう一度読み込む
+          </button>
         </div>
       )}
 
@@ -978,23 +1290,46 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
             <thead>
               <tr>
                 <th className="c-num">#</th>
-                <th>曲名</th>
-                <th className="c-artist">アーティスト</th>
-                {album === null && <th className="c-album">アルバム</th>}
-                <th className="c-genre">ジャンル</th>
-                <th className="c-time">時間</th>
+                {headCell("title", "曲名", "")}
+                {headCell("artist", "アーティスト", "c-artist")}
+                {album === null && headCell("album", "アルバム", "c-album")}
+                {headCell("genre", "ジャンル", "c-genre")}
+                {headCell("time", "時間", "c-time")}
                 <th className="c-more" aria-label="操作" />
               </tr>
             </thead>
             <tbody>
-              {shown.map((t, i) => {
+              {shown.slice(0, rowLimit).map((t, i) => {
                 const playing = player.current?.id === t.id;
                 return (
                   <tr
                     key={t.id}
+                    data-id={t.id}
                     tabIndex={0}
-                    className={[playing && "playing", menu?.id === t.id && "menu-open", t.missing && "missing"].filter(Boolean).join(" ")}
-                    onClick={() => playFrom(shown, i)}
+                    draggable={draggable}
+                    className={[
+                      playing && "playing",
+                      menu?.id === t.id && "menu-open",
+                      t.missing && "missing",
+                      flashId === t.id && "flash",
+                      dragIds.includes(t.id) && "dragging",
+                      selected.has(t.id) && "selected",
+                      dropAt?.id === t.id && (dropAt.after ? "drop-after" : "drop-before"),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    onDragStart={(e) => {
+                      // 選んだ曲をつかんだら、選んだ曲をまとめて動かす
+                      const ids = selected.has(t.id) ? selectedIds : [t.id];
+                      setDragIds(ids);
+                      e.dataTransfer.effectAllowed = "copyMove";
+                      e.dataTransfer.setData("text/plain", ids.length === 1 ? t.title : `${ids.length} 曲`);
+                    }}
+                    onDragEnter={(e) => dragOverRow(e, t.id)}
+                    onDragOver={(e) => dragOverRow(e, t.id)}
+                    onDrop={dropOnRow}
+                    onDragEnd={endDrag}
+                    onClick={(e) => clickRow(e, t.id, i)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") playFrom(shown, i);
                     }}
@@ -1005,21 +1340,31 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
                       <PlayIcon className="row-play" />
                     </td>
                     <td className="c-title">
-                      <div className="title-line">
-                        <span className="title-text">{t.title}</span>
-                        {offline[t.id] && (
-                          <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
-                            <DownloadedIcon />
+                      <div className="title-cell">
+                        {/* 小さなジャケット（ジャケットを持てるサーバーの曲だけ。無い曲は空の枠で高さをそろえる） */}
+                        {rowArt && (
+                          <span className="row-art" aria-hidden="true">
+                            {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
                           </span>
                         )}
-                        {t.missing && (
-                          <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
-                            <WarningIcon />
-                          </span>
-                        )}
+                        <div className="title-body">
+                          <div className="title-line">
+                            <span className="title-text">{t.title}</span>
+                            {offline[t.id] && (
+                              <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
+                                <DownloadedIcon />
+                              </span>
+                            )}
+                            {t.missing && (
+                              <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
+                                <WarningIcon />
+                              </span>
+                            )}
+                          </div>
+                          {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
+                          <div className="title-sub">{t.artist}</div>
+                        </div>
                       </div>
-                      {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
-                      <div className="title-sub">{t.artist}</div>
                     </td>
                     <td className="c-artist">{t.artist}</td>
                     {album === null && <td className="c-album">{t.album}</td>}
@@ -1039,12 +1384,28 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
                   </tr>
                 );
               })}
+              {/* まだ描いていない行があるときの目印（見えてきたら続きを描く） */}
+              {rowLimit < shown.length && (
+                <tr ref={moreRef} className="lib-more" aria-hidden="true">
+                  <td colSpan={album === null ? 7 : 6} />
+                </tr>
+              )}
             </tbody>
           </table>
         )
       )}
 
       {/* 一覧が空のとき */}
+      {/* サーバーにつながらないとき：何を確かめればよいかと、やり直しのボタン */}
+      {offlineServer && error && (
+        <ServerUnreachable
+          baseUrl={baseUrl}
+          error={error}
+          busy={loading}
+          onRetry={() => setReloadKey((k) => k + 1)}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
       {/* 読み込みに失敗したときは「空」と誤解させないよう、出さない */}
       {!loading && !error && (showGrid ? albums.length === 0 : shown.length === 0) && (
         <div className="empty">
@@ -1069,6 +1430,65 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         </div>
       )}
 
+      {/* 選んだ曲をまとめて操作する帯（一覧の下端に、スクロールしても見えるように置く） */}
+      {selectedIds.length > 0 && !showGrid && (
+        <div className="selbar" role="toolbar" aria-label="選んだ曲の操作">
+          <span className="selbar-count">{selectedIds.length} 曲を選択中</span>
+          {playlists.some((p) => p.id !== playlist?.id) && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPicker((cur) => (cur ? null : { x: r.left, y: r.top - 6 }));
+              }}
+            >
+              <PlusIcon />
+              プレイリストに追加
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => queueSelected(true)}>
+            次に再生
+          </button>
+          <button type="button" className="btn" onClick={() => queueSelected(false)}>
+            キューの最後に追加
+          </button>
+          {playlist && (
+            <button type="button" className="btn" disabled={busy} onClick={removeSelectedFromPlaylist}>
+              このプレイリストから外す
+            </button>
+          )}
+          <button type="button" className="link selbar-clear" onClick={clearSelection}>
+            選択を解除
+          </button>
+        </div>
+      )}
+      {picker && (
+        <TrackMenu
+          x={picker.x}
+          y={picker.y}
+          above
+          onClose={() => setPicker(null)}
+          entries={[
+            { kind: "heading", label: `${selectedIds.length} 曲を追加するプレイリスト` },
+            ...playlists
+              .filter((p) => p.id !== playlist?.id)
+              .map(
+                (p): MenuEntry => ({
+                  kind: "item",
+                  label: p.name,
+                  disabled: busy,
+                  onSelect: () => {
+                    addManyTo(p, selectedIds);
+                    clearSelection();
+                  },
+                }),
+              ),
+          ]}
+        />
+      )}
+
       {/* 操作の結果（少しすると消える） */}
       {notice && (
         <div className="toast" role="status">
@@ -1077,6 +1497,14 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
       )}
 
       {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}
+      {info && (
+        <TrackInfo
+          track={info}
+          where={!onServer ? "device" : baseUrl ? "server" : "demo"}
+          offline={offline[info.id] !== undefined}
+          onClose={() => setInfo(null)}
+        />
+      )}
     </div>
   );
 }

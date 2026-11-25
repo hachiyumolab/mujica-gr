@@ -7,12 +7,18 @@ import {
   playlistTracks,
   fetchAllTracks,
   appendTrackId,
+  appendTrackIds,
+  withoutTrackIds,
+  rangeIds,
   withoutTrackId,
   moveTrackId,
+  moveTrackIdTo,
   playlistNameError,
   groupAlbums,
   coverUrl,
   suggestFolder,
+  sortTracks,
+  nextSort,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
 import type { Track } from "./libraryData.ts";
@@ -28,6 +34,7 @@ const track = (id: string): Track => ({
   missing: false,
   hasCover: false,
   sourcePath: `${id}.flac`,
+  format: "Flac",
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -148,6 +155,7 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     missing: false,
     hasCover: false,
     sourcePath: "音楽/夏/海.flac",
+    format: "Flac",
   });
 });
 
@@ -219,4 +227,73 @@ test("アルバム：アーティストが違っても、アルバムアーテ�
 test("曲の変換：アルバムアーティストが無ければアーティストで代用する", () => {
   assert.equal(toTrack({ ...full, album_artist: null }).albumArtist, "青い波");
   assert.equal(toTrack({ ...full, album_artist: "まとめ" }).albumArtist, "まとめ");
+});
+
+test("並べ替え：曲名の昇順・降順。数字は数として比べる", () => {
+  const list = [{ ...track("a"), title: "曲10" }, { ...track("b"), title: "曲2" }, { ...track("c"), title: "あさ" }];
+  assert.deepEqual(sortTracks(list, { key: "title", dir: "asc" }).map((t) => t.id), ["c", "b", "a"]);
+  assert.deepEqual(sortTracks(list, { key: "title", dir: "desc" }).map((t) => t.id), ["a", "b", "c"]);
+});
+
+test("並べ替え：時間は長さで比べ、null なら元の並びのまま（元の配列は変えない）", () => {
+  const list = [{ ...track("a"), durationSec: 300 }, { ...track("b"), durationSec: 60 }];
+  assert.deepEqual(sortTracks(list, { key: "time", dir: "asc" }).map((t) => t.id), ["b", "a"]);
+  assert.equal(sortTracks(list, null), list);
+  assert.deepEqual(list.map((t) => t.id), ["a", "b"]);
+});
+
+test("並べ替え：同じ値どうしはアーティスト → アルバム → 元の並び", () => {
+  const list = [
+    { ...track("a"), genre: "Jazz", artist: "B" },
+    { ...track("b"), genre: "Jazz", artist: "A", album: "y" },
+    { ...track("c"), genre: "Jazz", artist: "A", album: "x" },
+    { ...track("d"), genre: "Jazz", artist: "A", album: "x" },
+  ];
+  assert.deepEqual(sortTracks(list, { key: "genre", dir: "asc" }).map((t) => t.id), ["c", "d", "b", "a"]);
+});
+
+test("並べ替えの切り替え：昇順 → 降順 → 元の並び、別の列は昇順から", () => {
+  assert.deepEqual(nextSort(null, "title"), { key: "title", dir: "asc" });
+  assert.deepEqual(nextSort({ key: "title", dir: "asc" }, "title"), { key: "title", dir: "desc" });
+  assert.equal(nextSort({ key: "title", dir: "desc" }, "title"), null);
+  assert.deepEqual(nextSort({ key: "title", dir: "desc" }, "artist"), { key: "artist", dir: "asc" });
+});
+
+test("ドラッグで並べ替え：曲の前や後ろへ動かす", () => {
+  const ids = ["a", "b", "c", "d"];
+  assert.deepEqual(moveTrackIdTo(ids, "d", "b", false), ["a", "d", "b", "c"]);
+  assert.deepEqual(moveTrackIdTo(ids, "a", "c", true), ["b", "c", "a", "d"]);
+  assert.deepEqual(moveTrackIdTo(ids, "b", "d", true), ["a", "c", "d", "b"]);
+});
+
+test("ドラッグで並べ替え：並びが変わらない・曲が無い・自分自身なら null", () => {
+  const ids = ["a", "b", "c"];
+  assert.equal(moveTrackIdTo(ids, "a", "b", false), null);
+  assert.equal(moveTrackIdTo(ids, "b", "a", true), null);
+  assert.equal(moveTrackIdTo(ids, "x", "a", false), null);
+  assert.equal(moveTrackIdTo(ids, "a", "x", false), null);
+  assert.equal(moveTrackIdTo(ids, "b", "b", true), null);
+});
+
+test("まとめて追加：並べた順に末尾へ足し、入っている曲と重複は飛ばす", () => {
+  assert.deepEqual(appendTrackIds(["a", "b"], ["c", "a", "d", "c"]), ["a", "b", "c", "d"]);
+  assert.equal(appendTrackIds(["a", "b"], ["b", "a"]), null);
+  assert.equal(appendTrackIds(["a"], []), null);
+});
+
+test("まとめて外す：選んだ曲を外し、1 曲も外れなければ null", () => {
+  assert.deepEqual(withoutTrackIds(["a", "b", "c", "d"], ["b", "d", "x"]), ["a", "c"]);
+  assert.equal(withoutTrackIds(["a", "b"], ["x"]), null);
+});
+
+test("範囲選択：一覧の並びの順で、前後どちら向きでも同じ範囲になる", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(rangeIds(order, "b", "d"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(order, "d", "b"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(order, "c", "c"), ["c"]);
+});
+
+test("範囲選択：起点が一覧に無ければ、押した曲だけ", () => {
+  assert.deepEqual(rangeIds(["a", "b"], "x", "b"), ["b"]);
+  assert.deepEqual(rangeIds(["a", "b"], "a", "x"), []);
 });

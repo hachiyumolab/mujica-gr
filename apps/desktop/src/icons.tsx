@@ -138,3 +138,70 @@ export const EqIcon = (p: IconProps & { playing: boolean }) => {
     </svg>
   );
 };
+
+export const FolderIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />
+  </Line>
+);
+
+export const FileIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+    <path d="M14 3v5h5" />
+  </Line>
+);
+
+export const UploadIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M12 16V4M7 9l5-5 5 5" />
+    <path d="M5 20h14" />
+  </Line>
+);
+
+export const ImportIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M12 3v12M7 10l5 5 5-5" />
+    <path d="M5 21h14" />
+  </Line>
+);
+
+export const ChevronRightIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </Line>
+);
+
+export const CheckIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Line>
+);
+
+export const ShuffleIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M16 4h4v4M20 4l-6.5 6.5M4 20l6-6M16 20h4v-4M20 20L4 4" />
+  </Line>
+);
+
+// リピート（one が真なら「1 曲だけ」の印の 1 を中に描く）
+export const RepeatIcon = (p: IconProps & { one?: boolean }) => {
+  const { one, ...rest } = p;
+  return (
+    <Line {...rest}>
+      <path d="M17 2l3 3-3 3" />
+      <path d="M4 11V9a4 4 0 0 1 4-4h12" />
+      <path d="M7 22l-3-3 3-3" />
+      <path d="M20 13v2a4 4 0 0 1-4 4H4" />
+      {one && <path d="M11.2 10.6l1.3-.9v5" strokeWidth={1.6} />}
+    </Line>
+  );
+};
+
+// 再生キュー（並んだ線と再生の印）
+export const QueueIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 6h11M4 11h11M4 16h7" />
+    <path d="M16 14.5v6l4.5-3z" />
+  </Line>
+);

@@ -60,7 +60,7 @@
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   z-index: 55;
 }
 .app.mobile {
@@ -88,7 +88,8 @@
   padding: 12px 16px;
 }
 .app.mobile .content {
-  padding: 18px 16px 40px;
+  --content-pad-top: 18px;
+  padding: var(--content-pad-top) 16px 40px;
 }
 
 /* アイコンレール（折りたたみ）時のツールチップ：ホバーで右にラベル表示 */
@@ -372,9 +373,19 @@
   background: var(--gold);
   box-shadow: 0 0 0 3px var(--gold-soft);
 }
-.conn-dot.on {
+/* 接続先の状態：つながる＝緑／つながらない＝赤／確かめ中＝淡い色（デモは金） */
+.conn-dot.on,
+.conn-dot.ok {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.conn-dot.ng {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+.conn-dot.checking {
+  background: var(--text-faint);
+  box-shadow: none;
 }
 .conn-text {
   display: flex;
@@ -402,6 +413,7 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -446,16 +458,25 @@
 }
 
 .content {
+  --content-pad-top: 24px; /* 上余白（表の見出しを本文の一番上に止める計算でも使う） */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 24px 28px 32px;
+  padding: var(--content-pad-top) 28px 32px;
   display: flex;
   flex-direction: column;
   gap: 22px;
 }
 
 /* ===== 画面共通 ===== */
+/* 残しておく画面の入れ物（隠れているときは hidden 属性で消える） */
+.screen-keep {
+  display: contents;
+}
+.screen-keep[hidden] {
+  display: none;
+}
+
 .screen {
   display: flex;
   flex-direction: column;
@@ -507,6 +528,36 @@
 .empty .btn {
   margin-top: var(--space-3);
 }
+.empty-icon.danger {
+  background: var(--warning-soft);
+  color: var(--danger);
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+/* 技術的なくわしい情報は、開いたときだけ見せる */
+.empty-detail {
+  margin-top: var(--space-4);
+  max-width: 60ch;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+.empty-detail summary {
+  cursor: pointer;
+}
+.empty-detail code {
+  display: block;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
 /* ===== ボタン（画面共通） =====
    .btn は枠だけの普通のボタン、.btn.primary は主役の色で塗った「次にやること」のボタン */
@@ -549,6 +600,36 @@
 .btn.danger {
   border-color: var(--danger);
   color: var(--danger);
+}
+
+/* いくつかから 1 つを選ぶ切り替え（セグメント。ライブラリの参照先・設定のテーマなど） */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.seg button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: var(--text);
+}
+.seg button.on {
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 
 /* 文字だけのボタン（リンクと同じ見た目） */
@@ -672,4 +753,115 @@
     animation: none;
     transform: scaleY(0.8);
   }
+}
+
+/* お知らせの帯（デモで表示中・読み込みの失敗など、画面の上に出しておく知らせ） */
+.banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.banner.danger {
+  background: var(--warning-soft);
+  color: var(--danger);
+}
+.banner svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 通知の中のボタン（「取り込み状況を見る」など） */
+.toast .link {
+  margin-left: var(--space-2);
+}
+
+/* ===== 小さな窓（モーダル）：曲の情報など ===== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--scrim);
+  animation: fade-in 0.14s ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.modal {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.modal-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* 項目名と値の一覧（曲の情報など） */
+.info-list {
+  margin: 0;
+}
+.info-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.info-row:first-child {
+  border-top: 0;
+}
+.info-row dt {
+  color: var(--text-muted);
+}
+.info-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.info-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.info-path code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.info-path .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-xs);
+}
+.info-check {
+  width: 13px;
+  height: 13px;
+}
+.info-warn {
+  color: var(--warning);
 }

@@ -14,6 +14,7 @@ export type Track = {
   missing: boolean;
   hasCover: boolean;
   sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
+  format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -36,6 +37,7 @@ export function toTrack(raw: ApiTrack): Track {
     missing: raw.source_missing === true,
     hasCover: raw.has_cover === true,
     sourcePath: raw.source_path,
+    format: raw.format?.trim() ?? "",
   };
 }
 
@@ -75,6 +77,35 @@ export function playlistNameError(name: string): string | null {
   return null;
 }
 
+// 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。
+// 1 曲も増えないときは null。
+export function appendTrackIds(trackIds: string[], ids: string[]): string[] | null {
+  const have = new Set(trackIds);
+  const added: string[] = [];
+  for (const id of ids) {
+    if (have.has(id)) continue;
+    have.add(id);
+    added.push(id);
+  }
+  return added.length === 0 ? null : [...trackIds, ...added];
+}
+
+// 複数の曲 ID を外した並びを返す。1 曲も外れないときは null。
+export function withoutTrackIds(trackIds: string[], ids: string[]): string[] | null {
+  const drop = new Set(ids);
+  const next = trackIds.filter((t) => !drop.has(t));
+  return next.length === trackIds.length ? null : next;
+}
+
+// 一覧の並び（order）の中で、from から to までの曲 ID を並びの順で返す（Shift を押したままのクリックでの範囲選択）。
+// どちらかが一覧に無ければ、to だけを返す。
+export function rangeIds(order: string[], from: string, to: string): string[] {
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return order.includes(to) ? [to] : [];
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
 // 曲 ID を末尾に足した並びを返す。すでに入っていれば null（重複させない）。
 export function appendTrackId(trackIds: string[], id: string): string[] | null {
   return trackIds.includes(id) ? null : [...trackIds, id];
@@ -93,6 +124,17 @@ export function moveTrackId(trackIds: string[], id: string, dir: -1 | 1): string
   const next = [...trackIds];
   [next[from], next[to]] = [next[to], next[from]];
   return next;
+}
+
+// 曲 id を、別の曲 targetId の前（after が偽）か後ろ（after が真）へ動かした並びを返す（ドラッグでの並べ替え）。
+// 位置は「何番目か」ではなく「どの曲の前後か」で決める（表示中の一覧には、読み込めていない曲が抜けていることがあるため）。
+// 動かせない（どちらかが無い・自分自身）か、並びが変わらないときは null。
+export function moveTrackIdTo(trackIds: string[], id: string, targetId: string, after: boolean): string[] | null {
+  if (id === targetId || !trackIds.includes(id) || !trackIds.includes(targetId)) return null;
+  const rest = trackIds.filter((t) => t !== id);
+  const at = rest.indexOf(targetId) + (after ? 1 : 0);
+  const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return next.every((t, i) => t === trackIds[i]) ? null : next;
 }
 
 // プレイリストの曲を、プレイリストの並び順で取り出す。
@@ -161,4 +203,49 @@ export function groupAlbums(tracks: Track[]): Album[] {
 export function audioUrl(baseUrl: string, id: string): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
   return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
+}
+
+// 曲の表の並べ替えに使える列。
+export type SortKey = "title" | "artist" | "album" | "genre" | "time";
+export type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
+
+// 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる：「曲2」は「曲10」より前）
+const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+
+// 曲を並べ替えた新しい配列を返す（元の配列は変えない）。sort が null なら元の並びのまま。
+// 同じ値どうしは、アーティスト → アルバム → 元の並び の順で決める（毎回同じ結果になるように）。
+export function sortTracks(tracks: Track[], sort: Sort): Track[] {
+  if (sort === null) return tracks;
+  const sign = sort.dir === "asc" ? 1 : -1;
+  const primary = (a: Track, b: Track): number => {
+    switch (sort.key) {
+      case "title":
+        return collator.compare(a.title, b.title);
+      case "artist":
+        return collator.compare(a.artist, b.artist);
+      case "album":
+        return collator.compare(a.album, b.album);
+      case "genre":
+        return collator.compare(a.genre, b.genre);
+      case "time":
+        return a.durationSec - b.durationSec;
+    }
+  };
+  return tracks
+    .map((t, i) => ({ t, i }))
+    .sort(
+      (x, y) =>
+        sign * primary(x.t, y.t) ||
+        collator.compare(x.t.artist, y.t.artist) ||
+        collator.compare(x.t.album, y.t.album) ||
+        x.i - y.i,
+    )
+    .map((x) => x.t);
+}
+
+// 見出しを押したときの次の並び：昇順 → 降順 → 元の並び（別の列なら昇順から）
+export function nextSort(current: Sort, key: SortKey): Sort {
+  if (current === null || current.key !== key) return { key, dir: "asc" };
+  if (current.dir === "asc") return { key, dir: "desc" };
+  return null;
 }
