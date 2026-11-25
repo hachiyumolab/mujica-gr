@@ -27,3 +27,9 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 # SQLite。bundled でSQLite本体を同梱（システム依存なし）。将来 bundled-sqlcipher に切替で暗号化。
 rusqlite = { version = "0.32", features = ["bundled"] }
+# 端末のライブラリ（F17）：タグの読み取りと内容のハッシュ（サーバーと同じ仕組み）
+lofty = "0.25"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"

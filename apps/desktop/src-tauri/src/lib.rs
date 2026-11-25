@@ -4,7 +4,94 @@
 // Mujica API との通信（webview から直接呼ぶと CORS で弾かれるため、ここを経由する）
 mod mujica;
 
+// 端末だけで動くライブラリ（F17。サーバーに接続しない）
+mod local;
+
 use tauri::Manager;
+
+// 端末のライブラリの DB（アプリのデータフォルダの中の library.sqlite）
+fn library_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("library.sqlite"))
+        .map_err(|e| format!("保存先を決められません: {e}"))
+}
+
+// 端末の音声ファイルを取り込む（同じ内容は増えない）。取り込めた曲の一覧を返す。
+#[tauri::command]
+async fn local_import_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<local::LocalTrack>, String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        let mut imported = Vec::new();
+        let mut failures = Vec::new();
+        for path in paths {
+            match local::import_file(&connection, std::path::Path::new(&path)) {
+                Ok(track) => imported.push(track),
+                Err(e) => failures.push(format!("{path}：{e}")),
+            }
+        }
+        if !failures.is_empty() && imported.is_empty() {
+            return Err(failures.join("／"));
+        }
+        Ok(imported)
+    })
+    .await
+    .map_err(|e| format!("取り込みが中断されました: {e}"))?
+}
+
+// 端末のライブラリの曲一覧（検索語つき）
+#[tauri::command]
+async fn local_list_tracks(app: tauri::AppHandle, q: String) -> Result<Vec<local::LocalTrack>, String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        local::list_tracks(&connection, &q)
+    })
+    .await
+    .map_err(|e| format!("曲一覧が中断されました: {e}"))?
+}
+
+// 端末のプレイリスト（一覧・作成・曲の並べ替え）
+#[tauri::command]
+async fn local_list_playlists(app: tauri::AppHandle) -> Result<Vec<local::LocalPlaylist>, String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        local::list_playlists(&connection)
+    })
+    .await
+    .map_err(|e| format!("プレイリストが中断されました: {e}"))?
+}
+
+#[tauri::command]
+async fn local_create_playlist(app: tauri::AppHandle, name: String) -> Result<local::LocalPlaylist, String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        local::create_playlist(&connection, &name)
+    })
+    .await
+    .map_err(|e| format!("プレイリストの作成が中断されました: {e}"))?
+}
+
+#[tauri::command]
+async fn local_set_playlist_tracks(
+    app: tauri::AppHandle,
+    id: String,
+    track_ids: Vec<String>,
+) -> Result<(), String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        local::set_playlist_tracks(&connection, &id, &track_ids)
+    })
+    .await
+    .map_err(|e| format!("プレイリストの保存が中断されました: {e}"))?
+}
 
 // 端末の保存先（アプリのデータフォルダの中の offline。オフラインで聴く曲をここに置く）
 fn offline_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -202,6 +289,11 @@ pub fn run() {
             mujica_download_track,
             mujica_offline_files,
             mujica_delete_offline,
+            local_import_files,
+            local_list_tracks,
+            local_list_playlists,
+            local_create_playlist,
+            local_set_playlist_tracks,
             mujica_upload_file,
             mujica_register_track
         ])
