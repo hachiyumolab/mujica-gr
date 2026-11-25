@@ -58,6 +58,34 @@ pub struct Track {
     pub content_hash: Option<String>,
 }
 
+// 同期の一覧（端末とサーバーの比べ合わせ用）の曲。
+#[derive(Debug, Serialize)]
+pub struct SyncTrack {
+    pub id: String,
+    pub source_path: String,
+    pub content_hash: Option<String>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub album: Option<String>,
+    pub updated_at: String,
+}
+
+// 同期の一覧のプレイリスト（track_ids は並び順どおり）。
+#[derive(Debug, Serialize)]
+pub struct SyncPlaylist {
+    pub id: String,
+    pub name: String,
+    pub updated_at: String,
+    pub track_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncManifest {
+    pub tracks: Vec<SyncTrack>,
+    pub playlists: Vec<SyncPlaylist>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct TrackList {
     pub items: Vec<Track>,

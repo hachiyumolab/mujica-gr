@@ -17,7 +17,7 @@ use crate::error::ApiError;
 use crate::metadata;
 use crate::models::{
     BatchImportError, BatchImportItem, BatchImportRequest, BatchImportResponse, Health,
-    ImportTrackRequest, Track, TrackList,
+    ImportTrackRequest, SyncManifest, Track, TrackList,
 };
 
 #[derive(Clone)]
@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/upload", put(crate::uploads::upload_track))
         .route("/api/v1/library/tracks/by-hash", get(tracks_by_hash))
         .route("/api/v1/library/maintenance/hashes", post(backfill_hashes))
+        .route("/api/v1/sync/manifest", get(sync_manifest))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .route(
@@ -505,6 +506,15 @@ struct BackfillReport {
     processed: u32,
     updated: u32,
     failed: u32,
+}
+
+// 同期の一覧：端末が比べ合わせるための、曲とプレイリストの一覧（`GET /api/v1/sync/manifest`）。
+async fn sync_manifest(State(state): State<AppState>) -> Result<Json<SyncManifest>, ApiError> {
+    let path = state.database_path.clone();
+    let manifest = tokio::task::spawn_blocking(move || database::sync_manifest(&path))
+        .await
+        .map_err(|e| ApiError::internal(format!("同期の一覧が中断されました: {e}")))??;
+    Ok(Json(manifest))
 }
 
 // ハッシュがまだ無い曲を少しずつ読み直し、ハッシュを付ける（メンテナンス用）。
