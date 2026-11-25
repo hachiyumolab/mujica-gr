@@ -22,7 +22,9 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "5 秒戻る／進む" },
   { keys: ["⌘←", "⌘→"], label: "前の曲／次の曲" },
   { keys: ["/", "⌘F"], label: "検索欄へ移る" },
-  { keys: ["Esc"], label: "メニューやキューの一覧を閉じる" },
+  { keys: ["⌘クリック"], label: "曲を選ぶ／選ぶのをやめる（まとめて操作できる）" },
+  { keys: ["Shift クリック"], label: "前に選んだ曲から、ここまでをまとめて選ぶ" },
+  { keys: ["Esc"], label: "メニューやキューの一覧を閉じる・選択を外す" },
 ];
 
 type Props = {

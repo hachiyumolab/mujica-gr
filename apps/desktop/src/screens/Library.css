@@ -705,3 +705,46 @@
 .lib-table tbody tr.drop-after td {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+/* ===== 複数選択（⌘ / Shift を押しながらのクリック） ===== */
+.lib-table tbody tr.selected td {
+  background: var(--accent-soft);
+}
+.lib-table tbody tr.selected .title-text {
+  color: var(--text);
+}
+/* 選んだ曲をまとめて操作する帯：一覧の下端に貼り付き、スクロールしても見える */
+.selbar {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 3;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+  animation: toast-in 0.16s ease;
+}
+.selbar-count {
+  margin-right: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.selbar .btn {
+  height: 30px;
+  border-radius: var(--radius-pill);
+}
+.selbar-clear {
+  margin: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+.app.mobile .selbar {
+  border-radius: var(--radius-lg);
+}

@@ -12,13 +12,14 @@ export type MenuEntry =
 type Props = {
   x: number; // 開く位置（画面の座標）
   y: number;
+  above?: boolean; // 真なら、y を下端にして上向きに開く（画面の下のほうにあるボタンから開くとき）
   entries: MenuEntry[];
   onClose: () => void;
 };
 
 const EDGE = 8; // 画面の端から離す距離
 
-export function TrackMenu({ x, y, entries, onClose }: Props) {
+export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -28,9 +29,9 @@ export function TrackMenu({ x, y, entries, onClose }: Props) {
     if (!el) return;
     const r = el.getBoundingClientRect();
     const left = Math.min(x, window.innerWidth - r.width - EDGE);
-    const top = y + r.height > window.innerHeight - EDGE ? Math.max(EDGE, y - r.height) : y;
+    const top = above || y + r.height > window.innerHeight - EDGE ? Math.max(EDGE, y - r.height) : y;
     setPos({ left: Math.max(EDGE, left), top });
-  }, [x, y]);
+  }, [x, y, above]);
 
   // 外側をクリック・Esc・スクロール・ウィンドウの大きさ変更で閉じる
   useEffect(() => {
@@ -38,7 +39,9 @@ export function TrackMenu({ x, y, entries, onClose }: Props) {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      e.preventDefault(); // この Esc は使った（ほかの「Esc で閉じる・外す」に重ねて効かせない）
+      onClose();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);

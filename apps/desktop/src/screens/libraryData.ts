@@ -77,6 +77,35 @@ export function playlistNameError(name: string): string | null {
   return null;
 }
 
+// 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。
+// 1 曲も増えないときは null。
+export function appendTrackIds(trackIds: string[], ids: string[]): string[] | null {
+  const have = new Set(trackIds);
+  const added: string[] = [];
+  for (const id of ids) {
+    if (have.has(id)) continue;
+    have.add(id);
+    added.push(id);
+  }
+  return added.length === 0 ? null : [...trackIds, ...added];
+}
+
+// 複数の曲 ID を外した並びを返す。1 曲も外れないときは null。
+export function withoutTrackIds(trackIds: string[], ids: string[]): string[] | null {
+  const drop = new Set(ids);
+  const next = trackIds.filter((t) => !drop.has(t));
+  return next.length === trackIds.length ? null : next;
+}
+
+// 一覧の並び（order）の中で、from から to までの曲 ID を並びの順で返す（Shift を押したままのクリックでの範囲選択）。
+// どちらかが一覧に無ければ、to だけを返す。
+export function rangeIds(order: string[], from: string, to: string): string[] {
+  const a = order.indexOf(from);
+  const b = order.indexOf(to);
+  if (a < 0 || b < 0) return order.includes(to) ? [to] : [];
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
 // 曲 ID を末尾に足した並びを返す。すでに入っていれば null（重複させない）。
 export function appendTrackId(trackIds: string[], id: string): string[] | null {
   return trackIds.includes(id) ? null : [...trackIds, id];

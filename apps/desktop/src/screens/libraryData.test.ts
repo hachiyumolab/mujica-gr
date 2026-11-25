@@ -7,6 +7,9 @@ import {
   playlistTracks,
   fetchAllTracks,
   appendTrackId,
+  appendTrackIds,
+  withoutTrackIds,
+  rangeIds,
   withoutTrackId,
   moveTrackId,
   moveTrackIdTo,
@@ -270,4 +273,27 @@ test("ドラッグで並べ替え：並びが変わらない・曲が無い・�
   assert.equal(moveTrackIdTo(ids, "x", "a", false), null);
   assert.equal(moveTrackIdTo(ids, "a", "x", false), null);
   assert.equal(moveTrackIdTo(ids, "b", "b", true), null);
+});
+
+test("まとめて追加：並べた順に末尾へ足し、入っている曲と重複は飛ばす", () => {
+  assert.deepEqual(appendTrackIds(["a", "b"], ["c", "a", "d", "c"]), ["a", "b", "c", "d"]);
+  assert.equal(appendTrackIds(["a", "b"], ["b", "a"]), null);
+  assert.equal(appendTrackIds(["a"], []), null);
+});
+
+test("まとめて外す：選んだ曲を外し、1 曲も外れなければ null", () => {
+  assert.deepEqual(withoutTrackIds(["a", "b", "c", "d"], ["b", "d", "x"]), ["a", "c"]);
+  assert.equal(withoutTrackIds(["a", "b"], ["x"]), null);
+});
+
+test("範囲選択：一覧の並びの順で、前後どちら向きでも同じ範囲になる", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(rangeIds(order, "b", "d"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(order, "d", "b"), ["b", "c", "d"]);
+  assert.deepEqual(rangeIds(order, "c", "c"), ["c"]);
+});
+
+test("範囲選択：起点が一覧に無ければ、押した曲だけ", () => {
+  assert.deepEqual(rangeIds(["a", "b"], "x", "b"), ["b"]);
+  assert.deepEqual(rangeIds(["a", "b"], "a", "x"), []);
 });

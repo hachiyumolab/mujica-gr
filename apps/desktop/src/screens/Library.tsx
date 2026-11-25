@@ -25,6 +25,7 @@ import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
+  appendTrackIds,
   audioUrl,
   coverUrl,
   suggestFolder,
@@ -35,9 +36,11 @@ import {
   nextSort,
   playlistNameError,
   playlistTracks,
+  rangeIds,
   sortTracks,
   toTrack,
   withoutTrackId,
+  withoutTrackIds,
   type Sort,
   type SortKey,
   type Track,
@@ -120,7 +123,11 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const searchRef = useRef<HTMLInputElement>(null);
   const [rowLimit, setRowLimit] = useState(ROW_STEP); // 曲の表で描く行数
   // プレイリストの行をドラッグで並べ替えているとき：動かしている曲と、落とす先（その曲の前か後ろ）
-  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragIds, setDragIds] = useState<string[]>([]); // ドラッグしている曲（選んだ曲をまとめて動かすこともある）
+  // ⌘ / Shift を押しながらのクリックで選んだ曲（まとめて操作する）。anchor は Shift での範囲選択の起点
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const anchorRef = useRef<string | null>(null);
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null); // 選んだ曲を足すプレイリストの選択肢
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
@@ -226,6 +233,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
     return sortable ? sortTracks(visible, sort) : visible;
   }, [visible, album, sortable, sort]);
+  const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
   const rowArt = onServer && !!baseUrl && album === null;
@@ -282,6 +290,22 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     return true;
   }
 
+  // 一覧の種類・検索・参照先が変わったら、選択を外す
+  useEffect(() => {
+    setSelected(new Set());
+    setPicker(null);
+    anchorRef.current = null;
+  }, [source, search, mode, albumKey]);
+
+  // 表から消えた曲（ライブラリから外したなど）は、選択からも外す
+  useEffect(() => {
+    setSelected((cur) => {
+      if (cur.size === 0) return cur;
+      const keep = new Set([...cur].filter((id) => shownIds.includes(id)));
+      return keep.size === cur.size ? cur : keep;
+    });
+  }, [shownIds]);
+
   // 一覧の種類・検索・並べ替えが変わったら、描く行数を最初に戻す
   // （曲の情報を読み直したときなどには戻さない。戻すとスクロールの位置が飛んでしまうため）
   useEffect(() => {
@@ -327,6 +351,21 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     // 表が描かれてから動かす
     window.requestAnimationFrame(() => scrollToRow(id));
   }, [reveal, shown, showGrid, rowLimit]);
+
+  // Esc で選択を外す（メニューなどが開いていれば、そちらが先に閉じる）
+  useEffect(() => {
+    if (!active || selected.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // ほかの部品（メニューや小さな窓）がこの Esc で閉じたときは、選択はそのままにする。
+      // どの部品が先に Esc を受け取るかは登録の順で変わるので、Esc の処理が全部終わってから確かめる
+      window.setTimeout(() => {
+        if (!e.defaultPrevented) clearSelection();
+      }, 0);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, selected.size]);
 
   // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
   useEffect(() => {
@@ -404,7 +443,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const draggable = !busy;
 
   function endDrag() {
-    setDragId(null);
+    setDragIds([]);
     setDropAt(null);
     setDropTab(null);
   }
@@ -412,22 +451,23 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // プレイリストのタブに入ったとき・上を動いているあいだ（今見ているプレイリスト自身には落とせない）
   // 入ったときにも「落としてよい」と返す（すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOverTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
-    if (dragId === null || p.id === playlist?.id) return;
+    if (dragIds.length === 0 || p.id === playlist?.id) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     if (dropTab !== p.id) setDropTab(p.id);
   }
 
-  // プレイリストのタブに落としたら、その曲を追加する
+  // プレイリストのタブに落としたら、その曲（選んだ曲をまとめて動かしていれば、その全部）を追加する
   function dropOnTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
     e.preventDefault();
-    if (dragId !== null && p.id !== playlist?.id) addTo(p, dragId);
+    if (dragIds.length > 0 && p.id !== playlist?.id) addManyTo(p, dragIds);
     endDrag();
   }
 
   // 行に入ったとき・上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
+  // （並べ替えはプレイリストの中で、1 曲だけ動かしているとき）
   function dragOverRow(e: DragEvent<HTMLTableRowElement>, id: string) {
-    if (dragId === null || playlist === null) return;
+    if (dragIds.length !== 1 || playlist === null) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const r = e.currentTarget.getBoundingClientRect();
@@ -438,11 +478,74 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // 落としたら、新しい並びを保存する
   function dropOnRow(e: DragEvent<HTMLTableRowElement>) {
     e.preventDefault();
-    if (playlist && dragId !== null && dropAt !== null) {
-      const next = moveTrackIdTo(playlist.track_ids, dragId, dropAt.id, dropAt.after);
+    if (playlist && dragIds.length === 1 && dropAt !== null) {
+      const next = moveTrackIdTo(playlist.track_ids, dragIds[0], dropAt.id, dropAt.after);
       if (next !== null) void saveTracks(playlist, next, "並べ替えました");
     }
     endDrag();
+  }
+
+  // ===== まとめての操作（⌘ / Shift を押しながらのクリックで選んだ曲） =====
+
+  // 選んだ曲（表の並びの順）
+  const selectedIds = useMemo(() => shownIds.filter((id) => selected.has(id)), [shownIds, selected]);
+
+  function clearSelection() {
+    setSelected(new Set());
+    setPicker(null);
+  }
+
+  // 行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまでを選ぶ、何も押していなければ再生する
+  function clickRow(e: MouseEvent, id: string, i: number) {
+    if (e.metaKey || e.ctrlKey) {
+      setSelected((cur) => {
+        const next = new Set(cur);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      anchorRef.current = id;
+      return;
+    }
+    if (e.shiftKey) {
+      setSelected(new Set(rangeIds(shownIds, anchorRef.current ?? id, id)));
+      return;
+    }
+    if (selected.size > 0) clearSelection();
+    anchorRef.current = id;
+    playFrom(shown, i);
+  }
+
+  // 複数の曲を、プレイリストの末尾に足す（入っている曲は飛ばす）
+  function addManyTo(plist: Playlist, ids: string[]) {
+    if (ids.length === 1) {
+      addTo(plist, ids[0]);
+      return;
+    }
+    const next = appendTrackIds(plist.track_ids, ids);
+    if (next === null) {
+      setNotice(`選んだ曲は、すべて「${plist.name}」にあります`);
+      return;
+    }
+    void saveTracks(plist, next, `「${plist.name}」に ${next.length - plist.track_ids.length} 曲を追加しました`);
+  }
+
+  // 選んだ曲を、表示中のプレイリストから外す
+  function removeSelectedFromPlaylist() {
+    if (!playlist) return;
+    const next = withoutTrackIds(playlist.track_ids, selectedIds);
+    if (next === null) return;
+    void saveTracks(playlist, next, `「${playlist.name}」から ${playlist.track_ids.length - next.length} 曲を外しました`);
+    clearSelection();
+  }
+
+  // 選んだ曲を再生キューへ（next が真なら次に再生、偽ならキューの最後）
+  function queueSelected(next: boolean) {
+    const items = toQueue(shown.filter((t) => selected.has(t.id)));
+    if (next) player.playNext(items);
+    else player.addToQueue(items);
+    setNotice(next ? `${items.length} 曲を次に再生します` : `${items.length} 曲をキューの最後に追加しました`);
+    clearSelection();
   }
 
   // 表示中のプレイリストから、曲を外す（曲そのものはライブラリに残る）
@@ -749,7 +852,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       kind: "item",
       label: "次に再生",
       onSelect: () => {
-        player.playNext(toQueue([track])[0]);
+        player.playNext(toQueue([track]));
         setNotice(`「${track.title}」を次に再生します`);
       },
     });
@@ -757,7 +860,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       kind: "item",
       label: "キューの最後に追加",
       onSelect: () => {
-        player.addToQueue(toQueue([track])[0]);
+        player.addToQueue(toQueue([track]));
         setNotice(`「${track.title}」をキューの最後に追加しました`);
       },
     });
@@ -1209,21 +1312,24 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                       menu?.id === t.id && "menu-open",
                       t.missing && "missing",
                       flashId === t.id && "flash",
-                      dragId === t.id && "dragging",
+                      dragIds.includes(t.id) && "dragging",
+                      selected.has(t.id) && "selected",
                       dropAt?.id === t.id && (dropAt.after ? "drop-after" : "drop-before"),
                     ]
                       .filter(Boolean)
                       .join(" ")}
                     onDragStart={(e) => {
-                      setDragId(t.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", t.title);
+                      // 選んだ曲をつかんだら、選んだ曲をまとめて動かす
+                      const ids = selected.has(t.id) ? selectedIds : [t.id];
+                      setDragIds(ids);
+                      e.dataTransfer.effectAllowed = "copyMove";
+                      e.dataTransfer.setData("text/plain", ids.length === 1 ? t.title : `${ids.length} 曲`);
                     }}
                     onDragEnter={(e) => dragOverRow(e, t.id)}
                     onDragOver={(e) => dragOverRow(e, t.id)}
                     onDrop={dropOnRow}
                     onDragEnd={endDrag}
-                    onClick={() => playFrom(shown, i)}
+                    onClick={(e) => clickRow(e, t.id, i)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") playFrom(shown, i);
                     }}
@@ -1322,6 +1428,65 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
           {/* 読み込み中は、全体の何曲まで読めたかを出す */}
           {loading && ` ・ 読み込み中（${tracks.length} / ${total} 曲）`}
         </div>
+      )}
+
+      {/* 選んだ曲をまとめて操作する帯（一覧の下端に、スクロールしても見えるように置く） */}
+      {selectedIds.length > 0 && !showGrid && (
+        <div className="selbar" role="toolbar" aria-label="選んだ曲の操作">
+          <span className="selbar-count">{selectedIds.length} 曲を選択中</span>
+          {playlists.some((p) => p.id !== playlist?.id) && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPicker((cur) => (cur ? null : { x: r.left, y: r.top - 6 }));
+              }}
+            >
+              <PlusIcon />
+              プレイリストに追加
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => queueSelected(true)}>
+            次に再生
+          </button>
+          <button type="button" className="btn" onClick={() => queueSelected(false)}>
+            キューの最後に追加
+          </button>
+          {playlist && (
+            <button type="button" className="btn" disabled={busy} onClick={removeSelectedFromPlaylist}>
+              このプレイリストから外す
+            </button>
+          )}
+          <button type="button" className="link selbar-clear" onClick={clearSelection}>
+            選択を解除
+          </button>
+        </div>
+      )}
+      {picker && (
+        <TrackMenu
+          x={picker.x}
+          y={picker.y}
+          above
+          onClose={() => setPicker(null)}
+          entries={[
+            { kind: "heading", label: `${selectedIds.length} 曲を追加するプレイリスト` },
+            ...playlists
+              .filter((p) => p.id !== playlist?.id)
+              .map(
+                (p): MenuEntry => ({
+                  kind: "item",
+                  label: p.name,
+                  disabled: busy,
+                  onSelect: () => {
+                    addManyTo(p, selectedIds);
+                    clearSelection();
+                  },
+                }),
+              ),
+          ]}
+        />
       )}
 
       {/* 操作の結果（少しすると消える） */}

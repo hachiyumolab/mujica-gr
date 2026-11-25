@@ -45,8 +45,8 @@ type Player = {
   cycleRepeat: () => void; // オフ → すべて → 1 曲 → オフ
   upcoming: () => { item: QueueItem; pos: number }[]; // これから流れる曲（今の曲の次から、順番どおり）
   playAt: (pos: number) => void; // 順番の pos 番目へ飛ぶ（キューの一覧から選んだとき）
-  playNext: (item: QueueItem) => void; // 今の曲のすぐ後に差し込む（何も流れていなければ、すぐ流す）
-  addToQueue: (item: QueueItem) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
+  playNext: (items: QueueItem[]) => void; // 今の曲のすぐ後に、並べた順に差し込む（何も流れていなければ、すぐ流す）
+  addToQueue: (items: QueueItem[]) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
   forget: (id: string) => void; // ライブラリから外した曲を、キューからも外す（流れていれば止める）
   clearError: () => void;
 };
@@ -231,22 +231,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const playAt = useCallback((p: number) => loadAt(p), [loadAt]);
 
-  // キューに曲を足す。next が真なら今の曲のすぐ後、偽なら最後。何も流れていなければ、その曲だけで流し始める
+  // キューに曲を足す。next が真なら今の曲のすぐ後（並べた順のまま）、偽なら最後。
+  // 何も流れていなければ、足した曲だけで流し始める
   const enqueue = useCallback(
-    (item: QueueItem, next: boolean) => {
+    (items: QueueItem[], next: boolean) => {
+      if (items.length === 0) return;
       if (posRef.current < 0) {
-        playQueue([item], 0);
+        playQueue(items, 0);
         return;
       }
-      queueRef.current = [...queueRef.current, item];
-      const added = queueRef.current.length - 1;
-      orderRef.current = next ? insertAfter(orderRef.current, posRef.current, added) : [...orderRef.current, added];
+      const base = queueRef.current.length;
+      queueRef.current = [...queueRef.current, ...items];
+      const added = items.map((_, k) => base + k);
+      if (next) {
+        // 今の位置のすぐ後ろから順に差し込むと、並べた順のまま入る
+        let order = orderRef.current;
+        added.forEach((index, k) => {
+          order = insertAfter(order, posRef.current + k, index);
+        });
+        orderRef.current = order;
+      } else {
+        orderRef.current = [...orderRef.current, ...added];
+      }
       setQueueLength(queueRef.current.length);
     },
     [playQueue],
   );
-  const playNext = useCallback((item: QueueItem) => enqueue(item, true), [enqueue]);
-  const addToQueue = useCallback((item: QueueItem) => enqueue(item, false), [enqueue]);
+  const playNext = useCallback((items: QueueItem[]) => enqueue(items, true), [enqueue]);
+  const addToQueue = useCallback((items: QueueItem[]) => enqueue(items, false), [enqueue]);
 
   const forget = useCallback((id: string) => {
     const audio = audioRef.current;
