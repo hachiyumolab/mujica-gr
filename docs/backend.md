@@ -22,6 +22,7 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 取り込みのとき、ファイルの内容の SHA-256 を計算して保存する（`content_hash`）。`GET /api/v1/library/tracks/by-hash?hash=` で、同じ内容の曲を探せる（端末とサーバーの同じ曲の突き合わせ用）。
 - 端末の音声を受け取って Qi Drive に保存し、登録する（`PUT /api/v1/library/upload`）。同じ内容（ハッシュ）の曲が既にあれば、保存せずその曲を 200 で返す。
 - 同期の一覧：`GET /api/v1/sync/manifest` で、曲（ID・保存先・内容のハッシュ・タグ・更新日時）とプレイリスト（並び順どおりの曲 ID）をまとめて返す。端末はこれを比べて、同じ曲を見分ける。
+  ページ単位で返す（`?after=<曲ID>&limit=<1〜1000、既定 500>`）。応答の `next_after` が無くなるまで続けて読む。プレイリストは最初のページだけに入る。
 - メンテナンス：ハッシュがまだ無い曲を、読み直してハッシュを付ける（`POST /api/v1/library/maintenance/hashes?limit=`、1〜200、既定 50）。応答は処理・更新・失敗の件数。残りがあれば、もう一度呼ぶ。
 
 自動再リンクは未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。

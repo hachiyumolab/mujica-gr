@@ -509,11 +509,26 @@ struct BackfillReport {
 }
 
 // 同期の一覧：端末が比べ合わせるための、曲とプレイリストの一覧（`GET /api/v1/sync/manifest`）。
-async fn sync_manifest(State(state): State<AppState>) -> Result<Json<SyncManifest>, ApiError> {
+#[derive(Deserialize)]
+struct SyncQuery {
+    #[serde(default)]
+    after: Option<String>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+// 同期の一覧のページ（`after` の後ろから `limit` 件。既定 500、1〜1000）。
+async fn sync_manifest(
+    State(state): State<AppState>,
+    Query(query): Query<SyncQuery>,
+) -> Result<Json<SyncManifest>, ApiError> {
     let path = state.database_path.clone();
-    let manifest = tokio::task::spawn_blocking(move || database::sync_manifest(&path))
-        .await
-        .map_err(|e| ApiError::internal(format!("同期の一覧が中断されました: {e}")))??;
+    let limit = query.limit.unwrap_or(500).clamp(1, 1000);
+    let manifest = tokio::task::spawn_blocking(move || {
+        database::sync_manifest_page(&path, query.after.as_deref(), limit)
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("同期の一覧が中断されました: {e}")))??;
     Ok(Json(manifest))
 }
 

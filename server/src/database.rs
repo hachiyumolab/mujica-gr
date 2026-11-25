@@ -421,7 +421,85 @@ pub fn tracks_without_hash(path: &Path, limit: u32) -> Result<Vec<(String, Strin
         .collect()
 }
 
-// 同期の一覧：曲と、プレイリスト（並び順つき）をまとめて返す。
+// 同期の一覧のページ。after より後の曲を ID 順に最大 limit 件返す。
+// プレイリストは最初のページ（after が無いとき）だけ返す。次のページがあれば next_after に最後の曲の ID を入れる。
+pub fn sync_manifest_page(path: &Path, after: Option<&str>, limit: u32) -> Result<SyncManifest, ApiError> {
+    let connection = open(path)?;
+    let err = |e: rusqlite::Error| ApiError::internal(format!("同期の一覧を作れません: {e}"));
+    // 一件多く読んで、次のページがあるかを判定する
+    let fetch = i64::from(limit) + 1;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, source_path, content_hash, title, artist, album_artist, album, updated_at
+             FROM tracks WHERE (?1 IS NULL OR id > ?1) ORDER BY id LIMIT ?2",
+        )
+        .map_err(err)?;
+    let mut tracks = statement
+        .query_map(rusqlite::params![after, fetch], |row| {
+            Ok(SyncTrack {
+                id: row.get(0)?,
+                source_path: row.get(1)?,
+                content_hash: row.get(2)?,
+                title: row.get(3)?,
+                artist: row.get(4)?,
+                album_artist: row.get(5)?,
+                album: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    let next_after = if tracks.len() > limit as usize {
+        tracks.truncate(limit as usize);
+        tracks.last().map(|t| t.id.clone())
+    } else {
+        None
+    };
+    let playlists = if after.is_none() {
+        let mut heads_statement = connection
+            .prepare("SELECT id, name, updated_at FROM playlists ORDER BY created_at, id")
+            .map_err(err)?;
+        let heads = heads_statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        let mut entries_statement = connection
+            .prepare("SELECT track_id FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")
+            .map_err(err)?;
+        let mut playlists = Vec::with_capacity(heads.len());
+        for (id, name, updated_at) in heads {
+            let track_ids = entries_statement
+                .query_map([&id], |row| row.get::<_, String>(0))
+                .map_err(err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(err)?;
+            playlists.push(SyncPlaylist {
+                id,
+                name,
+                updated_at,
+                track_ids,
+            });
+        }
+        playlists
+    } else {
+        Vec::new()
+    };
+    Ok(SyncManifest {
+        tracks,
+        playlists,
+        next_after,
+    })
+}
+
+// 同期の一覧：曲と、プレイリスト（並び順つき）をまとめて返す（全件）。
 pub fn sync_manifest(path: &Path) -> Result<SyncManifest, ApiError> {
     let connection = open(path)?;
     let err = |e: rusqlite::Error| ApiError::internal(format!("同期の一覧を作れません: {e}"));
@@ -479,7 +557,11 @@ pub fn sync_manifest(path: &Path) -> Result<SyncManifest, ApiError> {
             track_ids,
         });
     }
-    Ok(SyncManifest { tracks, playlists })
+    Ok(SyncManifest {
+        tracks,
+        playlists,
+        next_after: None,
+    })
 }
 
 // 同じ内容のハッシュを持つ曲を探す（端末とサーバーで同じ曲を見分けるのに使う）。
@@ -708,5 +790,67 @@ mod content_hash_tests {
             manifest.playlists[0].track_ids,
             vec![second.id.clone(), first.id.clone()]
         );
+    }
+}
+
+#[cfg(test)]
+mod paging_tests {
+    use super::*;
+
+    fn metadata(title: &str) -> AudioMetadata {
+        AudioMetadata {
+            title: Some(title.into()),
+            artist: None,
+            album_artist: None,
+            album: None,
+            genre: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+            duration_ms: 1000,
+            format: "Flac".into(),
+            bitrate_kbps: None,
+            sample_rate_hz: None,
+            channels: None,
+            file_size: 3,
+            cover: None,
+        }
+    }
+
+    #[test]
+    fn manifest_pages_walk_all_tracks_and_send_playlists_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        initialize(&db).unwrap();
+        let mut ids = Vec::new();
+        for name in ["a.flac", "b.flac", "c.flac"] {
+            ids.push(upsert(&db, name, &metadata(name), None).unwrap().id);
+        }
+        {
+            let connection = open(&db).unwrap();
+            connection
+                .execute("INSERT INTO playlists (id, name) VALUES ('pl1', '朝')", [])
+                .unwrap();
+        }
+
+        // 1 ページ目：2 件。次があるので next_after が付き、プレイリストも入る
+        let first = sync_manifest_page(&db, None, 2).unwrap();
+        assert_eq!(first.tracks.len(), 2);
+        assert_eq!(first.playlists.len(), 1);
+        let cursor = first.next_after.clone().expect("次のページがある");
+        assert_eq!(cursor, first.tracks[1].id);
+
+        // 2 ページ目：残りの 1 件。next_after は無く、プレイリストは入らない
+        let second = sync_manifest_page(&db, Some(&cursor), 2).unwrap();
+        assert_eq!(second.tracks.len(), 1);
+        assert!(second.playlists.is_empty());
+        assert!(second.next_after.is_none());
+
+        // すべてのページを合わせると、曲は重複も欠けもなく全件になる
+        let mut all: Vec<String> = first.tracks.iter().chain(second.tracks.iter()).map(|t| t.id.clone()).collect();
+        all.sort();
+        let mut expected = ids.clone();
+        expected.sort();
+        assert_eq!(all, expected);
     }
 }

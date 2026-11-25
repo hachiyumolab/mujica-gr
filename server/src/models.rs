@@ -84,6 +84,8 @@ pub struct SyncPlaylist {
 pub struct SyncManifest {
     pub tracks: Vec<SyncTrack>,
     pub playlists: Vec<SyncPlaylist>,
+    // 次のページを取るための印（この ID より後の曲を続けて取る）。最後のページは null
+    pub next_after: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
