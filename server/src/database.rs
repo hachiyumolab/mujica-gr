@@ -406,6 +406,21 @@ pub fn set_content_hash(path: &Path, id: &str, hash: &str) -> Result<(), ApiErro
     Ok(())
 }
 
+// ハッシュがまだ無い曲（参照切れでないもの）を、ID の小さい順に最大 limit 件返す（ハッシュの後付け用）。
+pub fn tracks_without_hash(path: &Path, limit: u32) -> Result<Vec<(String, String)>, ApiError> {
+    let connection = open(path)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, source_path FROM tracks WHERE content_hash IS NULL AND source_missing = 0 ORDER BY id LIMIT ?1",
+        )
+        .map_err(|e| ApiError::internal(format!("ハッシュ未計算の曲を探せません: {e}")))?;
+    let rows = statement
+        .query_map([limit], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| ApiError::internal(format!("ハッシュ未計算の曲を探せません: {e}")))?;
+    rows.map(|row| row.map_err(|e| ApiError::internal(format!("曲情報を読み込めません: {e}"))))
+        .collect()
+}
+
 // 同じ内容のハッシュを持つ曲を探す（端末とサーバーで同じ曲を見分けるのに使う）。
 pub fn find_by_content_hash(path: &Path, hash: &str) -> Result<Vec<Track>, ApiError> {
     let connection = open(path)?;
@@ -575,5 +590,23 @@ mod content_hash_tests {
         // 別の曲はハッシュを持たないので、見つからない
         assert!(get(&db, &other.id).unwrap().unwrap().content_hash.is_none());
         assert!(find_by_content_hash(&db, &"b".repeat(64)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn backfill_lists_only_tracks_without_hash_that_are_not_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        initialize(&db).unwrap();
+        let hashed = upsert(&db, "a.flac", &metadata("A"), None).unwrap();
+        let pending = upsert(&db, "b.flac", &metadata("B"), None).unwrap();
+        let missing = upsert(&db, "c.flac", &metadata("C"), None).unwrap();
+        set_content_hash(&db, &hashed.id, &"c".repeat(64)).unwrap();
+        set_source_missing(&db, &missing.id, "c.flac", true).unwrap();
+
+        // ハッシュがあるもの・参照切れのものは対象外
+        let targets = tracks_without_hash(&db, 10).unwrap();
+        assert_eq!(targets, vec![(pending.id.clone(), "b.flac".to_string())]);
+        // 件数の上限も効く
+        assert_eq!(tracks_without_hash(&db, 0).unwrap().len(), 0);
     }
 }
