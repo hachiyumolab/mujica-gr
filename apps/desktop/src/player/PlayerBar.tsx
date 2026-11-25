@@ -1,0 +1,135 @@
+// 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
+// 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
+import { useState } from "react";
+import type { CSSProperties } from "react";
+import "./PlayerBar.css";
+import { usePlayer } from "./PlayerContext";
+import { formatTime } from "../screens/playback";
+import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from "../icons";
+
+export function PlayerBar() {
+  const p = usePlayer();
+  // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
+  const [dragAt, setDragAt] = useState<number | null>(null);
+  const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
+
+  const shownAt = dragAt ?? p.elapsed;
+  const max = Math.max(p.duration, 0.1);
+  const pct = Math.min(100, (shownAt / max) * 100);
+
+  function commitSeek() {
+    if (dragAt !== null) p.seek(dragAt);
+    setDragAt(null);
+  }
+
+  function toggleMute() {
+    if (p.volume > 0) {
+      setLastVolume(p.volume);
+      p.setVolume(0);
+    } else {
+      p.setVolume(lastVolume > 0 ? lastVolume : 0.7);
+    }
+  }
+
+  return (
+    <footer className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+      {/* ===== 左：今の曲 ===== */}
+      <div className="pl-now">
+        <div className="pl-art" aria-hidden="true">
+          {p.current?.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
+        </div>
+        <div className="pl-meta">
+          <div className="pl-title">{p.current ? p.current.title : "再生していません"}</div>
+          {p.error ? (
+            <div className="pl-sub pl-error" role="alert">
+              {p.error}
+            </div>
+          ) : (
+            <div className="pl-sub">
+              {p.current ? `${p.current.artist} — ${p.current.album}` : "曲を選ぶと再生します"}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ===== 中央：操作ボタンと再生位置 ===== */}
+      <div className="pl-center">
+        <div className="pl-btns">
+          <button
+            type="button"
+            className="pl-btn"
+            onClick={p.prev}
+            disabled={!p.hasPrev}
+            aria-label="前の曲"
+            title="前の曲"
+          >
+            <PrevIcon />
+          </button>
+          <button
+            type="button"
+            className="pl-btn pl-play"
+            onClick={p.toggle}
+            aria-label={p.isPlaying ? "一時停止" : "再生"}
+            title={p.isPlaying ? "一時停止（スペース）" : "再生（スペース）"}
+          >
+            {p.isPlaying ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button
+            type="button"
+            className="pl-btn"
+            onClick={p.next}
+            disabled={!p.hasNext}
+            aria-label="次の曲"
+            title="次の曲"
+          >
+            <NextIcon />
+          </button>
+        </div>
+        <div className="pl-progress">
+          <span className="pl-time">{formatTime(shownAt)}</span>
+          <input
+            type="range"
+            className="pl-range pl-seek"
+            min={0}
+            max={max}
+            step={0.1}
+            value={Math.min(shownAt, max)}
+            disabled={!p.current}
+            style={{ "--pct": `${pct}%` } as CSSProperties}
+            onChange={(e) => setDragAt(Number(e.target.value))}
+            onPointerUp={commitSeek}
+            onKeyUp={commitSeek}
+            onBlur={commitSeek}
+            aria-label="再生位置"
+            aria-valuetext={`${formatTime(shownAt)} / ${formatTime(p.duration)}`}
+          />
+          <span className="pl-time">{formatTime(p.duration)}</span>
+        </div>
+      </div>
+
+      {/* ===== 右：音量 ===== */}
+      <div className="pl-vol">
+        <button
+          type="button"
+          className="pl-btn pl-mute"
+          onClick={toggleMute}
+          aria-label={p.volume > 0 ? "消音" : "消音を解除"}
+          title={p.volume > 0 ? "消音" : "消音を解除"}
+        >
+          <VolumeIcon level={p.volume} />
+        </button>
+        <input
+          type="range"
+          className="pl-range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={p.volume}
+          style={{ "--pct": `${p.volume * 100}%` } as CSSProperties}
+          onChange={(e) => p.setVolume(Number(e.target.value))}
+          aria-label="音量"
+        />
+      </div>
+    </footer>
+  );
+}

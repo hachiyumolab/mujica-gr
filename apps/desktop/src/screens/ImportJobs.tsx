@@ -8,7 +8,21 @@ import { canCancel, canResume, canRetryFailures, isActive, progressText, statusL
 
 const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの間隔
 
-export function ImportJobs() {
+type Props = {
+  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenQiDrive: () => void; // 取り込みが無いときに「Qi Drive を開く」で移る
+};
+
+// 空の状態に出すアイコン（ナビの「取り込み状況」と同じ形）
+const JobsIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3v12" />
+    <path d="M7 10l5 5 5-5" />
+    <path d="M5 21h14" />
+  </svg>
+);
+
+export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
   const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +67,16 @@ export function ImportJobs() {
   if (!baseUrl) {
     return (
       <section className="screen jobs">
-        <p className="jobs-message">接続先を設定すると、取り込み状況を見られます（デモでは使えません）。</p>
+        <div className="empty">
+          <div className="empty-icon">
+            <JobsIcon />
+          </div>
+          <h2>接続先が未設定です</h2>
+          <p>フォルダの取り込みはサーバーで行います。設定で接続先を入れると、ここで進み具合を見られます（デモでは使えません）。</p>
+          <button type="button" className="btn primary" onClick={onOpenSettings}>
+            設定を開く
+          </button>
+        </div>
       </section>
     );
   }
@@ -61,8 +84,17 @@ export function ImportJobs() {
   return (
     <section className="screen jobs">
       {error && <p className="jobs-error" role="alert">{error}</p>}
-      {jobs.length === 0 && (
-        <p className="jobs-message">取り込みはまだありません。「Qi Drive」画面でフォルダを選んで取り込めます。</p>
+      {jobs.length === 0 && !error && (
+        <div className="empty">
+          <div className="empty-icon">
+            <JobsIcon />
+          </div>
+          <h2>取り込みはまだありません</h2>
+          <p>Qi Drive の画面でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
+          <button type="button" className="btn primary" onClick={onOpenQiDrive}>
+            Qi Drive を開く
+          </button>
+        </div>
       )}
       <ul className="jobs-list">
         {jobs.map((job) => (

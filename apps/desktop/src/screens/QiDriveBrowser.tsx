@@ -7,7 +7,11 @@ import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListi
 import { breadcrumbs, formatSize, joinPath, parentPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 
-export function QiDriveBrowser() {
+type Props = {
+  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+};
+
+export function QiDriveBrowser({ onOpenSettings }: Props) {
   // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
   const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
@@ -97,7 +101,18 @@ export function QiDriveBrowser() {
   return (
     <section className="screen qi-browser">
       {!baseUrl ? (
-        <p className="qi-message">接続先が未設定です。「設定」画面で Mujica API の接続先を入力してください。</p>
+        <div className="empty">
+          <div className="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
+              <path d="M3 7h6l2 2h10v10H3z" />
+            </svg>
+          </div>
+          <h2>接続先が未設定です</h2>
+          <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
+          <button type="button" className="btn primary" onClick={onOpenSettings}>
+            設定を開く
+          </button>
+        </div>
       ) : (
         <>
           <nav className="qi-crumbs" aria-label="現在のフォルダ">

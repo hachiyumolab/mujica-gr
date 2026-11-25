@@ -16,14 +16,18 @@
   /* サイドバー先頭に並ぶアイコン類のサイズ */
   --icon-nav: 24px; /* ナビ項目のアイコン */
   --icon-mark: 30px; /* ブランドロゴのマーク */
-  --icon-avatar: 32px; /* アカウント欄のアバター */
+  --icon-conn: 10px; /* 接続先の状態を示す丸 */
+  --player-h: 76px; /* 下端のプレーヤーの高さ */
 }
 
-/* ===== レイアウト（アプリシェル） ===== */
+/* ===== レイアウト（アプリシェル） =====
+   ウィンドウの高さに固定し、スクロールするのは本文（.content）だけにする。
+   こうするとプレーヤーと上部のバーは、曲がいくら多くても常に見えている */
 .app {
   display: grid;
   grid-template-columns: var(--side-w) 1fr;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   transition: grid-template-columns 0.18s ease;
 }
 .app.collapsed {
@@ -71,17 +75,14 @@
   transform: translateX(-100%);
   transition: transform 0.22s ease;
   z-index: 60;
-  box-shadow: var(--shadow-md);
 }
+/* 影は開いたときだけ付ける（閉じているときに影が画面の左端にはみ出さないように） */
 .app.mobile.drawer-open .side {
   transform: translateX(0);
+  box-shadow: var(--shadow-md);
 }
 .app.mobile .hamburger {
   display: inline-flex;
-}
-.app.mobile .search,
-.app.mobile .yr {
-  display: none;
 }
 .app.mobile .topbar {
   padding: 12px 16px;
@@ -91,7 +92,8 @@
 }
 
 /* アイコンレール（折りたたみ）時のツールチップ：ホバーで右にラベル表示 */
-.app.collapsed .nav::after {
+.app.collapsed .nav::after,
+.app.collapsed .conn::after {
   content: attr(data-label);
   position: absolute;
   left: calc(100% + 10px);
@@ -110,7 +112,8 @@
   transition: opacity 0.12s;
   z-index: 70;
 }
-.app.collapsed .nav:hover::after {
+.app.collapsed .nav:hover::after,
+.app.collapsed .conn:hover::after {
   opacity: 1;
 }
 
@@ -171,6 +174,20 @@
   background: var(--brand-gradient);
   flex: none;
   box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-on-accent);
+}
+/* マークの中の音符（色面の上なので、色面上の文字色で描く） */
+.brand .mark-note {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .brand .wordmark {
   flex: 1;
@@ -283,10 +300,14 @@
      レール時に中央寄せされるアイコンと、展開時のアイコンのXを一致させる */
   padding: 0 14px 0 calc((var(--rail-content-w) - var(--icon-nav)) / 2);
   flex: none;
+  border: 0;
   border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  font-family: inherit;
   font-size: 16px;
+  text-align: left;
   position: relative;
   user-select: none;
 }
@@ -319,184 +340,72 @@
   display: none;
 }
 
-/* 常設の作成ボタン。
-   縦の占有量（上margin + height + 下margin = 4+46+10 = 60px）を
-   レール時と展開時で完全に一致させる */
-.cta {
+/* 接続先の表示（サイドバーの下端）。押すと設定を開く。
+   高さを固定し、レール時と展開時で区切り線(border-top)の位置が動かないようにする */
+.conn {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 46px;
-  margin: 4px 4px 10px;
-  flex: none;
-  background: var(--accent);
-  color: var(--text-on-accent);
-  border: none;
-  border-radius: var(--radius-md);
-  padding: 0 12px;
-  font-size: 15px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-}
-.cta:hover {
-  background: var(--accent-hover);
-}
-.app.collapsed .cta {
-  align-self: center;
-  width: 46px;
-  /* height(46px) と上下 margin(4px / 10px) は展開時と共通にする */
-  padding: 0;
-  margin: 4px auto 10px;
-}
-
-/* アカウント ＋ ポップオーバー */
-/* アカウント欄：高さを固定する。
-   ここは下端に置かれるので、高さが変わると上端＝区切り線(border-top)が上下してしまう */
-.userbox {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  gap: 12px;
   height: 58px;
-  /* 左パディング = (レールのコンテンツ幅 − アバター幅) / 2。
-     レール時に中央寄せされるアバターと、展開時のアバターのXを一致させる */
-  padding: 0 10px 0 calc((var(--rail-content-w) - var(--icon-avatar)) / 2);
-  border-top: 1px solid var(--border);
   margin-top: 6px;
+  /* 左パディング = (レールのコンテンツ幅 − 丸の幅) / 2。レール時と展開時で丸のXを一致させる */
+  padding: 0 10px 0 calc((var(--rail-content-w) - var(--icon-conn)) / 2);
   flex: none;
   position: relative;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
-  border-radius: var(--radius-md);
 }
-.userbox:hover {
-  background: var(--hover);
+.conn:hover .conn-sub {
+  color: var(--link);
 }
-.avatar {
-  width: var(--icon-avatar);
-  height: var(--icon-avatar);
-  border-radius: var(--radius-pill);
-  background: var(--brand-gradient);
+.conn-dot {
+  width: var(--icon-conn);
+  height: var(--icon-conn);
   flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-soft);
 }
-/* ユーザー情報：行間を詰めて、固定した .userbox の高さ(58px)に確実に収める */
-.uinfo {
+.conn-dot.on {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.conn-text {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
   min-width: 0;
   line-height: 1.3;
 }
-.userbox .nm {
-  font-size: 13px;
-  font-weight: 600;
-}
-.chip {
-  display: inline-block;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-.uchev {
-  width: 16px;
-  height: 16px;
-  stroke: var(--text-faint);
-  fill: none;
-  stroke-width: 2;
-  flex: none;
-  margin-left: auto;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.acct-menu {
-  display: none;
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 0;
-  right: 0;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  padding: 8px;
-  z-index: 40;
-}
-.userbox.open .acct-menu {
-  display: block;
-}
-.am-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px 10px;
-}
-.am-sub {
-  font-size: 12px;
+.conn-head {
+  font-size: var(--text-xs);
   color: var(--text-muted);
-  margin-top: 2px;
 }
-.am-div {
-  height: 1px;
-  background: var(--border);
-  margin: 6px 4px;
+.conn-sub {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.am-item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 9px 8px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-}
-.am-item:hover {
-  background: var(--hover);
-}
-.am-item svg {
-  width: 18px;
-  height: 18px;
-  stroke: var(--text-muted);
-  fill: none;
-  stroke-width: 1.8;
-  flex: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.app.collapsed .uchev {
-  display: none;
-}
-.app.collapsed .uinfo {
-  display: none;
-}
-.app.collapsed .userbox {
+.app.collapsed .conn {
   justify-content: center;
-  /* 高さ(58px)と border-top は展開時と共通。左右のインデントだけ外して中央寄せにする
-     （左右パディングが残っていると中央寄せの中心がズレるため） */
   padding-left: 0;
   padding-right: 0;
 }
-.app.collapsed .acct-menu {
-  left: 10px;
-  right: auto;
-  width: 220px;
-}
 
 /* ===== メイン ===== */
+/* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  height: 100vh;
 }
 .topbar {
   display: flex;
@@ -504,11 +413,8 @@
   gap: 14px;
   padding: 16px 28px;
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(8px);
-  z-index: 5;
+  background: var(--bg);
+  flex: none;
 }
 .topbar h1 {
   font-size: 25px;
@@ -517,28 +423,6 @@
 }
 .topbar .grow {
   flex: 1;
-}
-.yr {
-  font-size: 14px;
-  color: var(--text-muted);
-  background: var(--field);
-  border: 1px solid var(--border);
-  padding: 7px 13px;
-  border-radius: var(--radius-pill);
-  font-weight: 600;
-}
-.search {
-  background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 8px 13px;
-  color: var(--text);
-  font-size: 14px;
-  min-width: 200px;
-  font-family: inherit;
-}
-.search::placeholder {
-  color: var(--text-muted);
 }
 .tgl {
   display: inline-flex;
@@ -562,7 +446,10 @@
 }
 
 .content {
-  padding: 24px 28px 48px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 28px 32px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -582,117 +469,207 @@
   overflow: hidden;
 }
 
-/* 画面内タブ */
-.tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-}
-.tab {
-  background: transparent;
-  border: none;
-  font-family: inherit;
-  font-size: 14px;
-  color: var(--text-muted);
-  padding: 10px 14px;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.tab:hover {
-  color: var(--text);
-}
-.tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
-
-/* データテーブル */
-table.data {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-table.data th,
-table.data td {
-  text-align: left;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--border);
-}
-table.data th {
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-  font-weight: 600;
-}
-table.data tbody tr:last-child td {
-  border-bottom: none;
-}
-table.data tbody tr:hover {
-  background: var(--hover);
-}
-.muted {
-  color: var(--text-muted);
-}
-.pill {
-  display: inline-block;
-  font-size: 12px;
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--field);
-  color: var(--text-muted);
-}
-.error {
-  color: var(--danger);
-  font-size: 14px;
-}
-
-/* ホーム */
-.welcome {
-  padding: 26px;
-}
-.welcome h2 {
-  margin: 0 0 8px;
-  font-size: 20px;
-}
-.welcome p {
-  color: var(--text-muted);
-  margin: 0 0 18px;
-  max-width: 60ch;
-}
-.stat {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-.stat-num {
-  font-size: 30px;
-  font-weight: 700;
-  color: var(--accent);
-}
-.stat-lbl {
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-/* 準備中 */
+/* 空の状態（まだ何も無い・接続先が無いなど）。何をすれば進めるかを、ボタンと一緒に見せる */
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
   padding: 64px 24px;
   text-align: center;
   color: var(--text-muted);
 }
-.empty-badge {
-  font-size: 38px;
-  margin-bottom: 8px;
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.empty-icon svg {
+  width: 24px;
+  height: 24px;
 }
 .empty h2 {
-  margin: 0 0 6px;
+  margin: 0;
   color: var(--text);
-  font-size: 18px;
+  font-size: var(--text-lg);
 }
 .empty p {
   margin: 0;
-  font-size: 14px;
+  max-width: 46ch;
+  font-size: var(--text-base);
+}
+.empty .btn {
+  margin-top: var(--space-3);
+}
+
+/* ===== ボタン（画面共通） =====
+   .btn は枠だけの普通のボタン、.btn.primary は主役の色で塗った「次にやること」のボタン */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  background: var(--field);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn svg {
+  width: 16px;
+  height: 16px;
+}
+.btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btn.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* 文字だけのボタン（リンクと同じ見た目） */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+/* 操作の結果を知らせる小さな通知。プレーヤーの少し上、右下に出して数秒で消す */
+.toast {
+  position: fixed;
+  right: var(--space-6);
+  bottom: calc(var(--player-h) + var(--space-4));
+  z-index: 80;
+  max-width: min(440px, calc(100vw - 2 * var(--space-6)));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-md);
+  animation: toast-in 0.18s ease;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* その場に開くメニュー（曲の「…」など） */
+.menu {
+  position: fixed;
+  z-index: 90;
+  min-width: 220px;
+  max-width: 320px;
+  max-height: min(420px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.menu-head {
+  padding: 6px 10px 2px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-faint);
+}
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+.menu-item:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+.menu-div {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+
+/* 再生中の印（3 本のバーが上下する）。止まっているときは動かさない */
+.eq .eq-bar {
+  transform-box: fill-box; /* SVG の図形を、自分の下端を軸に伸び縮みさせる */
+  transform-origin: 50% 100%;
+  transform: scaleY(0.45);
+}
+.eq.eq-on .eq-bar {
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+.eq.eq-on .eq-bar:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq.eq-on .eq-bar:nth-child(3) {
+  animation-delay: -0.6s;
+}
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq.eq-on .eq-bar {
+    animation: none;
+    transform: scaleY(0.8);
+  }
 }

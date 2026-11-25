@@ -1,7 +1,9 @@
 // ライブラリ画面。
-// Mujica API の曲一覧を表示し、音声は API 経由の URL を <audio> 要素で再生する。
+// Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
+// 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 検索は API 側で行う（検索語は少し待ってから送る）。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -35,57 +37,73 @@ import {
   withoutTrackId,
   type Track,
 } from "./libraryData";
-import { nextIndex, prevIndex, formatTime } from "./playback";
+import { formatTime } from "./playback";
+import { usePlayer, type QueueItem } from "../player/PlayerContext";
+import { TrackMenu, type MenuEntry } from "./TrackMenu";
+import {
+  BackIcon,
+  DownloadedIcon,
+  EqIcon,
+  MoreIcon,
+  NoteIcon,
+  PlayIcon,
+  PlusIcon,
+  SearchIcon,
+  WarningIcon,
+} from "../icons";
 
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
+const NOTICE_MS = 4000; // 操作の結果を出しておく時間
+const AUDIO_EXTENSIONS = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"];
 
-// サイドバーの項目。`pl:` の後ろはプレイリストの ID。
-// 曲・アルバム・アーティストは今は同じ一覧（絞り込みは検索語で行う）。
-type SourceKey = "songs" | "albums" | "artists" | `pl:${string}`;
+// 表示する一覧。`pl:` の後ろはプレイリストの ID。
+type SourceKey = "songs" | "albums" | `pl:${string}`;
 
-const SOURCES: { key: SourceKey; label: string }[] = [
-  { key: "songs", label: "曲" },
-  { key: "albums", label: "アルバム" },
-  { key: "artists", label: "アーティスト" },
-];
+// 曲の長さの合計を「1時間 5分」「31分」のように表す
+function formatTotal(sec: number): string {
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}分`;
+  return `${Math.floor(min / 60)}時間 ${min % 60}分`;
+}
 
-export function Library() {
-  const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（Qi Drive 画面の設定と同じ）
+type Props = {
+  onOpenSettings: () => void;
+  onOpenQiDrive: () => void;
+};
+
+export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
+  const player = usePlayer();
+  const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（設定画面で保存したもの）
   // 接続先が無ければ、端末の中だけのデモで動く
   const [mode, setMode] = useState<"server" | "device">("server"); // 参照先：Mujica のライブラリ／この端末のライブラリ
   const api: LibraryApi = useMemo(() => {
     if (mode === "device") return localApi;
     return baseUrl ? serverApi(baseUrl) : demoApi;
   }, [baseUrl, mode]);
-  const demoUrl = useRef<string | null>(null); // デモの再生用に作った URL（次に作るときに捨てる）
+  const onServer = mode === "server"; // サーバー（またはデモ）の一覧を見ているか
   const [source, setSource] = useState<SourceKey>("songs");
+  const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
   const [tracks, setTracks] = useState<Track[]>([]);
   const [total, setTotal] = useState(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState(""); // 新しいプレイリストの名前
-  const [targetId, setTargetId] = useState(""); // 曲を足す先のプレイリスト
-  const [busy, setBusy] = useState(false); // プレイリストを保存中
+  const [renaming, setRenaming] = useState(false); // 表示中のプレイリストの名前を変更中か
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
+  const [busy, setBusy] = useState(false); // サーバーとのやりとり中（同時に操作させない）
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている曲のメニュー
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
-  const [relink, setRelink] = useState<{ trackId: string; result: RelinkCandidates } | null>(null); // 移動先の候補
-  const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
+  const [relink, setRelink] = useState<{ track: Track; result: RelinkCandidates } | null>(null); // 移動先の候補
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
-  const [view, setView] = useState<"table" | "albums">("table"); // 曲の表かジャケットの一覧か
-  const [albumKey, setAlbumKey] = useState<string | null>(null); // 選んだアルバム（表を絞る）
+  const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
   const [reloadKey, setReloadKey] = useState(0); // 増えると、曲の一覧を読み直す
-  const [notice, setNotice] = useState<string | null>(null); // 操作の結果
+  const [notice, setNotice] = useState<string | null>(null); // 操作の結果（少しすると消える）
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null); // 再生中の曲
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [elapsed, setElapsed] = useState(0); // 再生位置（秒）
-  const [volume, setVolume] = useState(0.7);
-  const audioRef = useRef<HTMLAudioElement>(null);
 
   // 検索語は入力が止まってから送る
   useEffect(() => {
@@ -128,9 +146,11 @@ export function Library() {
     };
   }, [api, search, reloadKey]);
 
-  // プレイリストの一覧を読む（接続先が変わったとき）
+  // プレイリストの一覧を読む（接続先が変わったとき）。
+  // 読み終わるまでは空にしておく（前の参照先のプレイリストが残って見えないように）
   useEffect(() => {
     let live = true;
+    setPlaylists([]);
     api.listPlaylists()
       .then((items) => {
         if (live) setPlaylists(items);
@@ -143,27 +163,17 @@ export function Library() {
     };
   }, [api]);
 
-  // 別のプレイリストや一覧に移ったら、削除の確認を取り消す
+  // 別の一覧に移ったら、途中の確認や入力を取り消す
   useEffect(() => {
     setConfirmDelete(false);
+    setRenaming(false);
+    setAlbumKey(null);
   }, [source]);
 
-  // 選ぶ曲が変わったら、ライブラリから外す確認と移動先の候補を取り消す
+  // 参照先を切り替えたら、最初の一覧に戻す（プレイリストは参照先ごとに別物）
   useEffect(() => {
-    setConfirmRemove(false);
+    setSource("songs");
     setRelink(null);
-  }, [selectedId]);
-
-  // 曲を足す先は、最初のプレイリストを既定にする
-  useEffect(() => {
-    if (targetId === "" && playlists.length > 0) setTargetId(playlists[0].id);
-  }, [playlists, targetId]);
-
-  // 参照先を切り替えたら、再生を止めて選択を外す
-  useEffect(() => {
-    audioRef.current?.pause();
-    setPlayingId(null);
-    setSelectedId(null);
   }, [mode]);
 
   // 開いたときに、端末に保存済みの曲を読む
@@ -171,44 +181,84 @@ export function Library() {
     void refreshOffline();
   }, []);
 
-  // 画面を閉じたら、デモ用に作った URL を捨てる
+  // 操作の結果は、少しすると消す
   useEffect(() => {
-    return () => {
-      if (demoUrl.current) URL.revokeObjectURL(demoUrl.current);
-    };
-  }, []);
-
-  // 音量は音声要素に反映する
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
-  }, [volume]);
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // 表示する曲：プレイリストを選んでいれば、その並び順。それ以外は読み込んだ曲
   const playlistId = source.startsWith("pl:") ? source.slice(3) : null;
-  const visible: Track[] =
-    playlistId === null
-      ? tracks
-      : playlistTracks(tracks, playlists.find((p) => p.id === playlistId)?.track_ids ?? []);
+  const playlist = playlists.find((p) => p.id === playlistId) ?? null;
+  const visible: Track[] = useMemo(
+    () => (playlist === null ? tracks : playlistTracks(tracks, playlist.track_ids)),
+    [tracks, playlist],
+  );
+  const albums = useMemo(() => groupAlbums(visible), [visible]);
+  const album = albums.find((a) => a.key === albumKey) ?? null;
 
-  // 表に出す曲：アルバムを選んでいれば、そのアルバムの曲だけ
-  const shown =
-    albumKey === null ? visible : visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === albumKey);
+  // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
+  const shown: Track[] = useMemo(
+    () => (album === null ? visible : visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key)),
+    [visible, album],
+  );
+  const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
 
-  const current: Track | null = tracks.find((t) => t.id === playingId) ?? null;
-  const progress = current && current.durationSec > 0 ? elapsed / current.durationSec : 0;
+  // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
+  const artOf = useCallback(
+    (id: string, hasCover: boolean) => (baseUrl && mode === "server" && hasCover ? coverUrl(baseUrl, id) : null),
+    [baseUrl, mode],
+  );
+
+  // 曲をプレーヤーのキューの形にする。音声の場所は、参照先と端末の保存状況で決める
+  const toQueue = useCallback(
+    (list: Track[]): QueueItem[] =>
+      list.map((t) => ({
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        durationSec: t.durationSec,
+        art: artOf(t.id, t.hasCover),
+        src: () => {
+          // 端末のライブラリ：取り込んだファイルの場所を、そのまま流す
+          if (mode === "device") return convertFileSrc(t.sourcePath);
+          // 端末に保存済みなら、通信せずに手元のファイルを流す
+          if (offline[t.id]) return convertFileSrc(offline[t.id]);
+          if (baseUrl) return audioUrl(baseUrl, t.id);
+          // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
+          return URL.createObjectURL(new Blob([silentWavBytes(t.durationSec || 1)], { type: "audio/wav" }));
+        },
+      })),
+    [artOf, baseUrl, mode, offline],
+  );
+
+  // 何も流れていないときにプレーヤーの再生ボタンを押したら、今見ている一覧の頭から流す
+  useEffect(() => {
+    player.setIdleQueue(toQueue(shown));
+  }, [player.setIdleQueue, toQueue, shown]);
+
+  // 一覧の i 番目から再生する（同じ曲を選び直したときも、頭から流し直す）
+  function playFrom(list: Track[], i: number) {
+    if (list.length === 0) return;
+    player.playQueue(toQueue(list), i);
+  }
+
+  // ===== プレイリスト =====
 
   // 新しいプレイリストを作る
   async function createNewPlaylist() {
     const name = newName.trim();
     if (!name || busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       const created = await api.createPlaylist(name);
       setPlaylists((ps) => [...ps, created]);
       setNewName("");
-      setTargetId(created.id);
-      setNotice(`作成しました：${created.name}`);
+      setCreating(false);
+      setSource(`pl:${created.id}`);
+      setNotice(`プレイリスト「${created.name}」を作りました`);
     } catch (e) {
       setNotice(`作成できませんでした：${String(e)}`);
     } finally {
@@ -219,11 +269,10 @@ export function Library() {
   // プレイリストの曲を保存し、一覧の表示も更新する
   async function saveTracks(plist: Playlist, trackIds: string[], done: string) {
     setBusy(true);
-    setNotice(null);
     try {
       const updated = await api.setPlaylistTracks(plist.id, trackIds);
       setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
-      setNotice(`${done}：${plist.name}`);
+      setNotice(done);
     } catch (e) {
       setNotice(`変更できませんでした：${String(e)}`);
     } finally {
@@ -231,17 +280,74 @@ export function Library() {
     }
   }
 
-  // 選んだ曲を、選んだプレイリストの末尾に足す
-  function addSelected() {
-    const plist = playlists.find((p) => p.id === targetId);
-    if (!plist || selectedId === null) return;
-    const next = appendTrackId(plist.track_ids, selectedId);
+  // 曲を、プレイリストの末尾に足す
+  function addTo(plist: Playlist, id: string) {
+    const next = appendTrackId(plist.track_ids, id);
     if (next === null) {
       setNotice(`その曲は「${plist.name}」にすでにあります`);
       return;
     }
-    void saveTracks(plist, next, "追加しました");
+    void saveTracks(plist, next, `「${plist.name}」に追加しました`);
   }
+
+  // 表示中のプレイリストで、曲を 1 つ上（-1）か下（+1）に動かす
+  function moveInPlaylist(id: string, dir: -1 | 1) {
+    if (!playlist) return;
+    const next = moveTrackId(playlist.track_ids, id, dir);
+    if (next === null) return;
+    void saveTracks(playlist, next, "並べ替えました");
+  }
+
+  // 表示中のプレイリストから、曲を外す（曲そのものはライブラリに残る）
+  function removeFromPlaylist(id: string) {
+    if (!playlist) return;
+    const next = withoutTrackId(playlist.track_ids, id);
+    if (next === null) return;
+    void saveTracks(playlist, next, `「${playlist.name}」から外しました`);
+  }
+
+  // 表示中のプレイリストの名前を変える
+  async function renameCurrent() {
+    if (!playlist || busy) return;
+    const problem = playlistNameError(renameText);
+    if (problem) {
+      setNotice(problem);
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await api.renamePlaylist(playlist.id, renameText.trim());
+      setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
+      setRenaming(false);
+      setNotice(`名前を「${updated.name}」に変えました`);
+    } catch (e) {
+      setNotice(`名前を変えられませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 表示中のプレイリストを削除する。一度目は確認、二度目で実行する（曲そのものは消えない）
+  async function deleteCurrent() {
+    if (!playlist || busy) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.deletePlaylist(playlist.id);
+      setPlaylists((ps) => ps.filter((p) => p.id !== playlist.id));
+      setSource("songs");
+      setNotice(`プレイリスト「${playlist.name}」を削除しました`);
+    } catch (e) {
+      setNotice(`削除できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ===== 曲ごとの操作 =====
 
   // 端末に保存済みの曲を読む（Tauri の外では読めないので、空のまま）
   async function refreshOffline() {
@@ -252,12 +358,10 @@ export function Library() {
     }
   }
 
-  // 選んだ曲を端末に保存する（オフラインで聴けるようにする）
-  async function saveOfflineSelected() {
-    if (selectedId === null || !baseUrl || busy) return;
-    const id = selectedId;
+  // 曲を端末に保存する（オフラインで聴けるようにする）
+  async function saveOffline(id: string) {
+    if (!baseUrl || busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       await downloadTrack(baseUrl, id);
       await refreshOffline();
@@ -269,12 +373,10 @@ export function Library() {
     }
   }
 
-  // 選んだ曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
-  async function dropOfflineSelected() {
-    if (selectedId === null || busy) return;
-    const id = selectedId;
+  // 曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
+  async function dropOffline(id: string) {
+    if (busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       await deleteOffline(id);
       await refreshOffline();
@@ -286,12 +388,79 @@ export function Library() {
     }
   }
 
+  // 曲のタグを Qi Drive から読み直す
+  async function rescan(id: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const updated = await api.rescanTrack(id);
+      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
+      setNotice("タグを読み直しました");
+    } catch (e) {
+      setNotice(`読み直せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 曲の移動先の候補（同じファイル名）を探す
+  async function findCandidates(track: Track) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await api.relinkCandidates(track.id);
+      setManualPath("");
+      setRelink({ track, result });
+    } catch (e) {
+      setNotice(`候補を探せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 候補の場所に、曲の参照先を直す（曲 ID は変わらない）
+  async function relinkTo(path: string) {
+    if (!relink || busy) return;
+    const id = relink.track.id;
+    setBusy(true);
+    try {
+      const updated = await api.relinkTrack(id, path);
+      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
+      setRelink(null);
+      setNotice(`参照先を直しました：${path}`);
+    } catch (e) {
+      setNotice(`直せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 曲をライブラリから外す（メニューで二度押しして実行）。Qi Drive のファイルは消えない
+  async function removeFromLibrary(id: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.removeTrack(id);
+      player.forget(id);
+      setTracks((ts) => ts.filter((t) => t.id !== id));
+      setTotal((n) => Math.max(0, n - 1));
+      // プレイリストからも外れるので、読み直す
+      setPlaylists(await api.listPlaylists());
+      setNotice("ライブラリから外しました（Qi Drive のファイルは残ります）");
+    } catch (e) {
+      setNotice(`外せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ===== 端末とサーバーのやりとり =====
+
   // 端末にだけある曲を、サーバーに送る。送り先は、そのアルバムの曲が多いサーバーのフォルダ（無ければルート）。
   // 同じ内容はサーバーが一つにまとめるので、二重にはならない。
   async function sendDeviceOnly() {
     if (!baseUrl || busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       const [local, manifest] = await Promise.all([listLocalTracks(""), fetchSyncManifest(baseUrl)]);
       const plan = planSync(
@@ -327,11 +496,9 @@ export function Library() {
   }
 
   // 端末のライブラリとサーバーの曲を、内容のハッシュで比べ、件数を表示する
-
   async function compareWithServer() {
     if (!baseUrl || busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       const [local, manifest] = await Promise.all([listLocalTracks(""), fetchSyncManifest(baseUrl)]);
       const plan = planSync(
@@ -351,14 +518,10 @@ export function Library() {
   // 端末の音声ファイルを選んで、この端末のライブラリに取り込む
   async function importToDevice() {
     if (busy) return;
-    const picked = await open({
-      multiple: true,
-      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
-    });
+    const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
     setBusy(true);
-    setNotice(null);
     try {
       const imported = await importLocalFiles(files);
       setNotice(`${imported.length} 件を端末のライブラリに取り込みました（同じ内容は一つにまとめます）`);
@@ -370,18 +533,14 @@ export function Library() {
     }
   }
 
-  // 選んだアルバムに、端末の音声を追加する。送り先はアルバムの曲が多く置かれているフォルダ
+  // 開いているアルバムに、端末の音声を追加する。送り先はアルバムの曲が多く置かれているフォルダ
   async function uploadToAlbum() {
-    if (!baseUrl || busy || albumKey === null) return;
+    if (!baseUrl || busy || album === null) return;
     const folder = suggestFolder(shown.map((t) => t.sourcePath));
-    const picked = await open({
-      multiple: true,
-      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
-    });
+    const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
     setBusy(true);
-    setNotice(null);
     let failed = 0;
     for (const [i, file] of files.entries()) {
       setNotice(`追加中（${i + 1} / ${files.length}）…`);
@@ -400,529 +559,342 @@ export function Library() {
     setReloadKey((k) => k + 1); // 追加した曲を一覧に出す
   }
 
-  // 選んだ曲のタグを Qi Drive から読み直す
-  async function rescanSelected() {
-    if (selectedId === null || busy) return;
-    const id = selectedId;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const updated = await api.rescanTrack(id);
-      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
-      setNotice("タグを読み直しました");
-    } catch (e) {
-      setNotice(`読み直せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
+  // ===== 曲のメニュー =====
+
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    setConfirmRemove(false);
+  }, []);
+
+  // 「…」ボタンや右クリックで、その曲のメニューを開く
+  function openMenu(e: MouseEvent, id: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    // 「…」ボタンなら、ボタンの左下に開く。右クリックなら、押した位置に開く
+    const button = (e.target as HTMLElement).closest("button");
+    if (button) {
+      const r = button.getBoundingClientRect();
+      setMenu({ id, x: r.right - 220, y: r.bottom + 4 });
+    } else {
+      setMenu({ id, x: e.clientX, y: e.clientY });
     }
+    setConfirmRemove(false);
   }
 
-  // 選んだ曲の移動先の候補（同じファイル名）を探す
-  async function findCandidates() {
-    if (selectedId === null || busy) return;
-    const id = selectedId;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await api.relinkCandidates(id);
-      setRelink({ trackId: id, result });
-      if (result.items.length === 0) setNotice("同じ名前の移動先は見つかりませんでした");
-    } catch (e) {
-      setNotice(`候補を探せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // 曲のメニューの項目（参照先や、プレイリストを見ているかで変わる）
+  function menuEntries(track: Track): MenuEntry[] {
+    const entries: MenuEntry[] = [];
+    const add = (entry: MenuEntry) => entries.push(entry);
 
-  // 候補の場所に、曲の参照先を直す（曲 ID は変わらない）
-  async function relinkTo(path: string) {
-    if (!relink || busy) return;
-    const id = relink.trackId;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const updated = await api.relinkTrack(id, path);
-      setTracks((ts) => ts.map((t) => (t.id === id ? toTrack(updated) : t)));
-      setRelink(null);
-      setNotice(`参照先を直しました：${path}`);
-    } catch (e) {
-      setNotice(`直せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // 選んだ曲をライブラリから外す（二度押しで実行）。Qi Drive のファイルは消えない
-  async function removeFromLibrary() {
-    if (selectedId === null || busy) return;
-    if (!confirmRemove) {
-      setConfirmRemove(true);
-      return;
-    }
-    const id = selectedId;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await api.removeTrack(id);
-      if (playingId === id) {
-        const audio = audioRef.current;
-        if (audio) {
-          audio.pause();
-          audio.removeAttribute("src");
-          audio.load();
-        }
-        setPlayingId(null);
-        setIsPlaying(false);
-        setElapsed(0);
+    if (playlist !== null) {
+      const i = playlist.track_ids.indexOf(track.id);
+      add({ kind: "item", label: "上へ移動", disabled: busy || i <= 0, onSelect: () => moveInPlaylist(track.id, -1) });
+      add({
+        kind: "item",
+        label: "下へ移動",
+        disabled: busy || i < 0 || i >= playlist.track_ids.length - 1,
+        onSelect: () => moveInPlaylist(track.id, 1),
+      });
+      add({ kind: "item", label: "このプレイリストから外す", disabled: busy, onSelect: () => removeFromPlaylist(track.id) });
+    } else if (playlists.length > 0) {
+      add({ kind: "heading", label: "プレイリストに追加" });
+      for (const p of playlists) {
+        const already = p.track_ids.includes(track.id);
+        add({
+          kind: "item",
+          label: already ? `${p.name}（追加済み）` : p.name,
+          disabled: busy || already,
+          onSelect: () => addTo(p, track.id),
+        });
       }
-      setTracks((ts) => ts.filter((t) => t.id !== id));
-      setTotal((n) => Math.max(0, n - 1));
-      setSelectedId(null);
-      setConfirmRemove(false);
-      // プレイリストからも外れるので、読み直す
-      setPlaylists(await api.listPlaylists());
-      setNotice("ライブラリから外しました（Qi Drive のファイルは残ります）");
-    } catch (e) {
-      setNotice(`外せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
     }
-  }
 
-  // 表示中のプレイリストの名前を変える
-  async function renameCurrent() {
-    const plist = playlists.find((p) => p.id === playlistId);
-    if (!plist || busy) return;
-    const error = playlistNameError(renameText);
-    if (error) {
-      setNotice(error);
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      const updated = await api.renamePlaylist(plist.id, renameText.trim());
-      setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
-      setRenameText("");
-      setNotice(`名前を変えました：${updated.name}`);
-    } catch (e) {
-      setNotice(`名前を変えられませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // 表示中のプレイリストを削除する。一度目は確認、二度目で実行する（曲そのものは消えない）
-  async function deleteCurrent() {
-    const plist = playlists.find((p) => p.id === playlistId);
-    if (!plist || busy) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      await api.deletePlaylist(plist.id);
-      setPlaylists((ps) => ps.filter((p) => p.id !== plist.id));
-      setConfirmDelete(false);
-      setSource("songs");
-      setNotice(`削除しました：${plist.name}`);
-    } catch (e) {
-      setNotice(`削除できませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // 表示中のプレイリストで、選んだ曲を 1 つ上（-1）か下（+1）に動かす
-  function moveSelected(dir: -1 | 1) {
-    const plist = playlists.find((p) => p.id === playlistId);
-    if (!plist || selectedId === null) return;
-    const next = moveTrackId(plist.track_ids, selectedId, dir);
-    if (next === null) return;
-    void saveTracks(plist, next, "並べ替えました");
-  }
-
-  // 表示中のプレイリストから、選んだ曲を外す
-  function removeSelected() {
-    const plist = playlists.find((p) => p.id === playlistId);
-    if (!plist || selectedId === null) return;
-    const next = withoutTrackId(plist.track_ids, selectedId);
-    if (next === null) return;
-    void saveTracks(plist, next, "外しました");
-  }
-
-  // 指定の曲の音声を読み込んで再生する
-  function loadAndPlay(id: string) {
-    const audio = audioRef.current;
-    if (!audio) return;
-    setPlayingId(id);
-    setElapsed(0);
-    const local = offline[id];
-    if (mode === "device") {
-      // 端末のライブラリ：取り込んだファイルの場所を、そのまま流す
-      const track = tracks.find((t) => t.id === id);
-      if (track) audio.src = convertFileSrc(track.sourcePath);
-    } else if (local) {
-      // 端末に保存済みなら、通信せずに手元のファイルを流す
-      audio.src = convertFileSrc(local);
-    } else if (baseUrl) {
-      audio.src = audioUrl(baseUrl, id);
-    } else {
-      // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
-      const track = tracks.find((t) => t.id === id);
-      if (demoUrl.current) URL.revokeObjectURL(demoUrl.current);
-      demoUrl.current = URL.createObjectURL(
-        new Blob([silentWavBytes(track?.durationSec ?? 1)], { type: "audio/wav" }),
+    // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
+    if (!onServer) return entries;
+    if (entries.length > 0) add({ kind: "divider" });
+    if (baseUrl) {
+      add(
+        offline[track.id]
+          ? { kind: "item", label: "端末の保存を消す", disabled: busy, onSelect: () => void dropOffline(track.id) }
+          : { kind: "item", label: "端末に保存（オフライン用）", disabled: busy, onSelect: () => void saveOffline(track.id) },
       );
-      audio.src = demoUrl.current;
     }
-    audio.play().catch(() => {
-      setIsPlaying(false);
-      setError("再生できませんでした。接続先と曲の状態を確かめてください。");
+    add({ kind: "item", label: "タグを読み直す", disabled: busy, onSelect: () => void rescan(track.id) });
+    add({
+      kind: "item",
+      label: track.missing ? "移動先を探す（ファイルが見つかりません）" : "移動先を探す",
+      disabled: busy,
+      onSelect: () => void findCandidates(track),
     });
+    add({ kind: "divider" });
+    add({
+      kind: "item",
+      label: confirmRemove ? "もう一度押して外す" : "ライブラリから外す",
+      danger: true,
+      disabled: busy,
+      keepOpen: !confirmRemove,
+      onSelect: () => {
+        if (!confirmRemove) {
+          setConfirmRemove(true);
+          return;
+        }
+        void removeFromLibrary(track.id);
+      },
+    });
+    return entries;
   }
 
-  // 再生ボタン：曲が選ばれていなければ一覧の先頭から。再生中なら止める／再開する
-  function togglePlay() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (playingId === null) {
-      const first = visible[0];
-      if (first) loadAndPlay(first.id);
-      return;
-    }
-    if (audio.paused) {
-      audio.play().catch(() => setError("再生できませんでした。"));
-    } else {
-      audio.pause();
-    }
-  }
+  const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;
+  const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
 
-  // 次の曲・前の曲（表示中の一覧の中で移動する）
-  function step(dir: 1 | -1) {
-    const i = visible.findIndex((t) => t.id === playingId);
-    const target = dir === 1 ? nextIndex(i, visible.length) : prevIndex(i, visible.length);
-    if (target === null) return;
-    loadAndPlay(visible[target].id);
-  }
-
-  // 再生位置のバーをクリックしたら、そこへ飛ぶ
-  function seek(ratio: number) {
-    const audio = audioRef.current;
-    if (!audio || !current) return;
-    const at = Math.max(0, Math.min(current.durationSec, ratio * current.durationSec));
-    audio.currentTime = at;
-    setElapsed(at);
-  }
-
-  // 曲の終わり：一覧の次の曲へ。最後の曲なら止まる
-  function onEnded() {
-    const i = visible.findIndex((t) => t.id === playingId);
-    const next = nextIndex(i, visible.length);
-    if (next === null) {
-      setIsPlaying(false);
-      setElapsed(0);
-    } else {
-      loadAndPlay(visible[next].id);
-    }
+  // 一覧が空のときに出す文言
+  function emptyText(): { title: string; body: string } {
+    if (search) return { title: "見つかりませんでした", body: `「${search}」に当てはまる曲はありません。` };
+    if (playlist) return { title: "まだ曲がありません", body: "曲の「…」メニューから、このプレイリストに追加できます。" };
+    if (!onServer)
+      return { title: "端末のライブラリは空です", body: "「端末の音声を取り込む」で、この端末の音声ファイルを追加できます。" };
+    return { title: "ライブラリに曲がありません", body: "Qi Drive のフォルダを選んで、曲を登録しましょう。" };
   }
 
   return (
     <div className="lib">
-      {/* ===== 上：ライブラリの選択（曲・アルバム・アーティスト・プレイリスト）。アプリ全体のサイドバーの中には置かない ===== */}
-      <nav className="lib-tabs" aria-label="ライブラリの選択">
-        <button
-          type="button"
-          className={mode === "server" ? "lib-src on" : "lib-src"}
-          onClick={() => setMode("server")}
-        >
-          サーバーのライブラリ
-        </button>
-        <button
-          type="button"
-          className={mode === "device" ? "lib-src on" : "lib-src"}
-          onClick={() => setMode("device")}
-        >
-          この端末のライブラリ
-        </button>
-        {SOURCES.map((s) => (
-          <button
-            key={s.key}
-            className={source === s.key ? "lib-src on" : "lib-src"}
-            onClick={() => setSource(s.key)}
-          >
-            {s.label}
+      {/* ===== 上段：参照先の切り替えと検索 ===== */}
+      <div className="lib-bar">
+        <div className="seg" role="tablist" aria-label="参照先">
+          <button type="button" role="tab" aria-selected={onServer} className={onServer ? "on" : ""} onClick={() => setMode("server")}>
+            {baseUrl ? "サーバー" : "デモ"}
           </button>
-        ))}
-        {playlists.map((p) => {
-          const key: SourceKey = `pl:${p.id}`;
-          return (
-            <button key={p.id} className={source === key ? "lib-src on" : "lib-src"} onClick={() => setSource(key)}>
-              {p.name}
-            </button>
-          );
-        })}
-        <form
-          className="lib-create"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void createNewPlaylist();
-          }}
-        >
-          <input
-            className="lib-create-input"
-            placeholder="新しいプレイリスト"
-            aria-label="新しいプレイリストの名前"
-            maxLength={200}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <button type="submit" className="lib-create-btn" disabled={busy || !newName.trim()}>
-            作成
+          <button type="button" role="tab" aria-selected={!onServer} className={!onServer ? "on" : ""} onClick={() => setMode("device")}>
+            この端末
           </button>
-        </form>
-      </nav>
-
-      <section className="lib-main">
-        {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
-        <audio
-          ref={audioRef}
-          preload="none"
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onEnded={onEnded}
-          onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
-          onError={() => {
-            setIsPlaying(false);
-            setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
-          }}
-        />
-
-        {/* ===== 上：再生コントロールと今の曲 ===== */}
-        <div className="lib-transport">
-          <div className="lib-btns">
-            <button className="lib-btn" onClick={() => step(-1)} aria-label="前の曲" title="前の曲">
-              ⏮
-            </button>
-            <button className="lib-btn big" onClick={togglePlay} aria-label={isPlaying ? "一時停止" : "再生"} title={isPlaying ? "一時停止" : "再生"}>
-              {isPlaying ? "❚❚" : "▶"}
-            </button>
-            <button className="lib-btn" onClick={() => step(1)} aria-label="次の曲" title="次の曲">
-              ⏭
-            </button>
-          </div>
-
-          <div className="lib-now">
-            <div className="lib-now-title">{current ? current.title : "再生していません"}</div>
-            <div
-              className="lib-bar"
-              role="slider"
-              aria-label="再生位置"
-              aria-valuemin={0}
-              aria-valuemax={current?.durationSec ?? 0}
-              aria-valuenow={Math.floor(elapsed)}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                seek((e.clientX - r.left) / r.width);
-              }}
-            >
-              <div className="lib-bar-fill" style={{ width: `${progress * 100}%` }} />
-            </div>
-            <div className="lib-now-sub">
-              {current ? `${current.artist} — ${current.album}` : "曲をクリックして再生"}
-            </div>
-          </div>
-
-          <div className="lib-time">
-            {current ? `${formatTime(elapsed)} / ${formatTime(current.durationSec)}` : "0:00"}
-          </div>
-
-          <label className="lib-vol">
-            <span aria-hidden="true">🔈</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volume}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              aria-label="音量"
-            />
-          </label>
-
+        </div>
+        <span className="grow" />
+        <label className="lib-search">
+          <SearchIcon />
           <input
-            className="lib-search"
-            placeholder="検索"
+            type="search"
+            placeholder="曲・アーティスト・アルバムを検索"
             aria-label="曲を検索"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-        </div>
+        </label>
+      </div>
 
-        {!baseUrl && (
-          <p className="lib-notice" role="status">
-            デモの表示です。接続先を設定すると実際のライブラリを使います（デモの変更はサーバーに届きません）。
-          </p>
+      {/* ===== 中段：一覧の種類（曲・アルバム）とプレイリスト ===== */}
+      <nav className="lib-tabs" aria-label="一覧の種類">
+        <button type="button" className={source === "songs" ? "lib-tab on" : "lib-tab"} onClick={() => setSource("songs")}>
+          曲
+        </button>
+        <button type="button" className={source === "albums" ? "lib-tab on" : "lib-tab"} onClick={() => setSource("albums")}>
+          アルバム
+        </button>
+        <span className="lib-tabs-sep" aria-hidden="true" />
+        {playlists.map((p) => {
+          const key: SourceKey = `pl:${p.id}`;
+          return (
+            <button key={p.id} type="button" className={source === key ? "lib-tab on" : "lib-tab"} onClick={() => setSource(key)}>
+              {p.name}
+            </button>
+          );
+        })}
+        {creating ? (
+          <form
+            className="lib-new"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createNewPlaylist();
+            }}
+          >
+            <input
+              autoFocus
+              placeholder="プレイリストの名前"
+              aria-label="新しいプレイリストの名前"
+              maxLength={200}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setCreating(false);
+              }}
+              onBlur={() => {
+                if (!newName.trim()) setCreating(false);
+              }}
+            />
+            <button type="submit" className="btn primary" disabled={busy || !newName.trim()}>
+              作成
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="lib-tab lib-tab-add" onClick={() => setCreating(true)} title="新しいプレイリスト">
+            <PlusIcon />
+            {playlists.length === 0 ? "プレイリストを作る" : ""}
+          </button>
         )}
-        {error && <p className="lib-error" role="alert">{error}</p>}
-        {notice && <p className="lib-notice" role="status">{notice}</p>}
+      </nav>
 
-        {/* 選んだ曲の操作：プレイリストへの追加・外す */}
-        {playlists.length > 0 && (
-          <div className="lib-actions">
-            {playlistId === null ? (
-              <>
-                <label className="lib-actions-label">
-                  プレイリストに追加
-                  <select
-                    className="lib-select"
-                    value={targetId}
-                    onChange={(e) => setTargetId(e.target.value)}
-                    aria-label="曲を足すプレイリスト"
-                  >
-                    {playlists.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="lib-create-btn"
-                  disabled={busy || selectedId === null || targetId === ""}
-                  onClick={addSelected}
-                >
-                  選んだ曲を追加
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="lib-create-btn"
-                  disabled={busy || selectedId === null}
-                  onClick={removeSelected}
-                >
-                  選んだ曲を外す
-                </button>
-                <button
-                  type="button"
-                  className="lib-create-btn"
-                  aria-label="選んだ曲を上へ"
-                  disabled={busy || selectedId === null}
-                  onClick={() => moveSelected(-1)}
-                >
-                  ↑ 上へ
-                </button>
-                <button
-                  type="button"
-                  className="lib-create-btn"
-                  aria-label="選んだ曲を下へ"
-                  disabled={busy || selectedId === null}
-                  onClick={() => moveSelected(1)}
-                >
-                  ↓ 下へ
-                </button>
-                <form
-                  className="lib-rename"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void renameCurrent();
+      {/* ===== 端末のライブラリの操作（取り込み・サーバーとの比較と送信） ===== */}
+      {!onServer && (
+        <div className="lib-device">
+          <button type="button" className="btn primary" disabled={busy} onClick={importToDevice}>
+            <PlusIcon />
+            端末の音声を取り込む
+          </button>
+          <span className="grow" />
+          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={compareWithServer} title={baseUrl ? "" : "接続先を設定すると使えます"}>
+            サーバーと比べる
+          </button>
+          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
+            端末だけの曲をサーバーに送る
+          </button>
+        </div>
+      )}
+
+      {/* ===== お知らせ ===== */}
+      {!baseUrl && onServer && (
+        <div className="lib-banner" role="status">
+          <span>デモの曲を表示しています。変更はサーバーに届きません。</span>
+          <button type="button" className="link" onClick={onOpenSettings}>
+            接続先を設定する
+          </button>
+        </div>
+      )}
+      {error && (
+        <div className="lib-banner danger" role="alert">
+          <WarningIcon />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* ===== 見出し：プレイリストやアルバムを開いているとき ===== */}
+      {playlist && (
+        <header className="lib-head">
+          <div className="lib-head-art pl" aria-hidden="true">
+            <NoteIcon />
+          </div>
+          <div className="lib-head-info">
+            <div className="lib-head-kind">プレイリスト</div>
+            {renaming ? (
+              <form
+                className="lib-rename"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void renameCurrent();
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label="プレイリストの新しい名前"
+                  maxLength={200}
+                  value={renameText}
+                  onChange={(e) => setRenameText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setRenaming(false);
                   }}
-                >
-                  <input
-                    className="lib-create-input"
-                    placeholder="新しい名前"
-                    aria-label="プレイリストの新しい名前"
-                    maxLength={200}
-                    value={renameText}
-                    onChange={(e) => setRenameText(e.target.value)}
-                  />
-                  <button type="submit" className="lib-create-btn" disabled={busy || !renameText.trim()}>
-                    名前を変える
-                  </button>
-                </form>
-                <button type="button" className="lib-create-btn" disabled={busy} onClick={deleteCurrent}>
-                  {confirmDelete ? "本当に削除する" : "プレイリストを削除"}
+                />
+                <button type="submit" className="btn primary" disabled={busy || !renameText.trim()}>
+                  保存
                 </button>
-              </>
+                <button type="button" className="btn" onClick={() => setRenaming(false)}>
+                  やめる
+                </button>
+              </form>
+            ) : (
+              <h2 className="lib-head-title">{playlist.name}</h2>
+            )}
+            <div className="lib-head-sub">
+              {shown.length} 曲{shown.length > 0 && ` ・ ${formatTotal(shownSec)}`}
+            </div>
+          </div>
+          <div className="lib-head-actions">
+            <button type="button" className="btn primary" disabled={shown.length === 0} onClick={() => playFrom(shown, 0)}>
+              <PlayIcon />
+              再生
+            </button>
+            {onServer && !renaming && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  setRenameText(playlist.name);
+                  setRenaming(true);
+                }}
+              >
+                名前を変更
+              </button>
+            )}
+            {onServer && (
+              <button
+                type="button"
+                className={confirmDelete ? "btn danger" : "btn"}
+                disabled={busy}
+                onClick={deleteCurrent}
+                onBlur={() => setConfirmDelete(false)}
+              >
+                {confirmDelete ? "もう一度押すと削除" : "削除"}
+              </button>
             )}
           </div>
-        )}
+        </header>
+      )}
 
-        {/* 選んだ曲をライブラリから外す（Qi Drive のファイルは消えない） */}
-        {mode === "device" && (
-          <div className="lib-actions">
-            <button type="button" className="lib-create-btn" disabled={busy} onClick={importToDevice}>
-              端末の音声を取り込む
+      {album && (
+        <header className="lib-head">
+          <button type="button" className="lib-back" onClick={() => setAlbumKey(null)} aria-label="アルバムの一覧に戻る" title="アルバムの一覧に戻る">
+            <BackIcon />
+          </button>
+          <div className="lib-head-art" aria-hidden="true">
+            {album.coverTrackId && artOf(album.coverTrackId, true) ? (
+              <img src={artOf(album.coverTrackId, true) ?? ""} alt="" />
+            ) : (
+              <NoteIcon />
+            )}
+          </div>
+          <div className="lib-head-info">
+            <div className="lib-head-kind">アルバム</div>
+            <h2 className="lib-head-title">{album.title}</h2>
+            <div className="lib-head-sub">
+              {album.artist} ・ {shown.length} 曲 ・ {formatTotal(shownSec)}
+            </div>
+          </div>
+          <div className="lib-head-actions">
+            <button type="button" className="btn primary" onClick={() => playFrom(shown, 0)}>
+              <PlayIcon />
+              再生
             </button>
-            <button type="button" className="lib-create-btn" disabled={busy || !baseUrl} onClick={compareWithServer}>
-              サーバーと比べる
-            </button>
-            <button type="button" className="lib-create-btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly}>
-              端末だけの曲をサーバーに送る
+            {baseUrl && onServer && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={uploadToAlbum}
+                title={`保存先：${suggestFolder(shown.map((t) => t.sourcePath)) || "ルート"}`}
+              >
+                <PlusIcon />
+                音声を追加
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+
+      {/* ===== 移動先の候補（「移動先を探す」を選んだとき） ===== */}
+      {relink && (
+        <section className="lib-relink" aria-label="移動先の候補">
+          <div className="lib-relink-head">
+            <div>
+              <strong>「{relink.track.title}」の移動先</strong>
+              <div className="lib-relink-note">
+                {relink.result.items.length === 0
+                  ? "同じファイル名の候補は見つかりませんでした。場所が分かれば、パスを入力して直せます。"
+                  : `同じファイル名の候補です${relink.result.truncated ? "（多すぎるため一部のみ）" : ""}。`}
+              </div>
+            </div>
+            <button type="button" className="btn" onClick={() => setRelink(null)}>
+              閉じる
             </button>
           </div>
-        )}
-        <div className="lib-actions">
-          <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={rescanSelected}>
-            タグを読み直す
-          </button>
-          <button
-            type="button"
-            className="lib-create-btn"
-            disabled={busy || !baseUrl || mode === "device" || selectedId === null || offline[selectedId ?? ""] !== undefined}
-            onClick={saveOfflineSelected}
-          >
-            端末に保存
-          </button>
-          <button
-            type="button"
-            className="lib-create-btn"
-            disabled={busy || selectedId === null || offline[selectedId ?? ""] === undefined}
-            onClick={dropOfflineSelected}
-          >
-            端末の保存を消す
-          </button>
-          <button type="button" className="lib-create-btn" disabled={busy || selectedId === null} onClick={findCandidates}>
-            移動先を探す
-          </button>
-          <button
-            type="button"
-            className="lib-create-btn"
-            disabled={busy || selectedId === null}
-            onClick={removeFromLibrary}
-          >
-            {confirmRemove ? "本当にライブラリから外す" : "選んだ曲をライブラリから外す"}
-          </button>
-        </div>
-
-        {relink && (
-          <div className="lib-relink">
-            <div className="lib-relink-head">
-              移動先の候補（同じファイル名）{relink.result.truncated ? "・多すぎるため一部のみ" : ""}
-            </div>
-            <form
-              className="lib-relink-manual"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void relinkTo(manualPath.trim());
-              }}
-            >
-              <input
-                className="lib-create-input"
-                placeholder="候補に無い移動先のパス（例：音楽/夏/海.flac）"
-                aria-label="移動先のパスを手で入力"
-                value={manualPath}
-                onChange={(e) => setManualPath(e.target.value)}
-              />
-              <button type="submit" className="lib-create-btn" disabled={busy || !manualPath.trim()}>
-                このパスに直す
-              </button>
-            </form>
+          {relink.result.items.length > 0 && (
             <ul className="lib-relink-list">
               {relink.result.items.map((c) => (
                 <li key={c.path} className="lib-relink-item">
@@ -932,144 +904,179 @@ export function Library() {
                     {c.size_matches ? "・サイズ一致" : ""}
                     {c.already_registered ? "・登録済み" : ""}
                   </span>
-                  <button type="button" className="lib-create-btn" disabled={busy} onClick={() => relinkTo(c.path)}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => relinkTo(c.path)}>
                     ここに直す
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-
-        {/* 表示の切り替え：曲の表／ジャケットの一覧（アルバムを選んでいれば、その絞りを解除できる） */}
-        <div className="lib-actions">
-          <button
-            type="button"
-            className={view === "table" && albumKey === null ? "lib-create-btn on" : "lib-create-btn"}
-            onClick={() => {
-              setView("table");
-              setAlbumKey(null);
+          )}
+          <form
+            className="lib-relink-manual"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void relinkTo(manualPath.trim());
             }}
           >
-            表
-          </button>
-          <button
-            type="button"
-            className={view === "albums" && albumKey === null ? "lib-create-btn on" : "lib-create-btn"}
-            onClick={() => {
-              setView("albums");
-              setAlbumKey(null);
-            }}
-          >
-            ジャケット
-          </button>
-          {albumKey !== null && baseUrl && mode === "server" && (
-            <button type="button" className="lib-create-btn" disabled={busy} onClick={uploadToAlbum}>
-              このアルバムに音声を追加（保存先：{suggestFolder(shown.map((t) => t.sourcePath)) || "ルート"}）
+            <input
+              placeholder="移動先のパス（例：音楽/夏/海.flac）"
+              aria-label="移動先のパスを手で入力"
+              value={manualPath}
+              onChange={(e) => setManualPath(e.target.value)}
+            />
+            <button type="submit" className="btn" disabled={busy || !manualPath.trim()}>
+              このパスに直す
             </button>
-          )}
-          {albumKey !== null && (
-            <button type="button" className="lib-create-btn" onClick={() => setAlbumKey(null)}>
-              アルバムの絞りを解除
-            </button>
-          )}
-        </div>
+          </form>
+        </section>
+      )}
 
-        {/* ===== 下：曲の一覧 ===== */}
-        <div className="lib-table-wrap">
-          {view === "albums" && albumKey === null ? (
-            <div className="lib-albums">
-              {groupAlbums(visible).map((album) => (
-                <button
-                  key={album.key}
-                  type="button"
-                  className="lib-album"
-                  onClick={() => {
-                    setAlbumKey(album.key);
-                    setView("table");
-                  }}
-                >
-                  <div className="lib-album-cover">
-                    {album.coverTrackId && baseUrl ? (
-                      <img src={coverUrl(baseUrl, album.coverTrackId)} alt="" loading="lazy" />
-                    ) : (
-                      <span aria-hidden="true">♪</span>
-                    )}
-                  </div>
-                  <div className="lib-album-title">{album.title}</div>
-                  <div className="lib-album-sub">
-                    {album.artist} ・ {album.trackIds.length} 曲
-                  </div>
+      {/* ===== 一覧：ジャケットの並び、または曲の表 ===== */}
+      {showGrid ? (
+        <div className="lib-albums">
+          {albums.map((a) => {
+            const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
+            return (
+              <div key={a.key} className="lib-album">
+                {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
+                <div className="lib-album-art">
+                  <button
+                    type="button"
+                    className="lib-album-cover"
+                    aria-label={`「${a.title}」を開く`}
+                    onClick={() => setAlbumKey(a.key)}
+                  >
+                    {art ? <img src={art} alt="" loading="lazy" /> : <NoteIcon />}
+                  </button>
+                  <button
+                    type="button"
+                    className="lib-album-play"
+                    aria-label={`「${a.title}」を再生`}
+                    title="再生"
+                    onClick={() => {
+                      const list = visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key);
+                      playFrom(list, 0);
+                    }}
+                  >
+                    <PlayIcon />
+                  </button>
+                </div>
+                {/* 名前の部分も押せるようにする（キーボードではジャケットのボタンで足りるので、移動先からは外す） */}
+                <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => setAlbumKey(a.key)}>
+                  <span className="lib-album-title">{a.title}</span>
+                  <span className="lib-album-sub">
+                    {a.artist} ・ {a.trackIds.length} 曲
+                  </span>
                 </button>
-              ))}
-              {visible.length === 0 && <p className="lib-empty">該当する曲がありません</p>}
-            </div>
-          ) : (
-            <table className="lib-table">
-              <thead>
-                <tr>
-                  <th className="c-num">#</th>
-                  <th>曲名</th>
-                  <th>アーティスト</th>
-                  <th>アルバム</th>
-                  <th>ジャンル</th>
-                  <th className="c-time">時間</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading && tracks.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="lib-empty">読み込み中…</td>
-                  </tr>
-                )}
-                {!loading && shown.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="lib-empty">
-                      {playlistId !== null
-                        ? "このプレイリストに表示できる曲がありません"
-                        : search
-                          ? "該当する曲がありません"
-                          : "ライブラリに曲がありません。Qi Drive から登録してください。"}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        shown.length > 0 && (
+          <table className="lib-table">
+            <thead>
+              <tr>
+                <th className="c-num">#</th>
+                <th>曲名</th>
+                <th className="c-artist">アーティスト</th>
+                {album === null && <th className="c-album">アルバム</th>}
+                <th className="c-genre">ジャンル</th>
+                <th className="c-time">時間</th>
+                <th className="c-more" aria-label="操作" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((t, i) => {
+                const playing = player.current?.id === t.id;
+                return (
+                  <tr
+                    key={t.id}
+                    tabIndex={0}
+                    className={[playing && "playing", menu?.id === t.id && "menu-open", t.missing && "missing"].filter(Boolean).join(" ")}
+                    onClick={() => playFrom(shown, i)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") playFrom(shown, i);
+                    }}
+                    onContextMenu={(e) => openMenu(e, t.id)}
+                  >
+                    <td className="c-num">
+                      {playing ? <EqIcon playing={player.isPlaying} className="lib-eq" /> : <span className="num">{i + 1}</span>}
+                      <PlayIcon className="row-play" />
                     </td>
-                  </tr>
-                )}
-                {shown.map((t, i) => {
-                  const playing = t.id === playingId;
-                  return (
-                    <tr
-                      key={t.id}
-                      className={[playing && "playing", selectedId === t.id && "selected"].filter(Boolean).join(" ")}
-                      onClick={() => {
-                        setSelectedId(t.id);
-                        loadAndPlay(t.id);
-                      }}
-                    >
-                      <td className="c-num">{playing ? (isPlaying ? "♪" : "‖") : i + 1}</td>
-                      <td className="c-title">
+                    <td className="c-title">
+                      <div className="title-line">
+                        <span className="title-text">{t.title}</span>
                         {offline[t.id] && (
-                          <span className="lib-offline" title="端末に保存済み（オフラインで聴けます）">● </span>
+                          <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
+                            <DownloadedIcon />
+                          </span>
                         )}
                         {t.missing && (
-                          <span className="lib-missing" title="Qi Drive に見つかりません（参照切れ）">⚠ </span>
+                          <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
+                            <WarningIcon />
+                          </span>
                         )}
-                        {t.title}
-                      </td>
-                      <td>{t.artist}</td>
-                      <td>{t.album}</td>
-                      <td>{t.genre}</td>
-                      <td className="c-time">{formatTime(t.durationSec)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+                      {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
+                      <div className="title-sub">{t.artist}</div>
+                    </td>
+                    <td className="c-artist">{t.artist}</td>
+                    {album === null && <td className="c-album">{t.album}</td>}
+                    <td className="c-genre">{t.genre}</td>
+                    <td className="c-time">{formatTime(t.durationSec)}</td>
+                    <td className="c-more">
+                      <button
+                        type="button"
+                        className="row-more"
+                        aria-label={`「${t.title}」の操作`}
+                        title="操作"
+                        onClick={(e) => openMenu(e, t.id)}
+                      >
+                        <MoreIcon />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )
+      )}
+
+      {/* 一覧が空のとき */}
+      {/* 読み込みに失敗したときは「空」と誤解させないよう、出さない */}
+      {!loading && !error && (showGrid ? albums.length === 0 : shown.length === 0) && (
+        <div className="empty">
+          <div className="empty-icon">{search ? <SearchIcon /> : <NoteIcon />}</div>
+          <h2>{emptyText().title}</h2>
+          <p>{emptyText().body}</p>
+          {!search && !playlist && onServer && baseUrl && (
+            <button type="button" className="btn primary" onClick={onOpenQiDrive}>
+              Qi Drive を開く
+            </button>
           )}
         </div>
+      )}
+      {loading && tracks.length === 0 && <div className="lib-loading">読み込み中…</div>}
 
+      {/* 件数と合計時間 */}
+      {(showGrid ? albums.length > 0 : shown.length > 0) && (
         <div className="lib-foot">
-          {`${visible.length} 曲（ライブラリ全体 ${total} 曲）${loading ? "・読み込み中…" : ""}・音量 ${Math.round(volume * 100)}%`}
+          {showGrid ? `${albums.length} 枚のアルバム` : `${shown.length} 曲 ・ ${formatTotal(shownSec)}`}
+          {/* 読み込み中は、全体の何曲まで読めたかを出す */}
+          {loading && ` ・ 読み込み中（${tracks.length} / ${total} 曲）`}
         </div>
-      </section>
+      )}
+
+      {/* 操作の結果（少しすると消える） */}
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+
+      {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}
     </div>
   );
 }
