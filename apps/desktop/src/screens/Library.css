@@ -463,6 +463,12 @@
 .badge.warn {
   color: var(--warning);
 }
+/* 端末だけにあって、サーバーにまだ無い曲の印（文字で示す） */
+.lib-unsent {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 
 /* 行の「…」ボタン：ふだんは隠し、ホバー中・メニューを開いている行だけ出す */
 .row-more {

@@ -211,6 +211,26 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     void refreshOffline();
   }, []);
 
+  // 端末のライブラリで「未アップロード」の印を付けるために、サーバーの曲の内容のハッシュを読む（接続先が無ければ読まない）
+  const [serverHashes, setServerHashes] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (mode !== "device" || !baseUrl) {
+      setServerHashes(null);
+      return;
+    }
+    let live = true;
+    fetchSyncManifest(baseUrl)
+      .then((m) => {
+        if (live) setServerHashes(new Set(m.tracks.flatMap((t) => (t.content_hash ? [t.content_hash] : []))));
+      })
+      .catch(() => {
+        if (live) setServerHashes(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [mode, baseUrl, reloadKey]);
+
   // 操作の結果は、少しすると消す
   useEffect(() => {
     if (!notice) return;
@@ -227,6 +247,13 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   );
   const albums = useMemo(() => groupAlbums(visible), [visible]);
   const album = albums.find((a) => a.key === albumKey) ?? null;
+  // 端末の曲（id は内容のハッシュ）で、サーバーに無いもの＝未アップロード。接続先が無ければ印は付けない
+  const unsentIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (mode !== "device" || serverHashes === null) return ids;
+    for (const t of tracks) if (!serverHashes.has(t.id)) ids.add(t.id);
+    return ids;
+  }, [mode, serverHashes, tracks]);
 
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
   // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
@@ -1337,6 +1364,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                   <span className="lib-album-title">{a.title}</span>
                   <span className="lib-album-sub">
                     {a.artist} ・ {a.trackIds.length} 曲
+                    {a.trackIds.some((id) => unsentIds.has(id)) && (
+                      <span className="lib-unsent"> ・ 未アップロード {a.trackIds.filter((id) => unsentIds.has(id)).length} 曲</span>
+                    )}
                   </span>
                 </button>
               </div>
@@ -1417,6 +1447,11 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                             {t.missing && (
                               <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
                                 <WarningIcon />
+                              </span>
+                            )}
+                            {unsentIds.has(t.id) && (
+                              <span className="lib-unsent" title="サーバーにまだ無い曲です（「端末だけの曲をサーバーに送る」で送れます）">
+                                未アップロード
                               </span>
                             )}
                           </div>
