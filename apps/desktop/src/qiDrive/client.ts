@@ -252,3 +252,8 @@ export type SyncManifest = {
 export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
   return invoke<SyncManifest>("mujica_sync_manifest", { baseUrl });
 }
+
+// サーバーの曲を端末に取り込む（音声を端末に保存し、内容のハッシュを確かめてから登録する）。
+export function importFromServer(baseUrl: string, id: string, contentHash: string): Promise<LocalTrack> {
+  return invoke<LocalTrack>("local_import_from_server", { baseUrl, id, contentHash });
+}

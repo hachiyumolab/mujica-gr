@@ -89,6 +89,43 @@ async fn local_create_playlist(app: tauri::AppHandle, name: String) -> Result<lo
     .map_err(|e| format!("プレイリストの作成が中断されました: {e}"))?
 }
 
+// サーバーの曲を端末に取り込む。音声を端末に保存し、内容のハッシュがサーバーの記録どおりかを確かめてから登録する。
+// 一致しなければ保存したファイルを消して失敗にする。同じ内容が端末に既にあれば、増やさず既存の曲を返す。
+#[tauri::command]
+async fn local_import_from_server(
+    app: tauri::AppHandle,
+    base_url: String,
+    id: String,
+    content_hash: String,
+) -> Result<local::LocalTrack, String> {
+    let db = library_db(&app)?;
+    let incoming = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join("incoming"))
+        .map_err(|e| format!("保存先を決められません: {e}"))?;
+    let saved = mujica::download_track(&base_url, &id, &incoming).await?;
+    let scope = app.asset_protocol_scope().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let actual = local::content_hash(&saved)?;
+        if actual != content_hash {
+            let _ = std::fs::remove_file(&saved);
+            return Err("受け取った音声の内容が、サーバーの記録と一致しませんでした".to_string());
+        }
+        let connection = local::open(&db)?;
+        let track = local::import_file(&connection, &saved)?;
+        if track.path != saved.to_string_lossy() {
+            // 同じ内容が端末に既にある。新しく保存したほうは残さない
+            let _ = std::fs::remove_file(&saved);
+        } else {
+            let _ = scope.allow_file(&saved);
+        }
+        Ok(track)
+    })
+    .await
+    .map_err(|e| format!("取り込みが中断されました: {e}"))?
+}
+
 #[tauri::command]
 async fn local_set_playlist_tracks(
     app: tauri::AppHandle,
@@ -312,6 +349,7 @@ pub fn run() {
             local_list_playlists,
             local_create_playlist,
             local_set_playlist_tracks,
+            local_import_from_server,
             mujica_upload_file,
             mujica_register_track
         ])
