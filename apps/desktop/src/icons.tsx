@@ -1,0 +1,140 @@
+// アプリ全体で使う小さなアイコン（SVG）。
+// 文字の記号（▶ ⏮ 🔈 など）はフォントや OS で見た目が変わるので、ボタンには必ずこちらを使う。
+// 色は currentColor（親の文字色）に従う。大きさは CSS で決める。
+import type { SVGProps } from "react";
+
+type IconProps = SVGProps<SVGSVGElement>;
+
+// 線で描くアイコンの共通の設定（ナビのアイコンと同じ太さ・角の丸め）
+function Line({ children, ...rest }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+// 塗りで描くアイコンの共通の設定（再生ボタンなど、小さくても形が分かるもの）
+function Solid({ children, ...rest }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...rest}>
+      {children}
+    </svg>
+  );
+}
+
+export const PlayIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+  </Solid>
+);
+
+export const PauseIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <rect x="6" y="5" width="4" height="14" rx="1.2" />
+    <rect x="14" y="5" width="4" height="14" rx="1.2" />
+  </Solid>
+);
+
+export const PrevIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <rect x="5" y="5" width="2.4" height="14" rx="1" />
+    <path d="M19 6.2v11.6a1 1 0 0 1-1.55.83L9.3 13.2a1.4 1.4 0 0 1 0-2.4l8.15-5.43A1 1 0 0 1 19 6.2z" />
+  </Solid>
+);
+
+export const NextIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <rect x="16.6" y="5" width="2.4" height="14" rx="1" />
+    <path d="M5 6.2v11.6a1 1 0 0 0 1.55.83l8.15-5.43a1.4 1.4 0 0 0 0-2.4L6.55 5.37A1 1 0 0 0 5 6.2z" />
+  </Solid>
+);
+
+export const VolumeIcon = (p: IconProps & { level: number }) => {
+  const { level, ...rest } = p;
+  return (
+    <Line {...rest}>
+      <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+      {level === 0 && <path d="M16 9.5l5 5M21 9.5l-5 5" />}
+      {level > 0 && <path d="M15.5 9.2a4 4 0 0 1 0 5.6" />}
+      {level > 0.5 && <path d="M18.3 6.6a7.6 7.6 0 0 1 0 10.8" />}
+    </Line>
+  );
+};
+
+export const MoreIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <circle cx="5.5" cy="12" r="1.7" />
+    <circle cx="12" cy="12" r="1.7" />
+    <circle cx="18.5" cy="12" r="1.7" />
+  </Solid>
+);
+
+export const SearchIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M20 20l-4.2-4.2" />
+  </Line>
+);
+
+export const PlusIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Line>
+);
+
+export const BackIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M15 6l-6 6 6 6" />
+  </Line>
+);
+
+export const NoteIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M9 18V5l12-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="16" r="3" />
+  </Line>
+);
+
+export const WarningIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M12 4l9 16H3z" />
+    <path d="M12 10v4M12 17h.01" />
+  </Line>
+);
+
+// 端末に保存済み（オフラインで聴ける）の印
+export const DownloadedIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v8M8.5 12.5l3.5 3.5 3.5-3.5" />
+  </Line>
+);
+
+// 再生中の行に出す「音が鳴っている」印（CSS でバーを動かす）
+export const EqIcon = (p: IconProps & { playing: boolean }) => {
+  const { playing, className, ...rest } = p;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={[className, "eq", playing && "eq-on"].filter(Boolean).join(" ")}
+      {...rest}
+    >
+      <rect className="eq-bar" x="4" y="6" width="4" height="14" rx="1" />
+      <rect className="eq-bar" x="10" y="6" width="4" height="14" rx="1" />
+      <rect className="eq-bar" x="16" y="6" width="4" height="14" rx="1" />
+    </svg>
+  );
+};
