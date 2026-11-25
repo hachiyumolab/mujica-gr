@@ -9,8 +9,12 @@ use axum::Json;
 use serde::Deserialize;
 
 use crate::api::{import_source_path, normalize_source_path, AppState};
+use crate::database;
 use crate::error::ApiError;
 use crate::models::Track;
+
+// 1 回のアップロードの上限（これを超える音声は受け付けない）
+const MAX_UPLOAD_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Deserialize)]
 pub(crate) struct UploadQuery {
@@ -122,7 +126,27 @@ pub(crate) async fn upload_track(
 ) -> Result<(StatusCode, Json<Track>), ApiError> {
     let (folder, name) = checked_destination(&query.folder, &query.name)?;
     let requested = joined_path(&folder, &name);
-    let saved_name = store_in_qi_drive(&state, &requested, body).await?;
+
+    // 先に中身を読み、同じ内容（ハッシュ）の曲がもうあれば、保存せずにその曲を返す（同じ曲を二つ作らない）
+    let bytes = axum::body::to_bytes(body, MAX_UPLOAD_BYTES)
+        .await
+        .map_err(|e| ApiError::bad_request("upload_unreadable", format!("音声を受け取れません: {e}")))?;
+    let content_hash = {
+        use sha2::Digest;
+        let mut hasher = sha2::Sha256::new();
+        hasher.update(&bytes);
+        crate::api::hex_digest(hasher)
+    };
+    let db = state.database_path.clone();
+    let lookup = content_hash.clone();
+    let existing = tokio::task::spawn_blocking(move || database::find_by_content_hash(&db, &lookup))
+        .await
+        .map_err(|e| ApiError::internal(format!("重複の確認が中断されました: {e}")))??;
+    if let Some(track) = existing.into_iter().next() {
+        return Ok((StatusCode::OK, Json(track)));
+    }
+
+    let saved_name = store_in_qi_drive(&state, &requested, Body::from(bytes)).await?;
     let saved_path = joined_path(&folder, &saved_name);
     let track = import_source_path(state, saved_path, None).await?;
     Ok((StatusCode::CREATED, Json(track)))
@@ -276,6 +300,68 @@ mod tests {
         assert_eq!(track.source_path, "音楽/無音.wav");
         assert_eq!(track.content_hash.as_deref(), Some(expected_hash.as_str()));
         assert_eq!(*stored.lock().unwrap(), wav, "Qi Drive に届いた中身は、送ったものと同じ");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn upload_of_the_same_content_returns_the_existing_track_without_storing_again() {
+        use axum::routing::put;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let puts = Arc::new(AtomicUsize::new(0));
+        let counter = puts.clone();
+        let stored = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let for_get = stored.clone();
+        let app = Router::new().route(
+            "/api/v1/content",
+            put(move |body: axum::body::Bytes| {
+                let counter = counter.clone();
+                let stored = stored.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    *stored.lock().unwrap() = body.to_vec();
+                    (
+                        StatusCode::CREATED,
+                        Json(serde_json::json!({"name": "無音.wav", "kind": "file", "size": 0, "modified": null})),
+                    )
+                }
+            })
+            .get(move || {
+                let stored = for_get.clone();
+                async move { stored.lock().unwrap().clone() }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        crate::database::initialize(&db).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db),
+            qi_drive_url: Arc::from(format!("http://{address}")),
+            http: reqwest::Client::new(),
+        };
+        let wav = silent_wav(1);
+        let query = || UploadQuery {
+            folder: "音楽".into(),
+            name: "無音.wav".into(),
+        };
+
+        let (first_status, Json(first)) = upload_track(State(state.clone()), Query(query()), Body::from(wav.clone()))
+            .await
+            .unwrap();
+        assert_eq!(first_status, StatusCode::CREATED);
+
+        // 同じ中身をもう一度送ると、保存せず既存の曲を 200 で返す
+        let (second_status, Json(second)) = upload_track(State(state), Query(query()), Body::from(wav))
+            .await
+            .unwrap();
+        assert_eq!(second_status, StatusCode::OK);
+        assert_eq!(second.id, first.id);
+        assert_eq!(puts.load(Ordering::SeqCst), 1, "Qi Drive に書くのは一度だけ");
         task.abort();
     }
 
