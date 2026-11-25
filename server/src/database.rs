@@ -4,7 +4,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::ApiError;
 use crate::metadata::AudioMetadata;
-use crate::models::Track;
+use crate::models::{SyncManifest, SyncPlaylist, SyncTrack, Track};
 
 pub(crate) fn open(path: &Path) -> Result<Connection, ApiError> {
     let connection = Connection::open(path)
@@ -421,6 +421,67 @@ pub fn tracks_without_hash(path: &Path, limit: u32) -> Result<Vec<(String, Strin
         .collect()
 }
 
+// 同期の一覧：曲と、プレイリスト（並び順つき）をまとめて返す。
+pub fn sync_manifest(path: &Path) -> Result<SyncManifest, ApiError> {
+    let connection = open(path)?;
+    let err = |e: rusqlite::Error| ApiError::internal(format!("同期の一覧を作れません: {e}"));
+    let mut tracks_statement = connection
+        .prepare(
+            "SELECT id, source_path, content_hash, title, artist, album_artist, album, updated_at
+             FROM tracks ORDER BY id",
+        )
+        .map_err(err)?;
+    let tracks = tracks_statement
+        .query_map([], |row| {
+            Ok(SyncTrack {
+                id: row.get(0)?,
+                source_path: row.get(1)?,
+                content_hash: row.get(2)?,
+                title: row.get(3)?,
+                artist: row.get(4)?,
+                album_artist: row.get(5)?,
+                album: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+
+    let mut playlists_statement = connection
+        .prepare("SELECT id, name, updated_at FROM playlists ORDER BY created_at, id")
+        .map_err(err)?;
+    let heads = playlists_statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    let mut entries_statement = connection
+        .prepare("SELECT track_id FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")
+        .map_err(err)?;
+    let mut playlists = Vec::with_capacity(heads.len());
+    for (id, name, updated_at) in heads {
+        let track_ids = entries_statement
+            .query_map([&id], |row| row.get::<_, String>(0))
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        playlists.push(SyncPlaylist {
+            id,
+            name,
+            updated_at,
+            track_ids,
+        });
+    }
+    Ok(SyncManifest { tracks, playlists })
+}
+
 // 同じ内容のハッシュを持つ曲を探す（端末とサーバーで同じ曲を見分けるのに使う）。
 pub fn find_by_content_hash(path: &Path, hash: &str) -> Result<Vec<Track>, ApiError> {
     let connection = open(path)?;
@@ -608,5 +669,44 @@ mod content_hash_tests {
         assert_eq!(targets, vec![(pending.id.clone(), "b.flac".to_string())]);
         // 件数の上限も効く
         assert_eq!(tracks_without_hash(&db, 0).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn sync_manifest_lists_tracks_and_playlists_in_playlist_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        initialize(&db).unwrap();
+        let first = upsert(&db, "a.flac", &metadata("A"), None).unwrap();
+        let second = upsert(&db, "b.flac", &metadata("B"), None).unwrap();
+        set_content_hash(&db, &first.id, &"d".repeat(64)).unwrap();
+        {
+            let connection = open(&db).unwrap();
+            connection
+                .execute(
+                    "INSERT INTO playlists (id, name) VALUES ('pl1', '朝')",
+                    [],
+                )
+                .unwrap();
+            // 並びは position どおり（追加順ではない）
+            connection
+                .execute(
+                    "INSERT INTO playlist_entries (playlist_id, position, track_id) VALUES ('pl1', 1, ?1), ('pl1', 2, ?2)",
+                    rusqlite::params![second.id, first.id],
+                )
+                .unwrap();
+        }
+
+        let manifest = sync_manifest(&db).unwrap();
+        assert_eq!(manifest.tracks.len(), 2);
+        let tracked = manifest.tracks.iter().find(|t| t.id == first.id).unwrap();
+        assert_eq!(tracked.content_hash.as_deref(), Some("d".repeat(64).as_str()));
+        let untracked = manifest.tracks.iter().find(|t| t.id == second.id).unwrap();
+        assert!(untracked.content_hash.is_none());
+        assert_eq!(manifest.playlists.len(), 1);
+        assert_eq!(manifest.playlists[0].name, "朝");
+        assert_eq!(
+            manifest.playlists[0].track_ids,
+            vec![second.id.clone(), first.id.clone()]
+        );
     }
 }
