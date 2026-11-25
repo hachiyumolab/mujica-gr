@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=7 => {}
+        1..=8 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -165,6 +165,15 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("取り込みジョブ DB を移行できません: {e}")))?;
     }
+    if version < 8 {
+        connection.execute_batch(
+            "BEGIN;
+             ALTER TABLE tracks ADD COLUMN content_hash TEXT;
+             CREATE INDEX IF NOT EXISTS tracks_content_hash ON tracks(content_hash);
+             PRAGMA user_version = 8;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("曲の DB を移行できません: {e}")))?;
+    }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
         [],
@@ -197,7 +206,7 @@ pub fn list(
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL
+                    source_missing, cover_data IS NOT NULL, content_hash
              FROM tracks
              WHERE (?1 IS NULL
                 OR instr(lower(COALESCE(title, '')), lower(?1)) > 0
@@ -226,7 +235,7 @@ pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL
+                    source_missing, cover_data IS NOT NULL, content_hash
              FROM tracks WHERE id = ?1",
             [id],
             row_to_track,
@@ -365,7 +374,7 @@ pub fn upsert(
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL
+                    source_missing, cover_data IS NOT NULL, content_hash
              FROM tracks WHERE source_path = ?1",
             [source_path],
             row_to_track,
@@ -383,6 +392,37 @@ pub fn delete(path: &Path, id: &str) -> Result<bool, ApiError> {
         .execute("DELETE FROM tracks WHERE id = ?1", [id])
         .map(|changed| changed > 0)
         .map_err(|e| ApiError::internal(format!("ライブラリ登録を解除できません: {e}")))
+}
+
+// 曲の内容のハッシュを保存する。取り込みのとき、ファイルを読みながら計算した値を入れる。
+pub fn set_content_hash(path: &Path, id: &str, hash: &str) -> Result<(), ApiError> {
+    let connection = open(path)?;
+    connection
+        .execute(
+            "UPDATE tracks SET content_hash = ?2 WHERE id = ?1",
+            rusqlite::params![id, hash],
+        )
+        .map_err(|e| ApiError::internal(format!("内容のハッシュを保存できません: {e}")))?;
+    Ok(())
+}
+
+// 同じ内容のハッシュを持つ曲を探す（端末とサーバーで同じ曲を見分けるのに使う）。
+pub fn find_by_content_hash(path: &Path, hash: &str) -> Result<Vec<Track>, ApiError> {
+    let connection = open(path)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, source_path, title, artist, album_artist, album, genre, year,
+                    track_number, disc_number, duration_ms, format, bitrate_kbps,
+                    sample_rate_hz, channels, file_size, added_at, updated_at,
+                    source_missing, cover_data IS NOT NULL, content_hash
+             FROM tracks WHERE content_hash = ?1 ORDER BY id",
+        )
+        .map_err(|e| ApiError::internal(format!("ハッシュで曲を探せません: {e}")))?;
+    let rows = statement
+        .query_map([hash], row_to_track)
+        .map_err(|e| ApiError::internal(format!("ハッシュで曲を探せません: {e}")))?;
+    rows.map(|row| row.map_err(|e| ApiError::internal(format!("曲情報を読み込めません: {e}"))))
+        .collect()
 }
 
 fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
@@ -407,6 +447,7 @@ fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         updated_at: row.get(17)?,
         source_missing: row.get(18)?,
         has_cover: row.get(19)?,
+        content_hash: row.get(20)?,
     })
 }
 
@@ -490,5 +531,49 @@ mod tests {
             Some((&track.id, "audio.flac"))
         )
         .is_err());
+    }
+}
+
+#[cfg(test)]
+mod content_hash_tests {
+    use super::*;
+
+    fn metadata(title: &str) -> AudioMetadata {
+        AudioMetadata {
+            title: Some(title.into()),
+            artist: None,
+            album_artist: None,
+            album: None,
+            genre: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+            duration_ms: 1000,
+            format: "Flac".into(),
+            bitrate_kbps: None,
+            sample_rate_hz: None,
+            channels: None,
+            file_size: 3,
+            cover: None,
+        }
+    }
+
+    #[test]
+    fn content_hash_is_stored_and_found_only_for_the_same_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        initialize(&db).unwrap();
+        let track = upsert(&db, "a.flac", &metadata("A"), None).unwrap();
+        let other = upsert(&db, "b.flac", &metadata("B"), None).unwrap();
+        let hash = "a".repeat(64);
+        set_content_hash(&db, &track.id, &hash).unwrap();
+
+        let found = find_by_content_hash(&db, &hash).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, track.id);
+        assert_eq!(found[0].content_hash.as_deref(), Some(hash.as_str()));
+        // 別の曲はハッシュを持たないので、見つからない
+        assert!(get(&db, &other.id).unwrap().unwrap().content_hash.is_none());
+        assert!(find_by_content_hash(&db, &"b".repeat(64)).unwrap().is_empty());
     }
 }

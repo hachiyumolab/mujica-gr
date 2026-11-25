@@ -19,6 +19,8 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 移動先を指定して曲 ID を保ちながら参照先を更新する。
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
 - 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
+- 取り込みのとき、ファイルの内容の SHA-256 を計算して保存する（`content_hash`）。`GET /api/v1/library/tracks/by-hash?hash=` で、同じ内容の曲を探せる（端末とサーバーの同じ曲の突き合わせ用）。
+- 端末の音声を受け取って Qi Drive に保存し、登録する（`PUT /api/v1/library/upload`）。
 
 自動再リンクは未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
 
