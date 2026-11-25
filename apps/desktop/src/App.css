@@ -60,7 +60,7 @@
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   z-index: 55;
 }
 .app.mobile {
@@ -780,4 +780,88 @@
 /* 通知の中のボタン（「取り込み状況を見る」など） */
 .toast .link {
   margin-left: var(--space-2);
+}
+
+/* ===== 小さな窓（モーダル）：曲の情報など ===== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--scrim);
+  animation: fade-in 0.14s ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.modal {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.modal-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* 項目名と値の一覧（曲の情報など） */
+.info-list {
+  margin: 0;
+}
+.info-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.info-row:first-child {
+  border-top: 0;
+}
+.info-row dt {
+  color: var(--text-muted);
+}
+.info-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.info-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.info-path code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.info-path .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-xs);
+}
+.info-check {
+  width: 13px;
+  height: 13px;
+}
+.info-warn {
+  color: var(--warning);
 }

@@ -46,6 +46,7 @@ import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { TrackInfo } from "./TrackInfo";
 import {
   BackIcon,
   ChevronRightIcon,
@@ -122,6 +123,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
+  const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
   const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
@@ -334,6 +336,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
       const find = (e.key === "f" || e.key === "F") && (e.metaKey || e.ctrlKey);
       if (!find && (e.key !== "/" || typing)) return;
+      if (document.querySelector("[aria-modal='true']")) return; // 小さな窓が開いているあいだは移らない
       e.preventDefault();
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -782,6 +785,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         });
       }
     }
+
+    add({ kind: "divider" });
+    add({ kind: "item", label: "曲の情報", onSelect: () => setInfo(track) });
 
     // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
     if (!onServer) return done();
@@ -1326,6 +1332,14 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       )}
 
       {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}
+      {info && (
+        <TrackInfo
+          track={info}
+          where={!onServer ? "device" : baseUrl ? "server" : "demo"}
+          offline={offline[info.id] !== undefined}
+          onClose={() => setInfo(null)}
+        />
+      )}
     </div>
   );
 }

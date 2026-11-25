@@ -14,6 +14,7 @@ export type Track = {
   missing: boolean;
   hasCover: boolean;
   sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
+  format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -36,6 +37,7 @@ export function toTrack(raw: ApiTrack): Track {
     missing: raw.source_missing === true,
     hasCover: raw.has_cover === true,
     sourcePath: raw.source_path,
+    format: raw.format?.trim() ?? "",
   };
 }
 

@@ -304,6 +304,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (e.repeat && e.code === "Space") return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu']"))) return;
+      // 小さな窓（曲の情報など）が開いているあいだは、裏の操作をしない
+      if (document.querySelector("[aria-modal='true']")) return;
       const k = keysRef.current;
       const mod = e.metaKey || e.ctrlKey;
       if (e.code === "Space" && !el?.closest("button")) {

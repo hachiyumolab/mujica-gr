@@ -12,6 +12,7 @@
   --field: #ece8f5;
   --border: #e4dfef;
   --hover: rgba(40, 24, 64, 0.04);
+  --scrim: rgba(29, 26, 38, 0.4);
   --text: #1d1a26;
   --text-muted: #6c667c;
   --text-faint: #9b95aa;
@@ -92,6 +93,7 @@
     --field: #282340;
     --border: #332c4a;
     --hover: rgba(255, 255, 255, 0.05);
+    --scrim: rgba(0, 0, 0, 0.55);
     --text: #ece8f6;
     --text-muted: #a49dbb;
     --text-faint: #6c6584;
@@ -128,6 +130,7 @@
   --field: #ece8f5;
   --border: #e4dfef;
   --hover: rgba(40, 24, 64, 0.04);
+  --scrim: rgba(29, 26, 38, 0.4);
   --text: #1d1a26;
   --text-muted: #6c667c;
   --text-faint: #9b95aa;
@@ -157,6 +160,7 @@
   --field: #282340;
   --border: #332c4a;
   --hover: rgba(255, 255, 255, 0.05);
+  --scrim: rgba(0, 0, 0, 0.55);
   --text: #ece8f6;
   --text-muted: #a49dbb;
   --text-faint: #6c6584;
