@@ -193,6 +193,92 @@ mod tests {
         }
     }
 
+    // 無音の WAV（8kHz・8bit・モノラル）。タグ読み取りが通る最小の音声として使う。
+    fn silent_wav(seconds: u32) -> Vec<u8> {
+        let frames = 8000 * seconds;
+        let mut bytes = Vec::with_capacity(44 + frames as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + frames).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // モノラル
+        bytes.extend_from_slice(&8000u32.to_le_bytes());
+        bytes.extend_from_slice(&8000u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&8u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&frames.to_le_bytes());
+        bytes.resize(bytes.len() + frames as usize, 128);
+        bytes
+    }
+
+    // アップロードしたものを覚えて、GET でそのまま返す Qi Drive の偽物。
+    #[tokio::test]
+    async fn upload_stores_the_file_then_registers_it_with_its_hash() {
+        use axum::routing::put;
+        use std::collections::HashMap;
+        use std::sync::{Arc, Mutex};
+
+        let stored: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
+        let for_put = stored.clone();
+        let for_get = stored.clone();
+        let app = Router::new().route(
+            "/api/v1/content",
+            put(move |Query(q): Query<HashMap<String, String>>, body: axum::body::Bytes| {
+                let stored = for_put.clone();
+                async move {
+                    *stored.lock().unwrap() = body.to_vec();
+                    let name = q.get("path").and_then(|p| p.rsplit('/').next()).unwrap_or("").to_string();
+                    (
+                        StatusCode::CREATED,
+                        Json(serde_json::json!({"name": name, "kind": "file", "size": 0, "modified": null})),
+                    )
+                }
+            })
+            .get(move || {
+                let stored = for_get.clone();
+                async move { stored.lock().unwrap().clone() }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        crate::database::initialize(&db).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db),
+            qi_drive_url: Arc::from(format!("http://{address}")),
+            http: reqwest::Client::new(),
+        };
+
+        let wav = silent_wav(1);
+        let expected_hash = {
+            use sha2::Digest;
+            let mut hasher = sha2::Sha256::new();
+            hasher.update(&wav);
+            crate::api::hex_digest(hasher)
+        };
+        let (status, Json(track)) = upload_track(
+            State(state),
+            Query(UploadQuery {
+                folder: "音楽".into(),
+                name: "無音.wav".into(),
+            }),
+            Body::from(wav.clone()),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(track.source_path, "音楽/無音.wav");
+        assert_eq!(track.content_hash.as_deref(), Some(expected_hash.as_str()));
+        assert_eq!(*stored.lock().unwrap(), wav, "Qi Drive に届いた中身は、送ったものと同じ");
+        task.abort();
+    }
+
     #[tokio::test]
     async fn store_returns_the_name_qi_drive_saved_after_renaming() {
         let (url, task) = spawn_qi_drive(201).await;
