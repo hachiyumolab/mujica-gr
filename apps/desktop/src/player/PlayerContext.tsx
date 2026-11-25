@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
-import { nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
+import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -42,6 +42,10 @@ type Player = {
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void; // オフ → すべて → 1 曲 → オフ
+  upcoming: () => { item: QueueItem; pos: number }[]; // これから流れる曲（今の曲の次から、順番どおり）
+  playAt: (pos: number) => void; // 順番の pos 番目へ飛ぶ（キューの一覧から選んだとき）
+  playNext: (item: QueueItem) => void; // 今の曲のすぐ後に差し込む（何も流れていなければ、すぐ流す）
+  addToQueue: (item: QueueItem) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
   forget: (id: string) => void; // ライブラリから外した曲を、キューからも外す（流れていれば止める）
   clearError: () => void;
 };
@@ -213,21 +217,55 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const cycleRepeat = useCallback(() => setMode((m) => ({ ...m, repeat: nextRepeat(m.repeat) })), []);
 
+  // これから流れる曲（今の曲の次から、順番どおり）
+  const upcoming = useCallback(
+    () =>
+      orderRef.current
+        .slice(posRef.current + 1)
+        .map((i, k) => ({ item: queueRef.current[i], pos: posRef.current + 1 + k })),
+    [],
+  );
+
+  const playAt = useCallback((p: number) => loadAt(p), [loadAt]);
+
+  // キューに曲を足す。next が真なら今の曲のすぐ後、偽なら最後。何も流れていなければ、その曲だけで流し始める
+  const enqueue = useCallback(
+    (item: QueueItem, next: boolean) => {
+      if (posRef.current < 0) {
+        playQueue([item], 0);
+        return;
+      }
+      queueRef.current = [...queueRef.current, item];
+      const added = queueRef.current.length - 1;
+      orderRef.current = next ? insertAfter(orderRef.current, posRef.current, added) : [...orderRef.current, added];
+      setQueueLength(queueRef.current.length);
+    },
+    [playQueue],
+  );
+  const playNext = useCallback((item: QueueItem) => enqueue(item, true), [enqueue]);
+  const addToQueue = useCallback((item: QueueItem) => enqueue(item, false), [enqueue]);
+
   const forget = useCallback((id: string) => {
     const audio = audioRef.current;
-    const removed = queueRef.current.findIndex((t) => t.id === id);
-    if (removed < 0) return;
-    const playing = posRef.current >= 0 ? orderRef.current[posRef.current] : -1;
-    queueRef.current = queueRef.current.filter((_, i) => i !== removed);
-    orderRef.current = withoutFromOrder(orderRef.current, removed);
+    const playingId = posRef.current >= 0 ? queueRef.current[orderRef.current[posRef.current]]?.id : undefined;
+    // 同じ曲がキューに何度入っていても、すべて外す（後ろから外すと、前の添字がずれない）
+    for (let i = queueRef.current.length - 1; i >= 0; i -= 1) {
+      if (queueRef.current[i].id !== id) continue;
+      const playing = posRef.current >= 0 ? orderRef.current[posRef.current] : -1;
+      queueRef.current = queueRef.current.filter((_, k) => k !== i);
+      orderRef.current = withoutFromOrder(orderRef.current, i);
+      if (playing !== i) {
+        // 流れている曲の位置は、外した曲のぶん前に詰める
+        const now = playing > i ? playing - 1 : playing;
+        posRef.current = now >= 0 ? orderRef.current.indexOf(now) : -1;
+      }
+    }
     setQueueLength(queueRef.current.length);
-    if (playing !== removed || !audio) {
-      // 流れている曲の位置は、外した曲のぶん前に詰める
-      const now = playing > removed ? playing - 1 : playing;
-      posRef.current = now >= 0 ? orderRef.current.indexOf(now) : -1;
+    if (playingId !== id || !audio) {
       setPos(posRef.current);
       return;
     }
+    // 流れていた曲そのものを外したときは、止める
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
@@ -331,10 +369,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setVolume,
       toggleShuffle,
       cycleRepeat,
+      upcoming,
+      playAt,
+      playNext,
+      addToQueue,
       forget,
       clearError,
     }),
-    [current, isPlaying, volume, error, pos, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, forget, clearError],
+    // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
+    [current, isPlaying, volume, error, pos, queueLength, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
   );
   const time: PlayerTime = useMemo(() => ({ elapsed, duration }), [elapsed, duration]);
 

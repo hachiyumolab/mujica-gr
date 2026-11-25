@@ -681,7 +681,32 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // 曲のメニューの項目（参照先や、プレイリストを見ているかで変わる）
   function menuEntries(track: Track): MenuEntry[] {
     const entries: MenuEntry[] = [];
-    const add = (entry: MenuEntry) => entries.push(entry);
+    const add = (entry: MenuEntry) => {
+      // 区切り線は、直前が区切り線のときは足さない（2 本続かないように）
+      if (entry.kind === "divider" && entries[entries.length - 1]?.kind === "divider") return;
+      entries.push(entry);
+    };
+    // 最後に区切り線が残っていたら外して返す
+    const done = () => (entries[entries.length - 1]?.kind === "divider" ? entries.slice(0, -1) : entries);
+
+    // 再生キューへの追加（どの一覧・参照先でも使える）
+    add({
+      kind: "item",
+      label: "次に再生",
+      onSelect: () => {
+        player.playNext(toQueue([track])[0]);
+        setNotice(`「${track.title}」を次に再生します`);
+      },
+    });
+    add({
+      kind: "item",
+      label: "キューの最後に追加",
+      onSelect: () => {
+        player.addToQueue(toQueue([track])[0]);
+        setNotice(`「${track.title}」をキューの最後に追加しました`);
+      },
+    });
+    add({ kind: "divider" });
 
     if (playlist !== null) {
       const i = playlist.track_ids.indexOf(track.id);
@@ -707,8 +732,8 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     }
 
     // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
-    if (!onServer) return entries;
-    if (entries.length > 0) add({ kind: "divider" });
+    if (!onServer) return done();
+    add({ kind: "divider" });
     if (baseUrl) {
       add(
         offline[track.id]
@@ -738,7 +763,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         void removeFromLibrary(track.id);
       },
     });
-    return entries;
+    return done();
   }
 
   const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;

@@ -39,3 +39,9 @@ export function withoutFromOrder(order: number[], removed: number): number[] {
 export function nextRepeat(r: Repeat): Repeat {
   return r === "off" ? "all" : r === "all" ? "one" : "off";
 }
+
+// 順番の pos の次に、新しい添字 added を差し込む（「次に再生」）。何も流れていない（pos < 0）なら先頭に置く。
+export function insertAfter(order: number[], pos: number, added: number): number[] {
+  const at = Math.max(0, Math.min(pos + 1, order.length));
+  return [...order.slice(0, at), added, ...order.slice(at)];
+}

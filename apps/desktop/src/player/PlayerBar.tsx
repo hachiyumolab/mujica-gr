@@ -1,11 +1,12 @@
 // 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
 // 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer, usePlayerTime } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
-import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
+import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
+import { QueuePanel } from "./QueuePanel";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -24,6 +25,8 @@ export function PlayerBar({ onReveal }: Props) {
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
   const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
+  const [queueOpen, setQueueOpen] = useState(false); // 再生キューの一覧を開いているか
+  const closeQueue = useCallback(() => setQueueOpen(false), []);
 
   const shownAt = dragAt ?? elapsed;
   const max = Math.max(duration, 0.1);
@@ -149,8 +152,18 @@ export function PlayerBar({ onReveal }: Props) {
         </div>
       </div>
 
-      {/* ===== 右：音量 ===== */}
+      {/* ===== 右：キューと音量 ===== */}
       <div className="pl-vol">
+        <button
+          type="button"
+          className={queueOpen ? "pl-btn pl-mode pl-queue-btn on" : "pl-btn pl-mode pl-queue-btn"}
+          onClick={() => setQueueOpen((v) => !v)}
+          aria-expanded={queueOpen}
+          aria-label="再生キュー"
+          title="再生キュー"
+        >
+          <QueueIcon />
+        </button>
         <button
           type="button"
           className="pl-btn pl-mute"
@@ -172,6 +185,7 @@ export function PlayerBar({ onReveal }: Props) {
           aria-label="音量"
         />
       </div>
+      {queueOpen && <QueuePanel onClose={closeQueue} />}
     </footer>
   );
 }

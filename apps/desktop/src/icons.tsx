@@ -197,3 +197,11 @@ export const RepeatIcon = (p: IconProps & { one?: boolean }) => {
     </Line>
   );
 };
+
+// 再生キュー（並んだ線と再生の印）
+export const QueueIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 6h11M4 11h11M4 16h7" />
+    <path d="M16 14.5v6l4.5-3z" />
+  </Line>
+);
