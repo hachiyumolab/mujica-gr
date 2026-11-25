@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import "./App.css";
 import { Library } from "./screens/Library";
@@ -163,8 +163,18 @@ function App() {
     }
   }
 
+  const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
+  const scrollPos = useRef<Partial<Record<NavKey, number>>>({}); // 画面ごとのスクロール位置
+
+  // 画面が変わったら、その画面で前に見ていた位置に戻す（初めての画面は一番上）
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = scrollPos.current[active] ?? 0;
+  }, [active]);
+
   // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）
   function go(key: NavKey) {
+    // 今の画面のスクロール位置を覚えておく（戻ったときに同じ位置から見られるように）
+    if (contentRef.current) scrollPos.current[active] = contentRef.current.scrollTop;
     setActive(key);
     setDrawerOpen(false);
     // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
@@ -282,10 +292,18 @@ function App() {
             </button>
           </div>
 
-          <div className="content">
-            {active === "library" && (
-              <Library reveal={reveal} onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />
-            )}
+          <div className="content" ref={contentRef}>
+            {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
+                選んでいたタブ・検索語もそのまま残るように）。ほかの画面は開いたときに作る */}
+            <div className="screen-keep" hidden={active !== "library"}>
+              <Library
+                active={active === "library"}
+                baseUrl={baseUrl}
+                reveal={reveal}
+                onOpenSettings={() => go("settings")}
+                onOpenQiDrive={() => go("qi")}
+              />
+            </div>
             {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
             {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
             {active === "settings" && <Settings />}

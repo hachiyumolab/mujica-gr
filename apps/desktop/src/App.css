@@ -468,6 +468,14 @@
 }
 
 /* ===== 画面共通 ===== */
+/* 残しておく画面の入れ物（隠れているときは hidden 属性で消える） */
+.screen-keep {
+  display: contents;
+}
+.screen-keep[hidden] {
+  display: none;
+}
+
 .screen {
   display: flex;
   flex-direction: column;

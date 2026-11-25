@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
-import { usePlayer } from "./PlayerContext";
+import { usePlayer, usePlayerTime } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
 
@@ -20,12 +20,13 @@ type Props = {
 
 export function PlayerBar({ onReveal }: Props) {
   const p = usePlayer();
+  const { elapsed, duration } = usePlayerTime();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
   const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
 
-  const shownAt = dragAt ?? p.elapsed;
-  const max = Math.max(p.duration, 0.1);
+  const shownAt = dragAt ?? elapsed;
+  const max = Math.max(duration, 0.1);
   const pct = Math.min(100, (shownAt / max) * 100);
 
   function commitSeek() {
@@ -142,9 +143,9 @@ export function PlayerBar({ onReveal }: Props) {
             onKeyUp={commitSeek}
             onBlur={commitSeek}
             aria-label="再生位置"
-            aria-valuetext={`${formatTime(shownAt)} / ${formatTime(p.duration)}`}
+            aria-valuetext={`${formatTime(shownAt)} / ${formatTime(duration)}`}
           />
-          <span className="pl-time">{formatTime(p.duration)}</span>
+          <span className="pl-time">{formatTime(duration)}</span>
         </div>
       </div>
 

@@ -2,7 +2,7 @@
 // 画面（ライブラリなど）の中に置くと、別の画面へ移ったときに一緒に消えて音が止まってしまうため、
 // App の一番外側に置き、どの画面からも usePlayer() で操作する。
 // 流す順番は「順番」（キューの添字の並び）で持ち、シャッフルのときはこれを並べ替える。
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
 import { nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
@@ -18,11 +18,15 @@ export type QueueItem = {
   src: () => string;
 };
 
+// 再生位置（1 秒に何度も変わる）。曲の一覧などが毎回描き直されないよう、ほかの情報とは別の入れ物で配る
+type PlayerTime = {
+  elapsed: number; // 再生位置（秒）
+  duration: number; // 曲の長さ（秒）。音声から分かればそちらを優先する
+};
+
 type Player = {
   current: QueueItem | null; // 今の曲（何も読み込んでいなければ null）
   isPlaying: boolean;
-  elapsed: number; // 再生位置（秒）
-  duration: number; // 曲の長さ（秒）。音声から分かればそちらを優先する
   volume: number; // 0〜1
   error: string | null;
   hasPrev: boolean;
@@ -43,6 +47,7 @@ type Player = {
 };
 
 const PlayerContext = createContext<Player | null>(null);
+const PlayerTimeContext = createContext<PlayerTime>({ elapsed: 0, duration: 0 });
 
 const VOLUME_KEY = "mujica.volume"; // 音量は端末ごとに覚えておく
 const MODE_KEY = "mujica.playMode"; // シャッフルとリピートも覚えておく
@@ -304,33 +309,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const value: Player = {
-    current,
-    isPlaying,
-    elapsed,
-    duration,
-    volume,
-    error,
-    hasPrev: pos >= 0,
-    hasNext,
-    shuffle: mode.shuffle,
-    repeat: mode.repeat,
-    playQueue,
-    setIdleQueue,
-    toggle,
-    next,
-    prev,
-    seek,
-    setVolume,
-    toggleShuffle,
-    cycleRepeat,
-    forget,
-    clearError: () => setError(null),
-  };
+  const clearError = useCallback(() => setError(null), []);
+
+  // 中身が変わったときだけ新しい値にする（変わっていないのに使う側が描き直されないように）
+  const value: Player = useMemo(
+    () => ({
+      current,
+      isPlaying,
+      volume,
+      error,
+      hasPrev: pos >= 0,
+      hasNext,
+      shuffle: mode.shuffle,
+      repeat: mode.repeat,
+      playQueue,
+      setIdleQueue,
+      toggle,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleShuffle,
+      cycleRepeat,
+      forget,
+      clearError,
+    }),
+    [current, isPlaying, volume, error, pos, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, forget, clearError],
+  );
+  const time: PlayerTime = useMemo(() => ({ elapsed, duration }), [elapsed, duration]);
 
   return (
     <PlayerContext.Provider value={value}>
-      {children}
+      <PlayerTimeContext.Provider value={time}>{children}</PlayerTimeContext.Provider>
       {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
       <audio
         ref={audioRef}
@@ -359,4 +369,9 @@ export function usePlayer(): Player {
   const player = useContext(PlayerContext);
   if (!player) throw new Error("usePlayer は PlayerProvider の中で使ってください");
   return player;
+}
+
+// 再生位置と曲の長さを読む（プレーヤーのシークバーなど、位置を見せる所だけで使う）
+export function usePlayerTime(): PlayerTime {
+  return useContext(PlayerTimeContext);
 }

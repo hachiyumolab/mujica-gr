@@ -20,7 +20,6 @@ import {
 } from "../qiDrive/client";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
-import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
@@ -62,6 +61,7 @@ import {
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
+const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
 
 // 表示する一覧。`pl:` の後ろはプレイリストの ID。
 type SourceKey = "songs" | "albums" | `pl:${string}`;
@@ -74,14 +74,15 @@ function formatTotal(sec: number): string {
 }
 
 type Props = {
+  active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
+  baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
   reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
 };
 
-export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
+export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const player = usePlayer();
-  const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先（設定画面で保存したもの）
   // 接続先が無ければ、端末の中だけのデモで動く
   const [mode, setMode] = useState<"server" | "device">("server"); // 参照先：Mujica のライブラリ／この端末のライブラリ
   const api: LibraryApi = useMemo(() => {
@@ -115,6 +116,8 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const [flashId, setFlashId] = useState<string | null>(null); // 場所を見せた曲（少しのあいだ光らせる）
   const pendingReveal = useRef<string | null>(null); // 一覧を切り替えてから見せる曲
   const searchRef = useRef<HTMLInputElement>(null);
+  const [rowLimit, setRowLimit] = useState(ROW_STEP); // 曲の表で描く行数
+  const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
   useEffect(() => {
@@ -264,37 +267,63 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
   function scrollToRow(id: string): boolean {
     const row = document.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(id)}"]`);
     if (!row) return false;
-    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    // 近ければなめらかに、遠ければ（画面 2 つ分より先なら）一気に動かす（長い距離のなめらかなスクロールは待たされるため）
+    const far = Math.abs(row.getBoundingClientRect().top - window.innerHeight / 2) > window.innerHeight * 2;
+    row.scrollIntoView({ block: "center", behavior: far ? "auto" : "smooth" });
     setFlashId(id);
     window.setTimeout(() => setFlashId((f) => (f === id ? null : f)), 1600);
     return true;
   }
 
+  // 一覧の種類・検索・並べ替えが変わったら、描く行数を最初に戻す
+  // （曲の情報を読み直したときなどには戻さない。戻すとスクロールの位置が飛んでしまうため）
+  useEffect(() => {
+    setRowLimit(ROW_STEP);
+  }, [source, search, sort, albumKey, mode]);
+
+  // 表の下端の目印が見えてきたら（少し手前から）、続きの行を描く
+  useEffect(() => {
+    const target = moreRef.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setRowLimit((n) => n + ROW_STEP);
+      },
+      { root: target.closest(".content"), rootMargin: "800px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [rowLimit, shown.length]);
+
   // プレーヤーの曲名が押されたら、その曲を見せる。今の一覧に無ければ、検索を消して「曲」の一覧で探す
   useEffect(() => {
     if (!reveal) return;
-    if (shown.some((t) => t.id === reveal.id) && !showGrid) {
-      scrollToRow(reveal.id);
-      return;
-    }
     pendingReveal.current = reveal.id;
+    if (shown.some((t) => t.id === reveal.id) && !showGrid) return;
     setQuery("");
     setSearch("");
     setSource("songs");
     // 合図（reveal）が変わったときだけ動かす。一覧が変わるたびには動かさない
   }, [reveal]);
 
-  // 一覧を切り替えたあと、探していた曲が表に出たらスクロールする
+  // 探していた曲が表に出たら、その行まで描いてからスクロールする
   useEffect(() => {
     const id = pendingReveal.current;
-    if (id === null || showGrid || !shown.some((t) => t.id === id)) return;
+    if (id === null || showGrid) return;
+    const at = shown.findIndex((t) => t.id === id);
+    if (at < 0) return;
+    if (at >= rowLimit) {
+      setRowLimit(at + ROW_STEP);
+      return;
+    }
     pendingReveal.current = null;
     // 表が描かれてから動かす
     window.requestAnimationFrame(() => scrollToRow(id));
-  }, [shown, showGrid]);
+  }, [reveal, shown, showGrid, rowLimit]);
 
-  // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ
+  // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
@@ -306,7 +335,7 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
 
   // ===== プレイリスト =====
 
@@ -629,6 +658,11 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
     setConfirmRemove(false);
   }, []);
 
+  // 別の画面に移ったら、開いていたメニューを閉じる（戻ったときに古い位置に残らないように）
+  useEffect(() => {
+    if (!active) closeMenu();
+  }, [active, closeMenu]);
+
   // 「…」ボタンや右クリックで、その曲のメニューを開く
   function openMenu(e: MouseEvent, id: string) {
     e.preventDefault();
@@ -842,6 +876,9 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
         <div className="banner danger" role="alert">
           <WarningIcon />
           <span>{error}</span>
+          <button type="button" className="link" disabled={loading} onClick={() => setReloadKey((k) => k + 1)}>
+            もう一度読み込む
+          </button>
         </div>
       )}
 
@@ -1067,7 +1104,7 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((t, i) => {
+              {shown.slice(0, rowLimit).map((t, i) => {
                 const playing = player.current?.id === t.id;
                 return (
                   <tr
@@ -1137,6 +1174,12 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
                   </tr>
                 );
               })}
+              {/* まだ描いていない行があるときの目印（見えてきたら続きを描く） */}
+              {rowLimit < shown.length && (
+                <tr ref={moreRef} className="lib-more" aria-hidden="true">
+                  <td colSpan={album === null ? 7 : 6} />
+                </tr>
+              )}
             </tbody>
           </table>
         )
