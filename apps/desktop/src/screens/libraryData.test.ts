@@ -35,6 +35,7 @@ const track = (id: string): Track => ({
   hasCover: false,
   sourcePath: `${id}.flac`,
   format: "Flac",
+  contentHash: null,
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -156,6 +157,7 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     hasCover: false,
     sourcePath: "音楽/夏/海.flac",
     format: "Flac",
+    contentHash: null,
   });
 });
 

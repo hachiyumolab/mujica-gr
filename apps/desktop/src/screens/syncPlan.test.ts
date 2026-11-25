@@ -1,7 +1,7 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { albumKeyOf, planSync, uploadFolders } from "./syncPlan.ts";
+import { albumKeyOf, planSync, uploadFolders, uploadMark } from "./syncPlan.ts";
 
 test("比べる：端末だけ・サーバーだけ・両方に分ける", () => {
   const plan = planSync(["a", "b", "c"], ["b", "c", "d"]);
@@ -42,4 +42,15 @@ test("送り先：アルバムごとに、サーバーのそのアルバムの�
 test("同じアルバムの判定：アーティストが違っても、アルバムアーティストが同じなら同じ", () => {
   assert.equal(albumKeyOf("青い波", "客演", "夏"), albumKeyOf("青い波", "別の客演", "夏"));
   assert.notEqual(albumKeyOf("青い波", null, "夏"), albumKeyOf("青い波", null, "冬"));
+});
+
+test("未アップロードの印：サーバーに同じハッシュが無ければ pending、あれば done", () => {
+  const server = new Set(["a", "b"]);
+  assert.equal(uploadMark("a", server), "done");
+  assert.equal(uploadMark("x", server), "pending");
+});
+
+test("未アップロードの印：サーバーの一覧が無い・ハッシュが分からないときは印を付けない（null）", () => {
+  assert.equal(uploadMark("a", null), null);
+  assert.equal(uploadMark(null, new Set(["a"])), null);
 });

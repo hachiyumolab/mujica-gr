@@ -39,6 +39,8 @@ export type ApiTrack = {
   source_missing?: boolean;
   // ジャケット（カバー画像）が保存されているか
   has_cover?: boolean;
+  // 音声の内容のハッシュ（SHA-256）。同じ内容の曲を見分けるのに使う。まだ計算していなければ null
+  content_hash?: string | null;
 };
 
 // 移動先の候補（同じファイル名の項目）。
