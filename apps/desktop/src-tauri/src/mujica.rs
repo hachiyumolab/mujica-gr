@@ -102,9 +102,46 @@ pub async fn list_playlists(base: &str) -> Result<Value, String> {
 
 /// 同期の一覧（`GET /api/v1/sync/manifest`）。サーバーの曲（内容のハッシュつき）とプレイリストをまとめて返す。
 pub async fn sync_manifest(base: &str) -> Result<Value, String> {
-    let url = build_url(base, "/api/v1/sync/manifest", &[])?;
-    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
-    read_json(response).await
+    // サーバーはページ単位で返すので、next_after が無くなるまで続けて読み、一つにまとめる
+    let http = client(SHORT_TIMEOUT)?;
+    let mut pages: Vec<Value> = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let mut query: Vec<(&str, &str)> = vec![("limit", "1000")];
+        if let Some(cursor) = after.as_deref() {
+            query.push(("after", cursor));
+        }
+        let url = build_url(base, "/api/v1/sync/manifest", &query)?;
+        let response = http.get(url).send().await.map_err(transport_error)?;
+        let page = read_json(response).await?;
+        after = page
+            .get("next_after")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        pages.push(page);
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(merge_manifest_pages(&pages))
+}
+
+/// ページごとの同期の一覧を一つにまとめる。曲は順に連結し、プレイリストは最初のページのものを使う
+/// （サーバーはプレイリストを最初のページにだけ入れるため）。
+pub fn merge_manifest_pages(pages: &[Value]) -> Value {
+    let mut tracks: Vec<Value> = Vec::new();
+    let mut playlists = Value::Array(Vec::new());
+    for (index, page) in pages.iter().enumerate() {
+        if let Some(items) = page.get("tracks").and_then(Value::as_array) {
+            tracks.extend(items.iter().cloned());
+        }
+        if index == 0 {
+            if let Some(lists) = page.get("playlists") {
+                playlists = lists.clone();
+            }
+        }
+    }
+    serde_json::json!({ "tracks": tracks, "playlists": playlists })
 }
 
 /// 取り込みジョブの操作名を確かめる。使えるのは 3 つだけ（経路に入るので、それ以外は拒否する）。
@@ -398,6 +435,21 @@ mod tests {
         assert!(build_url("ftp://example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("example.test", "/api/v1/health", &[]).is_err());
         assert!(build_url("", "/api/v1/health", &[]).is_err());
+    }
+
+    #[test]
+    fn manifest_pages_are_joined_and_playlists_come_from_the_first_page() {
+        let first = json!({"tracks": [{"id": "a"}, {"id": "b"}], "playlists": [{"id": "pl"}], "next_after": "b"});
+        let second = json!({"tracks": [{"id": "c"}], "playlists": [], "next_after": null});
+        let merged = merge_manifest_pages(&[first, second]);
+        let ids: Vec<&str> = merged["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, vec!["a", "b", "c"]);
+        assert_eq!(merged["playlists"][0]["id"], "pl");
     }
 
     #[test]
