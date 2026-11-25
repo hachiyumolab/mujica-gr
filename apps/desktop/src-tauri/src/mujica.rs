@@ -100,6 +100,13 @@ pub async fn list_playlists(base: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// 同期の一覧（`GET /api/v1/sync/manifest`）。サーバーの曲（内容のハッシュつき）とプレイリストをまとめて返す。
+pub async fn sync_manifest(base: &str) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/sync/manifest", &[])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 取り込みジョブの操作名を確かめる。使えるのは 3 つだけ（経路に入るので、それ以外は拒否する）。
 fn checked_import_action(action: &str) -> Result<&str, String> {
     match action {

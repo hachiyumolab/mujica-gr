@@ -11,9 +11,12 @@ import {
   offlineFiles,
   type Playlist,
   type RelinkCandidates,
+  fetchSyncManifest,
   importLocalFiles,
+  listLocalTracks,
   uploadFile,
 } from "../qiDrive/client";
+import { planSync } from "./syncPlan";
 import { formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -278,6 +281,27 @@ export function Library() {
       setNotice("端末の保存を消しました");
     } catch (e) {
       setNotice(`消せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 端末のライブラリとサーバーの曲を、内容のハッシュで比べ、件数を表示する（送ることは次の段階）
+  async function compareWithServer() {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const [local, manifest] = await Promise.all([listLocalTracks(""), fetchSyncManifest(baseUrl)]);
+      const plan = planSync(
+        local.map((t) => t.content_hash),
+        manifest.tracks.map((t) => t.content_hash),
+      );
+      setNotice(
+        `端末だけ ${plan.onlyDevice.length} 件（サーバーに送れます）・サーバーだけ ${plan.onlyServer.length} 件・両方 ${plan.shared.length} 件`,
+      );
+    } catch (e) {
+      setNotice(`比べられませんでした：${String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -793,6 +817,9 @@ export function Library() {
           <div className="lib-actions">
             <button type="button" className="lib-create-btn" disabled={busy} onClick={importToDevice}>
               端末の音声を取り込む
+            </button>
+            <button type="button" className="lib-create-btn" disabled={busy || !baseUrl} onClick={compareWithServer}>
+              サーバーと比べる
             </button>
           </div>
         )}

@@ -168,6 +168,12 @@ async fn mujica_list_playlists(base_url: String) -> Result<serde_json::Value, St
     mujica::list_playlists(&base_url).await
 }
 
+// サーバーの同期の一覧（曲の内容のハッシュ・プレイリスト）。端末との比べ合わせに使う
+#[tauri::command]
+async fn mujica_sync_manifest(base_url: String) -> Result<serde_json::Value, String> {
+    mujica::sync_manifest(&base_url).await
+}
+
 // プレイリストを作る（Mujica API 経由）
 #[tauri::command]
 async fn mujica_create_playlist(base_url: String, name: String) -> Result<serde_json::Value, String> {
@@ -286,6 +292,7 @@ pub fn run() {
             mujica_list_folder,
             mujica_list_tracks,
             mujica_list_playlists,
+            mujica_sync_manifest,
             mujica_create_playlist,
             mujica_set_playlist_tracks,
             mujica_rename_playlist,
