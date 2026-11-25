@@ -54,8 +54,8 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
       : where === "demo"
         ? "デモの曲（実際の音声はなく、無音を流します）"
         : offline
-        ? "端末に保存済み（通信がなくても聴けます）"
-        : "サーバーから再生";
+          ? "端末に保存済み（通信がなくても聴けます）"
+          : "サーバーから再生";
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
