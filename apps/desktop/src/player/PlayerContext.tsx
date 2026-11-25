@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { nextIndex, prevIndex } from "../screens/playback";
+import { useMediaSession } from "./useMediaSession";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -205,6 +206,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const duration = mediaDuration > 0 ? mediaDuration : (current?.durationSec ?? 0);
+  const hasNext = index >= 0 && index + 1 < queueLength;
+
+  // OS のメディア操作（⏯ キーやコントロールセンター）からも操作できるようにする
+  useMediaSession({
+    audio: audioRef,
+    current,
+    playing: isPlaying,
+    hasNext,
+    handlers: {
+      play: () => {
+        if (indexRef.current >= 0) audioRef.current?.play().catch(() => setError("再生できませんでした。"));
+      },
+      pause: () => audioRef.current?.pause(),
+      stop: () => {
+        audioRef.current?.pause();
+        seek(0);
+      },
+      next,
+      prev,
+      seek,
+    },
+  });
 
   const value: Player = {
     current,
@@ -214,7 +237,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     volume,
     error,
     hasPrev: index >= 0,
-    hasNext: index >= 0 && index + 1 < queueLength,
+    hasNext,
     playQueue,
     setIdleQueue,
     toggle,
