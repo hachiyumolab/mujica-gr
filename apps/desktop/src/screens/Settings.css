@@ -2,6 +2,7 @@
 
 .settings {
   max-width: 720px;
+  gap: var(--space-4);
 }
 .set-card {
   display: flex;
@@ -74,4 +75,65 @@
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
   font-size: var(--text-sm);
+}
+
+/* テーマの切り替えは、中身の幅だけにする（カードいっぱいに伸ばさない） */
+.set-card .seg {
+  align-self: flex-start;
+}
+
+/* キーボード操作の一覧 */
+.set-keys {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.set-key-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.set-key-row:first-child {
+  border-top: 0;
+}
+.set-key-row dt {
+  display: flex;
+  gap: var(--space-1);
+  width: 140px;
+  flex: none;
+}
+.set-key-row dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+kbd {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* このアプリについて（1 行の小さなカード） */
+.set-about {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+}
+.set-about-name {
+  font-weight: 700;
+}
+.set-about-ver {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }

@@ -65,18 +65,23 @@ const TITLES: Record<NavKey, string> = {
 };
 
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
-const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（選んでいなければ OS の設定に従う）
+const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
 
-// 最初のテーマ：自分で選んだものがあればそれ、無ければ OS の設定
-function loadTheme(): "light" | "dark" {
+// テーマの選び方：OS に合わせる／いつもライト／いつもダーク
+export type ThemePref = "system" | "light" | "dark";
+
+// 保存したテーマの選び方を読む。無ければ（読めなければ）OS に合わせる
+function loadThemePref(): ThemePref {
   try {
     const saved = window.localStorage.getItem(THEME_KEY);
     if (saved === "light" || saved === "dark") return saved;
   } catch {
     // 読めない環境では OS の設定に従う
   }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "system";
 }
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 // 接続先の URL から、表示用にホスト名（とポート）だけを取り出す。読めなければそのまま返す。
 function hostOf(url: string): string {
@@ -94,7 +99,9 @@ function App() {
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
-  const [theme, setTheme] = useState<"light" | "dark">(loadTheme);
+  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
+  const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
+  const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
   // 接続先は設定画面で変わるので、画面を移るたびに読み直す（描画のたびに読むだけで足りる）
   const baseUrl = loadBaseUrl();
   // サーバーにつながるか（サイドバーの下端の丸の色に使う）
@@ -152,15 +159,28 @@ function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  // ライト／ダークを切り替え、次に開いたときのために覚えておく
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
+  // OS のライト／ダークが変わったら追いかける（「OS に合わせる」のとき）
+  useEffect(() => {
+    const mq = window.matchMedia(DARK_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // テーマの選び方を変え、次に開いたときのために覚えておく（「OS に合わせる」は記録を消す）
+  function chooseTheme(pref: ThemePref) {
+    setThemePref(pref);
     try {
-      window.localStorage.setItem(THEME_KEY, next);
+      if (pref === "system") window.localStorage.removeItem(THEME_KEY);
+      else window.localStorage.setItem(THEME_KEY, pref);
     } catch {
       // 保存できない環境では、この回だけの切り替えにする
     }
+  }
+
+  // 上部のボタン：今見えているテーマの反対にする
+  function toggleTheme() {
+    chooseTheme(theme === "dark" ? "light" : "dark");
   }
 
   const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
@@ -306,7 +326,7 @@ function App() {
             </div>
             {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
             {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
-            {active === "settings" && <Settings />}
+            {active === "settings" && <Settings themePref={themePref} onChooseTheme={chooseTheme} />}
           </div>
 
           {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}

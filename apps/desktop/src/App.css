@@ -601,6 +601,36 @@
   color: var(--danger);
 }
 
+/* いくつかから 1 つを選ぶ切り替え（セグメント。ライブラリの参照先・設定のテーマなど） */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.seg button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: var(--text);
+}
+.seg button.on {
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
 /* 文字だけのボタン（リンクと同じ見た目） */
 .link {
   padding: 0;
