@@ -126,6 +126,25 @@ async fn local_import_from_server(
     .map_err(|e| format!("取り込みが中断されました: {e}"))?
 }
 
+// サーバーの同じプレイリストに合わせる（名前・曲・日時を書き換え、サーバーの ID とつなぐ）
+#[tauri::command]
+async fn local_set_playlist_sync(
+    app: tauri::AppHandle,
+    id: String,
+    remote_id: String,
+    name: String,
+    track_ids: Vec<String>,
+    updated_at: String,
+) -> Result<(), String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = local::open(&db)?;
+        local::set_playlist_from_sync(&connection, &id, &remote_id, &name, &track_ids, &updated_at)
+    })
+    .await
+    .map_err(|e| format!("プレイリストの同期が中断されました: {e}"))?
+}
+
 #[tauri::command]
 async fn local_set_playlist_tracks(
     app: tauri::AppHandle,
@@ -350,6 +369,7 @@ pub fn run() {
             local_create_playlist,
             local_set_playlist_tracks,
             local_import_from_server,
+            local_set_playlist_sync,
             mujica_upload_file,
             mujica_register_track
         ])

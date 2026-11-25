@@ -1,7 +1,7 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { albumKeyOf, planPlaylists, planSync, uploadFolders } from "./syncPlan.ts";
+import { albumKeyOf, planPlaylistSync, planPlaylists, planSync, uploadFolders, type LocalPl, type RemotePl } from "./syncPlan.ts";
 
 test("比べる：端末だけ・サーバーだけ・両方に分ける", () => {
   const plan = planSync(["a", "b", "c"], ["b", "c", "d"]);
@@ -76,4 +76,75 @@ test("プレイリストの振り分け：同じ名前が一方で重なれば�
     new Set(),
   );
   assert.deepEqual(plan.toServer, [{ name: "朝", hashes: [], skipped: 1 }]);
+});
+
+const local = (over: Partial<LocalPl>): LocalPl => ({ id: "L", remoteId: null, name: "朝", updatedAt: "2026-01-01 00:00:00", hashes: [], ...over });
+const remote = (over: Partial<RemotePl>): RemotePl => ({ id: "R", name: "朝", updatedAt: "2026-01-01 00:00:00", hashes: [], ...over });
+const all = new Set(["a", "b", "c"]);
+
+test("同期：名前を変えても、つながっているものは同じプレイリストとして扱い、作り直さない", () => {
+  const actions = planPlaylistSync(
+    [local({ id: "L1", remoteId: "R1", name: "夜", updatedAt: "2026-01-05 00:00:00", hashes: ["a"] })],
+    [remote({ id: "R1", name: "朝", updatedAt: "2026-01-01 00:00:00", hashes: ["a"] })],
+    all,
+    all,
+  );
+  assert.equal(actions.length, 1, "作り直さない（重複しない）");
+  assert.equal(actions[0].kind, "pushToServer");
+});
+
+test("同期：サーバーで名前を変えたものは、端末の側を更新する（新しいほうを採用）", () => {
+  const actions = planPlaylistSync(
+    [local({ id: "L1", remoteId: "R1", name: "朝", updatedAt: "2026-01-01 00:00:00", hashes: ["a"] })],
+    [remote({ id: "R1", name: "晩", updatedAt: "2026-01-09 00:00:00", hashes: ["a", "b"] })],
+    all,
+    all,
+  );
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].kind, "pullToDevice");
+  assert.deepEqual(actions[0].hashes, ["a", "b"]);
+});
+
+test("同期：初回は名前で対応づける（同じ名前は一つにまとめる）", () => {
+  const actions = planPlaylistSync(
+    [local({ id: "L1", name: "朝", hashes: ["a"] })],
+    [remote({ id: "R1", name: "朝", hashes: ["a"] })],
+    all,
+    all,
+  );
+  assert.equal(actions.length, 1, "重複しない");
+  assert.equal(actions[0].kind, "pullToDevice", "内容が同じなら、つなぐだけ");
+});
+
+test("同期：どちらにも対応しないものは、相手に作る（相手にない曲は入れない）", () => {
+  const actions = planPlaylistSync(
+    [local({ id: "L1", name: "新", hashes: ["a", "z"] })],
+    [remote({ id: "R2", name: "別", hashes: ["b", "y"] })],
+    all,
+    all,
+  );
+  assert.deepEqual(
+    actions.map((a) => a.kind).sort(),
+    ["createOnDevice", "createOnServer"],
+  );
+  const toServer = actions.find((a) => a.kind === "createOnServer");
+  assert.deepEqual(toServer && toServer.hashes, ["a"]);
+  assert.equal(toServer && toServer.skipped, 1);
+});
+
+test("同期：内容が違えば、更新日時が新しいほうを採用する（同時刻は端末）", () => {
+  const newerLocal = planPlaylistSync(
+    [local({ id: "L1", remoteId: "R1", updatedAt: "2026-02-01 00:00:00", hashes: ["a"] })],
+    [remote({ id: "R1", updatedAt: "2026-01-01 00:00:00", hashes: ["b"] })],
+    all,
+    all,
+  );
+  assert.equal(newerLocal[0].kind, "pushToServer");
+  const tie = planPlaylistSync(
+    [local({ id: "L1", remoteId: "R1", updatedAt: "2026-01-01 00:00:00", hashes: ["a"] })],
+    [remote({ id: "R1", updatedAt: "2026-01-01 00:00:00", hashes: ["b"] })],
+    all,
+    all,
+  );
+  assert.equal(tie[0].kind, "pushToServer");
 });

@@ -1,15 +1,17 @@
 // 端末のプレイリストとサーバーのプレイリストを合わせる。
-// 片方にだけある名前は、もう一方に作る（相手にある曲だけ入れる）。同じ名前は統合せず、どちらも変えない。
+// つながっているもの（ID で対応づけたもの）は、名前を変えても同じプレイリストとして扱い、重複を作らない。
+// 初回だけ名前で対応づける。内容が違えば、更新日時が新しいほうを採用する（古い版は端末に残る）。
 import {
   createLocalPlaylist,
   createPlaylist,
   fetchSyncManifest,
   listLocalPlaylists,
   listLocalTracks,
-  setLocalPlaylistTracks,
+  renamePlaylist,
+  setLocalPlaylistSync,
   setPlaylistTracks,
 } from "../qiDrive/client";
-import { planPlaylists } from "./syncPlan";
+import { planPlaylistSync, type LocalPl, type RemotePl } from "./syncPlan";
 
 // 同期の結果の文を返す。
 export async function syncPlaylists(baseUrl: string): Promise<string> {
@@ -27,49 +29,110 @@ export async function syncPlaylists(baseUrl: string): Promise<string> {
     if (!idByHash.has(track.content_hash)) idByHash.set(track.content_hash, track.id);
   }
 
-  const plan = planPlaylists(
-    localLists.map((p) => ({ name: p.name, hashes: p.track_ids })),
-    manifest.playlists.map((p) => ({
-      name: p.name,
-      hashes: p.track_ids.flatMap((id) => {
-        const hash = hashById.get(id);
-        return hash ? [hash] : [];
-      }),
-    })),
+  const locals: LocalPl[] = localLists.map((p) => ({
+    id: p.id,
+    remoteId: p.remote_id,
+    name: p.name,
+    updatedAt: p.updated_at,
+    hashes: p.track_ids,
+  }));
+  const remotes: RemotePl[] = manifest.playlists.map((p) => ({
+    id: p.id,
+    name: p.name,
+    updatedAt: p.updated_at,
+    hashes: p.track_ids.flatMap((id) => {
+      const hash = hashById.get(id);
+      return hash ? [hash] : [];
+    }),
+  }));
+  const actions = planPlaylistSync(
+    locals,
+    remotes,
     new Set(localTracks.map((t) => t.id)),
     new Set(idByHash.keys()),
   );
 
-  let madeOnServer = 0;
-  let madeOnDevice = 0;
+  let createdOnServer = 0;
+  let createdOnDevice = 0;
+  let pushed = 0;
+  let pulled = 0;
   let failed = 0;
-  for (const list of plan.toServer) {
+  let skipped = 0;
+  for (const action of actions) {
+    skipped += action.skipped;
     try {
-      const created = await createPlaylist(baseUrl, list.name);
-      const ids = list.hashes.flatMap((h) => {
-        const id = idByHash.get(h);
-        return id ? [id] : [];
-      });
-      if (ids.length > 0) await setPlaylistTracks(baseUrl, created.id, ids);
-      madeOnServer += 1;
-    } catch {
-      failed += 1;
-    }
-  }
-  for (const list of plan.toDevice) {
-    try {
-      const created = await createLocalPlaylist(list.name);
-      if (list.hashes.length > 0) await setLocalPlaylistTracks(created.id, list.hashes);
-      madeOnDevice += 1;
+      switch (action.kind) {
+        case "createOnServer": {
+          // 端末の全部の曲は、そのまま残す（サーバーにない曲は端末だけに残る）
+          const created = await createPlaylist(baseUrl, action.local.name);
+          const ids = action.hashes.flatMap((h) => {
+            const id = idByHash.get(h);
+            return id ? [id] : [];
+          });
+          const saved = ids.length > 0 ? await setPlaylistTracks(baseUrl, created.id, ids) : created;
+          await setLocalPlaylistSync(
+            action.local.id,
+            saved.id,
+            action.local.name,
+            action.local.hashes,
+            saved.updated_at,
+          );
+          createdOnServer += 1;
+          break;
+        }
+        case "createOnDevice": {
+          const created = await createLocalPlaylist(action.remote.name);
+          await setLocalPlaylistSync(
+            created.id,
+            action.remote.id,
+            action.remote.name,
+            action.hashes,
+            action.remote.updatedAt,
+          );
+          createdOnDevice += 1;
+          break;
+        }
+        case "pushToServer": {
+          // 名前が違えば、サーバーの名前を端末に合わせる。曲は、サーバーにある曲だけを送る
+          let saved = { id: action.remote.id, updated_at: action.remote.updatedAt };
+          if (action.local.name !== action.remote.name) {
+            saved = await renamePlaylist(baseUrl, action.remote.id, action.local.name);
+          }
+          const ids = action.hashes.flatMap((h) => {
+            const id = idByHash.get(h);
+            return id ? [id] : [];
+          });
+          if (ids.length > 0) saved = await setPlaylistTracks(baseUrl, action.remote.id, ids);
+          await setLocalPlaylistSync(
+            action.local.id,
+            action.remote.id,
+            action.local.name,
+            action.local.hashes,
+            saved.updated_at,
+          );
+          pushed += 1;
+          break;
+        }
+        case "pullToDevice": {
+          // サーバーの版で、端末の名前と曲を置き換える（書き換える前の版は端末に残る）
+          await setLocalPlaylistSync(
+            action.local.id,
+            action.remote.id,
+            action.remote.name,
+            action.hashes,
+            action.remote.updatedAt,
+          );
+          pulled += 1;
+          break;
+        }
+      }
     } catch {
       failed += 1;
     }
   }
 
-  const skipped = [...plan.toServer, ...plan.toDevice].reduce((n, list) => n + list.skipped, 0);
-  let message = `サーバーへ ${madeOnServer} 件、端末へ ${madeOnDevice} 件のプレイリストを作りました`;
+  let message = `サーバーへ ${createdOnServer} 件作成・${pushed} 件更新、端末へ ${createdOnDevice} 件作成・${pulled} 件更新しました`;
   if (failed > 0) message += `（${failed} 件は失敗）`;
   if (skipped > 0) message += `。相手にない曲 ${skipped} 曲は入れていません`;
-  if (plan.sameName.length > 0) message += `。同じ名前の ${plan.sameName.length} 件は統合せず、そのまま残しました`;
   return `${message}。`;
 }
