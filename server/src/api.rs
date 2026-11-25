@@ -47,6 +47,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
         .route("/api/v1/library/upload", put(crate::uploads::upload_track))
         .route("/api/v1/library/tracks/by-hash", get(tracks_by_hash))
+        .route("/api/v1/library/maintenance/hashes", post(backfill_hashes))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .route(
@@ -491,6 +492,47 @@ pub(crate) fn hex_digest(hasher: sha2::Sha256) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+#[derive(Deserialize)]
+struct BackfillQuery {
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+#[derive(Serialize)]
+struct BackfillReport {
+    processed: u32,
+    updated: u32,
+    failed: u32,
+}
+
+// ハッシュがまだ無い曲を少しずつ読み直し、ハッシュを付ける（メンテナンス用）。
+// 1 回で最大 limit 件（1〜200、既定 50）。残りがあるかは、応答の processed が limit と同じかで判断する。
+async fn backfill_hashes(
+    State(state): State<AppState>,
+    Query(query): Query<BackfillQuery>,
+) -> Result<Json<BackfillReport>, ApiError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let path = state.database_path.clone();
+    let targets = tokio::task::spawn_blocking(move || database::tracks_without_hash(&path, limit))
+        .await
+        .map_err(|e| ApiError::internal(format!("ハッシュ後付けが中断されました: {e}")))??;
+
+    let mut report = BackfillReport {
+        processed: 0,
+        updated: 0,
+        failed: 0,
+    };
+    for (id, source_path) in targets {
+        report.processed += 1;
+        // 再スキャンと同じ読み方で、タグと内容のハッシュを更新する
+        match import_source_path(state.clone(), source_path.clone(), Some((id, source_path))).await {
+            Ok(track) if track.content_hash.is_some() => report.updated += 1,
+            _ => report.failed += 1,
+        }
+    }
+    Ok(Json(report))
 }
 
 #[derive(Deserialize)]
