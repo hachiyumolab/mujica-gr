@@ -687,9 +687,13 @@
   }
 }
 
-/* ===== プレイリストのドラッグでの並べ替え ===== */
-.lib-table tbody tr.can-drag {
-  cursor: grab;
+/* ===== ドラッグ（プレイリストへの追加・並べ替え） ===== */
+/* 曲を落とせるプレイリストのタブ */
+.lib-tab.drop-target {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-bottom-color: var(--accent);
 }
 .lib-table tbody tr.dragging td {
   opacity: 0.4;

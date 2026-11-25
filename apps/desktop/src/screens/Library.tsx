@@ -121,6 +121,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // プレイリストの行をドラッグで並べ替えているとき：動かしている曲と、落とす先（その曲の前か後ろ）
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
   const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
@@ -394,17 +395,36 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     void saveTracks(playlist, next, "並べ替えました");
   }
 
-  // ===== ドラッグでの並べ替え（プレイリストを見ているときだけ） =====
-  const draggable = playlist !== null && !busy;
+  // ===== ドラッグ =====
+  // 曲の行はどの一覧でもドラッグできる。プレイリストのタブに落とすと、そのプレイリストに追加する。
+  // プレイリストを見ているときは、行の間に落とすと並べ替える。
+  const draggable = !busy;
 
   function endDrag() {
     setDragId(null);
     setDropAt(null);
+    setDropTab(null);
   }
 
-  // 行の上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
+  // プレイリストのタブに入ったとき・上を動いているあいだ（今見ているプレイリスト自身には落とせない）
+  // 入ったときにも「落としてよい」と返す（すばやく落とすと、上を動く出来事が起きないまま離されるため）
+  function dragOverTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
+    if (dragId === null || p.id === playlist?.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (dropTab !== p.id) setDropTab(p.id);
+  }
+
+  // プレイリストのタブに落としたら、その曲を追加する
+  function dropOnTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
+    e.preventDefault();
+    if (dragId !== null && p.id !== playlist?.id) addTo(p, dragId);
+    endDrag();
+  }
+
+  // 行に入ったとき・上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
   function dragOverRow(e: DragEvent<HTMLTableRowElement>, id: string) {
-    if (dragId === null) return;
+    if (dragId === null || playlist === null) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const r = e.currentTarget.getBoundingClientRect();
@@ -864,7 +884,16 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         {playlists.map((p) => {
           const key: SourceKey = `pl:${p.id}`;
           return (
-            <button key={p.id} type="button" className={source === key ? "lib-tab on" : "lib-tab"} onClick={() => setSource(key)}>
+            <button
+              key={p.id}
+              type="button"
+              className={["lib-tab", source === key && "on", dropTab === p.id && "drop-target"].filter(Boolean).join(" ")}
+              onClick={() => setSource(key)}
+              onDragEnter={(e) => dragOverTab(e, p)}
+              onDragOver={(e) => dragOverTab(e, p)}
+              onDragLeave={() => setDropTab((t) => (t === p.id ? null : t))}
+              onDrop={(e) => dropOnTab(e, p)}
+            >
               {p.name}
             </button>
           );
@@ -1174,7 +1203,6 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                       menu?.id === t.id && "menu-open",
                       t.missing && "missing",
                       flashId === t.id && "flash",
-                      draggable && "can-drag",
                       dragId === t.id && "dragging",
                       dropAt?.id === t.id && (dropAt.after ? "drop-after" : "drop-before"),
                     ]
@@ -1185,6 +1213,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", t.title);
                     }}
+                    onDragEnter={(e) => dragOverRow(e, t.id)}
                     onDragOver={(e) => dragOverRow(e, t.id)}
                     onDrop={dropOnRow}
                     onDragEnd={endDrag}

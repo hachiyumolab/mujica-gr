@@ -159,11 +159,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
+  // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
     if (posRef.current < 0) {
-      if (idleRef.current.length > 0) playQueue(idleRef.current, 0);
+      const n = idleRef.current.length;
+      if (n > 0) playQueue(idleRef.current, modeRef.current.shuffle ? Math.floor(Math.random() * n) : 0);
       return;
     }
     if (audio.paused) {
