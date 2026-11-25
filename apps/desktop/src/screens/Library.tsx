@@ -14,6 +14,7 @@ import {
   type Playlist,
   type RelinkCandidates,
   fetchSyncManifest,
+  importFromServer,
   importLocalFiles,
   listLocalTracks,
   uploadFile,
@@ -706,6 +707,42 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
 
   // ===== 端末とサーバーのやりとり =====
 
+  // サーバーにだけある曲を、端末に取り込む。内容のハッシュで比べ、足りない曲だけを取り込む。
+  async function receiveServerOnly() {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const [local, manifest] = await Promise.all([listLocalTracks(""), fetchSyncManifest(baseUrl)]);
+      const plan = planSync(
+        local.map((t) => t.content_hash),
+        manifest.tracks.map((t) => t.content_hash),
+      );
+      const wanted = new Set(plan.onlyServer);
+      // 同じ内容は一度だけ取り込む
+      const targets = manifest.tracks
+        .filter((t): t is typeof t & { content_hash: string } => t.content_hash !== null && wanted.has(t.content_hash))
+        .filter((t, i, all) => all.findIndex((x) => x.content_hash === t.content_hash) === i);
+      let got = 0;
+      let failed = 0;
+      for (const [i, track] of targets.entries()) {
+        setNotice(`取り込んでいます（${i + 1} / ${targets.length}）…`);
+        try {
+          await importFromServer(baseUrl, track.id, track.content_hash);
+          got += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      setNotice(`${got} 件を端末に取り込みました${failed > 0 ? `（${failed} 件は失敗）` : ""}。`);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setNotice(`取り込めませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // 端末にだけある曲を、サーバーに送る。送り先は、そのアルバムの曲が多いサーバーのフォルダ（無ければルート）。
   // 同じ内容はサーバーが一つにまとめるので、二重にはならない。
   async function sendDeviceOnly() {
@@ -1054,6 +1091,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
           </button>
           <button type="button" className="btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
             端末だけの曲をサーバーに送る
+          </button>
+          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={receiveServerOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
+            サーバーだけの曲を端末に取り込む
           </button>
         </div>
       )}
