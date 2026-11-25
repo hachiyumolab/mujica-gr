@@ -19,7 +19,7 @@ import {
   listLocalTracks,
   uploadFile,
 } from "../qiDrive/client";
-import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
+import { albumKeyOf, planSync, unsentTrackIds, uploadFolders } from "./syncPlan";
 import { syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
@@ -248,12 +248,10 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const albums = useMemo(() => groupAlbums(visible), [visible]);
   const album = albums.find((a) => a.key === albumKey) ?? null;
   // 端末の曲（id は内容のハッシュ）で、サーバーに無いもの＝未アップロード。接続先が無ければ印は付けない
-  const unsentIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (mode !== "device" || serverHashes === null) return ids;
-    for (const t of tracks) if (!serverHashes.has(t.id)) ids.add(t.id);
-    return ids;
-  }, [mode, serverHashes, tracks]);
+  const unsentIds = useMemo(
+    () => (mode === "device" ? unsentTrackIds(tracks.map((t) => t.id), serverHashes) : new Set<string>()),
+    [mode, serverHashes, tracks],
+  );
 
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
   // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）

@@ -24,6 +24,15 @@ export function planSync(deviceHashes: string[], serverHashes: (string | null)[]
   return { onlyDevice, onlyServer, shared };
 }
 
+// 端末の曲のうち、サーバーにまだ無いもの（未アップロード）の ID を集める。
+// 端末の曲の ID は内容のハッシュ。サーバーの一覧が読めていないとき（null）は、印を付けない。
+export function unsentTrackIds(localIds: string[], serverHashes: Set<string> | null): Set<string> {
+  const unsent = new Set<string>();
+  if (serverHashes === null) return unsent;
+  for (const id of localIds) if (!serverHashes.has(id)) unsent.add(id);
+  return unsent;
+}
+
 // アルバムの同じ判定（アルバムアーティスト＋アルバム名。アルバムアーティストが無ければアーティスト）。
 export function albumKeyOf(albumArtist: string | null, artist: string | null, album: string | null): string {
   return `${(albumArtist ?? artist ?? "").trim()}\u0000${(album ?? "").trim()}`;
