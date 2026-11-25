@@ -18,16 +18,17 @@ export type QueueItem = {
   src: () => string;
 };
 
-// 再生位置（1 秒に何度も変わる）。曲の一覧などが毎回描き直されないよう、ほかの情報とは別の入れ物で配る
-type PlayerTime = {
+// すぐ変わる値（再生位置は 1 秒に何度も、音量はスライダーを動かすたびに変わる）。
+// 曲の一覧などが毎回描き直されないよう、ほかの情報とは別の入れ物で配る
+type PlayerLive = {
   elapsed: number; // 再生位置（秒）
   duration: number; // 曲の長さ（秒）。音声から分かればそちらを優先する
+  volume: number; // 0〜1
 };
 
 type Player = {
   current: QueueItem | null; // 今の曲（何も読み込んでいなければ null）
   isPlaying: boolean;
-  volume: number; // 0〜1
   error: string | null;
   hasPrev: boolean;
   hasNext: boolean;
@@ -51,7 +52,7 @@ type Player = {
 };
 
 const PlayerContext = createContext<Player | null>(null);
-const PlayerTimeContext = createContext<PlayerTime>({ elapsed: 0, duration: 0 });
+const PlayerLiveContext = createContext<PlayerLive>({ elapsed: 0, duration: 0, volume: 0.7 });
 
 const VOLUME_KEY = "mujica.volume"; // 音量は端末ごとに覚えておく
 const MODE_KEY = "mujica.playMode"; // シャッフルとリピートも覚えておく
@@ -358,7 +359,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     () => ({
       current,
       isPlaying,
-      volume,
       error,
       hasPrev: pos >= 0,
       hasNext,
@@ -381,13 +381,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       clearError,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, volume, error, pos, queueLength, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
   );
-  const time: PlayerTime = useMemo(() => ({ elapsed, duration }), [elapsed, duration]);
+  const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 
   return (
     <PlayerContext.Provider value={value}>
-      <PlayerTimeContext.Provider value={time}>{children}</PlayerTimeContext.Provider>
+      <PlayerLiveContext.Provider value={live}>{children}</PlayerLiveContext.Provider>
       {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
       <audio
         ref={audioRef}
@@ -418,7 +418,7 @@ export function usePlayer(): Player {
   return player;
 }
 
-// 再生位置と曲の長さを読む（プレーヤーのシークバーなど、位置を見せる所だけで使う）
-export function usePlayerTime(): PlayerTime {
-  return useContext(PlayerTimeContext);
+// 再生位置・曲の長さ・音量を読む（プレーヤーのシークバーや音量など、それを見せる所だけで使う）
+export function usePlayerLive(): PlayerLive {
+  return useContext(PlayerLiveContext);
 }

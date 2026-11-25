@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
-import { usePlayer, usePlayerTime } from "./PlayerContext";
+import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
 import { QueuePanel } from "./QueuePanel";
@@ -23,7 +23,7 @@ type Props = {
 
 export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   const p = usePlayer();
-  const { elapsed, duration } = usePlayerTime();
+  const { elapsed, duration, volume } = usePlayerLive();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
   const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
@@ -40,8 +40,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   }
 
   function toggleMute() {
-    if (p.volume > 0) {
-      setLastVolume(p.volume);
+    if (volume > 0) {
+      setLastVolume(volume);
       p.setVolume(0);
     } else {
       p.setVolume(lastVolume > 0 ? lastVolume : 0.7);
@@ -179,10 +179,10 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
           type="button"
           className="pl-btn pl-mute"
           onClick={toggleMute}
-          aria-label={p.volume > 0 ? "消音" : "消音を解除"}
-          title={p.volume > 0 ? "消音" : "消音を解除"}
+          aria-label={volume > 0 ? "消音" : "消音を解除"}
+          title={volume > 0 ? "消音" : "消音を解除"}
         >
-          <VolumeIcon level={p.volume} />
+          <VolumeIcon level={volume} />
         </button>
         <input
           type="range"
@@ -190,8 +190,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
           min={0}
           max={1}
           step={0.01}
-          value={p.volume}
-          style={{ "--pct": `${p.volume * 100}%` } as CSSProperties}
+          value={volume}
+          style={{ "--pct": `${volume * 100}%` } as CSSProperties}
           onChange={(e) => p.setVolume(Number(e.target.value))}
           aria-label="音量"
         />
