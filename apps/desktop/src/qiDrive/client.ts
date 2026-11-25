@@ -213,6 +213,10 @@ export type LocalPlaylist = {
   id: string;
   name: string;
   track_ids: string[];
+  // サーバーの同じプレイリストの ID（一度つながったら変わらない）
+  remote_id: string | null;
+  // 最後に変わった日時（同期で新しいほうを採用する印）
+  updated_at: string;
 };
 
 // 端末の音声ファイルを取り込む。取り込めた曲を返す。
@@ -237,6 +241,17 @@ export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<
   return invoke<void>("local_set_playlist_tracks", { id, trackIds });
 }
 
+// サーバーの同じプレイリストに合わせる（名前・曲・日時を書き換え、サーバーの ID とつなぐ）。
+export function setLocalPlaylistSync(
+  id: string,
+  remoteId: string,
+  name: string,
+  trackIds: string[],
+  updatedAt: string,
+): Promise<void> {
+  return invoke<void>("local_set_playlist_sync", { id, remoteId, name, trackIds, updatedAt });
+}
+
 // サーバーの同期の一覧（曲の内容のハッシュ、まだ無い曲は null）。
 export type SyncManifest = {
   tracks: {
@@ -248,7 +263,7 @@ export type SyncManifest = {
     album: string | null;
   }[];
   // プレイリスト（track_ids はサーバーの曲 ID の並び）
-  playlists: { id: string; name: string; track_ids: string[] }[];
+  playlists: { id: string; name: string; updated_at: string; track_ids: string[] }[];
 };
 
 export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {

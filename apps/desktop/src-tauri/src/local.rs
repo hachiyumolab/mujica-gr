@@ -29,11 +29,15 @@ pub struct LocalTrack {
 }
 
 // 端末のプレイリスト（名前と、並び順どおりの曲 ID）。
+// remote_id は、サーバー側の同じプレイリストの ID（一度つながったら変わらない）。
+// updated_at は最後に変わった日時（同期で新しいほうを採用するための印）。
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct LocalPlaylist {
     pub id: String,
     pub name: String,
     pub track_ids: Vec<String>,
+    pub remote_id: Option<String>,
+    pub updated_at: String,
 }
 
 // ファイルのタグと音声の情報（サーバーの読み取りと同じ項目）。
@@ -83,7 +87,40 @@ pub fn open(db: &Path) -> Result<Connection, String> {
              );",
         )
         .map_err(|e| format!("ライブラリを準備できません: {e}"))?;
+    // 古い版の DB には、後から増えた列がない。足りなければ足す（同じ DB を何度開いても同じ結果）
+    ensure_column(&connection, "playlists", "remote_id", "TEXT")?;
+    ensure_column(&connection, "playlists", "updated_at", "TEXT NOT NULL DEFAULT ''")?;
+    connection
+        .execute_batch(
+            "CREATE UNIQUE INDEX IF NOT EXISTS playlists_remote ON playlists(remote_id);
+             CREATE TABLE IF NOT EXISTS playlist_backups (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 playlist_id TEXT NOT NULL,
+                 saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 name TEXT NOT NULL,
+                 track_ids TEXT NOT NULL
+             );",
+        )
+        .map_err(|e| format!("ライブラリを準備できません: {e}"))?;
     Ok(connection)
+}
+
+// 表に列が無ければ足す。
+fn ensure_column(connection: &Connection, table: &str, column: &str, declaration: &str) -> Result<(), String> {
+    let mut statement = connection
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("ライブラリを準備できません: {e}"))?;
+    let names = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("ライブラリを準備できません: {e}"))?
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(|e| format!("ライブラリを準備できません: {e}"))?;
+    if !names.iter().any(|name| name == column) {
+        connection
+            .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {declaration};"))
+            .map_err(|e| format!("ライブラリを移行できません: {e}"))?;
+    }
+    Ok(())
 }
 
 // ファイルの内容の SHA-256（16 進数・小文字）。大きいファイルも読みながら計算する。
@@ -216,14 +253,19 @@ pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlayl
     let id = format!("pl-{nanos:x}");
     connection
         .execute(
-            "INSERT INTO playlists (id, name) VALUES (?1, ?2)",
+            "INSERT INTO playlists (id, name, updated_at) VALUES (?1, ?2, CURRENT_TIMESTAMP)",
             params![id, trimmed],
         )
         .map_err(|e| format!("プレイリストを作れません: {e}"))?;
+    let updated_at: String = connection
+        .query_row("SELECT updated_at FROM playlists WHERE id = ?1", [&id], |row| row.get(0))
+        .map_err(|e| format!("プレイリストを読めません: {e}"))?;
     Ok(LocalPlaylist {
         id,
         name: trimmed.to_string(),
         track_ids: Vec::new(),
+        remote_id: None,
+        updated_at,
     })
 }
 
@@ -244,6 +286,68 @@ pub fn set_playlist_tracks(connection: &Connection, id: &str, track_ids: &[Strin
             .map_err(|e| format!("曲を入れられません（端末にない曲かもしれません）: {e}"))?;
     }
     transaction
+        .execute(
+            "UPDATE playlists SET updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+            [id],
+        )
+        .map_err(|e| format!("プレイリストを更新できません: {e}"))?;
+    transaction
+        .commit()
+        .map_err(|e| format!("プレイリストを保存できません: {e}"))
+}
+
+// サーバーの同じプレイリストに合わせて、名前・曲・日時を書き換える（同期）。
+// 今の版と内容が違えば、書き換える前の版を playlist_backups に残す（直近 10 件）。
+// remote_id は、そのプレイリストがサーバーのどれと同じかを覚える（一度つないだら変えない）。
+pub fn set_playlist_from_sync(
+    connection: &Connection,
+    id: &str,
+    remote_id: &str,
+    name: &str,
+    track_ids: &[String],
+    updated_at: &str,
+) -> Result<(), String> {
+    let current = list_playlists(connection)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| "同期先のプレイリストが見つかりません".to_string())?;
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|e| format!("保存を始められません: {e}"))?;
+    if current.name != name || current.track_ids != track_ids {
+        let saved = serde_json::to_string(&current.track_ids).map_err(|e| format!("版を残せません: {e}"))?;
+        transaction
+            .execute(
+                "INSERT INTO playlist_backups (playlist_id, name, track_ids) VALUES (?1, ?2, ?3)",
+                params![id, current.name, saved],
+            )
+            .map_err(|e| format!("版を残せません: {e}"))?;
+        transaction
+            .execute(
+                "DELETE FROM playlist_backups WHERE playlist_id = ?1 AND id NOT IN \
+                 (SELECT id FROM playlist_backups WHERE playlist_id = ?1 ORDER BY id DESC LIMIT 10)",
+                [id],
+            )
+            .map_err(|e| format!("版を整理できません: {e}"))?;
+    }
+    transaction
+        .execute(
+            "UPDATE playlists SET name = ?2, remote_id = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, name, remote_id, updated_at],
+        )
+        .map_err(|e| format!("プレイリストを同期できません（同じサーバーの版が別にあるかもしれません）: {e}"))?;
+    transaction
+        .execute("DELETE FROM playlist_entries WHERE playlist_id = ?1", [id])
+        .map_err(|e| format!("プレイリストを同期できません: {e}"))?;
+    for (position, track_id) in track_ids.iter().enumerate() {
+        transaction
+            .execute(
+                "INSERT INTO playlist_entries (playlist_id, position, track_id) VALUES (?1, ?2, ?3)",
+                params![id, position as i64, track_id],
+            )
+            .map_err(|e| format!("曲を入れられません（端末にない曲かもしれません）: {e}"))?;
+    }
+    transaction
         .commit()
         .map_err(|e| format!("プレイリストを保存できません: {e}"))
 }
@@ -251,10 +355,17 @@ pub fn set_playlist_tracks(connection: &Connection, id: &str, track_ids: &[Strin
 // プレイリストの一覧（作った順）。
 pub fn list_playlists(connection: &Connection) -> Result<Vec<LocalPlaylist>, String> {
     let mut statement = connection
-        .prepare("SELECT id, name FROM playlists ORDER BY created_at, id")
+        .prepare("SELECT id, name, remote_id, updated_at FROM playlists ORDER BY created_at, id")
         .map_err(|e| format!("プレイリストを準備できません: {e}"))?;
     let heads = statement
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
         .map_err(|e| format!("プレイリストを取得できません: {e}"))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("プレイリストを読めません: {e}"))?;
@@ -262,7 +373,7 @@ pub fn list_playlists(connection: &Connection) -> Result<Vec<LocalPlaylist>, Str
         .prepare("SELECT track_id FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")
         .map_err(|e| format!("プレイリストを準備できません: {e}"))?;
     let mut playlists = Vec::with_capacity(heads.len());
-    for (id, name) in heads {
+    for (id, name, remote_id, updated_at) in heads {
         let track_ids = entries
             .query_map([&id], |row| row.get::<_, String>(0))
             .map_err(|e| format!("プレイリストの曲を取得できません: {e}"))?
@@ -272,6 +383,8 @@ pub fn list_playlists(connection: &Connection) -> Result<Vec<LocalPlaylist>, Str
             id,
             name,
             track_ids,
+            remote_id,
+            updated_at,
         });
     }
     Ok(playlists)
@@ -385,6 +498,57 @@ mod tests {
         assert!(unknown.is_err());
         // 失敗しても、前の並びは残る（保存は一括）
         assert_eq!(list_playlists(&connection).unwrap()[0].track_ids, vec![tb.id, ta.id]);
+    }
+
+    #[test]
+    fn sync_keeps_the_identity_and_backs_up_only_real_changes() {
+        let (dir, connection) = setup();
+        let path = dir.path().join("a.wav");
+        std::fs::write(&path, silent_wav(1, 1)).unwrap();
+        let track = import_file(&connection, &path).unwrap();
+        let playlist = create_playlist(&connection, "朝").unwrap();
+        set_playlist_tracks(&connection, &playlist.id, &[track.id.clone()]).unwrap();
+
+        // 初めて同期：サーバーの ID（remote-1）とつなぐ。前の版（内容つき）を残す
+        set_playlist_from_sync(&connection, &playlist.id, "remote-1", "朝", &[track.id.clone()], "2026-01-01 00:00:00").unwrap();
+        // 内容が同じなら、同期しても版は残らない（変わったときだけ残す）
+        set_playlist_from_sync(&connection, &playlist.id, "remote-1", "朝", &[track.id.clone()], "2026-01-01 00:00:00").unwrap();
+        let count_backups = |connection: &Connection| -> i64 {
+            connection
+                .query_row("SELECT COUNT(*) FROM playlist_backups", [], |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!(count_backups(&connection), 0, "内容が同じなら版を増やさない");
+
+        // 名前が変わったら、同じプレイリストのまま（ID も増えない）。変わる前の版は一つ残る
+        set_playlist_from_sync(&connection, &playlist.id, "remote-1", "夜", &[track.id.clone()], "2026-01-02 00:00:00").unwrap();
+        assert_eq!(count_backups(&connection), 1, "変わったときは前の版を残す");
+        let listed = list_playlists(&connection).unwrap();
+        assert_eq!(listed.len(), 1, "名前が変わっても重複しない");
+        assert_eq!(listed[0].name, "夜");
+        assert_eq!(listed[0].remote_id.as_deref(), Some("remote-1"));
+        assert_eq!(listed[0].updated_at, "2026-01-02 00:00:00");
+
+        // 同じサーバーの版を、別の端末のプレイリストに二重につなぐことはできない
+        let other = create_playlist(&connection, "別").unwrap();
+        let clash = set_playlist_from_sync(&connection, &other.id, "remote-1", "別", &[], "2026-01-03 00:00:00");
+        assert!(clash.is_err());
+    }
+
+    #[test]
+    fn opening_an_old_database_adds_the_new_columns_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.sqlite");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch("CREATE TABLE playlists (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);")
+                .unwrap();
+        }
+        open(&path).unwrap();
+        // 二度開いても、列が重複して足されることはない
+        let connection = open(&path).unwrap();
+        assert!(list_playlists(&connection).unwrap().is_empty());
     }
 
     #[test]
