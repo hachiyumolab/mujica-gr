@@ -234,7 +234,7 @@ function App() {
 
           <div className="content">
             {active === "library" && <Library onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
-            {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} />}
+            {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
             {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
             {active === "settings" && <Settings />}
           </div>

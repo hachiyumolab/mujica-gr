@@ -1,31 +1,50 @@
 // Qi Drive ブラウザー画面。
 // Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
+// フォルダはまとめて取り込める（進みは「取り込み状況」の画面で見る）。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
 import { open } from "@tauri-apps/plugin-dialog";
 import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing } from "../qiDrive/client";
-import { breadcrumbs, formatSize, joinPath, parentPath } from "../qiDrive/paths";
+import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  FileIcon,
+  FolderIcon,
+  ImportIcon,
+  NoteIcon,
+  UploadIcon,
+  WarningIcon,
+} from "../icons";
+
+const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 
 type Props = {
   onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenJobs: () => void; // 取り込みを始めたあと「取り込み状況を見る」で移る
 };
 
-export function QiDriveBrowser({ onOpenSettings }: Props) {
+// 操作の結果。toJobs が真なら「取り込み状況を見る」も出す
+type Notice = { text: string; toJobs?: boolean };
+
+export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
   // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
   const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [error, setError] = useState<string | null>(null); // 一覧の読み込みエラー
-  const [notice, setNotice] = useState<string | null>(null); // 登録などの結果
+  const [notice, setNotice] = useState<Notice | null>(null); // 登録などの結果
   const [busy, setBusy] = useState(false); // 通信中（二重操作を防ぐ）
   const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
+  const [registered, setRegistered] = useState<Set<string>>(new Set()); // この画面で登録したファイル（パス）
 
   // 接続先か場所が変わったら、フォルダの中身を読み直す
   useEffect(() => {
     if (!baseUrl) return;
     let cancelled = false;
     setError(null);
+    setListing(null);
     listFolder(baseUrl, path)
       .then((result) => {
         if (!cancelled) setListing(result);
@@ -41,44 +60,50 @@ export function QiDriveBrowser({ onOpenSettings }: Props) {
     };
   }, [baseUrl, path, reload]);
 
-  // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
+  // 操作の結果は、少しすると消す（アップロードの途中経過は、終わるまで出しておく）
+  useEffect(() => {
+    if (!notice || busy) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice, busy]);
+
   // 端末の音声ファイルを選んで、今のフォルダにアップロードする（Qi Drive に保存して登録する）
   async function uploadHere() {
     if (busy) return;
-    const picked = await open({
-      multiple: true,
-      filters: [{ name: "音声", extensions: ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"] }],
-    });
+    const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
     setBusy(true);
     setNotice(null);
     const failed: string[] = [];
     for (const [i, file] of files.entries()) {
-      setNotice(`アップロード中（${i + 1} / ${files.length}）…`);
+      setNotice({ text: `アップロード中（${i + 1} / ${files.length}）…` });
       try {
         await uploadFile(baseUrl, path, file);
       } catch (e) {
         failed.push(`${file}：${String(e)}`);
       }
     }
-    setNotice(
-      failed.length === 0
-        ? `${files.length} 件をアップロードしました`
-        : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
-    );
+    setNotice({
+      text:
+        failed.length === 0
+          ? `${files.length} 件をアップロードしました`
+          : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
+    });
     setBusy(false);
     setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
   }
 
-  async function importFolder(name: string) {
+  // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
+  async function importFolder(target: string) {
+    if (busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const job = await startImportJob(baseUrl, joinPath(path, name));
-      setNotice(`取り込みを始めました：${job.source_path || "（ルート）"}。「取り込み状況」で進みを確認できます。`);
+      const job = await startImportJob(baseUrl, target);
+      setNotice({ text: `「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, toJobs: true });
     } catch (e) {
-      setNotice(`取り込めませんでした：${String(e)}`);
+      setNotice({ text: `取り込めませんでした：${String(e)}` });
     } finally {
       setBusy(false);
     }
@@ -86,26 +111,27 @@ export function QiDriveBrowser({ onOpenSettings }: Props) {
 
   // 音声ファイルをライブラリに登録する
   async function register(name: string) {
+    if (busy) return;
+    const target = joinPath(path, name);
     setBusy(true);
     setNotice(null);
     try {
-      const track = await registerTrack(baseUrl, joinPath(path, name));
-      setNotice(`登録しました：${track.title ?? name}`);
+      const track = await registerTrack(baseUrl, target);
+      setRegistered((s) => new Set(s).add(target));
+      setNotice({ text: `ライブラリに登録しました：${track.title ?? name}` });
     } catch (e) {
-      setNotice(`登録できませんでした：${String(e)}`);
+      setNotice({ text: `登録できませんでした：${String(e)}` });
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <section className="screen qi-browser">
-      {!baseUrl ? (
+  if (!baseUrl) {
+    return (
+      <section className="screen qi-browser">
         <div className="empty">
-          <div className="empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
-              <path d="M3 7h6l2 2h10v10H3z" />
-            </svg>
+          <div className="empty-icon">
+            <FolderIcon />
           </div>
           <h2>接続先が未設定です</h2>
           <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
@@ -113,71 +139,137 @@ export function QiDriveBrowser({ onOpenSettings }: Props) {
             設定を開く
           </button>
         </div>
-      ) : (
-        <>
-          <nav className="qi-crumbs" aria-label="現在のフォルダ">
-            {breadcrumbs(path).map((crumb, i, all) => (
-              <span key={crumb.path}>
+      </section>
+    );
+  }
+
+  const crumbs = breadcrumbs(path);
+  const folderName = crumbs[crumbs.length - 1].label;
+
+  return (
+    <section className="screen qi-browser">
+      {/* ===== 上：今いる場所と、この場所への操作 ===== */}
+      <div className="qi-bar">
+        <nav className="qi-crumbs" aria-label="現在のフォルダ">
+          {crumbs.map((crumb, i) => {
+            const last = i === crumbs.length - 1;
+            return (
+              <span key={crumb.path} className="qi-crumb-wrap">
+                {i > 0 && <ChevronRightIcon className="qi-sep" />}
                 <button
                   type="button"
-                  className="qi-crumb"
-                  disabled={i === all.length - 1}
+                  className={last ? "qi-crumb here" : "qi-crumb"}
+                  aria-current={last ? "location" : undefined}
+                  disabled={last}
                   onClick={() => setPath(crumb.path)}
                 >
-                  {crumb.label}
+                  {crumb.path === "" ? "Qi Drive" : crumb.label}
                 </button>
-                {i < all.length - 1 && <span className="qi-sep">/</span>}
               </span>
-            ))}
-            {path && (
-              <button type="button" className="qi-button qi-up" onClick={() => setPath(parentPath(path))}>
-                ひとつ上へ
-              </button>
-            )}
-          </nav>
-
-          <div className="qi-row">
-            <button type="button" className="qi-button" disabled={busy} onClick={uploadHere}>
-              この場所に音声をアップロード
+            );
+          })}
+        </nav>
+        <div className="qi-bar-actions">
+          <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
+            <UploadIcon />
+            音声をアップロード
+          </button>
+          {/* ルートをまるごと取り込むのは量が多すぎるので、フォルダの中に入ってからにする */}
+          {path && (
+            <button type="button" className="btn primary" disabled={busy} onClick={() => importFolder(path)}>
+              <ImportIcon />
+              「{folderName}」を取り込む
             </button>
-          </div>
-          {notice && <p className="qi-message" role="status">{notice}</p>}
-          {error && <p className="qi-error" role="alert">{error}</p>}
-
-          {listing && listing.entries.length === 0 && <p className="qi-message">このフォルダは空です。</p>}
-
-          {listing && listing.entries.length > 0 && (
-            <ul className="qi-list">
-              {listing.entries.map((entry) => (
-                <li key={entry.name} className="qi-item">
-                  {entry.kind === "folder" ? (
-                    <button
-                      type="button"
-                      className="qi-name qi-folder"
-                      disabled={busy}
-                      onClick={() => setPath(joinPath(path, entry.name))}
-                    >
-                      {entry.name}
-                    </button>
-                  ) : (
-                    <span className="qi-name">{entry.name}</span>
-                  )}
-                  <span className="qi-size">{entry.kind === "file" ? formatSize(entry.size) : ""}</span>
-                  {entry.kind === "file" && (
-                    <button type="button" className="qi-button" disabled={busy} onClick={() => register(entry.name)}>
-                      ライブラリに登録
-                    </button>
-                  )}
-                  {entry.kind === "folder" && (
-                    <button type="button" className="qi-button" disabled={busy} onClick={() => importFolder(entry.name)}>
-                      フォルダを取り込む
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
           )}
-        </>
+        </div>
+      </div>
+
+      {error && (
+        <div className="banner danger" role="alert">
+          <WarningIcon />
+          <span>フォルダを読めませんでした：{error}</span>
+        </div>
+      )}
+
+      {/* ===== 一覧 ===== */}
+      {listing === null && !error && <div className="qi-loading">読み込み中…</div>}
+
+      {listing && listing.entries.length === 0 && (
+        <div className="empty">
+          <div className="empty-icon">
+            <FolderIcon />
+          </div>
+          <h2>このフォルダは空です</h2>
+          <p>「音声をアップロード」で、端末の音声ファイルをここに保存できます。</p>
+        </div>
+      )}
+
+      {listing && listing.entries.length > 0 && (
+        <ul className="qi-list">
+          {listing.entries.map((entry) => {
+            const full = joinPath(path, entry.name);
+            if (entry.kind === "folder") {
+              return (
+                <li key={entry.name} className="qi-item">
+                  <button type="button" className="qi-open" onClick={() => setPath(full)}>
+                    <FolderIcon className="qi-icon folder" />
+                    <span className="qi-name">{entry.name}</span>
+                  </button>
+                  <span className="qi-size" />
+                  <span className="qi-act">
+                    <button type="button" className="btn" disabled={busy} onClick={() => importFolder(full)}>
+                      取り込む
+                    </button>
+                  </span>
+                </li>
+              );
+            }
+            const audio = isAudioFile(entry.name);
+            const done = registered.has(full);
+            return (
+              <li key={entry.name} className={audio ? "qi-item" : "qi-item other"}>
+                <span className="qi-open static">
+                  {audio ? <NoteIcon className="qi-icon audio" /> : <FileIcon className="qi-icon" />}
+                  <span className="qi-name">{entry.name}</span>
+                </span>
+                <span className="qi-size">{formatSize(entry.size)}</span>
+                <span className={done ? "qi-act shown" : "qi-act"}>
+                  {done ? (
+                    <span className="qi-done">
+                      <CheckIcon />
+                      登録済み
+                    </span>
+                  ) : (
+                    audio && (
+                      <button type="button" className="btn" disabled={busy} onClick={() => register(entry.name)}>
+                        登録
+                      </button>
+                    )
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {listing && listing.entries.length > 0 && (
+        <div className="qi-foot">
+          フォルダ {listing.entries.filter((e) => e.kind === "folder").length} ・ ファイル{" "}
+          {listing.entries.filter((e) => e.kind === "file").length}
+        </div>
+      )}
+
+      {/* 操作の結果（少しすると消える） */}
+      {notice && (
+        <div className="toast" role="status">
+          {notice.text}
+          {notice.toJobs && (
+            <button type="button" className="link" onClick={onOpenJobs}>
+              取り込み状況を見る
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

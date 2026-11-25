@@ -19,7 +19,7 @@ import {
   uploadFile,
 } from "../qiDrive/client";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
-import { formatSize } from "../qiDrive/paths";
+import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
@@ -55,7 +55,6 @@ import {
 const PAGE_SIZE = 500; // 一覧 API が 1 回で返せる上限。続きは offset を進めて読む
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
-const AUDIO_EXTENSIONS = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"];
 
 // 表示する一覧。`pl:` の後ろはプレイリストの ID。
 type SourceKey = "songs" | "albums" | `pl:${string}`;
@@ -204,6 +203,8 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
     [visible, album],
   );
   const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
+  // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
+  const rowArt = onServer && !!baseUrl && album === null;
 
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
   const artOf = useCallback(
@@ -751,7 +752,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
 
       {/* ===== お知らせ ===== */}
       {!baseUrl && onServer && (
-        <div className="lib-banner" role="status">
+        <div className="banner" role="status">
           <span>デモの曲を表示しています。変更はサーバーに届きません。</span>
           <button type="button" className="link" onClick={onOpenSettings}>
             接続先を設定する
@@ -759,7 +760,7 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
         </div>
       )}
       {error && (
-        <div className="lib-banner danger" role="alert">
+        <div className="banner danger" role="alert">
           <WarningIcon />
           <span>{error}</span>
         </div>
@@ -1005,21 +1006,31 @@ export function Library({ onOpenSettings, onOpenQiDrive }: Props) {
                       <PlayIcon className="row-play" />
                     </td>
                     <td className="c-title">
-                      <div className="title-line">
-                        <span className="title-text">{t.title}</span>
-                        {offline[t.id] && (
-                          <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
-                            <DownloadedIcon />
+                      <div className="title-cell">
+                        {/* 小さなジャケット（ジャケットを持てるサーバーの曲だけ。無い曲は空の枠で高さをそろえる） */}
+                        {rowArt && (
+                          <span className="row-art" aria-hidden="true">
+                            {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
                           </span>
                         )}
-                        {t.missing && (
-                          <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
-                            <WarningIcon />
-                          </span>
-                        )}
+                        <div className="title-body">
+                          <div className="title-line">
+                            <span className="title-text">{t.title}</span>
+                            {offline[t.id] && (
+                              <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
+                                <DownloadedIcon />
+                              </span>
+                            )}
+                            {t.missing && (
+                              <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
+                                <WarningIcon />
+                              </span>
+                            )}
+                          </div>
+                          {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
+                          <div className="title-sub">{t.artist}</div>
+                        </div>
                       </div>
-                      {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
-                      <div className="title-sub">{t.artist}</div>
                     </td>
                     <td className="c-artist">{t.artist}</td>
                     {album === null && <td className="c-album">{t.album}</td>}

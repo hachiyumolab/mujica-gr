@@ -1,130 +1,194 @@
 /* 取り込み状況の画面。色は必ずデザイントークン（CSS変数）から取る。 */
 
 .jobs {
+  gap: var(--space-6);
+}
+.jobs-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
-
-.jobs-message {
+.jobs-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--text-muted);
-  font-size: var(--text-sm);
 }
-
-.jobs-error {
-  color: var(--danger);
-  font-size: var(--text-sm);
+.jobs-count {
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
-
 .jobs-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
-.jobs-item {
-  padding: 12px;
+/* ===== ジョブ 1 件（見出しの行の右端に操作） ===== */
+.job {
+  display: flex;
+  padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+.job-main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
-
-.jobs-head {
+.job-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-3);
+  min-width: 0;
 }
-
-.jobs-path {
+.job-path {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 600;
 }
 
-.jobs-status {
+/* 状態の札。色は「成否」だけに使い、ほかは中立の色にする */
+.job-status {
   flex: none;
-  padding: 2px 8px;
+  padding: 1px 10px;
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: var(--text-xs);
-}
-
-.jobs-status.s-failed,
-.jobs-status.s-interrupted {
-  background: var(--danger);
-  color: var(--text-on-accent);
-}
-
-.jobs-status.s-completed {
-  background: var(--success);
-  color: var(--text-on-accent);
-}
-
-.jobs-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--text-sm);
+  background: var(--field);
   color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.job-status.s-running,
+.job-status.s-queued {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.job-status.s-completed {
+  background: var(--accent-soft);
+  color: var(--success);
+}
+.job-status.s-failed {
+  background: var(--warning-soft);
+  color: var(--danger);
+}
+.job-status.s-interrupted {
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
-.jobs-bar {
-  flex: 1;
+/* 進み具合のバー（作業中は主役の色、完了は成功の色、止まったものは淡い色） */
+.job-bar {
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--field);
   overflow: hidden;
 }
-
-.jobs-bar-fill {
+.job-bar-fill {
   height: 100%;
-  background: var(--accent);
-}
-
-.jobs-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.jobs-btn {
-  padding: 6px 12px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--text);
-  font: inherit;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.job.s-completed .job-bar-fill {
+  background: var(--success);
+}
+.job.s-cancelled .job-bar-fill,
+.job.s-interrupted .job-bar-fill,
+.job.s-failed .job-bar-fill {
+  background: var(--text-faint);
+}
+.job-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.job-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-sm);
+  color: var(--danger);
+}
+.job-error svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* 失敗した項目（開くと一覧が出る） */
+.job-failures {
+  font-size: var(--text-sm);
+}
+.job-failures summary {
+  color: var(--text-muted);
   cursor: pointer;
 }
-
-.jobs-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+.job-failures summary:hover {
+  color: var(--text);
 }
-
-.jobs-failures {
-  font-size: var(--text-sm);
+.job-failures ul {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
-
-.jobs-failures ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
+.job-failures li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
 }
-
-.jobs-fail-path {
-  margin-right: 8px;
+.job-fail-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
-
-.jobs-fail-msg {
+.job-fail-msg {
   color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex: none;
+}
+.job-actions .btn {
+  height: 30px;
+}
+/* 操作が無い行も、ある行と同じ高さにする */
+.job-head {
+  min-height: 30px;
+}
+
+/* ===== 狭い幅：操作を見出しの下に回す ===== */
+.app.mobile .job-head {
+  flex-wrap: wrap;
+}
+.app.mobile .job-actions {
+  margin-left: 0;
+  justify-content: flex-start;
+  width: 100%;
 }
