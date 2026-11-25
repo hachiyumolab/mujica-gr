@@ -24,6 +24,13 @@ export function planSync(deviceHashes: string[], serverHashes: (string | null)[]
   return { onlyDevice, onlyServer, shared };
 }
 
+// 端末の曲がサーバーにあるか（要件 F19 の「未アップロード」の印）。
+// サーバーの一覧をまだ読めていない・曲のハッシュが分からないときは、分からない（null）にして印を付けない。
+export function uploadMark(hash: string | null, serverHashes: Set<string> | null): "pending" | "done" | null {
+  if (hash === null || serverHashes === null) return null;
+  return serverHashes.has(hash) ? "done" : "pending";
+}
+
 // アルバムの同じ判定（アルバムアーティスト＋アルバム名。アルバムアーティストが無ければアーティスト）。
 export function albumKeyOf(albumArtist: string | null, artist: string | null, album: string | null): string {
   return `${(albumArtist ?? artist ?? "").trim()}\u0000${(album ?? "").trim()}`;

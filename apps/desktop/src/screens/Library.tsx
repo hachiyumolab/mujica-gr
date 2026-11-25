@@ -18,7 +18,7 @@ import {
   listLocalTracks,
   uploadFile,
 } from "../qiDrive/client";
-import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
+import { albumKeyOf, planSync, uploadFolders, uploadMark } from "./syncPlan";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -131,6 +131,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
+  // サーバーにある曲の内容のハッシュ（「この端末」を見ているとき、未アップロードの印を付けるのに使う）
+  const [serverHashes, setServerHashes] = useState<Set<string> | null>(null);
+  const [syncKey, setSyncKey] = useState(0); // 増えると、サーバーのハッシュを読み直す（曲を送ったあと）
   const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
@@ -289,6 +292,26 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     window.setTimeout(() => setFlashId((f) => (f === id ? null : f)), 1600);
     return true;
   }
+
+  // 「この端末」を見ていて接続先があれば、サーバーにある曲のハッシュを読む（未アップロードの印のため）。
+  // 読めなければ印を付けない（端末の曲の一覧そのものは、サーバーなしでも見られる）
+  useEffect(() => {
+    if (mode !== "device" || !baseUrl) {
+      setServerHashes(null);
+      return;
+    }
+    let live = true;
+    fetchSyncManifest(baseUrl)
+      .then((m) => {
+        if (live) setServerHashes(new Set(m.tracks.flatMap((t) => (t.content_hash ? [t.content_hash] : []))));
+      })
+      .catch(() => {
+        if (live) setServerHashes(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [mode, baseUrl, syncKey, reloadKey]);
 
   // 一覧の種類・検索・参照先が変わったら、選択を外す
   useEffect(() => {
@@ -742,6 +765,25 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       setNotice(`送れませんでした：${String(e)}`);
     } finally {
       setBusy(false);
+      setSyncKey((k) => k + 1); // 送れた曲の「未アップロード」の印を外す
+    }
+  }
+
+  // 端末の曲を 1 曲だけサーバーに送る。送り先は、そのアルバムの曲が一番多いサーバーのフォルダ（無ければルート）
+  async function uploadOne(track: Track) {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    try {
+      const manifest = await fetchSyncManifest(baseUrl);
+      const folder = uploadFolders(manifest.tracks).get(albumKeyOf(track.albumArtist, track.artist, track.album)) ?? "";
+      setNotice(`「${track.title}」を送っています…`);
+      await uploadFile(baseUrl, folder, track.sourcePath);
+      setNotice(`「${track.title}」をサーバーに送りました（保存先：${folder || "ルート"}）`);
+    } catch (e) {
+      setNotice(`送れませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+      setSyncKey((k) => k + 1);
     }
   }
 
@@ -892,6 +934,11 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     add({ kind: "divider" });
     add({ kind: "item", label: "曲の情報", onSelect: () => setInfo(track) });
 
+    // 端末の曲で、サーバーにまだ無いもの：この曲だけを送る
+    if (!onServer && baseUrl && uploadMark(track.contentHash, serverHashes) === "pending") {
+      add({ kind: "item", label: "この曲をサーバーに送る", disabled: busy, onSelect: () => void uploadOne(track) });
+    }
+
     // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
     if (!onServer) return done();
     add({ kind: "divider" });
@@ -931,6 +978,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // サーバーにつながらない（届かなかった）ときは、一覧の代わりに案内を出す
   const offlineServer = error !== null && isConnectionError(error);
   const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
+  // 「この端末」の一覧で、サーバーにまだ無い曲の数（サーバーの一覧を読めていなければ null）
+  const pendingCount =
+    !onServer && serverHashes ? shown.filter((t) => uploadMark(t.contentHash, serverHashes) === "pending").length : null;
 
   // 表の見出しのセル。「曲」の一覧では押すと並べ替える（昇順 → 降順 → 元の並び）
   function headCell(key: SortKey, label: string, className: string) {
@@ -1053,7 +1103,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
             サーバーと比べる
           </button>
           <button type="button" className="btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
-            端末だけの曲をサーバーに送る
+            {pendingCount ? `未アップロードの ${pendingCount} 曲をサーバーに送る` : "端末だけの曲をサーバーに送る"}
           </button>
         </div>
       )}
@@ -1360,6 +1410,11 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                                 <WarningIcon />
                               </span>
                             )}
+                            {!onServer && uploadMark(t.contentHash, serverHashes) === "pending" && (
+                              <span className="badge-text" title="サーバーにまだ無い曲です（「…」→「この曲をサーバーに送る」）">
+                                未アップロード
+                              </span>
+                            )}
                           </div>
                           {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
                           <div className="title-sub">{t.artist}</div>
@@ -1427,6 +1482,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
           {showGrid ? `${albums.length} 枚のアルバム` : `${shown.length} 曲 ・ ${formatTotal(shownSec)}`}
           {/* 読み込み中は、全体の何曲まで読めたかを出す */}
           {loading && ` ・ 読み込み中（${tracks.length} / ${total} 曲）`}
+          {pendingCount !== null && ` ・ 未アップロード ${pendingCount} 曲`}
         </div>
       )}
 

@@ -177,6 +177,7 @@ function toApiTrack(track: LocalTrack): ApiTrack {
     format: track.format,
     has_cover: false,
     source_missing: false,
+    content_hash: track.content_hash,
   };
 }
 
