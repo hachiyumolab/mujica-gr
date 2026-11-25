@@ -47,3 +47,45 @@ export function uploadFolders(
   }
   return folders;
 }
+
+// プレイリストの一覧（名前と、曲の内容のハッシュの並び）。
+export type PlaylistSnapshot = { name: string; hashes: string[] };
+
+export type PlaylistPlan = {
+  toServer: { name: string; hashes: string[]; skipped: number }[]; // 端末にだけある → サーバーに作る
+  toDevice: { name: string; hashes: string[]; skipped: number }[]; // サーバーにだけある → 端末に作る
+  sameName: string[]; // 両方にある（統合しない。どちらの内容も変えない）
+};
+
+// プレイリストを振り分ける。曲は、作る先にも同じ内容がある曲だけ入れる（無いものは skipped に数える）。
+// 同じ名前が両方にあれば、統合せずに sameName へ入れる。同じ名前が一方の中で重なれば、最初のものだけ使う。
+export function planPlaylists(
+  device: PlaylistSnapshot[],
+  server: PlaylistSnapshot[],
+  deviceHas: Set<string>,
+  serverHas: Set<string>,
+): PlaylistPlan {
+  const firstByName = <T extends { name: string }>(lists: T[]) => {
+    const seen = new Map<string, T>();
+    for (const list of lists) if (!seen.has(list.name)) seen.set(list.name, list);
+    return seen;
+  };
+  const deviceByName = firstByName(device);
+  const serverByName = firstByName(server);
+  const toServer: PlaylistPlan["toServer"] = [];
+  const toDevice: PlaylistPlan["toDevice"] = [];
+  const sameName: string[] = [];
+
+  const pick = (hashes: string[], has: Set<string>) => {
+    const kept = hashes.filter((h) => has.has(h));
+    return { hashes: kept, skipped: hashes.length - kept.length };
+  };
+  for (const list of deviceByName.values()) {
+    if (serverByName.has(list.name)) sameName.push(list.name);
+    else toServer.push({ name: list.name, ...pick(list.hashes, serverHas) });
+  }
+  for (const list of serverByName.values()) {
+    if (!deviceByName.has(list.name)) toDevice.push({ name: list.name, ...pick(list.hashes, deviceHas) });
+  }
+  return { toServer, toDevice, sameName };
+}

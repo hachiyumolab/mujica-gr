@@ -1,7 +1,7 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { albumKeyOf, planSync, uploadFolders } from "./syncPlan.ts";
+import { albumKeyOf, planPlaylists, planSync, uploadFolders } from "./syncPlan.ts";
 
 test("比べる：端末だけ・サーバーだけ・両方に分ける", () => {
   const plan = planSync(["a", "b", "c"], ["b", "c", "d"]);
@@ -42,4 +42,38 @@ test("送り先：アルバムごとに、サーバーのそのアルバムの�
 test("同じアルバムの判定：アーティストが違っても、アルバムアーティストが同じなら同じ", () => {
   assert.equal(albumKeyOf("青い波", "客演", "夏"), albumKeyOf("青い波", "別の客演", "夏"));
   assert.notEqual(albumKeyOf("青い波", null, "夏"), albumKeyOf("青い波", null, "冬"));
+});
+
+test("プレイリストの振り分け：片方だけの名前は、もう一方に作る（相手にある曲だけ入れる）", () => {
+  const plan = planPlaylists(
+    [{ name: "朝", hashes: ["a", "b", "x"] }],
+    [{ name: "夜", hashes: ["b", "c", "y"] }],
+    new Set(["a", "b", "x", "c"]), // 端末にあるもの
+    new Set(["b", "c", "y", "a"]), // サーバーにあるもの
+  );
+  assert.deepEqual(plan.toServer, [{ name: "朝", hashes: ["a", "b"], skipped: 1 }]);
+  assert.deepEqual(plan.toDevice, [{ name: "夜", hashes: ["b", "c"], skipped: 1 }]);
+  assert.deepEqual(plan.sameName, []);
+});
+
+test("プレイリストの振り分け：同じ名前は統合せず、sameName に入れる", () => {
+  const plan = planPlaylists(
+    [{ name: "朝", hashes: ["a"] }],
+    [{ name: "朝", hashes: ["b"] }],
+    new Set(["a", "b"]),
+    new Set(["a", "b"]),
+  );
+  assert.deepEqual(plan.toServer, []);
+  assert.deepEqual(plan.toDevice, []);
+  assert.deepEqual(plan.sameName, ["朝"]);
+});
+
+test("プレイリストの振り分け：同じ名前が一方で重なれば、最初のものだけ使う", () => {
+  const plan = planPlaylists(
+    [{ name: "朝", hashes: ["a"] }, { name: "朝", hashes: ["b"] }],
+    [],
+    new Set(["a", "b"]),
+    new Set(),
+  );
+  assert.deepEqual(plan.toServer, [{ name: "朝", hashes: [], skipped: 1 }]);
 });

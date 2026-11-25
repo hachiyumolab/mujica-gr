@@ -247,6 +247,8 @@ export type SyncManifest = {
     album_artist: string | null;
     album: string | null;
   }[];
+  // プレイリスト（track_ids はサーバーの曲 ID の並び）
+  playlists: { id: string; name: string; track_ids: string[] }[];
 };
 
 export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
