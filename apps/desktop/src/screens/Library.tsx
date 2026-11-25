@@ -3,7 +3,7 @@
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 検索は API 側で行う（検索語は少し待ってから送る）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -31,6 +31,7 @@ import {
   fetchAllTracks,
   groupAlbums,
   moveTrackId,
+  moveTrackIdTo,
   nextSort,
   playlistNameError,
   playlistTracks,
@@ -117,6 +118,9 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const pendingReveal = useRef<string | null>(null); // 一覧を切り替えてから見せる曲
   const searchRef = useRef<HTMLInputElement>(null);
   const [rowLimit, setRowLimit] = useState(ROW_STEP); // 曲の表で描く行数
+  // プレイリストの行をドラッグで並べ替えているとき：動かしている曲と、落とす先（その曲の前か後ろ）
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
@@ -388,6 +392,34 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     const next = moveTrackId(playlist.track_ids, id, dir);
     if (next === null) return;
     void saveTracks(playlist, next, "並べ替えました");
+  }
+
+  // ===== ドラッグでの並べ替え（プレイリストを見ているときだけ） =====
+  const draggable = playlist !== null && !busy;
+
+  function endDrag() {
+    setDragId(null);
+    setDropAt(null);
+  }
+
+  // 行の上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
+  function dragOverRow(e: DragEvent<HTMLTableRowElement>, id: string) {
+    if (dragId === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const r = e.currentTarget.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    if (dropAt?.id !== id || dropAt.after !== after) setDropAt({ id, after });
+  }
+
+  // 落としたら、新しい並びを保存する
+  function dropOnRow(e: DragEvent<HTMLTableRowElement>) {
+    e.preventDefault();
+    if (playlist && dragId !== null && dropAt !== null) {
+      const next = moveTrackIdTo(playlist.track_ids, dragId, dropAt.id, dropAt.after);
+      if (next !== null) void saveTracks(playlist, next, "並べ替えました");
+    }
+    endDrag();
   }
 
   // 表示中のプレイリストから、曲を外す（曲そのものはライブラリに残る）
@@ -1136,14 +1168,26 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                     key={t.id}
                     data-id={t.id}
                     tabIndex={0}
+                    draggable={draggable}
                     className={[
                       playing && "playing",
                       menu?.id === t.id && "menu-open",
                       t.missing && "missing",
                       flashId === t.id && "flash",
+                      draggable && "can-drag",
+                      dragId === t.id && "dragging",
+                      dropAt?.id === t.id && (dropAt.after ? "drop-after" : "drop-before"),
                     ]
                       .filter(Boolean)
                       .join(" ")}
+                    onDragStart={(e) => {
+                      setDragId(t.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", t.title);
+                    }}
+                    onDragOver={(e) => dragOverRow(e, t.id)}
+                    onDrop={dropOnRow}
+                    onDragEnd={endDrag}
                     onClick={() => playFrom(shown, i)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") playFrom(shown, i);

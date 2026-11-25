@@ -95,6 +95,17 @@ export function moveTrackId(trackIds: string[], id: string, dir: -1 | 1): string
   return next;
 }
 
+// 曲 id を、別の曲 targetId の前（after が偽）か後ろ（after が真）へ動かした並びを返す（ドラッグでの並べ替え）。
+// 位置は「何番目か」ではなく「どの曲の前後か」で決める（表示中の一覧には、読み込めていない曲が抜けていることがあるため）。
+// 動かせない（どちらかが無い・自分自身）か、並びが変わらないときは null。
+export function moveTrackIdTo(trackIds: string[], id: string, targetId: string, after: boolean): string[] | null {
+  if (id === targetId || !trackIds.includes(id) || !trackIds.includes(targetId)) return null;
+  const rest = trackIds.filter((t) => t !== id);
+  const at = rest.indexOf(targetId) + (after ? 1 : 0);
+  const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return next.every((t, i) => t === trackIds[i]) ? null : next;
+}
+
 // プレイリストの曲を、プレイリストの並び順で取り出す。
 // 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {

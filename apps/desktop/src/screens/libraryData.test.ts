@@ -9,6 +9,7 @@ import {
   appendTrackId,
   withoutTrackId,
   moveTrackId,
+  moveTrackIdTo,
   playlistNameError,
   groupAlbums,
   coverUrl,
@@ -251,4 +252,20 @@ test("並べ替えの切り替え：昇順 → 降順 → 元の並び、別の�
   assert.deepEqual(nextSort({ key: "title", dir: "asc" }, "title"), { key: "title", dir: "desc" });
   assert.equal(nextSort({ key: "title", dir: "desc" }, "title"), null);
   assert.deepEqual(nextSort({ key: "title", dir: "desc" }, "artist"), { key: "artist", dir: "asc" });
+});
+
+test("ドラッグで並べ替え：曲の前や後ろへ動かす", () => {
+  const ids = ["a", "b", "c", "d"];
+  assert.deepEqual(moveTrackIdTo(ids, "d", "b", false), ["a", "d", "b", "c"]);
+  assert.deepEqual(moveTrackIdTo(ids, "a", "c", true), ["b", "c", "a", "d"]);
+  assert.deepEqual(moveTrackIdTo(ids, "b", "d", true), ["a", "c", "d", "b"]);
+});
+
+test("ドラッグで並べ替え：並びが変わらない・曲が無い・自分自身なら null", () => {
+  const ids = ["a", "b", "c"];
+  assert.equal(moveTrackIdTo(ids, "a", "b", false), null);
+  assert.equal(moveTrackIdTo(ids, "b", "a", true), null);
+  assert.equal(moveTrackIdTo(ids, "x", "a", false), null);
+  assert.equal(moveTrackIdTo(ids, "a", "x", false), null);
+  assert.equal(moveTrackIdTo(ids, "b", "b", true), null);
 });
