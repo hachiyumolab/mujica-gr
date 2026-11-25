@@ -7,6 +7,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing } from "../qiDrive/client";
 import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
+import { isConnectionError } from "../qiDrive/errors";
+import { ServerUnreachable } from "./ServerUnreachable";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -184,7 +186,16 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
         </div>
       </div>
 
-      {error && (
+      {error && isConnectionError(error) && (
+        <ServerUnreachable
+          baseUrl={baseUrl}
+          error={error}
+          busy={false}
+          onRetry={() => setReload((r) => r + 1)}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
+      {error && !isConnectionError(error) && (
         <div className="banner danger" role="alert">
           <WarningIcon />
           <span>フォルダを読めませんでした：{error}</span>

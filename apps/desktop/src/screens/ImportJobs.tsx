@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import "./ImportJobs.css";
 import { importJobAction, listImportJobs, type ImportJob } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
+import { isConnectionError } from "../qiDrive/errors";
+import { ServerUnreachable } from "./ServerUnreachable";
 import {
   canCancel,
   canResume,
@@ -161,7 +163,10 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
 
   return (
     <section className="screen jobs">
-      {error && (
+      {error && isConnectionError(error) && (
+        <ServerUnreachable baseUrl={baseUrl} error={error} busy={false} onRetry={() => void load()} onOpenSettings={onOpenSettings} />
+      )}
+      {error && !isConnectionError(error) && (
         <div className="banner danger" role="alert">
           <WarningIcon />
           <span>取り込み状況を読めませんでした：{error}</span>

@@ -373,9 +373,19 @@
   background: var(--gold);
   box-shadow: 0 0 0 3px var(--gold-soft);
 }
-.conn-dot.on {
+/* 接続先の状態：つながる＝緑／つながらない＝赤／確かめ中＝淡い色（デモは金） */
+.conn-dot.on,
+.conn-dot.ok {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.conn-dot.ng {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+.conn-dot.checking {
+  background: var(--text-faint);
+  box-shadow: none;
 }
 .conn-text {
   display: flex;
@@ -508,6 +518,36 @@
 }
 .empty .btn {
   margin-top: var(--space-3);
+}
+.empty-icon.danger {
+  background: var(--warning-soft);
+  color: var(--danger);
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+/* 技術的なくわしい情報は、開いたときだけ見せる */
+.empty-detail {
+  margin-top: var(--space-4);
+  max-width: 60ch;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+.empty-detail summary {
+  cursor: pointer;
+}
+.empty-detail code {
+  display: block;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 /* ===== ボタン（画面共通） =====

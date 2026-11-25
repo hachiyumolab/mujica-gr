@@ -21,6 +21,7 @@ import {
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
+import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
 import { silentWavBytes } from "./silentWav";
 import {
@@ -44,6 +45,7 @@ import {
 import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
+import { ServerUnreachable } from "./ServerUnreachable";
 import {
   BackIcon,
   ChevronRightIcon,
@@ -170,7 +172,7 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, reloadKey]);
 
   // 別の一覧に移ったら、途中の確認や入力を取り消す
   useEffect(() => {
@@ -706,6 +708,8 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
   }
 
   const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;
+  // サーバーにつながらない（届かなかった）ときは、一覧の代わりに案内を出す
+  const offlineServer = error !== null && isConnectionError(error);
   const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
 
   // 表の見出しのセル。「曲」の一覧では押すと並べ替える（昇順 → 降順 → 元の並び）
@@ -834,7 +838,7 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
           </button>
         </div>
       )}
-      {error && (
+      {error && !offlineServer && (
         <div className="banner danger" role="alert">
           <WarningIcon />
           <span>{error}</span>
@@ -1139,6 +1143,16 @@ export function Library({ reveal, onOpenSettings, onOpenQiDrive }: Props) {
       )}
 
       {/* 一覧が空のとき */}
+      {/* サーバーにつながらないとき：何を確かめればよいかと、やり直しのボタン */}
+      {offlineServer && error && (
+        <ServerUnreachable
+          baseUrl={baseUrl}
+          error={error}
+          busy={loading}
+          onRetry={() => setReloadKey((k) => k + 1)}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
       {/* 読み込みに失敗したときは「空」と誤解させないよう、出さない */}
       {!loading && !error && (showGrid ? albums.length === 0 : shown.length === 0) && (
         <div className="empty">
