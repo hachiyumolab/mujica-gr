@@ -2,6 +2,11 @@
 // 接続先があれば Mujica API を使い、なければ端末の中だけのデモ（サーバーを使わない）に振り分ける。
 // デモの曲と変更はサーバーに届かず、実際のライブラリとは共有しない。
 import {
+  createLocalPlaylist,
+  listLocalPlaylists,
+  listLocalTracks,
+  setLocalPlaylistTracks,
+  type LocalTrack,
   createPlaylist,
   deletePlaylist,
   listPlaylists,
@@ -152,3 +157,51 @@ export function resetDemo(): void {
   demoTracks = DEMO_TRACKS.map((t) => ({ ...t }));
   demoLists = demoPlaylists();
 }
+
+// 端末のライブラリの窓口（サーバーを使わない）。曲は画面の既存の形（ApiTrack）に合わせて返す。
+// サーバーにしかない操作（登録解除・再スキャン・移動先の修復・プレイリストの名前変更と削除）は使えない。
+const notOnDevice = (): never => {
+  throw new Error("端末のライブラリでは、この操作は使えません（サーバーの操作です）");
+};
+
+function toApiTrack(track: LocalTrack): ApiTrack {
+  return {
+    id: track.id,
+    source_path: track.path,
+    title: track.title,
+    artist: track.artist,
+    album_artist: track.album_artist,
+    album: track.album,
+    genre: track.genre,
+    duration_ms: track.duration_ms,
+    format: track.format,
+    has_cover: false,
+    source_missing: false,
+  };
+}
+
+export const localApi: LibraryApi = {
+  async listTracks(q) {
+    const items = (await listLocalTracks(q.trim())).map(toApiTrack);
+    return { items, total: items.length, limit: items.length, offset: 0 };
+  },
+  async listPlaylists() {
+    const lists = await listLocalPlaylists();
+    return lists.map((p) => ({ id: p.id, name: p.name, created_at: "", updated_at: "", track_ids: p.track_ids }));
+  },
+  async createPlaylist(name) {
+    const created = await createLocalPlaylist(name);
+    return { id: created.id, name: created.name, created_at: "", updated_at: "", track_ids: [] };
+  },
+  async setPlaylistTracks(id, trackIds) {
+    await setLocalPlaylistTracks(id, trackIds);
+    const found = (await listLocalPlaylists()).find((p) => p.id === id);
+    return { id, name: found?.name ?? "", created_at: "", updated_at: "", track_ids: trackIds };
+  },
+  renamePlaylist: notOnDevice,
+  deletePlaylist: notOnDevice,
+  removeTrack: notOnDevice,
+  rescanTrack: notOnDevice,
+  relinkCandidates: notOnDevice,
+  relinkTrack: notOnDevice,
+};

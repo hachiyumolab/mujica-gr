@@ -192,3 +192,47 @@ export function deleteOffline(id: string): Promise<void> {
 export function uploadFile(baseUrl: string, folder: string, localPath: string): Promise<ApiTrack> {
   return invoke<ApiTrack>("mujica_upload_file", { baseUrl, folder, localPath });
 }
+
+// 端末のライブラリの曲（サーバーを使わない。id は内容のハッシュ、path は端末のファイルの場所）。
+export type LocalTrack = {
+  id: string;
+  path: string;
+  title: string | null;
+  artist: string | null;
+  album_artist: string | null;
+  album: string | null;
+  genre: string | null;
+  duration_ms: number;
+  format: string;
+  file_size: number;
+  content_hash: string;
+};
+
+// 端末のプレイリスト（並び順どおりの曲 ID）。
+export type LocalPlaylist = {
+  id: string;
+  name: string;
+  track_ids: string[];
+};
+
+// 端末の音声ファイルを取り込む。取り込めた曲を返す。
+export function importLocalFiles(paths: string[]): Promise<LocalTrack[]> {
+  return invoke<LocalTrack[]>("local_import_files", { paths });
+}
+
+// 端末のライブラリの曲一覧（検索語つき）。
+export function listLocalTracks(q: string): Promise<LocalTrack[]> {
+  return invoke<LocalTrack[]>("local_list_tracks", { q });
+}
+
+export function listLocalPlaylists(): Promise<LocalPlaylist[]> {
+  return invoke<LocalPlaylist[]>("local_list_playlists");
+}
+
+export function createLocalPlaylist(name: string): Promise<LocalPlaylist> {
+  return invoke<LocalPlaylist>("local_create_playlist", { name });
+}
+
+export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<void> {
+  return invoke<void>("local_set_playlist_tracks", { id, trackIds });
+}

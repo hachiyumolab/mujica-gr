@@ -24,13 +24,18 @@ async fn local_import_files(
     paths: Vec<String>,
 ) -> Result<Vec<local::LocalTrack>, String> {
     let db = library_db(&app)?;
+    // 取り込んだファイルを webview で再生できるように、asset protocol の許可に加える
+    let scope = app.asset_protocol_scope().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let connection = local::open(&db)?;
         let mut imported = Vec::new();
         let mut failures = Vec::new();
         for path in paths {
             match local::import_file(&connection, std::path::Path::new(&path)) {
-                Ok(track) => imported.push(track),
+                Ok(track) => {
+                    let _ = scope.allow_file(&path);
+                    imported.push(track);
+                }
                 Err(e) => failures.push(format!("{path}：{e}")),
             }
         }
@@ -47,9 +52,15 @@ async fn local_import_files(
 #[tauri::command]
 async fn local_list_tracks(app: tauri::AppHandle, q: String) -> Result<Vec<local::LocalTrack>, String> {
     let db = library_db(&app)?;
+    // 再起動のあとでも再生できるように、一覧に出す曲の場所を許可し直す
+    let scope = app.asset_protocol_scope().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let connection = local::open(&db)?;
-        local::list_tracks(&connection, &q)
+        let tracks = local::list_tracks(&connection, &q)?;
+        for track in &tracks {
+            let _ = scope.allow_file(&track.path);
+        }
+        Ok(tracks)
     })
     .await
     .map_err(|e| format!("曲一覧が中断されました: {e}"))?
