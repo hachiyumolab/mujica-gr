@@ -1,7 +1,20 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { albumKeyOf, planPlaylistSync, planPlaylists, planSync, uploadFolders, type LocalPl, type RemotePl } from "./syncPlan.ts";
+import { albumKeyOf, planPlaylistSync, planPlaylists, planSync, unsentTrackIds, uploadFolders, type LocalPl, type RemotePl } from "./syncPlan.ts";
+
+test("未アップロード：サーバーに無い端末の曲だけ印を付ける", () => {
+  const unsent = unsentTrackIds(["a", "b", "c"], new Set(["a", "x"]));
+  assert.deepEqual([...unsent].sort(), ["b", "c"]);
+});
+
+test("未アップロード：サーバーの一覧が読めていないとき（null）は、印を付けない", () => {
+  assert.equal(unsentTrackIds(["a"], null).size, 0);
+});
+
+test("未アップロード：全部サーバーにあれば、印は無い", () => {
+  assert.equal(unsentTrackIds(["a", "b"], new Set(["a", "b"])).size, 0);
+});
 
 test("比べる：端末だけ・サーバーだけ・両方に分ける", () => {
   const plan = planSync(["a", "b", "c"], ["b", "c", "d"]);
