@@ -1,7 +1,7 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planSync } from "./syncPlan.ts";
+import { albumKeyOf, planSync, uploadFolders } from "./syncPlan.ts";
 
 test("比べる：端末だけ・サーバーだけ・両方に分ける", () => {
   const plan = planSync(["a", "b", "c"], ["b", "c", "d"]);
@@ -25,4 +25,21 @@ test("比べる：サーバーのハッシュが無い曲（null）は、比べ�
 
 test("比べる：どちらも空なら、すべて空", () => {
   assert.deepEqual(planSync([], []), { onlyDevice: [], onlyServer: [], shared: [] });
+});
+
+test("送り先：アルバムごとに、サーバーのそのアルバムの曲が多いフォルダ", () => {
+  const folders = uploadFolders([
+    { source_path: "音楽/夏/a.flac", artist: "青い波", album_artist: "青い波", album: "夏" },
+    { source_path: "音楽/夏/b.flac", artist: "青い波", album_artist: "青い波", album: "夏" },
+    { source_path: "他/c.flac", artist: "灰", album_artist: null, album: "冬" },
+  ]);
+  assert.equal(folders.get(albumKeyOf("青い波", "青い波", "夏")), "音楽/夏");
+  // アルバムアーティストが無ければ、アーティストで同じアルバムにする
+  assert.equal(folders.get(albumKeyOf(null, "灰", "冬")), "他");
+  assert.equal(folders.get(albumKeyOf("知らない人", null, "夏")), undefined);
+});
+
+test("同じアルバムの判定：アーティストが違っても、アルバムアーティストが同じなら同じ", () => {
+  assert.equal(albumKeyOf("青い波", "客演", "夏"), albumKeyOf("青い波", "別の客演", "夏"));
+  assert.notEqual(albumKeyOf("青い波", null, "夏"), albumKeyOf("青い波", null, "冬"));
 });

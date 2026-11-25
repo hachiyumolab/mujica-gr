@@ -239,7 +239,14 @@ export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<
 
 // サーバーの同期の一覧（曲の内容のハッシュ、まだ無い曲は null）。
 export type SyncManifest = {
-  tracks: { id: string; content_hash: string | null }[];
+  tracks: {
+    id: string;
+    source_path: string;
+    content_hash: string | null;
+    artist: string | null;
+    album_artist: string | null;
+    album: string | null;
+  }[];
 };
 
 export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
