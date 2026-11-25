@@ -9,6 +9,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use tokio::io::AsyncWriteExt;
 
 use crate::database;
@@ -45,6 +46,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/library/tracks/{id}/audio", get(stream_track))
         .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
         .route("/api/v1/library/upload", put(crate::uploads::upload_track))
+        .route("/api/v1/library/tracks/by-hash", get(tracks_by_hash))
         .route("/api/v1/library/tracks/{id}/rescan", post(rescan_track))
         .route("/api/v1/library/tracks/{id}/relink", post(relink_track))
         .route(
@@ -439,16 +441,20 @@ pub(crate) async fn import_source_path(
         ));
     }
 
+    // 内容のハッシュ（SHA-256）も、読みながら計算する（同じ曲の突き合わせに使う）
+    let mut hasher = sha2::Sha256::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| {
         ApiError::bad_gateway(
             "qi_drive_read_failed",
             format!("Qi Drive の読み込みに失敗しました: {e}"),
         )
     })? {
+        sha2::Digest::update(&mut hasher, &chunk);
         output.write_all(&chunk).await.map_err(|e| {
             ApiError::internal(format!("タグ解析用の一時ファイルに書けません: {e}"))
         })?;
     }
+    let content_hash = hex_digest(hasher);
     output
         .flush()
         .await
@@ -461,19 +467,60 @@ pub(crate) async fn import_source_path(
 
     let db_path = state.database_path.clone();
     let track = tokio::task::spawn_blocking(move || {
-        database::upsert(
+        let mut track = database::upsert(
             &db_path,
             &source_path,
             &metadata,
             expected
                 .as_ref()
                 .map(|(id, path)| (id.as_str(), path.as_str())),
-        )
+        )?;
+        database::set_content_hash(&db_path, &track.id, &content_hash)?;
+        track.content_hash = Some(content_hash);
+        Ok::<Track, ApiError>(track)
     })
     .await
     .map_err(|e| ApiError::internal(format!("曲登録が中断されました: {e}")))??;
 
     Ok(track)
+}
+
+// 読み終わったハッシュ（SHA-256）を 16 進数（小文字）の文字列にする。
+pub(crate) fn hex_digest(hasher: sha2::Sha256) -> String {
+    sha2::Digest::finalize(hasher)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct HashQuery {
+    hash: String,
+}
+
+#[derive(Serialize)]
+struct HashMatches {
+    items: Vec<Track>,
+}
+
+// 同じ内容（ハッシュ）の曲を探す。`GET /api/v1/library/tracks/by-hash?hash=<64 桁の 16 進数>`
+async fn tracks_by_hash(
+    State(state): State<AppState>,
+    Query(query): Query<HashQuery>,
+) -> Result<Json<HashMatches>, ApiError> {
+    let hash = query.hash;
+    let valid = hash.len() == 64 && hash.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
+    if !valid {
+        return Err(ApiError::bad_request(
+            "invalid_hash",
+            "ハッシュは 64 桁の 16 進数（小文字）で指定してください",
+        ));
+    }
+    let path = state.database_path.clone();
+    let items = tokio::task::spawn_blocking(move || database::find_by_content_hash(&path, &hash))
+        .await
+        .map_err(|e| ApiError::internal(format!("ハッシュ検索が中断されました: {e}")))??;
+    Ok(Json(HashMatches { items }))
 }
 
 async fn stream_track(
@@ -732,6 +779,18 @@ pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::{byte_range, normalize_source_path};
+
+    #[test]
+    fn content_hash_is_sha256_hex() {
+        // SHA-256 の既知の値（"abc"）と同じになること
+        use sha2::Digest;
+        let mut hasher = sha2::Sha256::new();
+        sha2::Digest::update(&mut hasher, b"abc");
+        assert_eq!(
+            super::hex_digest(hasher),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 
     #[test]
     fn byte_ranges_handle_boundaries_and_invalid_inputs() {

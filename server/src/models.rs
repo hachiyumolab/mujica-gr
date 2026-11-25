@@ -54,6 +54,8 @@ pub struct Track {
     pub updated_at: String,
     pub source_missing: bool,
     pub has_cover: bool,
+    // 内容のハッシュ（SHA-256 の 16 進数）。取り込みのときに計算する。まだ無い曲は null
+    pub content_hash: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
