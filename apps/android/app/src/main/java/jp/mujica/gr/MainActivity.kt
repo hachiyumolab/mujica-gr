@@ -331,6 +331,8 @@ fun MujicaScreen() {
                     onRemove = { removeTrack(it) },
                     extraLabel = "追加",
                     onExtra = { pickerTrack = it },
+                    movable = false,
+                    onMove = { _, _ -> },
                     moreAvailable = tracks.size < total,
                     onMore = {
                         scope.launch {
@@ -427,6 +429,17 @@ fun MujicaScreen() {
                         onRemove = { removeTrack(it) },
                         extraLabel = "外す",
                         onExtra = { removed -> openPlaylist?.let { pl -> setTracksOf(pl, pl.trackIds.filterNot { it == removed.id }) } },
+                        movable = true,
+                        onMove = { index, delta ->
+                            // 上下の入れ替えは、今の一覧の中の二曲を、プレイリストの並びの中で入れ替える
+                            val from = shown.getOrNull(index)
+                            val to = shown.getOrNull(index + delta)
+                            openPlaylist?.let { pl ->
+                                if (from != null && to != null) {
+                                    setTracksOf(pl, PlaylistOrder.swap(pl.trackIds, from.id, to.id))
+                                }
+                            }
+                        },
                         moreAvailable = false,
                         onMore = {},
                     )
@@ -448,6 +461,8 @@ fun MujicaScreen() {
                     onRemove = { removeTrack(it) },
                     extraLabel = null,
                     onExtra = {},
+                    movable = false,
+                    onMove = { _, _ -> },
                     moreAvailable = false,
                     onMore = {},
                 )
@@ -494,6 +509,8 @@ private fun TrackList(
     onRemove: (Track) -> Unit,
     extraLabel: String?,
     onExtra: (Track) -> Unit,
+    movable: Boolean,
+    onMove: (Int, Int) -> Unit,
     moreAvailable: Boolean,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
@@ -508,6 +525,10 @@ private fun TrackList(
                 onAction = { if (saved) onRemove(track) else onSave(track) },
                 extraLabel = extraLabel,
                 onExtra = { onExtra(track) },
+                movable = movable,
+                canUp = index > 0,
+                canDown = index < tracks.size - 1,
+                onMove = { delta -> onMove(index, delta) },
             )
         }
         if (moreAvailable) {
@@ -527,6 +548,10 @@ private fun TrackRow(
     onAction: () -> Unit,
     extraLabel: String?,
     onExtra: () -> Unit,
+    movable: Boolean,
+    canUp: Boolean,
+    canDown: Boolean,
+    onMove: (Int) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -544,6 +569,11 @@ private fun TrackRow(
             if (subtitle.isNotEmpty()) {
                 Text(text = subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
+        }
+        // プレイリストの中だけ、上下に動かせる（今の一覧の中での位置を入れ替える）
+        if (movable) {
+            TextButton(onClick = { onMove(-1) }, enabled = canUp) { Text("↑") }
+            TextButton(onClick = { onMove(1) }, enabled = canDown) { Text("↓") }
         }
         if (extraLabel != null) {
             TextButton(onClick = onExtra) { Text(extraLabel) }
