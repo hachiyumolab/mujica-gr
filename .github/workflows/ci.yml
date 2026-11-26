@@ -68,3 +68,22 @@ jobs:
           npm run build
       - name: Tauri 本体の型検査とテスト
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  android:
+    name: android（Kotlin アプリ：単体テストと Debug ビルド）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Gradle は版を指定して入れる（Gradle ラッパーのファイルはリポジトリに入れていない）
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: 単体テストと Debug ビルド
+        run: gradle testDebugUnitTest assembleDebug --no-daemon

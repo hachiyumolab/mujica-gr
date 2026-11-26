@@ -1,0 +1,92 @@
+package jp.mujica.gr
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// Mujica API との通信の、通信なしで確かめられる部分のテスト（実行: ./gradlew testDebugUnitTest）
+class MujicaApiTest {
+
+    @Test
+    fun buildUrlJoinsRouteAndTrimsTheTrailingSlash() {
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/health",
+            MujicaApi.buildUrl("http://100.1.2.3:3920/", "/api/v1/health"),
+        )
+    }
+
+    @Test
+    fun buildUrlEncodesTheQueryValues() {
+        // 空白や日本語の検索語も、そのまま URL に入れられる形にする
+        val url = MujicaApi.buildUrl(
+            "https://mujica.example",
+            "/api/v1/library/tracks",
+            mapOf("q" to "夜 明け", "limit" to "200", "offset" to "0"),
+        )
+        assertTrue(url.startsWith("https://mujica.example/api/v1/library/tracks?"))
+        assertTrue(url.contains("q=%E5%A4%9C+%E6%98%8E%E3%81%91"))
+        assertTrue(url.contains("limit=200"))
+        assertTrue(url.contains("offset=0"))
+    }
+
+    @Test
+    fun buildUrlRejectsAnythingThatIsNotHttp() {
+        assertThrows(IllegalArgumentException::class.java) {
+            MujicaApi.buildUrl("mujica.local:3920", "/api/v1/health")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            MujicaApi.buildUrl("", "/api/v1/health")
+        }
+    }
+
+    @Test
+    fun audioUrlPointsAtTheTrackAudioRoute() {
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/library/tracks/abc123/audio",
+            MujicaApi.audioUrl("http://100.1.2.3:3920", "abc123"),
+        )
+    }
+
+    @Test
+    fun parseTrackPageReadsTheItemsAndTheTotal() {
+        val json = """
+            {
+              "items": [
+                {"id":"a1","title":"夜","artist":"A","album":"B","duration_ms":180000,"has_cover":true,"source_missing":false},
+                {"id":"b2","title":null,"artist":null,"album":null,"duration_ms":0,"has_cover":false,"source_missing":true}
+              ],
+              "total": 5,
+              "limit": 2,
+              "offset": 0
+            }
+        """.trimIndent()
+
+        val page = MujicaApi.parseTrackPage(json)
+
+        assertEquals(5, page.total)
+        assertEquals(2, page.items.size)
+        val first = page.items[0]
+        assertEquals("a1", first.id)
+        assertEquals("夜", first.title)
+        assertEquals(180000L, first.durationMs)
+        assertTrue(first.hasCover)
+        assertFalse(first.sourceMissing)
+    }
+
+    @Test
+    fun missingTagsBecomeNullNotTheWordNull() {
+        // タグが無い項目は null のまま（文字列の "null" にはしない）
+        val page = MujicaApi.parseTrackPage(
+            """{"items":[{"id":"c3","title":null}],"total":1}""",
+        )
+        val track = page.items.single()
+        assertNull(track.title)
+        assertNull(track.artist)
+        assertNull(track.album)
+        assertFalse(track.hasCover)
+        assertFalse(track.sourceMissing)
+    }
+}
