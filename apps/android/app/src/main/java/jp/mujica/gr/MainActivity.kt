@@ -43,13 +43,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // 一度に読む曲の数（続きは「続きを読む」で読む）
 private const val PAGE_SIZE = 200
 
 // 画面の上で切り替える一覧の種類
-private enum class Section { SONGS, PLAYLISTS, SAVED }
+private enum class Section { SONGS, PLAYLISTS, SAVED, IMPORTS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +94,10 @@ fun MujicaScreen() {
     var uploadFolder by remember { mutableStateOf("") } // 端末から送るときの送り先のフォルダ（空ならルート）
     // 増えると、曲の一覧を読み直す（送った曲を一覧に出すため）
     var reloadTick by remember { mutableIntStateOf(0) }
+    // フォルダの一括取り込み：ジョブの一覧と、取り込むフォルダ。操作のたびに増やして読み直す
+    var jobs by remember { mutableStateOf<List<ImportJob>>(emptyList()) }
+    var importPath by remember { mutableStateOf("") }
+    var jobsTick by remember { mutableIntStateOf(0) }
 
     // 端末に保存した曲：保存・削除のたびに増やして、印と一覧を読み直す
     var savedVersion by remember { mutableIntStateOf(0) }
@@ -157,6 +162,21 @@ fun MujicaScreen() {
             message = "プレイリストを読めませんでした：${e.message}"
         } finally {
             loading = false
+        }
+    }
+
+    // 取り込みの状況を読む（画面を開いたとき、操作のあと。動いている間は数秒ごとに読み直す）
+    LaunchedEffect(section, baseUrl, jobsTick) {
+        if (section != Section.IMPORTS || baseUrl.isBlank()) return@LaunchedEffect
+        while (true) {
+            try {
+                jobs = MujicaApi.listImportJobs(baseUrl)
+            } catch (e: Exception) {
+                message = "取り込みの状況を読めませんでした：${e.message}"
+                return@LaunchedEffect
+            }
+            if (jobs.none { ImportJobs.isActive(it.status) }) return@LaunchedEffect
+            delay(3000)
         }
     }
 
@@ -241,6 +261,34 @@ fun MujicaScreen() {
         }
     }
 
+    // フォルダの取り込みを始める（空のパスはルート）
+    fun startImportNow() {
+        val path = importPath.trim().trim('/')
+        scope.launch {
+            try {
+                val job = MujicaApi.startImportJob(baseUrl, path)
+                jobs = listOf(job) + jobs.filterNot { it.id == job.id }
+                message = "取り込みを始めました"
+                jobsTick += 1
+            } catch (e: Exception) {
+                message = "取り込みを始められませんでした：${e.message}"
+            }
+        }
+    }
+
+    // 取り込みを止める・再開する
+    fun jobActionNow(job: ImportJob, action: String) {
+        scope.launch {
+            try {
+                val updated = MujicaApi.importJobAction(baseUrl, job.id, action)
+                jobs = jobs.map { if (it.id == updated.id) updated else it }
+                jobsTick += 1
+            } catch (e: Exception) {
+                message = "操作できませんでした：${e.message}"
+            }
+        }
+    }
+
     // 端末で選んだ音声を、一つずつ Mujica に送る（送れた数と失敗の数を知らせる）
     fun uploadPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -313,6 +361,7 @@ fun MujicaScreen() {
             SectionButton("曲", section == Section.SONGS) { section = Section.SONGS; openPlaylist = null }
             SectionButton("プレイリスト", section == Section.PLAYLISTS) { section = Section.PLAYLISTS }
             SectionButton("保存済み", section == Section.SAVED) { section = Section.SAVED }
+            SectionButton("取り込み", section == Section.IMPORTS) { section = Section.IMPORTS; openPlaylist = null }
         }
 
         message?.let { Text(text = it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
@@ -490,6 +539,51 @@ fun MujicaScreen() {
                         moreAvailable = false,
                         onMore = {},
                     )
+                }
+            }
+
+            Section.IMPORTS -> {
+                Text(
+                    text = "フォルダの中の音声を、まとめて Mujica（Qi Drive）に取り込みます。",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = importPath,
+                        onValueChange = { importPath = it },
+                        label = { Text("フォルダのパス（空ならルート）") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { startImportNow() }, enabled = baseUrl.isNotBlank()) { Text("取り込む") }
+                }
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    itemsIndexed(jobs) { _, job ->
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(
+                                text = if (job.sourcePath.isEmpty()) "（ルート）" else job.sourcePath,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                            )
+                            Text(text = ImportJobs.statusLabel(job.status), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = ImportJobs.progressText(job.total, job.processed, job.imported, job.failed),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            job.error?.let {
+                                Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row {
+                                if (ImportJobs.canCancel(job.status)) {
+                                    TextButton(onClick = { jobActionNow(job, "cancel") }) { Text("停止") }
+                                }
+                                if (ImportJobs.canResume(job.status)) {
+                                    TextButton(onClick = { jobActionNow(job, "resume") }) { Text("再開") }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
