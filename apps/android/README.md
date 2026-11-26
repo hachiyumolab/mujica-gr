@@ -1,5 +1,31 @@
-# Android app
+# Android アプリ（Mujic@ GR）
 
-Native Android application implemented in Kotlin. Even G2 / R1 controls are part of this phone app and use the Even native Android SDK when the integration is implemented.
+Kotlin と Jetpack Compose で作る、Android 向けの音楽アプリです。Mujica API に接続し、曲を一覧・検索・再生します。
 
-The project is scaffolded here; Android Studio project files will be added with the first Android implementation.
+## いまできること
+- 接続先（Mujica の URL）を入れて、接続を確かめて保存する
+- 曲の一覧を読む（200 曲ずつ、「続きを読む」で続き）・検索する
+- 曲を押して再生する。一時停止・前の曲・次の曲を操作する
+- 画面を消しても、別のアプリを使っていても再生を続ける（Media3 の `MediaSessionService`）
+- ロック画面や通知の再生操作は、MediaSession を通じて同じ再生を操作する
+
+## まだできないこと
+- Even G2 / R1 からの操作（Even の Android SDK の情報と実機が要る。F12）
+- 端末への保存・オフライン再生、プレイリスト、取り込み（デスクトップ側の機能の移植）
+- 実機での確認（バックグラウンド再生、ロック画面の操作）。これは実機でのテストが必要
+
+## ビルドとテスト
+- 必要なもの：JDK 17、Android SDK（Android Studio で入る）、Gradle 8.7
+- 単体テスト：`gradle testDebugUnitTest`（URL の組み立てと、応答の読み取り）
+- Debug ビルド：`gradle assembleDebug`
+- CI（`.github/workflows/ci.yml` の `android` ジョブ）で、単体テストと Debug ビルドを確認する
+
+Gradle ラッパー（`gradlew`）はまだ入れていません。Android Studio で開いたときに作られます。
+
+## 設計の要点
+- 通信は `MujicaApi`（Dispatchers.IO で行う）。URL の組み立てと応答の読み取りは、通信と分けてテストする
+- 再生は `PlaybackService`（MediaSessionService）が持つ。画面は `MediaController` で操作する
+- 接続先は `ConnectionSettings`（SharedPreferences）に保存する
+- 平文の HTTP を許している。Mujica は個人の tailnet の中で動かす前提（認証なし）
+
+関連：要件 `docs/requirements.md` の F10・F11・F12、設計 `docs/architecture.md`。
