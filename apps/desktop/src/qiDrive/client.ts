@@ -39,6 +39,14 @@ export type ApiTrack = {
   source_missing?: boolean;
   // ジャケット（カバー画像）が保存されているか
   has_cover?: boolean;
+  // ここから下はサーバーの曲だけが返す（端末の曲には無い）
+  year?: number | null;
+  track_number?: number | null;
+  disc_number?: number | null;
+  added_at?: string; // ライブラリに追加した日時（UTC の「YYYY-MM-DD HH:MM:SS」）
+  bitrate_kbps?: number | null;
+  sample_rate_hz?: number | null;
+  file_size?: number;
 };
 
 // 移動先の候補（同じファイル名の項目）。

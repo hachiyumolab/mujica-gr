@@ -70,4 +70,19 @@ class ImportJobsTest {
         )
         assertEquals(listOf("new", "old"), jobs.map { it.id })
     }
+
+    @Test
+    fun failuresCanBeRetriedOnlyWhenTheJobIsNotActive() {
+        assertTrue(ImportJobs.canRetryFailures("completed", failed = 2))
+        assertFalse(ImportJobs.canRetryFailures("running", failed = 2))
+        assertFalse(ImportJobs.canRetryFailures("completed", failed = 0))
+    }
+
+    @Test
+    fun progressRatioIsOneWhenCompletedAndZeroWhileCounting() {
+        assertEquals(1f, ImportJobs.progressRatio("completed", total = 0, processed = 0), 0f)
+        assertEquals(0f, ImportJobs.progressRatio("running", total = 0, processed = 0), 0f)
+        assertEquals(0.25f, ImportJobs.progressRatio("running", total = 40, processed = 10), 0.0001f)
+        assertEquals(1f, ImportJobs.progressRatio("running", total = 10, processed = 12), 0f)
+    }
 }

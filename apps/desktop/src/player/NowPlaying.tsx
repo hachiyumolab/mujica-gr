@@ -11,9 +11,11 @@ const NEXT_ROWS = 5; // 「次に再生」に出す曲の数
 
 type Props = {
   onClose: () => void;
+  onArtist: (name: string) => void; // アーティスト名を押したとき（再生画面を閉じて、その画面へ）
+  onAlbum: () => void; // アルバム名を押したとき
 };
 
-export function NowPlaying({ onClose }: Props) {
+export function NowPlaying({ onClose, onArtist, onAlbum }: Props) {
   const p = usePlayer();
   const upcoming = p.upcoming().slice(0, NEXT_ROWS);
 
@@ -37,7 +39,7 @@ export function NowPlaying({ onClose }: Props) {
   const art = p.current.art;
 
   return (
-    <section className="now" aria-label="再生画面">
+    <section className="now-playing" aria-label="再生画面">
       {/* 背景：ジャケットをぼかして敷く（無ければブランドのグラデ） */}
       <div
         className={art ? "now-bg" : "now-bg plain"}
@@ -54,8 +56,13 @@ export function NowPlaying({ onClose }: Props) {
         <div className="now-info">
           <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
           <h2 className="now-title">{p.current.title}</h2>
-          <div className="now-artist">{p.current.artist}</div>
-          <div className="now-album">{p.current.album}</div>
+          {/* 曲の表・プレーヤーと同じく、名前を押すとその画面へ（P7） */}
+          <button type="button" className="now-artist now-link" onClick={() => p.current && onArtist(p.current.artist)}>
+            {p.current.artist}
+          </button>
+          <button type="button" className="now-album now-link" onClick={onAlbum}>
+            {p.current.album}
+          </button>
 
           {upcoming.length > 0 && (
             <div className="now-next">

@@ -35,6 +35,13 @@ const track = (id: string): Track => ({
   hasCover: false,
   sourcePath: `${id}.flac`,
   format: "Flac",
+  year: null,
+  trackNo: null,
+  discNo: null,
+  addedAt: "",
+  bitrateKbps: null,
+  sampleRateHz: null,
+  fileSize: null,
 });
 
 // 全 total 件を持つ架空のライブラリから、offset と limit どおりに切り出すページ取得。
@@ -156,7 +163,41 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     hasCover: false,
     sourcePath: "音楽/夏/海.flac",
     format: "Flac",
+    year: null,
+    trackNo: null,
+    discNo: null,
+    addedAt: "",
+    bitrateKbps: null,
+    sampleRateHz: null,
+    fileSize: null,
   });
+});
+
+test("曲の変換：年・曲番号・ディスク番号・追加日・音質を引き継ぐ（サーバーの曲）", () => {
+  const t = toTrack({
+    ...full,
+    year: 2024,
+    track_number: 3,
+    disc_number: 2,
+    added_at: "2026-11-24 09:30:00",
+    bitrate_kbps: 1411,
+    sample_rate_hz: 44100,
+    file_size: 31_000_000,
+  });
+  assert.equal(t.year, 2024);
+  assert.equal(t.trackNo, 3);
+  assert.equal(t.discNo, 2);
+  assert.equal(t.addedAt, "2026-11-24 09:30:00");
+  assert.equal(t.bitrateKbps, 1411);
+  assert.equal(t.sampleRateHz, 44100);
+  assert.equal(t.fileSize, 31_000_000);
+});
+
+test("曲の変換：0 や負の番号は「無い」として扱う", () => {
+  const t = toTrack({ ...full, year: 0, track_number: -1, disc_number: null });
+  assert.equal(t.year, null);
+  assert.equal(t.trackNo, null);
+  assert.equal(t.discNo, null);
 });
 
 test("曲の変換：参照切れの印を引き継ぐ", () => {

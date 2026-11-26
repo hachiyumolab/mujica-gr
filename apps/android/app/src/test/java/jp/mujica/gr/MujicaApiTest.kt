@@ -153,4 +153,59 @@ class MujicaApiTest {
         val text = MujicaApi.tracksToJsonText(listOf(original))
         assertEquals(listOf(original), MujicaApi.parseTrackPage(text).items)
     }
+
+    @Test
+    fun albumArtistYearNumbersAndAddedAtAreRead() {
+        // アルバムやアーティストにまとめるのに使う項目（サーバーの曲だけが持つ）
+        val track = MujicaApi.parseTrackPage(
+            """{"items":[{"id":"a1","title":"夜","album_artist":"まとめ","genre":"ジャズ","year":2024,"track_number":3,"disc_number":2,"added_at":"2026-11-24 09:30:00"}],"total":1}""",
+        ).items.single()
+        assertEquals("まとめ", track.albumArtist)
+        assertEquals("ジャズ", track.genre)
+        assertEquals(2024, track.year)
+        assertEquals(3, track.trackNumber)
+        assertEquals(2, track.discNumber)
+        assertEquals("2026-11-24 09:30:00", track.addedAt)
+    }
+
+    @Test
+    fun missingOrZeroNumbersBecomeNull() {
+        val track = MujicaApi.parseTrackPage(
+            """{"items":[{"id":"a1","year":0,"track_number":null}],"total":1}""",
+        ).items.single()
+        assertNull(track.year)
+        assertNull(track.trackNumber)
+        assertNull(track.discNumber)
+        assertNull(track.albumArtist)
+        assertEquals("", track.addedAt)
+    }
+
+    @Test
+    fun savedTrackWithEveryFieldReadsBackTheSame() {
+        val original = Track(
+            id = "a1",
+            title = "夜",
+            artist = "A",
+            album = "B",
+            durationMs = 180000L,
+            hasCover = false,
+            sourceMissing = false,
+            albumArtist = "まとめ",
+            genre = "ジャズ",
+            year = 2024,
+            trackNumber = 3,
+            discNumber = 2,
+            addedAt = "2026-11-24 09:30:00",
+        )
+        val text = MujicaApi.tracksToJsonText(listOf(original))
+        assertEquals(listOf(original), MujicaApi.parseTrackPage(text).items)
+    }
+
+    @Test
+    fun coverUrlPointsAtTheTrackCoverRoute() {
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/library/tracks/abc123/cover",
+            MujicaApi.coverUrl("http://100.1.2.3:3920/", "abc123"),
+        )
+    }
 }

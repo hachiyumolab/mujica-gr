@@ -53,14 +53,56 @@ export function serverApi(baseUrl: string): LibraryApi {
   };
 }
 
+// デモの追加日時（開いた日から何日前か）。サーバーと同じ「YYYY-MM-DD HH:MM:SS」（UTC）の形にする。
+// 「最近追加した項目」の期間（7 日・30 日・それより前）を、デモでも試せるようにするため
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 19).replace("T", " ");
+}
+
+// デモの 1 曲（よく使う項目だけを引数にする）
+function demoTrack(
+  n: number,
+  title: string,
+  artist: string,
+  album: string,
+  genre: string,
+  seconds: number,
+  extra: { albumArtist?: string; year: number; track: number; disc?: number; addedDaysAgo: number },
+): ApiTrack {
+  return {
+    id: `demo-${n}`,
+    source_path: `demo/${n}.wav`,
+    title,
+    artist,
+    album_artist: extra.albumArtist ?? artist,
+    album,
+    genre,
+    duration_ms: seconds * 1000,
+    format: "Wav",
+    year: extra.year,
+    track_number: extra.track,
+    disc_number: extra.disc ?? 1,
+    added_at: daysAgo(extra.addedDaysAgo),
+  };
+}
+
 // デモのライブラリ（端末の中だけ）。API の曲と同じ形で持つ。
+// 2 枚組のアルバム（青の記録）と、曲ごとにアーティストが違うアルバム（夏のコンピレーション）も入れて、画面を一通り試せるようにする
 const DEMO_TRACKS: ApiTrack[] = [
-  { id: "demo-1", source_path: "demo/1.wav", title: "夕暮れの駅", artist: "青い波", album: "ふたりの季節", genre: "ポップス", duration_ms: 214_000, format: "Wav" },
-  { id: "demo-2", source_path: "demo/2.wav", title: "午後の散歩", artist: "青い波", album: "ふたりの季節", genre: "ポップス", duration_ms: 187_000, format: "Wav" },
-  { id: "demo-3", source_path: "demo/3.wav", title: "雨の窓辺", artist: "灰色の猫", album: "静かな部屋", genre: "ジャズ", duration_ms: 302_000, format: "Wav" },
-  { id: "demo-4", source_path: "demo/4.wav", title: "ひだまり", artist: "灰色の猫", album: "静かな部屋", genre: "ジャズ", duration_ms: 258_000, format: "Wav" },
-  { id: "demo-5", source_path: "demo/5.wav", title: "星の数え方", artist: "夜の図書館", album: "深夜の本棚", genre: "アンビエント", duration_ms: 365_000, format: "Wav" },
-  { id: "demo-6", source_path: "demo/6.wav", title: "帰り道", artist: "夜の図書館", album: "深夜の本棚", genre: "アンビエント", duration_ms: 241_000, format: "Wav" },
+  demoTrack(1, "夕暮れの駅", "青い波", "ふたりの季節", "ポップス", 214, { year: 2024, track: 1, addedDaysAgo: 2 }),
+  demoTrack(2, "午後の散歩", "青い波", "ふたりの季節", "ポップス", 187, { year: 2024, track: 2, addedDaysAgo: 2 }),
+  demoTrack(3, "雨の窓辺", "灰色の猫", "静かな部屋", "ジャズ", 302, { year: 2019, track: 1, addedDaysAgo: 45 }),
+  demoTrack(4, "ひだまり", "灰色の猫", "静かな部屋", "ジャズ", 258, { year: 2019, track: 2, addedDaysAgo: 45 }),
+  demoTrack(5, "星の数え方", "夜の図書館", "深夜の本棚", "アンビエント", 365, { year: 2021, track: 1, addedDaysAgo: 90 }),
+  demoTrack(6, "帰り道", "夜の図書館", "深夜の本棚", "アンビエント", 241, { year: 2021, track: 2, addedDaysAgo: 90 }),
+  demoTrack(7, "海辺のバス", "青い波", "ふたりの季節", "ポップス", 199, { year: 2024, track: 3, addedDaysAgo: 2 }),
+  demoTrack(8, "はじまりの歌", "青い波", "青の記録", "ポップス", 230, { year: 2022, track: 1, disc: 1, addedDaysAgo: 12 }),
+  demoTrack(9, "遠い灯り", "青い波", "青の記録", "ポップス", 205, { year: 2022, track: 2, disc: 1, addedDaysAgo: 12 }),
+  demoTrack(10, "はじまりの歌（ライブ）", "青い波", "青の記録", "ポップス", 262, { year: 2022, track: 1, disc: 2, addedDaysAgo: 12 }),
+  demoTrack(11, "おわりに", "青い波", "青の記録", "ポップス", 180, { year: 2022, track: 2, disc: 2, addedDaysAgo: 12 }),
+  demoTrack(12, "夏の終わり", "青い波", "夏のコンピレーション", "ポップス", 221, { albumArtist: "いろいろなアーティスト", year: 2025, track: 1, addedDaysAgo: 1 }),
+  demoTrack(13, "風鈴", "灰色の猫", "夏のコンピレーション", "ジャズ", 196, { albumArtist: "いろいろなアーティスト", year: 2025, track: 2, addedDaysAgo: 1 }),
+  demoTrack(14, "夜の散歩道", "夜の図書館", "夏のコンピレーション", "アンビエント", 284, { albumArtist: "いろいろなアーティスト", year: 2025, track: 3, addedDaysAgo: 1 }),
 ];
 
 const DEMO_TIME = "2026-01-01T00:00:00Z";

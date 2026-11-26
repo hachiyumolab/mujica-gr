@@ -1,9 +1,14 @@
 // 曲の情報（曲のメニューの「曲の情報」で開く小さな窓）。
-// タグの内容と、ファイルの場所・形式・状態を見せる。自宅サーバーで管理しているので、場所を確かめたい場面が多い。
-import { useEffect, useRef, useState } from "react";
+// タグの内容と、ファイルの場所・形式・音質・状態を見せる。自宅サーバーで管理しているので、場所を確かめたい場面が多い。
+// 並び：曲を見分ける情報（曲名〜ジャンル）→ 収録の情報（年・番号）→ ファイルの情報（形式・音質・大きさ・場所）→ 状態。
+// 知りたいことの順（何の曲か → どこに入っているか → どんなファイルか）に並べる。
+import { useState } from "react";
 import type { Track } from "./libraryData";
 import { formatTime } from "./playback";
+import { formatAddedDate, formatBitrate, formatSampleRate } from "./format";
+import { formatSize } from "../qiDrive/paths";
 import { CheckIcon } from "../icons";
+import { Modal } from "../ui/Dialog";
 
 type Props = {
   track: Track;
@@ -13,20 +18,7 @@ type Props = {
 };
 
 export function TrackInfo({ track, where, offline, onClose }: Props) {
-  const closeRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
-
-  // 開いたら「閉じる」にフォーカスし、Esc で閉じる
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault(); // この Esc は使った（ほかの「Esc で閉じる・外す」に重ねて効かせない）
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   // 場所をクリップボードにコピーする（コピーできない環境では何もしない）
   async function copyPath() {
@@ -39,6 +31,13 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
     }
   }
 
+  const number = [
+    track.discNo !== null ? `ディスク ${track.discNo}` : null,
+    track.trackNo !== null ? `${track.trackNo} 曲目` : null,
+  ]
+    .filter(Boolean)
+    .join(" ・ ");
+
   // 表に並べる項目（空のものは「—」）
   const rows: [string, string][] = [
     ["曲名", track.title],
@@ -46,9 +45,19 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
     ["アルバムアーティスト", track.albumArtist],
     ["アルバム", track.album],
     ["ジャンル", track.genre || "—"],
+    ["年", track.year !== null ? String(track.year) : "—"],
+    ["番号", number || "—"],
     ["長さ", formatTime(track.durationSec)],
     ["形式", track.format || "—"],
   ];
+  if (where === "server") {
+    rows.push(
+      ["ビットレート", formatBitrate(track.bitrateKbps)],
+      ["サンプリング周波数", formatSampleRate(track.sampleRateHz)],
+      ["ファイルの大きさ", formatSize(track.fileSize)],
+      ["追加した日", formatAddedDate(track.addedAt)],
+    );
+  }
   const state = track.missing
     ? "Qi Drive にファイルが見つかりません（「移動先を探す」で直せます）"
     : where === "device"
@@ -60,45 +69,43 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
           : "サーバーから再生";
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="track-info-title">
-        <h2 id="track-info-title" className="modal-title">
-          曲の情報
-        </h2>
-        <dl className="info-list">
-          {rows.map(([k, v]) => (
-            <div key={k} className="info-row">
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-          <div className="info-row">
-            <dt>{where === "server" ? "Qi Drive の場所" : "ファイルの場所"}</dt>
-            <dd className="info-path">
-              <code>{track.sourcePath}</code>
-              <button type="button" className="link" onClick={copyPath}>
-                {copied ? (
-                  <>
-                    <CheckIcon className="info-check" />
-                    コピーしました
-                  </>
-                ) : (
-                  "コピー"
-                )}
-              </button>
-            </dd>
+    <Modal
+      title="曲の情報"
+      onClose={onClose}
+      actions={
+        <button type="button" className="btn" onClick={onClose}>
+          閉じる
+        </button>
+      }
+    >
+      <dl className="info-list">
+        {rows.map(([k, v]) => (
+          <div key={k} className="info-row">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
           </div>
-          <div className="info-row">
-            <dt>状態</dt>
-            <dd className={track.missing ? "info-warn" : ""}>{state}</dd>
-          </div>
-        </dl>
-        <div className="modal-actions">
-          <button ref={closeRef} type="button" className="btn" onClick={onClose}>
-            閉じる
-          </button>
+        ))}
+        <div className="info-row">
+          <dt>{where === "server" ? "Qi Drive の場所" : "ファイルの場所"}</dt>
+          <dd className="info-path">
+            <code>{track.sourcePath}</code>
+            <button type="button" className="link" onClick={copyPath}>
+              {copied ? (
+                <>
+                  <CheckIcon className="info-check" />
+                  コピーしました
+                </>
+              ) : (
+                "コピー"
+              )}
+            </button>
+          </dd>
         </div>
-      </div>
-    </div>
+        <div className="info-row">
+          <dt>状態</dt>
+          <dd className={track.missing ? "info-warn" : ""}>{state}</dd>
+        </div>
+      </dl>
+    </Modal>
   );
 }

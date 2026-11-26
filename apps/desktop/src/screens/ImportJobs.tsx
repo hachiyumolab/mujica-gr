@@ -1,7 +1,7 @@
 // 取り込み状況の画面。フォルダの取り込みジョブの進み具合を見て、停止・再開・失敗分の再試行を行う。
 // 作業中のジョブがあるあいだは、数秒ごとに一覧を読み直す。
 // 並び：上に「作業中」、下に「履歴」（終わったもの・止めたもの）。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./ImportJobs.css";
 import { importJobAction, listImportJobs, type ImportJob } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
@@ -19,12 +19,13 @@ import {
   statusLabel,
 } from "./jobs";
 import { ImportIcon, WarningIcon } from "../icons";
+import { useLibrary } from "./library/LibraryContext";
 
 const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの間隔
 
 type Props = {
-  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
-  onOpenQiDrive: () => void; // 取り込みが無いときに「Qi Drive を開く」で移る
+  onOpenSettings: () => void; // 接続先が無いときに「接続」へ移る
+  onOpenQiDrive: () => void; // 取り込みが無いときに「Qi Drive から追加」へ移る
 };
 
 // ジョブへの操作（停止・再開・失敗分の再試行）
@@ -98,6 +99,7 @@ function JobRow({ job, busy, onAct }: { job: ImportJob; busy: boolean; onAct: (j
 
 export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
   const [baseUrl] = useState(loadBaseUrl); // Mujica API の接続先
+  const { reload: reloadLibrary } = useLibrary();
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [loaded, setLoaded] = useState(false); // 一度でも読めたか（読む前に「まだありません」を出さない）
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +129,13 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
     return () => window.clearInterval(timer);
   }, [baseUrl, anyActive, load]);
 
+  // 作業中のジョブが全部終わったら、ライブラリを読み直す（取り込んだ曲が「最近追加した項目」などにすぐ出るように）
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (wasActive.current && !anyActive) reloadLibrary();
+    wasActive.current = anyActive;
+  }, [anyActive, reloadLibrary]);
+
   async function act(job: ImportJob, action: Action) {
     if (busyId) return;
     setBusyId(job.id);
@@ -149,9 +158,9 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
             <ImportIcon />
           </div>
           <h2>接続先が未設定です</h2>
-          <p>フォルダの取り込みはサーバーで行います。設定で接続先を入れると、ここで進み具合を見られます（デモでは使えません）。</p>
+          <p>フォルダの取り込みはサーバーで行います。「接続」で接続先を入れると、ここで進み具合を見られます（デモでは使えません）。</p>
           <button type="button" className="btn primary" onClick={onOpenSettings}>
-            設定を開く
+            接続を設定する
           </button>
         </div>
       </section>
@@ -179,9 +188,9 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
             <ImportIcon />
           </div>
           <h2>取り込みはまだありません</h2>
-          <p>Qi Drive の画面でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
+          <p>「Qi Drive から追加」でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
           <button type="button" className="btn primary" onClick={onOpenQiDrive}>
-            Qi Drive を開く
+            Qi Drive から追加
           </button>
         </div>
       )}
