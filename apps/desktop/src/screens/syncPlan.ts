@@ -33,6 +33,14 @@ export function unsentTrackIds(localIds: string[], serverHashes: Set<string> | n
   return unsent;
 }
 
+// 端末のプレイリストの曲のうち、サーバーにまだ無いものの数（同じ曲が複数のプレイリストにあれば、その分だけ数える）。
+// 同期の前に、「サーバーには入らない曲がある」と知らせるために使う。
+export function countUnsentInPlaylists(lists: { hashes: string[] }[], serverHashes: Set<string>): number {
+  let count = 0;
+  for (const list of lists) for (const hash of list.hashes) if (!serverHashes.has(hash)) count += 1;
+  return count;
+}
+
 // アルバムの同じ判定（アルバムアーティスト＋アルバム名。アルバムアーティストが無ければアーティスト）。
 export function albumKeyOf(albumArtist: string | null, artist: string | null, album: string | null): string {
   return `${(albumArtist ?? artist ?? "").trim()}\u0000${(album ?? "").trim()}`;
