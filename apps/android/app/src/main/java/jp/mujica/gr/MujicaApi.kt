@@ -9,6 +9,11 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 // 曲の一覧に使う項目だけ（Mujica API の Track のうち、アプリで使うもの）
 data class Track(
@@ -109,16 +114,52 @@ object MujicaApi {
 
     internal fun parsePlaylists(text: String): List<Playlist> {
         val array = JSONArray(text)
-        return (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            val ids = item.getJSONArray("track_ids")
-            Playlist(
-                id = item.getString("id"),
-                name = item.getString("name"),
-                trackIds = (0 until ids.length()).map { ids.getString(it) },
-            )
+        return (0 until array.length()).map { index -> parsePlaylist(array.getJSONObject(index)) }
+    }
+
+    private fun parsePlaylist(item: JSONObject): Playlist {
+        val ids = item.getJSONArray("track_ids")
+        return Playlist(
+            id = item.getString("id"),
+            name = item.getString("name"),
+            trackIds = (0 until ids.length()).map { ids.getString(it) },
+        )
+    }
+
+    // プレイリストを作る（名前は前後の空白を除いて 1〜200 文字）
+    suspend fun createPlaylist(baseUrl: String, name: String): Playlist = withContext(Dispatchers.IO) {
+        parsePlaylist(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/playlists"), playlistNameJson(name))))
+    }
+
+    // プレイリストの名前を変える
+    suspend fun renamePlaylist(baseUrl: String, id: String, name: String): Playlist = withContext(Dispatchers.IO) {
+        parsePlaylist(JSONObject(send("PATCH", buildUrl(baseUrl, "/api/v1/playlists/${encode(id)}"), playlistNameJson(name))))
+    }
+
+    // プレイリストを削除する（曲そのものは消えない）
+    suspend fun deletePlaylist(baseUrl: String, id: String) {
+        withContext(Dispatchers.IO) {
+            send("DELETE", buildUrl(baseUrl, "/api/v1/playlists/${encode(id)}"), null)
         }
     }
+
+    // プレイリストの曲を、指定の並びに置き換える
+    suspend fun setPlaylistTracks(baseUrl: String, id: String, trackIds: List<String>): Playlist = withContext(Dispatchers.IO) {
+        parsePlaylist(
+            JSONObject(send("PUT", buildUrl(baseUrl, "/api/v1/playlists/${encode(id)}/tracks"), trackIdsJson(trackIds))),
+        )
+    }
+
+    // 名前の送信用 JSON。前後の空白を除き、1〜200 文字かを確かめる（サーバーと同じ決まり）
+    internal fun playlistNameJson(name: String): String {
+        val trimmed = name.trim()
+        require(trimmed.length in 1..200) { "名前は1〜200文字で入れてください" }
+        return JSONObject().put("name", trimmed).toString()
+    }
+
+    // 曲の並びの送信用 JSON
+    internal fun trackIdsJson(trackIds: List<String>): String =
+        JSONObject().put("track_ids", JSONArray(trackIds)).toString()
 
     // 曲の音声を端末のファイルへ保存する。途中で切れても壊れたファイルを残さないよう、一時ファイルから置き換える
     suspend fun saveAudio(baseUrl: String, trackId: String, target: File) = withContext(Dispatchers.IO) {
@@ -164,6 +205,37 @@ object MujicaApi {
         if (isNull(name) || !has(name)) null else getString(name)
 
     private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
+
+    private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    // 変更を送る通信用（PATCH と DELETE は標準の HttpURLConnection では送れないので OkHttp を使う）
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    // POST・PATCH・PUT・DELETE を送り、応答の本文を返す。2xx 以外は Mujica のエラーの文で例外にする
+    private fun send(method: String, url: String, json: String?): String {
+        val body = json?.toRequestBody(JSON_TYPE)
+        val request = Request.Builder().url(url).method(method, body).build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException(errorMessage(text, response.code))
+            return text
+        }
+    }
+
+    // Mujica のエラーの本文（{"error":{"message":...}}）から、画面に出す文を作る
+    internal fun errorMessage(body: String, code: Int): String {
+        val message = try {
+            JSONObject(body).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+        } catch (e: org.json.JSONException) {
+            null
+        }
+        return message ?: "Mujica が応答しません（HTTP $code）"
+    }
 
     // GET して本文を返す。2xx 以外は、どの状態だったかを例外で知らせる
     private fun getText(url: String): String {

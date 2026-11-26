@@ -51,6 +51,9 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // プレイリストの作成・変更・削除（PATCH と DELETE を送るため）
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
     testImplementation("junit:junit:4.13.2")
     // 単体テストでは Android 標準の org.json が無いので、同じ中身のライブラリを使う
     testImplementation("org.json:json:20240303")

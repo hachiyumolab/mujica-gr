@@ -82,6 +82,11 @@ fun MujicaScreen() {
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var libraryById by remember { mutableStateOf<Map<String, Track>>(emptyMap()) }
     var openPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var newPlaylistName by remember { mutableStateOf("") } // 新しいプレイリストの名前
+    var renaming by remember { mutableStateOf(false) } // 開いているプレイリストの名前を変えている最中か
+    var renameText by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) } // 削除の確認（二度押しで実行）
+    var pickerTrack by remember { mutableStateOf<Track?>(null) } // プレイリストに足す曲（選んでいる最中）
 
     // 端末に保存した曲：保存・削除のたびに増やして、印と一覧を読み直す
     var savedVersion by remember { mutableIntStateOf(0) }
@@ -133,13 +138,15 @@ fun MujicaScreen() {
         }
     }
 
-    // プレイリストを開いたとき（一覧に切り替えたとき）、プレイリストと全部の曲を読む
+    // プレイリストの一覧は、曲の画面（「追加」で選ぶため）でも使う。曲の全部は、プレイリストの画面で初めて読む
     LaunchedEffect(section, baseUrl) {
-        if (section != Section.PLAYLISTS || baseUrl.isBlank()) return@LaunchedEffect
+        if (baseUrl.isBlank()) return@LaunchedEffect
         loading = true
         try {
             playlists = MujicaApi.listPlaylists(baseUrl)
-            libraryById = MujicaApi.listAllTracks(baseUrl).associateBy { it.id }
+            if (section == Section.PLAYLISTS && libraryById.isEmpty()) {
+                libraryById = MujicaApi.listAllTracks(baseUrl).associateBy { it.id }
+            }
         } catch (e: Exception) {
             message = "プレイリストを読めませんでした：${e.message}"
         } finally {
@@ -166,6 +173,65 @@ fun MujicaScreen() {
             OfflineStore.remove(context, track.id)
             savedVersion += 1
             message = "「${track.title ?: track.id}」を端末から消しました"
+        }
+    }
+
+    // プレイリストの曲の並びを、サーバーに送って置き換える。結果の版で手元の一覧を直す
+    fun setTracksOf(target: Playlist, ids: List<String>) {
+        scope.launch {
+            try {
+                val saved = MujicaApi.setPlaylistTracks(baseUrl, target.id, ids)
+                playlists = playlists.map { if (it.id == saved.id) saved else it }
+                if (openPlaylist?.id == saved.id) openPlaylist = saved
+                message = null
+            } catch (e: Exception) {
+                message = "プレイリストを変えられませんでした：${e.message}"
+            }
+        }
+    }
+
+    fun createPlaylistNow() {
+        val name = newPlaylistName
+        scope.launch {
+            try {
+                val created = MujicaApi.createPlaylist(baseUrl, name)
+                playlists = playlists + created
+                newPlaylistName = ""
+                message = "「${created.name}」を作りました"
+            } catch (e: Exception) {
+                message = "作れませんでした：${e.message}"
+            }
+        }
+    }
+
+    fun renameOpenedNow() {
+        val target = openPlaylist ?: return
+        val name = renameText
+        scope.launch {
+            try {
+                val renamed = MujicaApi.renamePlaylist(baseUrl, target.id, name)
+                playlists = playlists.map { if (it.id == renamed.id) renamed else it }
+                openPlaylist = renamed
+                renaming = false
+                message = null
+            } catch (e: Exception) {
+                message = "名前を変えられませんでした：${e.message}"
+            }
+        }
+    }
+
+    fun deleteOpenedNow() {
+        val target = openPlaylist ?: return
+        scope.launch {
+            try {
+                MujicaApi.deletePlaylist(baseUrl, target.id)
+                playlists = playlists.filterNot { it.id == target.id }
+                openPlaylist = null
+                confirmDelete = false
+                message = "「${target.name}」を削除しました（曲は消えていません）"
+            } catch (e: Exception) {
+                message = "削除できませんでした：${e.message}"
+            }
         }
     }
 
@@ -230,6 +296,27 @@ fun MujicaScreen() {
                     )
                     Button(onClick = { submittedQuery = query.trim() }, enabled = baseUrl.isNotBlank()) { Text("検索") }
                 }
+                // 「追加」を押した曲を、どのプレイリストに足すかを選ぶ
+                pickerTrack?.let { picked ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(
+                            text = "「${picked.title ?: picked.id}」を足すプレイリスト",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        if (playlists.isEmpty()) {
+                            Text(text = "プレイリストがありません（「プレイリスト」の画面で作れます）", style = MaterialTheme.typography.bodySmall)
+                        }
+                        playlists.forEach { target ->
+                            TextButton(onClick = {
+                                pickerTrack = null
+                                setTracksOf(target, target.trackIds + picked.id)
+                            }) {
+                                Text("${target.name}（${target.trackIds.size} 曲）")
+                            }
+                        }
+                        TextButton(onClick = { pickerTrack = null }) { Text("閉じる") }
+                    }
+                }
                 Text(
                     text = if (loading) "読み込み中…" else "${tracks.size} / $total 曲",
                     style = MaterialTheme.typography.labelMedium,
@@ -242,6 +329,8 @@ fun MujicaScreen() {
                     onPlay = { index -> playOrWarn(controller, context, baseUrl, tracks, index) { message = it } },
                     onSave = { saveTrack(it) },
                     onRemove = { removeTrack(it) },
+                    extraLabel = "追加",
+                    onExtra = { pickerTrack = it },
                     moreAvailable = tracks.size < total,
                     onMore = {
                         scope.launch {
@@ -263,6 +352,20 @@ fun MujicaScreen() {
             Section.PLAYLISTS -> {
                 val playlist = openPlaylist
                 if (playlist == null) {
+                    // 新しいプレイリストを作る
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newPlaylistName,
+                            onValueChange = { newPlaylistName = it },
+                            label = { Text("新しいプレイリストの名前") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = { createPlaylistNow() },
+                            enabled = baseUrl.isNotBlank() && newPlaylistName.isNotBlank(),
+                        ) { Text("作成") }
+                    }
                     if (loading) Text("読み込み中…", modifier = Modifier.padding(vertical = 8.dp))
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         itemsIndexed(playlists) { _, item ->
@@ -282,8 +385,31 @@ fun MujicaScreen() {
                     val shown = playlist.trackIds.mapNotNull { libraryById[it] }
                     val missing = playlist.trackIds.size - shown.size
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { openPlaylist = null }) { Text("← 一覧") }
-                        Text(text = playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        TextButton(onClick = { openPlaylist = null; renaming = false; confirmDelete = false }) { Text("← 一覧") }
+                        Text(text = playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            renameText = playlist.name
+                            renaming = !renaming
+                        }) { Text(if (renaming) "やめる" else "名前を変える") }
+                        TextButton(onClick = {
+                            if (!confirmDelete) {
+                                confirmDelete = true
+                            } else {
+                                deleteOpenedNow()
+                            }
+                        }) { Text(if (confirmDelete) "本当に削除" else "削除") }
+                    }
+                    if (renaming) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = renameText,
+                                onValueChange = { renameText = it },
+                                label = { Text("新しい名前") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(onClick = { renameOpenedNow() }, enabled = renameText.isNotBlank()) { Text("保存") }
+                        }
                     }
                     if (missing > 0) {
                         Text(
@@ -299,6 +425,8 @@ fun MujicaScreen() {
                         onPlay = { index -> playOrWarn(controller, context, baseUrl, shown, index) { message = it } },
                         onSave = { saveTrack(it) },
                         onRemove = { removeTrack(it) },
+                        extraLabel = "外す",
+                        onExtra = { removed -> openPlaylist?.let { pl -> setTracksOf(pl, pl.trackIds.filterNot { it == removed.id }) } },
                         moreAvailable = false,
                         onMore = {},
                     )
@@ -318,6 +446,8 @@ fun MujicaScreen() {
                     onPlay = { index -> playOrWarn(controller, context, baseUrl, savedTracks, index) { message = it } },
                     onSave = { saveTrack(it) },
                     onRemove = { removeTrack(it) },
+                    extraLabel = null,
+                    onExtra = {},
                     moreAvailable = false,
                     onMore = {},
                 )
@@ -362,6 +492,8 @@ private fun TrackList(
     onPlay: (Int) -> Unit,
     onSave: (Track) -> Unit,
     onRemove: (Track) -> Unit,
+    extraLabel: String?,
+    onExtra: (Track) -> Unit,
     moreAvailable: Boolean,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
@@ -374,6 +506,8 @@ private fun TrackList(
                 saved = saved,
                 onPlay = { onPlay(index) },
                 onAction = { if (saved) onRemove(track) else onSave(track) },
+                extraLabel = extraLabel,
+                onExtra = { onExtra(track) },
             )
         }
         if (moreAvailable) {
@@ -386,7 +520,14 @@ private fun TrackList(
 
 // 一曲分の行。押すと再生し、右のボタンで端末に保存・削除する
 @Composable
-private fun TrackRow(track: Track, saved: Boolean, onPlay: () -> Unit, onAction: () -> Unit) {
+private fun TrackRow(
+    track: Track,
+    saved: Boolean,
+    onPlay: () -> Unit,
+    onAction: () -> Unit,
+    extraLabel: String?,
+    onExtra: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -403,6 +544,9 @@ private fun TrackRow(track: Track, saved: Boolean, onPlay: () -> Unit, onAction:
             if (subtitle.isNotEmpty()) {
                 Text(text = subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
+        }
+        if (extraLabel != null) {
+            TextButton(onClick = onExtra) { Text(extraLabel) }
         }
         TextButton(onClick = onAction) {
             Text(if (saved) "削除" else "保存")
