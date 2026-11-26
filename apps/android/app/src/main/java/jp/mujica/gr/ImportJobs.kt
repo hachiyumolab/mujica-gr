@@ -24,6 +24,16 @@ object ImportJobs {
     // 再開できるか（中断・停止・失敗のとき）
     fun canResume(status: String): Boolean = status in setOf("interrupted", "cancelled", "failed")
 
+    // 失敗した分だけやり直せるか（動いていなくて、失敗が 1 件以上あるとき。デスクトップと同じ決まり）
+    fun canRetryFailures(status: String, failed: Int): Boolean = failed > 0 && !isActive(status)
+
+    // 進み具合の割合（0〜1）。完了なら 1、件数がまだ分からない（total が 0）なら 0
+    fun progressRatio(status: String, total: Int, processed: Int): Float = when {
+        status == "completed" -> 1f
+        total <= 0 -> 0f
+        else -> (processed.toFloat() / total).coerceIn(0f, 1f)
+    }
+
     // 進み具合の文
     fun progressText(total: Int, processed: Int, imported: Int, failed: Int): String =
         "$processed / $total 件（取り込み $imported、失敗 $failed）"

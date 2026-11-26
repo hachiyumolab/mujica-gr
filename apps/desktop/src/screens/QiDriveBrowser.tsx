@@ -1,6 +1,6 @@
-// Qi Drive ブラウザー画面。
+// Qi Drive ブラウザー（設定 → Qi Drive から追加）。
 // Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
-// フォルダはまとめて取り込める（進みは「取り込み状況」の画面で見る）。
+// フォルダはまとめて取り込める（進みは「取り込み状況」で見る）。登録・アップロードのあとはライブラリを読み直す。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -9,6 +9,8 @@ import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { useToast } from "../ui/Toast";
+import { useLibrary } from "./library/LibraryContext";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -20,23 +22,19 @@ import {
   WarningIcon,
 } from "../icons";
 
-const NOTICE_MS = 6000; // 操作の結果を出しておく時間
-
 type Props = {
-  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenSettings: () => void; // 接続先が無いときに「接続」へ移る
   onOpenJobs: () => void; // 取り込みを始めたあと「取り込み状況を見る」で移る
 };
 
-// 操作の結果。toJobs が真なら「取り込み状況を見る」も出す
-type Notice = { text: string; toJobs?: boolean };
-
 export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
-  // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
+  const { notify } = useToast();
+  const { reload: reloadLibrary } = useLibrary();
+  // 接続先は「設定 → 接続」で保存したものを使う（ここでは入力しない）
   const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [error, setError] = useState<string | null>(null); // 一覧の読み込みエラー
-  const [notice, setNotice] = useState<Notice | null>(null); // 登録などの結果
   const [busy, setBusy] = useState(false); // 通信中（二重操作を防ぐ）
   const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
   const [registered, setRegistered] = useState<Set<string>>(new Set()); // この画面で登録したファイル（パス）
@@ -62,13 +60,6 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     };
   }, [baseUrl, path, reload]);
 
-  // 操作の結果は、少しすると消す（アップロードの途中経過は、終わるまで出しておく）
-  useEffect(() => {
-    if (!notice || busy) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice, busy]);
-
   // 端末の音声ファイルを選んで、今のフォルダにアップロードする（Qi Drive に保存して登録する）
   async function uploadHere() {
     if (busy) return;
@@ -76,36 +67,38 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
     setBusy(true);
-    setNotice(null);
     const failed: string[] = [];
     for (const [i, file] of files.entries()) {
-      setNotice({ text: `アップロード中（${i + 1} / ${files.length}）…` });
+      // 途中経過は、終わるまで出しておく
+      notify(`アップロードしています（${i + 1} / ${files.length}）…`, { sticky: true });
       try {
         await uploadFile(baseUrl, path, file);
       } catch (e) {
         failed.push(`${file}：${String(e)}`);
       }
     }
-    setNotice({
-      text:
-        failed.length === 0
-          ? `${files.length} 件をアップロードしました`
-          : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
-    });
+    notify(
+      failed.length === 0
+        ? `${files.length} 件をアップロードして、ライブラリに追加しました`
+        : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
+      failed.length === 0 ? {} : { tone: "error" },
+    );
     setBusy(false);
     setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
+    reloadLibrary(); // ライブラリにも出す
   }
 
-  // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
+  // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」で見られる）
   async function importFolder(target: string) {
     if (busy) return;
     setBusy(true);
-    setNotice(null);
     try {
       const job = await startImportJob(baseUrl, target);
-      setNotice({ text: `「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, toJobs: true });
+      notify(`「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, {
+        action: { label: "取り込み状況を見る", onClick: onOpenJobs },
+      });
     } catch (e) {
-      setNotice({ text: `取り込めませんでした：${String(e)}` });
+      notify(`取り込めませんでした：${String(e)}`, { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -116,13 +109,13 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     if (busy) return;
     const target = joinPath(path, name);
     setBusy(true);
-    setNotice(null);
     try {
       const track = await registerTrack(baseUrl, target);
       setRegistered((s) => new Set(s).add(target));
-      setNotice({ text: `ライブラリに登録しました：${track.title ?? name}` });
+      notify(`ライブラリに登録しました：${track.title ?? name}`);
+      reloadLibrary();
     } catch (e) {
-      setNotice({ text: `登録できませんでした：${String(e)}` });
+      notify(`登録できませんでした：${String(e)}`, { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -136,9 +129,9 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
             <FolderIcon />
           </div>
           <h2>接続先が未設定です</h2>
-          <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
+          <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。「接続」で接続先を入れると、ここで曲を選んで登録できます。</p>
           <button type="button" className="btn primary" onClick={onOpenSettings}>
-            設定を開く
+            接続を設定する
           </button>
         </div>
       </section>
@@ -271,17 +264,6 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
         </div>
       )}
 
-      {/* 操作の結果（少しすると消える） */}
-      {notice && (
-        <div className="toast" role="status">
-          {notice.text}
-          {notice.toJobs && (
-            <button type="button" className="link" onClick={onOpenJobs}>
-              取り込み状況を見る
-            </button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

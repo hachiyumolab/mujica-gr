@@ -1,34 +1,38 @@
-// 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
-// 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
-import { useCallback, useState } from "react";
+// 画面下部に常に出しておくプレーヤー（ウィンドウの横幅いっぱい）。どの画面にいても、再生を操作できる。
+// 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝キューと音量（Spotify・Windows のメディア プレーヤーと同じ）。
+// 中央の並びは シャッフル・前・再生・次・リピート：よく押す前・再生・次を隣どうしにし、たまに押す切り替えを外側に置く。
+// 曲名を押すとその曲のアルバムへ（行を光らせる）、アーティスト名・アルバム名を押すとその画面へ移る（曲の表と同じ動き）。
+// 根拠は docs/desktop-ux.md 6 章。
+import { useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
-import { QueuePanel } from "./QueuePanel";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
-  off: "リピート：オフ",
-  all: "リピート：すべて",
-  one: "リピート：1 曲",
+  off: "リピート：オフ（押すと すべて）",
+  all: "リピート：すべて（押すと 1 曲）",
+  one: "リピート：1 曲（押すと オフ）",
 } as const;
 
 type Props = {
-  onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
+  onTitle: () => void; // 曲名：その曲のアルバムを開いて、行を光らせる
+  onArtist: (name: string) => void;
+  onAlbum: () => void;
   nowOpen: boolean; // 再生画面を開いているか
   onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
+  queueOpen: boolean;
+  onToggleQueue: () => void;
 };
 
-export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
+export function PlayerBar({ onTitle, onArtist, onAlbum, nowOpen, onToggleNow, queueOpen, onToggleQueue }: Props) {
   const p = usePlayer();
   const { elapsed, duration, volume } = usePlayerLive();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
   const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
-  const [queueOpen, setQueueOpen] = useState(false); // 再生キューの一覧を開いているか
-  const closeQueue = useCallback(() => setQueueOpen(false), []);
 
   const shownAt = dragAt ?? elapsed;
   const max = Math.max(duration, 0.1);
@@ -52,7 +56,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
     <footer className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
       {/* ===== 左：今の曲 ===== */}
       <div className="pl-now">
-        {/* ジャケット：曲があるときは押すと再生画面を開く */}
+        {/* ジャケット：曲があるときは押すと再生画面を開く（大きなジャケットへの入口を、小さなジャケットに置く） */}
         <button
           type="button"
           className={nowOpen ? "pl-art on" : "pl-art"}
@@ -66,12 +70,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
         </button>
         <div className="pl-meta">
           {p.current ? (
-            <button
-              type="button"
-              className="pl-title pl-reveal"
-              title="ライブラリでこの曲を表示"
-              onClick={() => p.current && onReveal(p.current.id)}
-            >
+            <button type="button" className="pl-title pl-link" title="この曲のアルバムを開く" onClick={onTitle}>
               {p.current.title}
             </button>
           ) : (
@@ -81,10 +80,18 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
             <div className="pl-sub pl-error" role="alert">
               {p.error}
             </div>
-          ) : (
+          ) : p.current ? (
             <div className="pl-sub">
-              {p.current ? `${p.current.artist} — ${p.current.album}` : "曲を選ぶと再生します"}
+              <button type="button" className="pl-link" title="アーティストを開く" onClick={() => p.current && onArtist(p.current.artist)}>
+                {p.current.artist}
+              </button>
+              <span className="pl-dash"> — </span>
+              <button type="button" className="pl-link" title="アルバムを開く" onClick={onAlbum}>
+                {p.current.album}
+              </button>
             </div>
+          ) : (
+            <div className="pl-sub">曲を選ぶと再生します</div>
           )}
         </div>
       </div>
@@ -102,14 +109,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
           >
             <ShuffleIcon />
           </button>
-          <button
-            type="button"
-            className="pl-btn"
-            onClick={p.prev}
-            disabled={!p.hasPrev}
-            aria-label="前の曲"
-            title="前の曲（⌘←）"
-          >
+          <button type="button" className="pl-btn" onClick={p.prev} disabled={!p.hasPrev} aria-label="前の曲" title="前の曲（⌘←）">
             <PrevIcon />
           </button>
           <button
@@ -121,21 +121,14 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
           >
             {p.isPlaying ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <button
-            type="button"
-            className="pl-btn"
-            onClick={p.next}
-            disabled={!p.hasNext}
-            aria-label="次の曲"
-            title="次の曲（⌘→）"
-          >
+          <button type="button" className="pl-btn" onClick={p.next} disabled={!p.hasNext} aria-label="次の曲" title="次の曲（⌘→）">
             <NextIcon />
           </button>
           <button
             type="button"
             className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
             onClick={p.cycleRepeat}
-            aria-label="リピート"
+            aria-label={REPEAT_LABEL[p.repeat]}
             title={REPEAT_LABEL[p.repeat]}
           >
             <RepeatIcon one={p.repeat === "one"} />
@@ -168,10 +161,10 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
         <button
           type="button"
           className={queueOpen ? "pl-btn pl-mode pl-queue-btn on" : "pl-btn pl-mode pl-queue-btn"}
-          onClick={() => setQueueOpen((v) => !v)}
+          onClick={onToggleQueue}
           aria-expanded={queueOpen}
           aria-label="再生キュー"
-          title="再生キュー"
+          title={queueOpen ? "再生キューを閉じる" : "再生キューを開く"}
         >
           <QueueIcon />
         </button>
@@ -196,7 +189,6 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
           aria-label="音量"
         />
       </div>
-      {queueOpen && <QueuePanel onClose={closeQueue} />}
     </footer>
   );
 }

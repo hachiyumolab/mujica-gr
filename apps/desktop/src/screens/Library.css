@@ -1,179 +1,69 @@
-/* ライブラリ画面のスタイル。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
+/* ライブラリの画面（見出し・曲の表・カード）のスタイル。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。
+   配置の根拠は docs/desktop-ux.md 5 章。 */
 
-.lib {
+/* ===== 見出し（全画面で同じ形） ===== */
+.ph {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+.ph-info {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+.ph-kind {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.ph-title-row {
+  display: flex;
+  align-items: center;
   gap: var(--space-4);
   min-width: 0;
 }
-
-/* ===== 上段：参照先の切り替えと検索 ===== */
-.lib-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.lib-bar .grow,
-.lib-device .grow {
-  flex: 1;
-}
-
-/* 端末のライブラリの操作の帯（取り込みを左に、サーバーとのやりとりを右に） */
-.lib-device {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* 検索欄（虫めがねのアイコン付き） */
-.lib-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 300px;
-  max-width: 100%;
-  height: 34px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--field);
-  color: var(--text-muted);
-}
-.lib-search:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
-}
-.lib-search svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.lib-search input {
+.ph-title {
   flex: 1;
   min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.lib-search input::placeholder {
-  color: var(--text-faint);
-}
-
-/* ===== 中段：一覧の種類とプレイリスト（下線のタブ） ===== */
-.lib-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.lib-tabs::-webkit-scrollbar {
-  display: none;
-}
-.lib-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  height: 40px;
-  padding: 0 var(--space-3);
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-base);
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
 }
-.lib-tab:hover {
-  color: var(--text);
+/* ジャケットのある見出し（アルバム・アーティスト・プレイリスト）は題名を大きく */
+.ph.has-art .ph-title {
+  font-size: clamp(24px, 3vw, 36px);
 }
-.lib-tab.on {
-  color: var(--text);
-  font-weight: 600;
-  border-bottom-color: var(--accent);
-}
-.lib-tab svg {
-  width: 16px;
-  height: 16px;
-}
-.lib-tab-add {
-  color: var(--text-faint);
+.ph-meta {
   font-size: var(--text-sm);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* 「曲・アルバム」とプレイリストの間の区切り */
-.lib-tabs-sep {
-  flex: none;
-  width: 1px;
-  height: 18px;
-  margin: 0 var(--space-2);
-  background: var(--border);
-}
-/* 新しいプレイリストの名前を入れる欄（タブの並びの中に出す） */
-.lib-new {
+/* 再生・シャッフル・… は題名のすぐ下に左寄せ */
+.ph-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+/* 見え方の設定（並べ替え）は右に置く */
+.ph-aside {
   flex: none;
-  padding: 0 var(--space-2);
 }
-.lib-new input,
-.lib-rename input,
-.lib-relink-manual input {
-  height: 34px;
-  min-width: 0;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.lib-new input {
-  width: 200px;
-}
-
-/* ===== 見出し（プレイリスト・アルバムを開いているとき） ===== */
-.lib-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-}
-.lib-back {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--text);
-  cursor: pointer;
-}
-.lib-back:hover {
-  background: var(--field);
-}
-.lib-back svg {
-  width: 18px;
-  height: 18px;
-}
-.lib-head-art {
-  width: 112px;
-  height: 112px;
+.ph-art {
+  width: 176px;
+  height: 176px;
   flex: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--field);
   color: var(--text-faint);
   display: flex;
@@ -182,120 +72,52 @@
   overflow: hidden;
   box-shadow: var(--shadow-md);
 }
-/* プレイリストはジャケットが無いので、ブランドのグラデで「自分のリスト」らしく見せる */
-.lib-head-art.pl {
-  background: var(--brand-gradient);
-  color: var(--text-on-accent);
+.ph-art svg {
+  width: 36%;
+  height: 36%;
 }
-.lib-head-art svg {
-  width: 40px;
-  height: 40px;
-}
-.lib-head-art img {
+.ph-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.lib-head-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* アーティストは丸（人は丸・アルバムは四角で見分ける） */
+.ph-art.round {
+  border-radius: var(--radius-pill);
 }
-.lib-head-kind {
-  font-size: var(--text-xs);
-  font-weight: 600;
+/* プレイリストはジャケットが無いので、ブランドのグラデで「自分のリスト」らしく見せる */
+.ph-art.playlist {
+  background: var(--brand-gradient);
+  color: var(--text-on-accent);
+}
+.ph-letter {
+  font-size: 64px;
+  font-weight: 700;
   color: var(--text-muted);
-}
-.lib-head-title {
-  margin: 0;
-  font-size: var(--text-2xl);
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lib-head-sub {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-.lib-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-self: flex-end;
-}
-.lib-rename {
-  display: flex;
-  gap: var(--space-2);
-  margin: 2px 0;
-}
-.lib-rename input {
-  flex: 1;
-  max-width: 320px;
-  font-size: var(--text-md);
 }
 
-/* ===== 移動先の候補 ===== */
-.lib-relink {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--text-sm);
-}
-.lib-relink-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.lib-relink-note {
-  color: var(--text-muted);
-}
-.lib-relink-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.lib-relink-item {
-  display: flex;
+/* 並べ替え（アルバムの一覧） */
+.sort-select {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--border);
-}
-.lib-relink-path {
-  flex: 1 1 200px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-.lib-relink-meta {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-.lib-relink-manual {
-  display: flex;
   gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
-.lib-relink-manual input {
-  flex: 1;
+.sort-select select {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
 }
 
 /* ===== 曲の表 ===== */
-.lib-table {
+.tt {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
@@ -303,93 +125,107 @@
 }
 /* 見出しの行は、スクロールしても上に残す。
    スクロールする本文（.content）の上余白のぶんだけ上にずらして、本文の一番上にぴったり止める */
-.lib-table th {
+.tt th {
   position: sticky;
   top: calc(-1 * var(--content-pad-top));
   z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-faint);
   font-size: var(--text-xs);
   font-weight: 500;
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
 }
-.lib-table td {
-  padding: 0 var(--space-3);
+.tt td {
   height: 44px;
+  padding: 0 var(--space-3);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--text-muted);
 }
-.lib-table tbody tr {
+.tt tbody tr {
   cursor: default;
   user-select: none;
 }
 /* 行は角を丸めた帯として見せる（区切り線を引かず、ホバーと再生中で浮かせる） */
-.lib-table tbody td:first-child {
+.tt tbody td:first-child {
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
-.lib-table tbody td:last-child {
+.tt tbody td:last-child {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
-.lib-table tbody tr:hover td,
-.lib-table tbody tr.menu-open td {
+.tt tbody tr:hover td,
+.tt tbody tr.menu-open td {
   background: var(--hover);
 }
-.lib-table tbody tr:focus-visible {
+.tt tbody tr:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-.lib-table tbody tr.playing td {
+.tt tbody tr.playing td {
   background: var(--accent-soft);
 }
-.lib-table tbody tr.playing .title-text {
+.tt tbody tr.playing .title-text {
   color: var(--accent);
 }
-.lib-table tbody tr.missing .title-text {
+.tt tbody tr.missing .title-text {
   color: var(--text-muted);
 }
+.tt tbody tr.selected td {
+  background: var(--accent-soft);
+}
+.tt tbody tr.selected .title-text {
+  color: var(--text);
+}
 
-/* 列の幅 */
-.lib-table .c-num {
+/* 列の幅：番号・時間・「…」は固定、アーティスト・アルバム・ジャンルは割合、曲名は残り全部。
+   曲名の幅を決めずに残りにしておくと、列を省いた画面（アルバム・プレイリスト）でも、空いた幅は曲名に回る
+   （幅を決めた列の合計が 100% に満たないと、余りが全部の列に配られて番号の列まで広がってしまうため） */
+.tt .c-num {
   width: 52px;
-  text-align: center;
   padding: 0;
+  text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
-.lib-table .c-time {
-  width: 72px;
+.tt .c-title {
+  color: var(--text);
+}
+.tt .c-artist,
+.tt .c-album {
+  width: 22%;
+}
+.tt .c-genre {
+  width: 12%;
+}
+.tt .c-time {
+  width: 68px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.lib-table .c-genre {
-  width: 14%;
-}
-.lib-table .c-more {
+.tt .c-more {
   width: 44px;
   padding: 0 var(--space-1);
   text-align: center;
 }
-
-/* # の列：ホバーすると番号の代わりに再生の印を出す（クリックで再生できることが分かるように） */
-.lib-table .row-play {
+/* 番号の列：ホバーすると番号の代わりに再生の印を出す（押すと再生できることが分かるように） */
+.tt .row-play {
   display: none;
   width: 14px;
   height: 14px;
   color: var(--text);
   vertical-align: middle;
 }
-.lib-table tbody tr:hover .row-play {
+.tt tbody tr:hover .row-play {
   display: inline-block;
 }
-.lib-table tbody tr:hover .num,
-.lib-table tbody tr:hover .lib-eq {
+.tt tbody tr:hover .num,
+.tt tbody tr:hover .tt-eq {
   display: none;
 }
-.lib-eq {
+.tt-eq {
   width: 16px;
   height: 16px;
   color: var(--accent);
@@ -397,9 +233,6 @@
 }
 
 /* 曲名の列（小さなジャケット＋曲名） */
-.lib-table .c-title {
-  color: var(--text);
-}
 .title-cell {
   display: flex;
   align-items: center;
@@ -463,14 +296,20 @@
 .badge.warn {
   color: var(--warning);
 }
-/* 端末だけにあって、サーバーにまだ無い曲の印（文字で示す） */
-.lib-unsent {
+/* 端末だけにあって、サーバーにまだ無い曲の印（文字で示す：色だけに頼らない）。
+   「まだ控えが無い」という注意の状態なので、警告の色を使う（金は特別な強調のためにとっておく） */
+.tag-unsent {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-weight: 600;
   white-space: nowrap;
 }
 
-/* 行の「…」ボタン：ふだんは隠し、ホバー中・メニューを開いている行だけ出す */
+/* 行の「…」：ふだんは隠し、ホバー中・メニューを開いている行だけ出す（表を静かに保つ） */
 .row-more {
   display: inline-flex;
   align-items: center;
@@ -489,9 +328,9 @@
   width: 18px;
   height: 18px;
 }
-.lib-table tbody tr:hover .row-more,
-.lib-table tbody tr.menu-open .row-more,
-.row-more:focus-visible {
+.tt tbody tr:hover .row-more,
+.tt tbody tr.menu-open .row-more,
+.tt tbody tr:focus-within .row-more {
   opacity: 1;
 }
 .row-more:hover {
@@ -499,158 +338,20 @@
   color: var(--text);
 }
 
-/* ===== ジャケットの一覧 ===== */
-.lib-albums {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-6) var(--space-5);
-}
-.lib-album {
-  min-width: 0;
-}
-.lib-album-art {
-  position: relative;
-  margin-bottom: var(--space-2);
-}
-.lib-album-cover {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--field);
-  color: var(--text-faint);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.lib-album:hover .lib-album-cover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-.lib-album-cover svg {
-  width: 36%;
-  height: 36%;
-}
-.lib-album-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.lib-album-text {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.lib-album-title,
-.lib-album-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lib-album-title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.lib-album-sub {
-  font-size: var(--text-xs);
+/* ディスクの見出し（アルバムの画面で、ディスクが 2 枚以上のとき） */
+.tt tbody tr.disc-row td {
+  height: 36px;
+  padding-top: var(--space-3);
   color: var(--text-muted);
-}
-/* ジャケットにホバーすると出る再生ボタン（アルバムを開かずに、そのまま流せる） */
-.lib-album-play {
-  position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--text-on-accent);
-  box-shadow: var(--shadow-md);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-.lib-album-play svg {
-  width: 20px;
-  height: 20px;
-}
-.lib-album:hover .lib-album-play,
-.lib-album-play:focus-visible {
-  opacity: 1;
-  transform: translateY(-2px);
-}
-.lib-album-play:hover {
-  background: var(--accent-hover);
-}
-
-/* ===== 下：件数と読み込み中 ===== */
-.lib-foot,
-.lib-loading {
-  color: var(--text-faint);
   font-size: var(--text-xs);
-  text-align: center;
+  font-weight: 600;
+  background: transparent;
 }
-.lib-loading {
-  padding: var(--space-10) 0;
-}
-
-/* ===== 幅に合わせて列を減らす =====
-   中間の幅：ジャンルを省く／狭い幅：曲名とアーティストをまとめ、アルバムも省く */
-.app.medium .lib-table .c-genre {
-  display: none;
-}
-.app.mobile .lib-table .c-genre,
-.app.mobile .lib-table .c-album,
-.app.mobile .lib-table .c-artist {
-  display: none;
-}
-.app.mobile .lib-table .title-sub {
-  display: block;
-}
-.app.mobile .lib-table td {
-  height: 52px;
-}
-.app.mobile .lib-table .row-more {
-  opacity: 1;
-}
-.app.mobile .lib-search {
-  width: 100%;
-}
-.app.mobile .lib-head {
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.app.mobile .lib-head-art {
-  width: 72px;
-  height: 72px;
-}
-.app.mobile .lib-head-title {
-  font-size: var(--text-xl);
-}
-.app.mobile .lib-albums {
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: var(--space-4) var(--space-3);
+.tt tbody tr.disc-row:hover td {
+  background: transparent;
 }
 
-/* 並べ替えできる見出し（押すと昇順 → 降順 → 元の並び） */
+/* 並べ替えできる見出し（押すと 昇順 → 降順 → 元の並び） */
 .th-sort {
   display: inline-flex;
   align-items: center;
@@ -667,7 +368,7 @@
 .th-sort.on {
   color: var(--text);
 }
-.lib-table .c-time .th-sort {
+.tt .c-time .th-sort {
   flex-direction: row-reverse;
 }
 .sort-ind {
@@ -683,7 +384,7 @@
 }
 
 /* プレーヤーの曲名から場所を見せた行を、少しのあいだ光らせる */
-.lib-table tbody tr.flash td {
+.tt tbody tr.flash td {
   animation: row-flash 1.6s ease;
 }
 @keyframes row-flash {
@@ -693,32 +394,17 @@
   }
 }
 
-/* ===== ドラッグ（プレイリストへの追加・並べ替え） ===== */
-/* 曲を落とせるプレイリストのタブ */
-.lib-tab.drop-target {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  border-bottom-color: var(--accent);
-}
-.lib-table tbody tr.dragging td {
+/* ドラッグ（プレイリストへの追加・並べ替え） */
+.tt tbody tr.dragging td {
   opacity: 0.4;
 }
-/* 落とす先を、行の上か下の線で示す */
-.lib-table tbody tr.drop-before td {
+.tt tbody tr.drop-before td {
   box-shadow: inset 0 2px 0 var(--accent);
 }
-.lib-table tbody tr.drop-after td {
+.tt tbody tr.drop-after td {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-/* ===== 複数選択（⌘ / Shift を押しながらのクリック） ===== */
-.lib-table tbody tr.selected td {
-  background: var(--accent-soft);
-}
-.lib-table tbody tr.selected .title-text {
-  color: var(--text);
-}
 /* 選んだ曲をまとめて操作する帯：一覧の下端に貼り付き、スクロールしても見える */
 .selbar {
   position: sticky;
@@ -731,6 +417,7 @@
   justify-content: center;
   gap: var(--space-2);
   max-width: 100%;
+  margin: var(--space-2) auto 0;
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -750,6 +437,209 @@
 .selbar-clear {
   margin: 0 var(--space-2);
   font-size: var(--text-sm);
+}
+
+/* ===== ジャケットのカード（アルバムは四角・アーティストは丸） ===== */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-6) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.card-art {
+  position: relative;
+  margin-bottom: var(--space-2);
+}
+.card-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--text-faint);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.card-cover.round {
+  border-radius: var(--radius-pill);
+}
+.card-item:hover .card-cover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.card-cover svg {
+  width: 36%;
+  height: 36%;
+}
+.card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card-letter {
+  font-size: 44px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+/* ジャケットにホバーすると出る再生ボタン（アルバムを開かずに、そのまま流せる） */
+.card-play {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.card-play svg {
+  width: 20px;
+  height: 20px;
+}
+.card-item:hover .card-play,
+.card-play:focus-visible {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+.card-play:hover {
+  background: var(--accent-hover);
+}
+.card-title {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.card-sub {
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-item.artist .card-title,
+.card-item.artist .card-sub {
+  text-align: center;
+}
+
+/* ===== 移動先を探す（小さな窓の中） ===== */
+.relink-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.relink-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.relink-path {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.relink-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.relink-match,
+.relink-tag {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+.relink-match {
+  background: var(--accent-soft);
+  color: var(--success);
+}
+.relink-tag {
+  background: var(--field);
+}
+.relink-manual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ===== 幅に合わせて減らす（見分けに要る順に残す） =====
+   中間の幅：ジャンルを省く／狭い幅：曲名の下にアーティストをまとめ、アルバムも省く */
+.app.medium .tt .c-genre {
+  display: none;
+}
+.app.mobile .tt .c-genre,
+.app.mobile .tt .c-album,
+.app.mobile .tt .c-artist {
+  display: none;
+}
+.app.mobile .tt .c-title {
+  width: auto;
+}
+.app.mobile .tt .title-sub {
+  display: block;
+}
+.app.mobile .tt td {
+  height: 52px;
+}
+.app.mobile .row-more {
+  opacity: 1;
+}
+.app.mobile .ph {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.app.mobile .ph-art {
+  width: 120px;
+  height: 120px;
+}
+.app.mobile .cards {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--space-4) var(--space-3);
 }
 .app.mobile .selbar {
   border-radius: var(--radius-lg);

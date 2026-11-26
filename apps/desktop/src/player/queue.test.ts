@@ -1,7 +1,7 @@
 // 再生の順番（シャッフル・リピート）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder } from "./queue.ts";
+import { insertAfter, keepThrough, nextRepeat, removeUpcomingAt, shuffledOrder, stepOrder, straightOrder, withoutFromOrder } from "./queue.ts";
 
 // 決まった数を順に返す「乱数」（テストの結果を毎回同じにするため）
 function fixedRandom(values: number[]) {
@@ -63,4 +63,28 @@ test("次に再生：今の位置のすぐ後ろに差し込む", () => {
 test("次に再生：何も流れていなければ先頭に置く", () => {
   assert.deepEqual(insertAfter([0, 1], -1, 2), [2, 0, 1]);
   assert.deepEqual(insertAfter([], -1, 0), [0]);
+});
+
+test("キューから外す：今の曲より後ろの 1 曲を外し、残りの添字を詰める", () => {
+  // 順番 [2, 0, 3, 1] で今は 0 番目（キューの 2）。順番の 2 番目（キューの 3）を外す
+  assert.deepEqual(removeUpcomingAt([2, 0, 3, 1], 0, 2), { removed: 3, order: [2, 0, 1] });
+  // キューの 1 を外すと、後ろの添字（2・3）が 1 つずつ詰まる
+  assert.deepEqual(removeUpcomingAt([2, 0, 3, 1], 0, 3), { removed: 1, order: [1, 0, 2] });
+});
+
+test("キューから外す：今の曲とそれより前、範囲の外は外さない", () => {
+  assert.equal(removeUpcomingAt([0, 1, 2], 1, 1), null);
+  assert.equal(removeUpcomingAt([0, 1, 2], 1, 0), null);
+  assert.equal(removeUpcomingAt([0, 1, 2], 1, 3), null);
+});
+
+test("次に再生の消去：今の曲とそれより前を残し、残す添字を小さい順に詰める", () => {
+  // 順番 [3, 1, 0, 2] で今は 1 番目（キューの 1）。残すのはキューの 3 と 1
+  assert.deepEqual(keepThrough([3, 1, 0, 2], 1), { keep: [1, 3], order: [1, 0] });
+  // 今が最後なら何も外さない
+  assert.deepEqual(keepThrough([0, 1, 2], 2), { keep: [0, 1, 2], order: [0, 1, 2] });
+});
+
+test("次に再生の消去：何も流れていなければ、全部外す", () => {
+  assert.deepEqual(keepThrough([0, 1], -1), { keep: [], order: [] });
 });

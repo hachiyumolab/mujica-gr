@@ -1,9 +1,9 @@
 /* 再生画面。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
 
-/* メイン（上部のバーと本文）の上にかぶせる。下部のプレーヤーは隠さない */
-.now {
+/* 本文の列（上部のバーと本文）の上にかぶせる。プレーヤーは別の行にあるので隠れない */
+.now-playing {
   position: absolute;
-  inset: 0 0 var(--player-h) 0;
+  inset: 0;
   z-index: 30;
   overflow: hidden;
   background: var(--bg);
@@ -30,7 +30,7 @@
   background-image: var(--brand-gradient);
   opacity: 0.25;
 }
-.now::after {
+.now-playing::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -124,6 +124,31 @@
 }
 .now-album {
   color: var(--text-muted);
+  font-size: var(--text-base);
+}
+/* アーティスト・アルバムは押せる（その画面へ移る）。ふだんは文字のまま、ホバーで下線 */
+.now-link {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.now-artist.now-link {
+  color: var(--text);
+}
+.now-link:hover {
+  text-decoration: underline;
+}
+.app.mobile .now-link,
+.app.medium .now-link {
+  align-self: center;
 }
 
 /* 次に再生（数曲だけ） */

@@ -1,72 +1,59 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+// アプリの骨組み。左＝サイドバー（音楽だけ）、上＝戻る／進む・検索・テーマ、中央＝本文、右＝再生キュー、下＝プレーヤー。
+// 配置の根拠は docs/desktop-ux.md 2 章：
+//   ・ナビは左、プレーヤーは下端（参考アプリと同じ。下端は画面の縁なので、毎回同じ場所に手が行く）
+//   ・プレーヤーはウィンドウの横幅いっぱい（再生は画面をまたいで続く「全体の操作」なので、ナビと本文から切り離す）
+//   ・スクロールするのは本文だけ（プレーヤー・検索・戻る／進むが、曲がいくら多くても常に押せる）
+//   ・キューは右（キューのボタンがプレーヤーの右側にあるので、開く場所も右にそろえる）
+// 画面の行き先は履歴（戻る／進む）で持ち、画面ごとのスクロール位置を覚えておく。
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import { Library } from "./screens/Library";
-import { ImportJobs } from "./screens/ImportJobs";
-import { Settings } from "./screens/Settings";
-import { QiDriveBrowser } from "./screens/QiDriveBrowser";
-import { PlayerProvider } from "./player/PlayerContext";
+import "./screens/Library.css";
+import { PlayerProvider, usePlayer } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
 import { NowPlaying } from "./player/NowPlaying";
+import { QueuePanel } from "./player/QueuePanel";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
-
-// サイドバーのナビ項目。画面を増やすときは、ここにキーを足していく。
-type NavKey = "library" | "qi" | "jobs" | "settings";
-
-const NAV: { key: NavKey; label: string; icon: ReactNode }[] = [
-  {
-    key: "library",
-    label: "ライブラリ",
-    icon: (
-      <svg className="ic" viewBox="0 0 24 24">
-        <path d="M9 18V5l12-2v13" />
-        <circle cx="6" cy="18" r="3" />
-        <circle cx="18" cy="16" r="3" />
-      </svg>
-    ),
-  },
-  {
-    key: "qi",
-    label: "Qi Drive",
-    icon: (
-      <svg className="ic" viewBox="0 0 24 24">
-        <path d="M3 7h6l2 2h10v10H3z" />
-      </svg>
-    ),
-  },
-  {
-    key: "jobs",
-    label: "取り込み状況",
-    icon: (
-      <svg className="ic" viewBox="0 0 24 24">
-        <path d="M12 3v12" />
-        <path d="M7 10l5 5 5-5" />
-        <path d="M5 21h14" />
-      </svg>
-    ),
-  },
-  {
-    key: "settings",
-    label: "設定",
-    icon: (
-      <svg className="ic" viewBox="0 0 24 24">
-        <path d="M4 6h16M4 12h16M4 18h16" />
-        <path d="M8 4v4m8 2v4m-6 2v4" />
-      </svg>
-    ),
-  },
-];
-
-const TITLES: Record<NavKey, string> = {
-  library: "ライブラリ",
-  qi: "Qi Drive",
-  jobs: "取り込み状況",
-  settings: "設定",
-};
+import { ToastProvider } from "./ui/Toast";
+import { Sidebar } from "./shell/Sidebar";
+import { TopBar } from "./shell/TopBar";
+import { NavContext, type Nav } from "./shell/NavContext";
+import { LibraryProvider, useLibrary } from "./screens/library/LibraryContext";
+import { SongsView } from "./screens/library/SongsView";
+import { AlbumView, AlbumsView } from "./screens/library/AlbumsView";
+import { ArtistView, ArtistsView } from "./screens/library/ArtistsView";
+import { PlaylistView } from "./screens/library/PlaylistView";
+import { RecentView } from "./screens/library/RecentView";
+import { SearchView } from "./screens/library/SearchView";
+import { Settings } from "./screens/Settings";
+import { albumKeyOfTrack } from "./screens/libraryData";
+import {
+  canGoBack,
+  canGoForward,
+  createHistory,
+  currentEntry,
+  goBack,
+  goForward,
+  leaveSearch,
+  parseStartView,
+  pushView,
+  replaceView,
+  startKindOf,
+  viewAfterSourceChange,
+  type History,
+  type SettingsSection,
+  type View,
+} from "./screens/nav";
 
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
 const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
+const START_KEY = "mujica.startView"; // 前に開いていた入口の一覧（次に開いたときに、そこから始める）
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+// 幅の段階（docs/desktop-ux.md 8 章）。Tauri のウィンドウは最小 800px なので、640px 未満はブラウザーで開いたときだけ
+const MOBILE_MAX = 640; // これより狭いと、サイドバーは引き出し
+const MEDIUM_MAX = 1024; // これより狭いと、サイドバーはアイコンだけ
+const DOCK_MIN = 1200; // これ以上の広さなら、キューを本文と並べる（本文に 640px 以上が残る）
 
 // テーマの選び方：OS に合わせる／いつもライト／いつもダーク
 export type ThemePref = "system" | "light" | "dark";
@@ -82,35 +69,158 @@ function loadThemePref(): ThemePref {
   return "system";
 }
 
-const DARK_QUERY = "(prefers-color-scheme: dark)";
-
-// 接続先の URL から、表示用にホスト名（とポート）だけを取り出す。読めなければそのまま返す。
-function hostOf(url: string): string {
+function loadStartView(): View {
   try {
-    return new URL(url).host;
+    return parseStartView(window.localStorage.getItem(START_KEY), true);
   } catch {
-    return url;
+    return { kind: "songs" };
   }
 }
 
 function App() {
-  const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
-  const [active, setActive] = useState<NavKey>("library"); // 表示中の画面
-  // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
-  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
-  const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
-  const closeNow = useCallback(() => setNowOpen(false), []);
-  const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
-  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
-  const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
-  const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
-  // 接続先は設定画面で変わるので、画面を移るたびに読み直す（描画のたびに読むだけで足りる）
-  const baseUrl = loadBaseUrl();
-  // サーバーにつながるか（サイドバーの下端の丸の色に使う）
-  const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking");
+  // 接続先は設定で変わる。変わったらライブラリを読み直すので、ここで持つ
+  const [baseUrl, setBaseUrl] = useState(loadBaseUrl);
+  return (
+    <ToastProvider>
+      <PlayerProvider>
+        <LibraryProvider baseUrl={baseUrl}>
+          <Shell baseUrl={baseUrl} onBaseUrlChange={setBaseUrl} />
+        </LibraryProvider>
+      </PlayerProvider>
+    </ToastProvider>
+  );
+}
 
-  // 接続先があれば、開いたときと、そのあと一定の間隔で、つながるかを確かめる
+type ShellProps = {
+  baseUrl: string;
+  onBaseUrlChange: (url: string) => void;
+};
+
+function Shell({ baseUrl, onBaseUrlChange }: ShellProps) {
+  const lib = useLibrary();
+  const player = usePlayer();
+  const [history, setHistory] = useState<History>(() => createHistory(loadStartView()));
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const entry = currentEntry(history);
+  const view = entry.view;
+  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
+  const [lastSettings, setLastSettings] = useState<SettingsSection>("connection");
+
+  const [collapsed, setCollapsed] = useState(false); // 広い幅で、サイドバーを縮めているか
+  const [drawerOpen, setDrawerOpen] = useState(false); // 狭い幅で、サイドバーを重ねて開いているか
+  const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
+  const [queueOpen, setQueueOpen] = useState(false); // 再生キューを開いているか
+  const [width, setWidth] = useState<number>(() => window.innerWidth);
+  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref);
+  const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
+  const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
+  const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking"); // サーバーにつながるか（左下の丸の色）
+
+  const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
+  const scrollPos = useRef(new Map<number, number>()); // 画面（履歴の 1 件）ごとのスクロール位置
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // ===== 画面の移動 =====
+
+  // 履歴を変える。変える前に、今の画面のスクロール位置を覚えておく（戻ったときに同じ位置から見せる）
+  const updateHistory = useCallback((change: (h: History) => History) => {
+    const before = historyRef.current;
+    const next = change(before);
+    if (next === before) return;
+    if (contentRef.current) scrollPos.current.set(currentEntry(before).id, contentRef.current.scrollTop);
+    setHistory(next);
+  }, []);
+
+  const navigate = useCallback(
+    (next: View) => {
+      updateHistory((h) => pushView(h, next));
+      setReveal(null); // ふつうに移るときは、前の「曲の場所を見せる」合図を消す
+      setDrawerOpen(false);
+      setNowOpen(false); // 画面を選んだら、再生画面は閉じて、その画面を見せる
+    },
+    [updateHistory],
+  );
+
+  const openAlbum = useCallback(
+    (key: string, revealId?: string) => {
+      navigate({ kind: "album", key });
+      if (revealId) setReveal((r) => ({ id: revealId, n: (r?.n ?? 0) + 1 }));
+    },
+    [navigate],
+  );
+  const openArtist = useCallback((name: string) => navigate({ kind: "artist", name }), [navigate]);
+  const openSettings = useCallback((section: SettingsSection) => navigate({ kind: "settings", section }), [navigate]);
+  const back = useCallback(() => {
+    updateHistory(goBack);
+    setReveal(null);
+    setNowOpen(false);
+  }, [updateHistory]);
+  const forward = useCallback(() => {
+    updateHistory(goForward);
+    setReveal(null);
+    setNowOpen(false);
+  }, [updateHistory]);
+
+  // 検索：打ち始めたら検索の画面へ（履歴に積む）。打ち直しは置き換え（1 文字ごとに履歴を増やさない）。消したら前の画面へ
+  const onQuery = useCallback(
+    (q: string) => {
+      setNowOpen(false);
+      if (!q.trim()) {
+        updateHistory(leaveSearch);
+        return;
+      }
+      updateHistory((h) => (currentEntry(h).view.kind === "search" ? replaceView(h, { kind: "search", q }) : pushView(h, { kind: "search", q })));
+    },
+    [updateHistory],
+  );
+  const clearQuery = useCallback(() => updateHistory(leaveSearch), [updateHistory]);
+
+  // 画面が変わったら、その画面で前に見ていた位置に戻す（初めての画面は一番上）
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = scrollPos.current.get(entry.id) ?? 0;
+  }, [entry.id]);
+
+  // 入口の一覧を開いたら、次に開いたときのために覚えておく。設定の項目も覚えておく（左下の設定から、同じ項目に戻れるように）
+  useEffect(() => {
+    const kind = startKindOf(view);
+    if (kind) {
+      try {
+        window.localStorage.setItem(START_KEY, kind);
+      } catch {
+        // 保存できない環境では覚えない
+      }
+    }
+    if (view.kind === "settings") setLastSettings(view.section);
+  }, [view]);
+
+  // 参照先（サーバー／この端末）を切り替えたら、履歴を作り直す（もう一方のライブラリの画面には戻れないため）
+  const firstMode = useRef(true);
+  useEffect(() => {
+    if (firstMode.current) {
+      firstMode.current = false;
+      return;
+    }
+    scrollPos.current.clear();
+    setReveal(null);
+    setHistory((h) => createHistory(viewAfterSourceChange(currentEntry(h).view, lib.hasRecent)));
+    // 参照先が変わったときだけ動かす
+  }, [lib.mode]);
+
+  // プレーヤーの曲名・アルバム名：その曲のアルバムを開いて、行を光らせる。アルバムが見つからなければ曲の一覧で探す
+  const revealCurrent = useCallback(() => {
+    const current = player.current;
+    if (!current) return;
+    const key = albumKeyOfTrack(lib.byId.get(current.id) ?? current);
+    if (lib.albumByKey.has(key)) {
+      openAlbum(key, current.id);
+    } else {
+      navigate({ kind: "songs" });
+      setReveal((r) => ({ id: current.id, n: (r?.n ?? 0) + 1 }));
+    }
+  }, [player.current, lib.byId, lib.albumByKey, openAlbum, navigate]);
+
+  // ===== サーバーにつながるか（接続先があれば、開いたときと、そのあと一定の間隔で確かめる） =====
   useEffect(() => {
     if (!baseUrl) return;
     let live = true;
@@ -128,31 +238,33 @@ function App() {
     };
   }, [baseUrl]);
 
-  // ウィンドウ幅を監視（レスポンシブ判定）
+  // ===== 幅とテーマ =====
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const isMobile = width < 640;
-  const isMedium = width >= 640 && width < 1024;
-  const isWide = width >= 1024;
+  const isMobile = width < MOBILE_MAX;
+  const isMedium = width >= MOBILE_MAX && width < MEDIUM_MAX;
+  const isWide = width >= MEDIUM_MAX;
+  const dockQueue = width >= DOCK_MIN;
 
-  // 段階が変わったら既定に戻す（広い=全開／中間=レール、オーバーレイは閉じる）
+  // 段階が変わったら、重ねて開いていたサイドバーは閉じる
   useEffect(() => {
     setDrawerOpen(false);
     if (isWide) setCollapsed(false);
   }, [isMobile, isMedium, isWide]);
 
-  const railVisual = (isWide && collapsed) || (isMedium && !drawerOpen); // アイコンレール表示か
-  const overlayOpen = drawerOpen && (isMedium || isMobile); // 暗幕付きオーバーレイ表示中か
+  const rail = (isWide && collapsed) || (isMedium && !drawerOpen); // アイコンだけの表示か
+  const overlayOpen = drawerOpen && (isMedium || isMobile); // 暗幕付きで重ねて開いているか
   const appClass = [
     "app",
-    railVisual && "collapsed",
+    rail && "collapsed",
     isMedium && "medium",
     isMobile && "mobile",
     overlayOpen && "drawer-open",
+    queueOpen && dockQueue && "queue-docked",
   ]
     .filter(Boolean)
     .join(" ");
@@ -161,6 +273,11 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // キューを並べているあいだは、通知をキューの左に出す（キューに重ならないように）
+  useEffect(() => {
+    document.documentElement.dataset.queue = queueOpen && dockQueue ? "docked" : "none";
+  }, [queueOpen, dockQueue]);
 
   // OS のライト／ダークが変わったら追いかける（「OS に合わせる」のとき）
   useEffect(() => {
@@ -181,174 +298,164 @@ function App() {
     }
   }
 
-  // 上部のボタン：今見えているテーマの反対にする
-  function toggleTheme() {
-    chooseTheme(theme === "dark" ? "light" : "dark");
-  }
+  // ===== キーボードとマウスの戻る・進むボタン =====
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
+      if (document.querySelector("[aria-modal='true']")) return; // 小さな窓が開いているあいだは受け取らない
+      const mod = e.metaKey || e.ctrlKey;
+      // 検索欄へ：「/」（文字を入力中でないとき）か ⌘F（Windows は Ctrl+F）
+      if ((e.key === "/" && !typing && !mod) || (mod && (e.key === "f" || e.key === "F"))) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      if (typing) return;
+      // 戻る／進む：Alt+← →（Windows の決まり）と ⌘[ ⌘]（macOS の決まり）
+      if ((e.altKey && e.key === "ArrowLeft") || (mod && e.key === "[")) {
+        e.preventDefault();
+        back();
+      } else if ((e.altKey && e.key === "ArrowRight") || (mod && e.key === "]")) {
+        e.preventDefault();
+        forward();
+      }
+    };
+    // マウスの戻る（3）・進む（4）ボタン
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        back();
+      } else if (e.button === 4) {
+        e.preventDefault();
+        forward();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+    };
+  }, [back, forward]);
 
-  const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
-  const scrollPos = useRef<Partial<Record<NavKey, number>>>({}); // 画面ごとのスクロール位置
-
-  // 画面が変わったら、その画面で前に見ていた位置に戻す（初めての画面は一番上）
-  useLayoutEffect(() => {
-    if (contentRef.current) contentRef.current.scrollTop = scrollPos.current[active] ?? 0;
-  }, [active]);
-
-  // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）
-  function go(key: NavKey) {
-    // 今の画面のスクロール位置を覚えておく（戻ったときに同じ位置から見られるように）
-    if (contentRef.current) scrollPos.current[active] = contentRef.current.scrollTop;
-    setActive(key);
-    setDrawerOpen(false);
-    setNowOpen(false); // 画面を選んだら、再生画面は閉じて、その画面を見せる
-    // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
-    setReveal(null);
-  }
+  const nav: Nav = useMemo(
+    () => ({ view, entryId: entry.id, navigate, openAlbum, openArtist, openSettings, reveal }),
+    [view, entry.id, navigate, openAlbum, openArtist, openSettings, reveal],
+  );
 
   return (
-    <PlayerProvider>
+    <NavContext.Provider value={nav}>
       <div className={appClass}>
-        {/* ===== サイドバー ===== */}
-        <aside className="side">
-          <div
-            className="brand"
-            onClick={() => {
-              // レール時はブランドをクリックすると展開
-              if (railVisual) {
-                if (isMedium) setDrawerOpen(true);
-                else setCollapsed(false);
-              }
-            }}
-          >
-            <span className="mark">
-              {/* アプリの印（音符）。レールでホバーすると展開アイコンに変化 */}
-              <svg className="mark-note" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 17.5V6l10-2v11.5" />
-                <circle cx="6.5" cy="17.5" r="2.5" />
-                <circle cx="16.5" cy="15.5" r="2.5" />
-              </svg>
-              <span className="mark-hint" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M7 6l6 6-6 6M13 6l6 6-6 6" />
-                </svg>
-              </span>
-            </span>
-            <span className="wordmark">
-              {/* アプリ名のロゴ（.g は色付けする部分） */}
-              <span className="g">Mujic</span>@ GR
-            </span>
-            {!isMobile && (
-              <button
-                className="collapse"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isMedium) setDrawerOpen((v) => !v);
-                  else setCollapsed((v) => !v);
-                }}
-                aria-label="サイドバーを開閉"
-                title="サイドバーを開閉"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 6l-6 6 6 6" />
-                </svg>
-              </button>
-            )}
-          </div>
+        <Sidebar
+          root={entry.root}
+          rail={rail}
+          health={health}
+          showCollapse={isWide}
+          lastSettings={lastSettings}
+          onNavigate={navigate}
+          onExpand={() => {
+            if (isMedium) setDrawerOpen(true);
+            else setCollapsed(false);
+          }}
+          onToggleCollapse={() => setCollapsed((v) => !v)}
+        />
 
-          <nav className="navscroll">
-            {NAV.map((n) => (
-              <button
-                type="button"
-                key={n.key}
-                className={active === n.key ? "nav active" : "nav"}
-                data-label={n.label}
-                aria-current={active === n.key ? "page" : undefined}
-                onClick={() => go(n.key)}
-              >
-                {n.icon}
-                <span className="lbl">{n.label}</span>
-              </button>
-            ))}
-          </nav>
-
-          {/* 今の接続先（押すと設定へ）。接続先が無いときはデモで動いていることを知らせる */}
-          <button
-            type="button"
-            className="conn"
-            data-label={
-              !baseUrl ? "デモ（接続先なし）" : health === "ng" ? `つながりません：${hostOf(baseUrl)}` : `接続先：${hostOf(baseUrl)}`
-            }
-            onClick={() => go("settings")}
-            title="接続先の設定を開く"
-          >
-            <span className={!baseUrl ? "conn-dot" : `conn-dot ${health}`} aria-hidden="true" />
-            <span className="lbl conn-text">
-              <span className="conn-head">{!baseUrl ? "デモで表示中" : health === "ng" ? "つながりません" : "接続先"}</span>
-              <span className="conn-sub">{baseUrl ? hostOf(baseUrl) : "接続先を設定する"}</span>
-            </span>
-          </button>
-        </aside>
-
-        {/* ===== メイン ===== */}
         <div className="main">
-          <div className="topbar">
-            <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
-              <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-            <h1>{TITLES[active]}</h1>
-            <span className="grow" />
-            <button
-              className="tgl"
-              onClick={toggleTheme}
-              aria-label="ライト/ダークを切り替え"
-              title="ライト/ダークを切り替え"
-            >
-              {theme === "dark" ? (
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
-                </svg>
-              )}
-            </button>
-          </div>
-
-          <div className="content" ref={contentRef}>
-            {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
-                選んでいたタブ・検索語もそのまま残るように）。ほかの画面は開いたときに作る */}
-            <div className="screen-keep" hidden={active !== "library"}>
-              <Library
-                active={active === "library"}
-                baseUrl={baseUrl}
-                reveal={reveal}
-                onOpenSettings={() => go("settings")}
-                onOpenQiDrive={() => go("qi")}
-              />
-            </div>
-            {active === "qi" && <QiDriveBrowser onOpenSettings={() => go("settings")} onOpenJobs={() => go("jobs")} />}
-            {active === "jobs" && <ImportJobs onOpenSettings={() => go("settings")} onOpenQiDrive={() => go("qi")} />}
-            {active === "settings" && <Settings themePref={themePref} onChooseTheme={chooseTheme} />}
-          </div>
-
-          {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
-          {nowOpen && <NowPlaying onClose={closeNow} />}
-
-          <PlayerBar
-            nowOpen={nowOpen}
-            onToggleNow={() => setNowOpen((v) => !v)}
-            onReveal={(id) => {
-              go("library");
-              setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-            }}
+          <TopBar
+            ref={searchRef}
+            showMenu={isMobile}
+            onMenu={() => setDrawerOpen((v) => !v)}
+            canBack={canGoBack(history)}
+            canForward={canGoForward(history)}
+            onBack={back}
+            onForward={forward}
+            query={view.kind === "search" ? view.q : ""}
+            onQuery={onQuery}
+            onClearQuery={clearQuery}
+            theme={theme}
+            onToggleTheme={() => chooseTheme(theme === "dark" ? "light" : "dark")}
           />
+          <main className="content" ref={contentRef}>
+            {/* 画面ごとに作り直す（履歴の 1 件ごとに、表の行数や選択を持つ）。検索語の打ち直しでは作り直さない */}
+            <ViewSwitch
+              key={entry.id}
+              view={view}
+              baseUrl={baseUrl}
+              onBaseUrlChange={onBaseUrlChange}
+              themePref={themePref}
+              onChooseTheme={chooseTheme}
+              onSection={openSettings}
+            />
+          </main>
+          {/* 再生画面は本文の上にかぶせる（プレーヤーは隠さない） */}
+          {nowOpen && (
+            <NowPlaying
+              onClose={() => setNowOpen(false)}
+              onArtist={openArtist}
+              onAlbum={revealCurrent}
+            />
+          )}
         </div>
+
+        {queueOpen && <QueuePanel docked={dockQueue} onClose={() => setQueueOpen(false)} />}
+
+        <PlayerBar
+          onTitle={revealCurrent}
+          onArtist={openArtist}
+          onAlbum={revealCurrent}
+          nowOpen={nowOpen}
+          onToggleNow={() => setNowOpen((v) => !v)}
+          queueOpen={queueOpen}
+          onToggleQueue={() => setQueueOpen((v) => !v)}
+        />
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
       </div>
-    </PlayerProvider>
+    </NavContext.Provider>
   );
+}
+
+type ViewSwitchProps = {
+  view: View;
+  baseUrl: string;
+  onBaseUrlChange: (url: string) => void;
+  themePref: ThemePref;
+  onChooseTheme: (pref: ThemePref) => void;
+  onSection: (section: SettingsSection) => void;
+};
+
+// 本文に出す画面を選ぶ
+function ViewSwitch({ view, baseUrl, onBaseUrlChange, themePref, onChooseTheme, onSection }: ViewSwitchProps) {
+  switch (view.kind) {
+    case "recent":
+      return <RecentView />;
+    case "artists":
+      return <ArtistsView />;
+    case "artist":
+      return <ArtistView name={view.name} />;
+    case "albums":
+      return <AlbumsView />;
+    case "album":
+      return <AlbumView albumKey={view.key} />;
+    case "songs":
+      return <SongsView />;
+    case "playlist":
+      return <PlaylistView id={view.id} />;
+    case "search":
+      return <SearchView query={view.q} />;
+    case "settings":
+      return (
+        <Settings
+          section={view.section}
+          onSection={onSection}
+          baseUrl={baseUrl}
+          onBaseUrlChange={onBaseUrlChange}
+          themePref={themePref}
+          onChooseTheme={onChooseTheme}
+        />
+      );
+  }
 }
 
 export default App;

@@ -1,14 +1,14 @@
 # 引き継ぎ書（Mujic@ GR）
 
-最終更新：2026-11-26。`main` は `db4acc7`（PR #75 まで）。このメモは、次に作業する人（または次のセッション）が、何ができていて何が残っているかをすぐわかるようにするためのものです。要件は `docs/requirements.md`、設計は `docs/architecture.md`、変更履歴は `CHANGELOG.md` を正とします。
+最終更新：2026-11-26。作業ブランチ `feat/desktop-music-ia` の変更を引き継ぐメモです。開始時点の `main` は `6177548`（PR #77 まで）。要件は `docs/requirements.md`、設計は `docs/architecture.md`、変更履歴は `CHANGELOG.md` を正とします。
 
 ## 1. いまの状態
 
 | 領域 | 状態 |
 |---|---|
 | サーバー（`server/`、Rust・Axum・SQLite） | 版 9 の DB。カタログ、取り込みジョブ、端末からのアップロード（ハッシュで重複を返す）、同期の一覧（ページ分け）、プレイリストの古い版（最大 10 件）。`cargo test --locked` 32 件成功 |
-| デスクトップ（`apps/desktop`、Tauri v2・React） | 端末のライブラリ（F17）、端末↔サーバーの比較・送信・取り込み、プレイリストの同期（ID で対応づけ）、未アップロードの印、同期前の警告、再生の判断の関数化。`npm test` 97 件成功。CI の Tauri（Ubuntu・Windows・macOS）は成功 |
-| Android（`apps/android`、Kotlin・Compose・Media3） | 接続、曲の一覧・検索、プレイリストの作成・変更・削除・並べ替え、曲の保存（オフライン再生）、端末の音声の送信、フォルダの一括取り込み。単体テストと Debug ビルドは CI で成功。**実機では未確認** |
+| デスクトップ（`apps/desktop`、Tauri v2・React） | 従来のライブラリ、端末↔サーバー同期、プレイリスト機能に加え、音楽中心のナビゲーション、アーティスト／アルバム／最近追加／検索、履歴による戻る・進む、キューパネル、整理した設定画面を実装。根拠は `docs/desktop-ux.md`。このブランチで `npm test` 143 件成功、ブラウザーのデモで画面と操作を確認済み（作業時の記録）。実機（Tauri）と実サーバー接続での確認は未実施。 |
+| Android（`apps/android`、Kotlin・Compose・Media3） | 接続、曲の一覧・検索、プレイリストの作成・変更・削除・並べ替え、曲の保存（オフライン再生）、端末の音声の送信、フォルダの一括取り込みを維持し、画面をライブラリ／プレイリスト／検索／設定に再構成。画面状態・ナビゲーションを分割し、端末の音声参照と再生 UI を追加。変更後のローカルビルド・実機確認は未実施。 |
 | iOS | 配置先と README のみ |
 | Even G2 / R1 | 未着手（SDK の情報と実機が要る） |
 
@@ -28,17 +28,18 @@
 - 同期の前に、アップロードしていない曲がプレイリストにあれば警告して確認する。自動では送らない。
 - 「サーバーの曲を正とする」：端末とサーバーは内容のハッシュで同じ曲として一つだけ持つ。端末の音声は、アップロード後もそのまま残す（削除はしない）。
 - 端末の音声を消す方針（B・C）は選ばなかった。変える場合は、ユーザーに確認すること。
+- Desktop のサイドバーは音楽に特化し、同期などの管理は設定に集める（2026-11-26、ユーザーの要望）。Spotify・Apple Music・Windows のメディア プレーヤーを参考に、配置・並び順・レイアウトの根拠を `docs/desktop-ux.md` に書いてから作る。
+- **未決**：行のクリックで再生（今の要件）か、ダブルクリックで再生（参考アプリすべての動き）か。`docs/desktop-ux.md` 12 章。ユーザーに確認すること。
 
 ## 4. 残っている作業（優先度順）
 
 1. **実機での確認（最優先）**。ユーザー本人が行う。
    - デスクトップ：再生・端末への取り込み・プレイリスト同期。
    - Android：バックグラウンド再生、ロック画面の操作、保存、送信、取り込み、プレイリストの編集。
-2. **設計書の Android の行が古い**。`docs/architecture.md` の「8. 実装状況」の「Android / iOS」の行は、まだ「配置先と README のみ」のまま。Android の行を分けて、今の機能に合わせる必要がある。（この変更は、編集の権限が拒否されて入っていない。）
-3. Android のドラッグでの並べ替え（今は「↑」「↓」）。
-4. Android の端末のライブラリへの取り込み（デスクトップの F17 相当）。
-5. iOS のネイティブ実装。
-6. Even G2 / R1 の連携（F12）。Even の SDK の情報と実機が要る。
+2. Android のドラッグでの並べ替え（今は「↑」「↓」）。
+3. Android の端末のライブラリへの取り込み（デスクトップの F17 相当）。
+4. iOS のネイティブ実装。
+5. Even G2 / R1 の連携（F12）。Even の SDK の情報と実機が要る。
 
 ## 5. 作業の決まり（CLAUDE.md より）
 
@@ -83,3 +84,13 @@ cd apps/android && gradle testDebugUnitTest assembleDebug
 - 互換：`docs/qi-drive-compat.md`
 - Android：`apps/android/README.md`
 - 変更履歴：`CHANGELOG.md`（Unreleased の「追加」）
+
+## 9. このブランチの引き継ぎ
+
+- 変更の中心は Desktop の画面・ナビゲーション・再生キュー再編と Android の Compose 画面再編。設計根拠は `docs/desktop-ux.md` と `docs/android-ux.md`。
+- `apps/desktop/src/screens/Library.tsx` は画面単位の実装に分割して削除した。新しい `screens/library/`、`screens/settings/`、`shell/`、`ui/` を含む。
+- Android の `MainActivity.kt` はアプリ起動の薄い入口にし、画面は `ui/` 以下へ分割した。`Browse.kt`、`Navigation.kt` と関連テストを追加。
+- このブランチの `docs/architecture.md` は Android の実装状況を更新済み。`CHANGELOG.md`、`docs/requirements.md`、`docs/glossary.md` も今回の変更に合わせて更新。
+- 次の確認：変更後のデスクトップ `npm test` と `npx tsc --noEmit -p .`、Android の unit test と Debug build を実行し、失敗があれば直す。Tauri 実機・実サーバー接続・Android 実機は別途確認する。
+- Desktop の曲行クリック／ダブルクリックの再生仕様は未決。`docs/desktop-ux.md` 12 章を読み、ユーザーに確認する。
+- PR 作成時は、Desktop と Android の画面再編、追加したナビゲーション／ライブラリ機能、実機未確認を本文に記載する。

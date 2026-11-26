@@ -26,6 +26,10 @@ object OfflineStore {
             MujicaApi.audioUrl(baseUrl, track.id)
         }
 
+    // 再生に使う場所（保存済みかどうかを先に知っているとき）。曲が多い一覧を流すとき、1 曲ずつファイルを確かめずに済む
+    fun sourceFor(context: Context, baseUrl: String, track: Track, saved: Boolean): String =
+        if (saved) Uri.fromFile(audioFile(context, track.id)).toString() else MujicaApi.audioUrl(baseUrl, track.id)
+
     // 保存済みの曲の一覧（保存した順）。音声ファイルが消えている曲は含めない
     suspend fun savedTracks(context: Context): List<Track> = withContext(Dispatchers.IO) {
         readIndex(context).filter { isSaved(context, it.id) }

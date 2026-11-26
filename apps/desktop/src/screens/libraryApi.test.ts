@@ -7,12 +7,12 @@ beforeEach(() => resetDemo());
 
 test("デモの一覧：検索語で絞り、ページング（offset・limit）で切り出す", async () => {
   const all = await demoApi.listTracks("", 100, 0);
-  assert.equal(all.total, 6);
+  assert.equal(all.total, 14);
   const page = await demoApi.listTracks("", 2, 2);
   assert.equal(page.items.length, 2);
   assert.equal(page.items[0].id, "demo-3");
   const hits = await demoApi.listTracks("灰色", 100, 0);
-  assert.deepEqual(hits.items.map((t) => t.id), ["demo-3", "demo-4"]);
+  assert.deepEqual(hits.items.map((t) => t.id), ["demo-3", "demo-4", "demo-13"]);
 });
 
 test("デモのプレイリスト：作成と名前の検査（空は拒否）", async () => {
@@ -34,7 +34,7 @@ test("デモの曲を外すと、プレイリストからも外れる。削除�
   await demoApi.removeTrack("demo-2");
   const lists = await demoApi.listPlaylists();
   assert.deepEqual(lists.find((p) => p.id === "demo-morning")?.track_ids, ["demo-4"]);
-  assert.equal((await demoApi.listTracks("", 100, 0)).total, 5);
+  assert.equal((await demoApi.listTracks("", 100, 0)).total, 13);
   await demoApi.deletePlaylist("demo-night");
   assert.equal((await demoApi.listPlaylists()).length, 1);
 });

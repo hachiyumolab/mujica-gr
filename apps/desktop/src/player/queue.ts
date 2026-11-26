@@ -45,3 +45,22 @@ export function insertAfter(order: number[], pos: number, added: number): number
   const at = Math.max(0, Math.min(pos + 1, order.length));
   return [...order.slice(0, at), added, ...order.slice(at)];
 }
+
+// 順番の p 番目の曲をキューから外す（キューの一覧の「×」）。外すキューの添字と、詰めたあとの順番を返す。
+// 外せるのは、今の曲（cur 番目）より後ろだけ。範囲の外や、今の曲とそれより前なら null。
+// キューからも外すので、シャッフルを切り替えて順番を作り直しても、外した曲は戻ってこない。
+export function removeUpcomingAt(order: number[], cur: number, p: number): { removed: number; order: number[] } | null {
+  if (p <= cur || p < 0 || p >= order.length) return null;
+  const removed = order[p];
+  return { removed, order: withoutFromOrder(order, removed) };
+}
+
+// 今の曲（cur 番目）より後ろを全部外す（「次に再生」の消去）。
+// 残すキューの添字（小さい順。キューをこの順に詰める）と、詰めたあとの順番を返す。
+// 今の曲とそれより前（前の曲で戻れる曲）は残す。何も流れていない（cur < 0）なら、全部外す。
+export function keepThrough(order: number[], cur: number): { keep: number[]; order: number[] } {
+  const kept = order.slice(0, Math.max(0, cur + 1));
+  const keep = [...kept].sort((a, b) => a - b);
+  const renumber = new Map(keep.map((old, i) => [old, i] as const));
+  return { keep, order: kept.map((i) => renumber.get(i) as number) };
+}

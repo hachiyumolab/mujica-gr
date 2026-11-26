@@ -3,6 +3,7 @@
 import type { ApiTrack } from "../qiDrive/client";
 
 // 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
+// 年・曲番号・ディスク番号・追加日などは、サーバーの曲にだけある（端末の曲とデモの一部では null や空文字）。
 export type Track = {
   id: string;
   title: string;
@@ -15,14 +16,26 @@ export type Track = {
   hasCover: boolean;
   sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
   format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
+  year: number | null; // 年（タグに無ければ null）
+  trackNo: number | null; // 曲番号（アルバムの中の何曲目か）
+  discNo: number | null; // ディスク番号（何枚目か）
+  addedAt: string; // ライブラリに追加した日時（サーバーの形式のまま。分からなければ空文字）
+  bitrateKbps: number | null; // ビットレート（kbps）
+  sampleRateHz: number | null; // サンプリング周波数（Hz）
+  fileSize: number | null; // ファイルの大きさ（バイト）
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
-const UNSET = {
+export const UNSET = {
   title: "（タイトル未設定）",
   artist: "（不明）",
   album: "（不明）",
 };
+
+// 正の整数だけを使い、それ以外（null・0・負・小数でない値）は null にする
+function positiveOrNull(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+}
 
 // Mujica API の曲を画面の形に変える。タグがない項目は表示用の文言にする。
 export function toTrack(raw: ApiTrack): Track {
@@ -38,7 +51,19 @@ export function toTrack(raw: ApiTrack): Track {
     hasCover: raw.has_cover === true,
     sourcePath: raw.source_path,
     format: raw.format?.trim() ?? "",
+    year: positiveOrNull(raw.year),
+    trackNo: positiveOrNull(raw.track_number),
+    discNo: positiveOrNull(raw.disc_number),
+    addedAt: raw.added_at?.trim() ?? "",
+    bitrateKbps: positiveOrNull(raw.bitrate_kbps),
+    sampleRateHz: positiveOrNull(raw.sample_rate_hz),
+    fileSize: typeof raw.file_size === "number" && raw.file_size >= 0 ? raw.file_size : null,
   };
+}
+
+// 曲が入るアルバムの見分け（アルバムアーティスト＋アルバム名。Apple Music と同じ考え方）
+export function albumKeyOfTrack(track: Pick<Track, "albumArtist" | "album">): string {
+  return `${track.albumArtist}\u0000${track.album}`;
 }
 
 // 1 ページの応答（曲と総数）。
@@ -180,20 +205,27 @@ export type Album = {
   artist: string;
   trackIds: string[];
   coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
+  year: number | null; // 曲の年のうち一番新しいもの（どの曲にも無ければ null）
+  addedAt: string; // 曲の追加日時のうち一番新しいもの（どの曲にも無ければ空文字）
+  durationSec: number; // 曲の長さの合計（秒）
 };
 
 // 曲をアルバム（アーティストとアルバム名の組）ごとにまとめる。並びは曲の並びの順（初めて出た順）。
 export function groupAlbums(tracks: Track[]): Album[] {
   const byKey = new Map<string, Album>();
   for (const t of tracks) {
-    const key = `${t.albumArtist}\u0000${t.album}`;
+    const key = albumKeyOfTrack(t);
     let album = byKey.get(key);
     if (!album) {
-      album = { key, title: t.album, artist: t.albumArtist, trackIds: [], coverTrackId: null };
+      album = { key, title: t.album, artist: t.albumArtist, trackIds: [], coverTrackId: null, year: null, addedAt: "", durationSec: 0 };
       byKey.set(key, album);
     }
     album.trackIds.push(t.id);
+    album.durationSec += t.durationSec;
     if (album.coverTrackId === null && t.hasCover) album.coverTrackId = t.id;
+    if (t.year !== null && (album.year === null || t.year > album.year)) album.year = t.year;
+    // 追加日時は同じ形式どうしなので、文字のまま比べれば新しいほうが分かる
+    if (t.addedAt && t.addedAt > album.addedAt) album.addedAt = t.addedAt;
   }
   return [...byKey.values()];
 }

@@ -205,3 +205,137 @@ export const QueueIcon = (p: IconProps) => (
     <path d="M16 14.5v6l4.5-3z" />
   </Line>
 );
+
+// ===== ナビ・設定のアイコン（サイドバーと設定の項目に使う。線の太さは他と同じ） =====
+
+// 最近追加した項目（時計）
+export const ClockIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Line>
+);
+
+// アーティスト（マイク。Apple Music と同じ見立て）
+export const MicIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+  </Line>
+);
+
+// アルバム（ジャケットとレコード）
+export const AlbumIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="12" cy="12" r="0.9" />
+  </Line>
+);
+
+// プレイリスト（並んだ線と音符）
+export const PlaylistIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 6h11M4 10.5h11M4 15h6" />
+    <circle cx="16.5" cy="17" r="2.5" />
+    <path d="M19 17V8.5l2.5-0.8" />
+  </Line>
+);
+
+// 設定（つまみの並んだ調整の印）
+export const SettingsIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+    <circle cx="9" cy="6" r="1.8" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="12" r="1.8" fill="currentColor" stroke="none" />
+    <circle cx="8" cy="18" r="1.8" fill="currentColor" stroke="none" />
+  </Line>
+);
+
+// サーバー（重なった箱）
+export const ServerIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="4" y="4" width="16" height="6.5" rx="1.5" />
+    <rect x="4" y="13.5" width="16" height="6.5" rx="1.5" />
+    <path d="M7.5 7.25h.01M7.5 16.75h.01" strokeWidth={2.6} />
+  </Line>
+);
+
+// この端末（ノートパソコン）
+export const LaptopIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="5" y="5" width="14" height="10" rx="1.5" />
+    <path d="M3 18.5h18" />
+  </Line>
+);
+
+// 閉じる・外す（×）
+export const CloseIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+  </Line>
+);
+
+// 同期（回る矢印）
+export const SyncIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M19.5 10.5A7.5 7.5 0 0 0 6.2 7.2L4.5 9" />
+    <path d="M4.5 4.5V9H9" />
+    <path d="M4.5 13.5a7.5 7.5 0 0 0 13.3 3.3l1.7-1.8" />
+    <path d="M19.5 19.5V15H15" />
+  </Line>
+);
+
+// キーボード
+export const KeyboardIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8" strokeWidth={2} />
+  </Line>
+);
+
+// 情報（丸の中の i）
+export const InfoIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5" />
+    <path d="M12 7.6h.01" strokeWidth={2.4} />
+  </Line>
+);
+
+// 表示（明暗の半分ずつ）
+export const ContrastIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
+  </Line>
+);
+
+// 接続（つながった鎖）
+export const LinkIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+  </Line>
+);
+
+// 三本線（狭い幅でサイドバーを開く）
+export const MenuIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Line>
+);
+
+// 太陽と月（テーマの切り替え。今の見た目を表す）
+export const SunIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
+  </Line>
+);
+
+export const MoonIcon = (p: IconProps) => (
+  <Solid {...p}>
+    <path d="M20.5 13.3A8.5 8.5 0 1 1 10.7 3.5a6.8 6.8 0 0 0 9.8 9.8z" />
+  </Solid>
+);

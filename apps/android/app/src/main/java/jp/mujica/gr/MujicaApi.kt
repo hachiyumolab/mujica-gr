@@ -16,7 +16,8 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
-// 曲の一覧に使う項目だけ（Mujica API の Track のうち、アプリで使うもの）
+// 曲の一覧に使う項目だけ（Mujica API の Track のうち、アプリで使うもの）。
+// アルバムアーティスト・ジャンル・年・番号・追加日時は、アルバムやアーティストにまとめるのに使う（無い項目は null・空）。
 data class Track(
     val id: String,
     val title: String?,
@@ -25,6 +26,12 @@ data class Track(
     val durationMs: Long,
     val hasCover: Boolean,
     val sourceMissing: Boolean,
+    val albumArtist: String? = null,
+    val genre: String? = null,
+    val year: Int? = null,
+    val trackNumber: Int? = null, // アルバムの中の何曲目か
+    val discNumber: Int? = null, // 何枚目のディスクか
+    val addedAt: String = "", // ライブラリに追加した日時（UTC の「YYYY-MM-DD HH:MM:SS」）
 )
 
 // 曲の一覧の一ページ分（total は全部の件数）
@@ -67,6 +74,10 @@ object MujicaApi {
     // 曲の音声の URL（ExoPlayer がこの URL から直接読む）
     fun audioUrl(baseUrl: String, trackId: String): String =
         buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/audio")
+
+    // 曲のジャケットの URL（ジャケットを持つ曲だけで使う。ロック画面と通知にも渡す）
+    fun coverUrl(baseUrl: String, trackId: String): String =
+        buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/cover")
 
     // 疎通確認。Mujica が応答すれば true。
     suspend fun health(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
@@ -143,6 +154,12 @@ object MujicaApi {
         durationMs = item.optLong("duration_ms", 0L),
         hasCover = item.optBoolean("has_cover", false),
         sourceMissing = item.optBoolean("source_missing", false),
+        albumArtist = item.optStringOrNull("album_artist"),
+        genre = item.optStringOrNull("genre"),
+        year = item.optPositiveIntOrNull("year"),
+        trackNumber = item.optPositiveIntOrNull("track_number"),
+        discNumber = item.optPositiveIntOrNull("disc_number"),
+        addedAt = item.optStringOrNull("added_at") ?: "",
     )
 
     // 端末の音声を Mujica に送る（Qi Drive の folder に、name という名前で保存して登録する）。
@@ -261,6 +278,12 @@ object MujicaApi {
         put("duration_ms", track.durationMs)
         put("has_cover", track.hasCover)
         put("source_missing", track.sourceMissing)
+        put("album_artist", track.albumArtist ?: JSONObject.NULL)
+        put("genre", track.genre ?: JSONObject.NULL)
+        put("year", track.year ?: JSONObject.NULL)
+        put("track_number", track.trackNumber ?: JSONObject.NULL)
+        put("disc_number", track.discNumber ?: JSONObject.NULL)
+        put("added_at", track.addedAt)
     }
 
     internal fun tracksToJsonText(tracks: List<Track>): String =
@@ -272,6 +295,10 @@ object MujicaApi {
     // JSON の文字列項目。無い・null のときは null（"null" という文字にはしない）
     private fun JSONObject.optStringOrNull(name: String): String? =
         if (isNull(name) || !has(name)) null else getString(name)
+
+    // JSON の正の整数の項目（年・曲番号・ディスク番号）。無い・null・0 以下のときは null
+    private fun JSONObject.optPositiveIntOrNull(name: String): Int? =
+        if (isNull(name) || !has(name)) null else optInt(name, 0).takeIf { it > 0 }
 
     private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
 
