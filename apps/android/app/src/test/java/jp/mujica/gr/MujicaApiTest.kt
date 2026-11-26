@@ -1,5 +1,6 @@
 package jp.mujica.gr
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,6 +100,30 @@ class MujicaApiTest {
         assertEquals("夜", playlists[0].name)
         // 曲の並び順はそのまま（並べ替えられていない）
         assertEquals(listOf("b2", "a1"), playlists[0].trackIds)
+    }
+
+    @Test
+    fun playlistNameIsTrimmedAndMustBeOneToTwoHundredCharacters() {
+        assertEquals("""{"name":"夜"}""", MujicaApi.playlistNameJson("  夜  "))
+        assertThrows(IllegalArgumentException::class.java) { MujicaApi.playlistNameJson("   ") }
+        assertThrows(IllegalArgumentException::class.java) { MujicaApi.playlistNameJson("a".repeat(201)) }
+        // 200 文字ちょうどは通る
+        assertEquals(200, JSONObject(MujicaApi.playlistNameJson("a".repeat(200))).getString("name").length)
+    }
+
+    @Test
+    fun trackOrderIsSentAsAnArrayInTheSameOrder() {
+        assertEquals("""{"track_ids":["b2","a1"]}""", MujicaApi.trackIdsJson(listOf("b2", "a1")))
+        assertEquals("""{"track_ids":[]}""", MujicaApi.trackIdsJson(emptyList()))
+    }
+
+    @Test
+    fun errorMessageUsesTheServerMessageOrFallsBackToTheStatus() {
+        assertEquals(
+            "名前は1〜200文字で指定してください",
+            MujicaApi.errorMessage("""{"error":{"code":"invalid_playlist_name","message":"名前は1〜200文字で指定してください"}}""", 400),
+        )
+        assertEquals("Mujica が応答しません（HTTP 500）", MujicaApi.errorMessage("not json", 500))
     }
 
     @Test
