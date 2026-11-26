@@ -2,7 +2,9 @@ package jp.mujica.gr
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -21,6 +23,9 @@ data class Track(
 
 // 曲の一覧の一ページ分（total は全部の件数）
 data class TrackPage(val items: List<Track>, val total: Int)
+
+// プレイリスト（曲は ID の並び順で持つ）
+data class Playlist(val id: String, val name: String, val trackIds: List<String>)
 
 // Mujica API との通信。通信は Dispatchers.IO で行い、画面のスレッドを止めない。
 object MujicaApi {
@@ -80,6 +85,79 @@ object MujicaApi {
         }
         return TrackPage(items = items, total = json.optInt("total", items.size))
     }
+
+    // 全部の曲を読む（500 件ずつ、件数に達するまで続けて読む）
+    suspend fun listAllTracks(baseUrl: String): List<Track> = withContext(Dispatchers.IO) {
+        val all = mutableListOf<Track>()
+        while (true) {
+            val url = buildUrl(
+                baseUrl,
+                "/api/v1/library/tracks",
+                mapOf("q" to "", "limit" to "500", "offset" to all.size.toString()),
+            )
+            val page = parseTrackPage(getText(url))
+            all += page.items
+            if (page.items.isEmpty() || all.size >= page.total) break
+        }
+        all
+    }
+
+    // プレイリストの一覧（曲は ID の並び）
+    suspend fun listPlaylists(baseUrl: String): List<Playlist> = withContext(Dispatchers.IO) {
+        parsePlaylists(getText(buildUrl(baseUrl, "/api/v1/playlists")))
+    }
+
+    internal fun parsePlaylists(text: String): List<Playlist> {
+        val array = JSONArray(text)
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val ids = item.getJSONArray("track_ids")
+            Playlist(
+                id = item.getString("id"),
+                name = item.getString("name"),
+                trackIds = (0 until ids.length()).map { ids.getString(it) },
+            )
+        }
+    }
+
+    // 曲の音声を端末のファイルへ保存する。途中で切れても壊れたファイルを残さないよう、一時ファイルから置き換える
+    suspend fun saveAudio(baseUrl: String, trackId: String, target: File) = withContext(Dispatchers.IO) {
+        val temp = File(target.parentFile, target.name + ".part")
+        val connection = URL(audioUrl(baseUrl, trackId)).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 60_000
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("音声を取得できません（HTTP $code）")
+            connection.inputStream.use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.delete()
+            if (!temp.renameTo(target)) throw IOException("音声を端末に保存できませんでした")
+        } catch (e: IOException) {
+            temp.delete()
+            throw e
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // 保存用の JSON。API の曲の形と同じにし、parseTrackPage で読み戻せるようにする
+    internal fun trackToJson(track: Track): JSONObject = JSONObject().apply {
+        put("id", track.id)
+        put("title", track.title ?: JSONObject.NULL)
+        put("artist", track.artist ?: JSONObject.NULL)
+        put("album", track.album ?: JSONObject.NULL)
+        put("duration_ms", track.durationMs)
+        put("has_cover", track.hasCover)
+        put("source_missing", track.sourceMissing)
+    }
+
+    internal fun tracksToJsonText(tracks: List<Track>): String =
+        JSONObject()
+            .put("items", JSONArray(tracks.map { trackToJson(it) }))
+            .put("total", tracks.size)
+            .toString()
 
     // JSON の文字列項目。無い・null のときは null（"null" という文字にはしない）
     private fun JSONObject.optStringOrNull(name: String): String? =

@@ -89,4 +89,31 @@ class MujicaApiTest {
         assertFalse(track.hasCover)
         assertFalse(track.sourceMissing)
     }
+
+    @Test
+    fun parsePlaylistsKeepsTheTrackOrder() {
+        val playlists = MujicaApi.parsePlaylists(
+            """[{"id":"p1","name":"夜","track_ids":["b2","a1"],"created_at":"x","updated_at":"y"}]""",
+        )
+        assertEquals(1, playlists.size)
+        assertEquals("夜", playlists[0].name)
+        // 曲の並び順はそのまま（並べ替えられていない）
+        assertEquals(listOf("b2", "a1"), playlists[0].trackIds)
+    }
+
+    @Test
+    fun savedTrackReadsBackTheSameAsTheOriginal() {
+        // 端末に保存した情報は、読み戻すと元の曲と同じになる（保存済みの一覧の表示に使う）
+        val original = Track(
+            id = "a1",
+            title = "夜",
+            artist = null,
+            album = "B",
+            durationMs = 180000L,
+            hasCover = true,
+            sourceMissing = false,
+        )
+        val text = MujicaApi.tracksToJsonText(listOf(original))
+        assertEquals(listOf(original), MujicaApi.parseTrackPage(text).items)
+    }
 }
