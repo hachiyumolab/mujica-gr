@@ -1134,4 +1134,109 @@ mod tests {
         assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
         assert!(!database::get(&db, "one").unwrap().unwrap().source_missing);
     }
+
+    // 1 秒の無音の WAV（8kHz・8bit・モノラル）。タグ読み取りが通る最小の音声
+    fn silent_wav_one_second() -> Vec<u8> {
+        let frames: u32 = 8000;
+        let mut bytes = Vec::with_capacity(44 + frames as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + frames).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&8000u32.to_le_bytes());
+        bytes.extend_from_slice(&8000u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&8u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&frames.to_le_bytes());
+        bytes.resize(bytes.len() + frames as usize, 128);
+        bytes
+    }
+
+    // どのパスでも、読めるWAVを返す Qi Drive の代わり（移動先を読み直すテスト用）
+    async fn spawn_wav_upstream() -> (String, tokio::task::JoinHandle<()>) {
+        use axum::routing::get;
+        let wav = silent_wav_one_second();
+        let app = axum::Router::new().route(
+            "/api/v1/content",
+            get(move || {
+                let wav = wav.clone();
+                async move { (axum::http::StatusCode::OK, wav) }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        (format!("http://{address}"), task)
+    }
+
+    #[tokio::test]
+    async fn relink_moves_the_track_to_the_new_path_and_keeps_its_id() {
+        use super::*;
+        let (url, upstream_task) = spawn_wav_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        // 移動先のパスに付け替える。曲の ID は変わらず、参照先だけが新しいパスになる
+        let Json(track) = relink_track(
+            State(state),
+            AxumPath("one".into()),
+            Json(ImportTrackRequest {
+                path: "moved/a.flac".into(),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(track.id, "one");
+        assert_eq!(track.source_path, "moved/a.flac");
+        let stored = database::get(&db, "one").unwrap().unwrap();
+        assert_eq!(stored.source_path, "moved/a.flac");
+        assert!(!stored.source_missing);
+        upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn relink_to_a_missing_path_keeps_the_old_path() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let (url, upstream_task) = spawn_content_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        // 移動先に無いファイルを指定したら、404 で返し、今の参照先はそのまま残す
+        let error = relink_track(
+            State(state),
+            AxumPath("one".into()),
+            Json(ImportTrackRequest {
+                path: "missing.flac".into(),
+            }),
+        )
+        .await
+        .err()
+        .expect("移動先が無ければ失敗する");
+        assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
+        let stored = database::get(&db, "one").unwrap().unwrap();
+        assert_eq!(stored.source_path, "a.flac");
+        upstream_task.abort();
+    }
 }
