@@ -1294,4 +1294,47 @@ mod tests {
         assert!(stored.source_missing);
         upstream_task.abort();
     }
+
+    #[tokio::test]
+    async fn sync_manifest_page_size_is_clamped_between_one_and_a_thousand() {
+        use super::*;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        for n in 1..=3 {
+            conn.execute(
+                "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES (?1, ?2, 0, 'Wav', 1)",
+                rusqlite::params![format!("t{n}"), format!("t{n}.wav")],
+            )
+            .unwrap();
+        }
+        let state = stream_state("http://127.0.0.1:9".to_owned(), &db);
+
+        // 0 件の指定は 1 件に直す（続きがあるので next_after も付く）
+        let Json(page) = sync_manifest(
+            State(state.clone()),
+            Query(SyncQuery {
+                after: None,
+                limit: Some(0),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.tracks.len(), 1);
+        assert!(page.next_after.is_some());
+
+        // 指定しなければ既定の 500 件。3 曲なら全部入り、続きは無い
+        let Json(page) = sync_manifest(
+            State(state),
+            Query(SyncQuery {
+                after: None,
+                limit: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.tracks.len(), 3);
+        assert!(page.next_after.is_none());
+    }
 }
