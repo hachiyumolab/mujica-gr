@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 // 曲の一覧に使う項目だけ（Mujica API の Track のうち、アプリで使うもの）
@@ -76,20 +77,41 @@ object MujicaApi {
     internal fun parseTrackPage(text: String): TrackPage {
         val json = JSONObject(text)
         val array = json.getJSONArray("items")
-        val items = (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            Track(
-                id = item.getString("id"),
-                title = item.optStringOrNull("title"),
-                artist = item.optStringOrNull("artist"),
-                album = item.optStringOrNull("album"),
-                durationMs = item.optLong("duration_ms", 0L),
-                hasCover = item.optBoolean("has_cover", false),
-                sourceMissing = item.optBoolean("source_missing", false),
-            )
-        }
+        val items = (0 until array.length()).map { index -> parseTrack(array.getJSONObject(index)) }
         return TrackPage(items = items, total = json.optInt("total", items.size))
     }
+
+    // アップロードの URL。フォルダが空ならルート（folder を付けない）
+    internal fun uploadUrl(baseUrl: String, folder: String, name: String): String {
+        val query = if (folder.isBlank()) mapOf("name" to name) else mapOf("folder" to folder, "name" to name)
+        return buildUrl(baseUrl, "/api/v1/library/upload", query)
+    }
+
+    // 曲 1 件の JSON から Track を作る
+    internal fun parseTrack(item: JSONObject): Track = Track(
+        id = item.getString("id"),
+        title = item.optStringOrNull("title"),
+        artist = item.optStringOrNull("artist"),
+        album = item.optStringOrNull("album"),
+        durationMs = item.optLong("duration_ms", 0L),
+        hasCover = item.optBoolean("has_cover", false),
+        sourceMissing = item.optBoolean("source_missing", false),
+    )
+
+    // 端末の音声を Mujica に送る（Qi Drive の folder に、name という名前で保存して登録する）。
+    // 同じ内容の曲がすでにあれば、保存せずその曲を返す（サーバー側の決まり）。
+    suspend fun uploadTrack(baseUrl: String, folder: String, name: String, body: RequestBody): Track =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(uploadUrl(baseUrl, folder, name))
+                .put(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException(errorMessage(text, response.code))
+                parseTrack(JSONObject(text))
+            }
+        }
 
     // 全部の曲を読む（500 件ずつ、件数に達するまで続けて読む）
     suspend fun listAllTracks(baseUrl: String): List<Track> = withContext(Dispatchers.IO) {

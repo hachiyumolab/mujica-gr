@@ -127,6 +127,18 @@ class MujicaApiTest {
     }
 
     @Test
+    fun uploadUrlOmitsTheFolderAtTheRootAndEncodesTheName() {
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/library/upload?name=a+b.flac",
+            MujicaApi.uploadUrl("http://100.1.2.3:3920", "", "a b.flac"),
+        )
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/library/upload?folder=Music%2FAlbum&name=01.flac",
+            MujicaApi.uploadUrl("http://100.1.2.3:3920", "Music/Album", "01.flac"),
+        )
+    }
+
+    @Test
     fun savedTrackReadsBackTheSameAsTheOriginal() {
         // 端末に保存した情報は、読み戻すと元の曲と同じになる（保存済みの一覧の表示に使う）
         val original = Track(
