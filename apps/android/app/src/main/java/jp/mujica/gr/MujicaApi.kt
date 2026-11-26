@@ -33,6 +33,18 @@ data class TrackPage(val items: List<Track>, val total: Int)
 // プレイリスト（曲は ID の並び順で持つ）
 data class Playlist(val id: String, val name: String, val trackIds: List<String>)
 
+// フォルダの一括取り込みのジョブ（進み具合と失敗の数）
+data class ImportJob(
+    val id: String,
+    val sourcePath: String,
+    val status: String,
+    val total: Int,
+    val processed: Int,
+    val imported: Int,
+    val failed: Int,
+    val error: String?,
+)
+
 // Mujica API との通信。通信は Dispatchers.IO で行い、画面のスレッドを止めない。
 object MujicaApi {
 
@@ -80,6 +92,41 @@ object MujicaApi {
         val items = (0 until array.length()).map { index -> parseTrack(array.getJSONObject(index)) }
         return TrackPage(items = items, total = json.optInt("total", items.size))
     }
+
+    // フォルダの取り込みを始める（path は Qi Drive の相対パス。空ならルート）
+    suspend fun startImportJob(baseUrl: String, path: String): ImportJob = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("path", path).toString()
+        parseImportJob(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/import-jobs"), body)))
+    }
+
+    // 取り込みジョブの一覧（新しいものから）
+    suspend fun listImportJobs(baseUrl: String): List<ImportJob> = withContext(Dispatchers.IO) {
+        parseImportJobs(getText(buildUrl(baseUrl, "/api/v1/import-jobs")))
+    }
+
+    // ジョブを止める・再開する・失敗分を再試行する。action は ImportJobs.actions の中のもの
+    suspend fun importJobAction(baseUrl: String, id: String, action: String): ImportJob {
+        require(action in ImportJobs.actions) { "未知の操作です：$action" }
+        return withContext(Dispatchers.IO) {
+            parseImportJob(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/import-jobs/${encode(id)}/$action"), "{}")))
+        }
+    }
+
+    internal fun parseImportJobs(text: String): List<ImportJob> {
+        val array = JSONArray(text)
+        return (0 until array.length()).map { index -> parseImportJob(array.getJSONObject(index)) }
+    }
+
+    internal fun parseImportJob(item: JSONObject): ImportJob = ImportJob(
+        id = item.getString("id"),
+        sourcePath = item.optString("source_path", ""),
+        status = item.getString("status"),
+        total = item.optInt("total", 0),
+        processed = item.optInt("processed", 0),
+        imported = item.optInt("imported", 0),
+        failed = item.optInt("failed", 0),
+        error = item.optStringOrNull("error"),
+    )
 
     // アップロードの URL。フォルダが空ならルート（folder を付けない）
     internal fun uploadUrl(baseUrl: String, folder: String, name: String): String {
