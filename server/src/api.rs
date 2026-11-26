@@ -1239,4 +1239,59 @@ mod tests {
         assert_eq!(stored.source_path, "a.flac");
         upstream_task.abort();
     }
+
+    #[tokio::test]
+    async fn rescan_reads_the_file_again_and_keeps_the_id() {
+        use super::*;
+        let (url, upstream_task) = spawn_wav_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        // 登録時には長さが 0 のまま（読み直すと、実際の長さが入る）
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.wav', 0, 'Wav', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        let Json(track) = rescan_track(State(state), AxumPath("one".into()))
+            .await
+            .unwrap();
+        assert_eq!(track.id, "one");
+        assert_eq!(track.source_path, "a.wav");
+        assert!(track.duration_ms > 0, "読み直したので長さが入っている");
+        let stored = database::get(&db, "one").unwrap().unwrap();
+        assert!(stored.duration_ms > 0);
+        assert!(!stored.source_missing);
+        upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn rescan_marks_the_track_missing_when_qi_drive_no_longer_has_it() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let (url, upstream_task) = spawn_content_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        let error = rescan_track(State(state), AxumPath("gone".into()))
+            .await
+            .err()
+            .expect("Qi Drive に無ければ読み直せない");
+        assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
+        // 参照切れとして記録し、曲そのものは残す
+        let stored = database::get(&db, "gone").unwrap().unwrap();
+        assert!(stored.source_missing);
+        upstream_task.abort();
+    }
 }
