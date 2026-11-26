@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use lofty::file::{AudioFile, TaggedFileExt};
-use lofty::picture::{MimeType, PictureType};
+use lofty::picture::PictureType;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
 
@@ -59,11 +59,7 @@ pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
             if bytes.len() > 5 * 1024 * 1024 {
                 return None;
             }
-            let mime = match picture.mime_type()? {
-                MimeType::Jpeg if bytes.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
-                MimeType::Png if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
-                _ => return None,
-            };
+            let mime = cover_mime(bytes)?;
             Some((picture.pic_type() != PictureType::CoverFront, mime, bytes))
         })
         .min_by_key(|(other, _, _)| *other)
@@ -98,4 +94,38 @@ pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
         file_size,
         cover,
     })
+}
+
+// 埋め込みジャケットの画像の種類を、中身の先頭の印（マジックナンバー）で決める。
+// タグに書かれた種類（MIME）は見ない。タグを付けるソフトが間違えることがあり
+// （例：中身は JPEG なのに「image/png」と書く）、それを理由に捨てると、ジャケットが出ない曲が増えるため。
+// JPEG と PNG 以外は、ブラウザで表示できるとは限らないので受け付けない。
+pub fn cover_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cover_mime;
+
+    #[test]
+    fn cover_type_is_decided_by_the_image_bytes() {
+        assert_eq!(cover_mime(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]), Some("image/jpeg"));
+        assert_eq!(cover_mime(b"\x89PNG\r\n\x1a\n\0\0"), Some("image/png"));
+    }
+
+    #[test]
+    fn other_or_broken_images_are_not_used() {
+        // GIF・WebP・壊れたデータ・空は、表示できるとは限らないので使わない
+        assert_eq!(cover_mime(b"GIF89a"), None);
+        assert_eq!(cover_mime(b"RIFF\0\0\0\0WEBP"), None);
+        assert_eq!(cover_mime(&[0xff, 0xd8]), None);
+        assert_eq!(cover_mime(&[]), None);
+    }
 }
