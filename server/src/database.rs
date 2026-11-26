@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=8 => {}
+        1..=9 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -173,6 +173,22 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 8;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("曲の DB を移行できません: {e}")))?;
+    }
+    if version < 9 {
+        // プレイリストの古い版（名前と曲順）を残す表。上書きする前の版をここへ入れる
+        connection.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS playlist_versions (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                 name TEXT NOT NULL,
+                 track_ids TEXT NOT NULL,
+                 saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             );
+             CREATE INDEX IF NOT EXISTS playlist_versions_playlist ON playlist_versions(playlist_id, id);
+             PRAGMA user_version = 9;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("プレイリストの DB を移行できません: {e}")))?;
     }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",

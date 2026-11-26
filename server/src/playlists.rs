@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{api::AppState, database, error::ApiError};
 
+// 残す古い版の数（端末側の playlist_backups と同じ 10 件）
+const KEEP_VERSIONS: i64 = 10;
+
 #[derive(Serialize)]
 struct Playlist {
     id: String,
@@ -16,6 +19,15 @@ struct Playlist {
     created_at: String,
     updated_at: String,
     track_ids: Vec<String>,
+}
+
+// 上書きする前の、プレイリストの古い版（新しいものから並ぶ）
+#[derive(Serialize)]
+struct PlaylistVersion {
+    id: i64,
+    name: String,
+    track_ids: Vec<String>,
+    saved_at: String,
 }
 
 #[derive(Deserialize)]
@@ -36,10 +48,30 @@ pub fn router() -> Router<AppState> {
             get(read).patch(rename).delete(remove),
         )
         .route("/api/v1/playlists/{id}/tracks", put(replace_tracks))
+        .route("/api/v1/playlists/{id}/versions", get(versions))
 }
 
 fn db_error(e: rusqlite::Error) -> ApiError {
     ApiError::internal(format!("プレイリストを操作できません: {e}"))
+}
+
+// 上書きする前の版（名前と曲順）を残し、古いものは KEEP_VERSIONS 件だけ残す。呼ぶ側のトランザクションの中で使う
+fn save_version(conn: &rusqlite::Connection, before: &Playlist) -> Result<(), ApiError> {
+    let track_ids = serde_json::to_string(&before.track_ids)
+        .map_err(|e| ApiError::internal(format!("プレイリストの版を保存できません: {e}")))?;
+    conn.execute(
+        "INSERT INTO playlist_versions(playlist_id, name, track_ids) VALUES (?1, ?2, ?3)",
+        params![before.id, before.name, track_ids],
+    )
+    .map_err(db_error)?;
+    conn.execute(
+        "DELETE FROM playlist_versions WHERE playlist_id = ?1 AND id NOT IN (
+             SELECT id FROM playlist_versions WHERE playlist_id = ?1 ORDER BY id DESC LIMIT ?2
+         )",
+        params![before.id, KEEP_VERSIONS],
+    )
+    .map_err(db_error)?;
+    Ok(())
 }
 
 fn playlist(conn: &rusqlite::Connection, id: &str) -> Result<Playlist, ApiError> {
@@ -143,21 +175,63 @@ async fn rename(
     let name = validate_name(request.name)?;
     let path = state.database_path.clone();
     let item = tokio::task::spawn_blocking(move || {
-        let conn = database::open(&path)?;
-        let changed = conn
-            .execute(
-                "UPDATE playlists SET name = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
-                params![name, id],
-            )
-            .map_err(db_error)?;
-        if changed == 0 {
-            return Err(ApiError::not_found("プレイリストが見つかりません"));
+        let mut conn = database::open(&path)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+        let before = playlist(&tx, &id)?;
+        // 名前が変わるときだけ、変える前の版を残す
+        if before.name != name {
+            save_version(&tx, &before)?;
         }
-        playlist(&conn, &id)
+        tx.execute(
+            "UPDATE playlists SET name = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+            params![name, id],
+        )
+        .map_err(db_error)?;
+        let item = playlist(&tx, &id)?;
+        tx.commit().map_err(db_error)?;
+        Ok(item)
     })
     .await
     .map_err(|e| ApiError::internal(format!("名前の更新が中断されました: {e}")))??;
     Ok(Json(item))
+}
+
+// 残っている古い版を、新しいものから返す
+async fn versions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<PlaylistVersion>>, ApiError> {
+    let path = state.database_path.clone();
+    let items = tokio::task::spawn_blocking(move || {
+        let conn = database::open(&path)?;
+        // 無いプレイリストなら 404
+        playlist(&conn, &id)?;
+        let mut statement = conn
+            .prepare("SELECT id, name, track_ids, saved_at FROM playlist_versions WHERE playlist_id = ?1 ORDER BY id DESC")
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map([&id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(db_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_error)?;
+        rows.into_iter()
+            .map(|(id, name, raw, saved_at)| {
+                let track_ids = serde_json::from_str(&raw)
+                    .map_err(|e| ApiError::internal(format!("プレイリストの版を読めません: {e}")))?;
+                Ok(PlaylistVersion { id, name, track_ids, saved_at })
+            })
+            .collect::<Result<Vec<_>, ApiError>>()
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("プレイリストの版の取得が中断されました: {e}")))??;
+    Ok(Json(items))
 }
 
 async fn remove(
@@ -193,12 +267,16 @@ async fn replace_tracks(
     let item = tokio::task::spawn_blocking(move || {
         let mut conn = database::open(&path)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
-        playlist(&tx, &id)?;
+        let before = playlist(&tx, &id)?;
         for track_id in &request.track_ids {
             let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1)", [track_id], |row| row.get(0)).map_err(db_error)?;
             if !exists {
                 return Err(ApiError::bad_request("track_not_found", format!("曲が見つかりません: {track_id}")));
             }
+        }
+        // 曲順が変わるときだけ、変える前の版を残す（同じ内容の送信では残さない）
+        if before.track_ids != request.track_ids {
+            save_version(&tx, &before)?;
         }
         tx.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1", [&id]).map_err(db_error)?;
         {
@@ -317,6 +395,117 @@ mod tests {
             })
             .unwrap();
         assert_eq!(count, 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn changed_playlists_keep_previous_versions_up_to_ten() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("catalog.sqlite");
+        database::initialize(&db_path).unwrap();
+        let conn = database::open(&db_path).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'one.wav', 0, 'Wav', 1)",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('two', 'two.wav', 0, 'Wav', 1)",
+            [],
+        ).unwrap();
+        drop(conn);
+        let state = AppState {
+            database_path: Arc::new(db_path.clone()),
+            qi_drive_url: Arc::from("http://127.0.0.1:9"),
+            http: reqwest::Client::new(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, crate::api::router(state)).await.unwrap();
+        });
+        let client = reqwest::Client::new();
+        let base = format!("http://{address}/api/v1/playlists");
+        let created: serde_json::Value = serde_json::from_str(
+            &client
+                .post(&base)
+                .header("content-type", "application/json")
+                .body(r#"{"name":"最初"}"#)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let id = created["id"].as_str().unwrap().to_owned();
+        let url = format!("{base}/{id}");
+        let versions_url = format!("{url}/versions");
+        let count = || async {
+            let text = client.get(&versions_url).send().await.unwrap().text().await.unwrap();
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()
+        };
+        let rename = |name: &'static str| {
+            let client = client.clone();
+            let url = url.clone();
+            async move {
+                client
+                    .patch(&url)
+                    .header("content-type", "application/json")
+                    .body(format!(r#"{{"name":"{name}"}}"#))
+                    .send()
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        };
+        let put_tracks = |body: &'static str| {
+            let client = client.clone();
+            let url = format!("{url}/tracks");
+            async move {
+                client
+                    .put(&url)
+                    .header("content-type", "application/json")
+                    .body(body)
+                    .send()
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        };
+
+        // 名前が変わったら、変える前の名前を残す
+        assert_eq!(rename("二番目").await, StatusCode::OK);
+        let versions = count().await;
+        assert_eq!(versions.as_array().unwrap().len(), 1);
+        assert_eq!(versions[0]["name"], "最初");
+        // 同じ名前への変更は、版を増やさない
+        assert_eq!(rename("二番目").await, StatusCode::OK);
+        assert_eq!(count().await.as_array().unwrap().len(), 1);
+        // 曲順が変わったら、変える前の曲順を残す。同じ内容の送信では増やさない
+        assert_eq!(put_tracks(r#"{"track_ids":["one"]}"#).await, StatusCode::OK);
+        assert_eq!(put_tracks(r#"{"track_ids":["one"]}"#).await, StatusCode::OK);
+        let versions = count().await;
+        assert_eq!(versions.as_array().unwrap().len(), 2);
+        assert_eq!(versions[0]["track_ids"], serde_json::json!([]));
+        assert_eq!(put_tracks(r#"{"track_ids":["two","one"]}"#).await, StatusCode::OK);
+        let versions = count().await;
+        assert_eq!(versions.as_array().unwrap().len(), 3);
+        assert_eq!(versions[0]["track_ids"], serde_json::json!(["one"]));
+        // 変更を重ねても残すのは 10 件まで（新しいものから）
+        for i in 0..12 {
+            let body = if i % 2 == 0 { r#"{"track_ids":[]}"# } else { r#"{"track_ids":["one"]}"# };
+            assert_eq!(put_tracks(body).await, StatusCode::OK);
+        }
+        let versions = count().await;
+        assert_eq!(versions.as_array().unwrap().len(), 10);
+        // 無いプレイリストの版は 404
+        let missing = client
+            .get(format!("{base}/missing/versions"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         server.abort();
     }
 }
