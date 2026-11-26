@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,6 +90,9 @@ fun MujicaScreen() {
     var renameText by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) } // 削除の確認（二度押しで実行）
     var pickerTrack by remember { mutableStateOf<Track?>(null) } // プレイリストに足す曲（選んでいる最中）
+    var uploadFolder by remember { mutableStateOf("") } // 端末から送るときの送り先のフォルダ（空ならルート）
+    // 増えると、曲の一覧を読み直す（送った曲を一覧に出すため）
+    var reloadTick by remember { mutableIntStateOf(0) }
 
     // 端末に保存した曲：保存・削除のたびに増やして、印と一覧を読み直す
     var savedVersion by remember { mutableIntStateOf(0) }
@@ -121,7 +127,7 @@ fun MujicaScreen() {
     }
 
     // 接続先か検索語が変わったら、曲の一覧の最初のページを読み直す
-    LaunchedEffect(baseUrl, submittedQuery) {
+    LaunchedEffect(baseUrl, submittedQuery, reloadTick) {
         if (baseUrl.isBlank()) return@LaunchedEffect
         loading = true
         message = null
@@ -235,6 +241,34 @@ fun MujicaScreen() {
         }
     }
 
+    // 端末で選んだ音声を、一つずつ Mujica に送る（送れた数と失敗の数を知らせる）
+    fun uploadPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val folder = uploadFolder.trim().trim('/')
+        scope.launch {
+            var sent = 0
+            var failed = 0
+            for ((index, uri) in uris.withIndex()) {
+                message = "送っています（${index + 1} / ${uris.size}）…"
+                try {
+                    val name = UploadSource.displayName(context, uri) ?: "upload-$index"
+                    val size = UploadSource.size(context, uri)
+                    MujicaApi.uploadTrack(baseUrl, folder, name, UriRequestBody(context, uri, size))
+                    sent += 1
+                } catch (e: Exception) {
+                    failed += 1
+                }
+            }
+            message = "$sent 件を送りました" + if (failed > 0) "（$failed 件は失敗）" else ""
+            reloadTick += 1
+        }
+    }
+
+    // ファイル選択（音声を複数まで）。選んだものは uploadPicked に渡す
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uploadPicked(uris)
+    }
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(text = "Mujic@ GR", style = MaterialTheme.typography.headlineSmall)
 
@@ -295,6 +329,19 @@ fun MujicaScreen() {
                         modifier = Modifier.weight(1f),
                     )
                     Button(onClick = { submittedQuery = query.trim() }, enabled = baseUrl.isNotBlank()) { Text("検索") }
+                }
+                // 端末の音声を送る。送り先のフォルダは空ならルート
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = uploadFolder,
+                        onValueChange = { uploadFolder = it },
+                        label = { Text("送り先のフォルダ（空ならルート）") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { pickAudio.launch(arrayOf("audio/*")) }, enabled = baseUrl.isNotBlank()) {
+                        Text("端末から送る")
+                    }
                 }
                 // 「追加」を押した曲を、どのプレイリストに足すかを選ぶ
                 pickerTrack?.let { picked ->
