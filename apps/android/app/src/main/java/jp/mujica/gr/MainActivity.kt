@@ -1,6 +1,7 @@
 package jp.mujica.gr
 
 import android.content.ComponentName
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +45,9 @@ import kotlinx.coroutines.launch
 // 一度に読む曲の数（続きは「続きを読む」で読む）
 private const val PAGE_SIZE = 200
 
+// 画面の上で切り替える一覧の種類
+private enum class Section { SONGS, PLAYLISTS, SAVED }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +69,7 @@ fun MujicaScreen() {
     var baseUrl by remember { mutableStateOf(ConnectionSettings.baseUrl(context)) }
     var editingUrl by remember { mutableStateOf(baseUrl.isBlank()) }
     var urlText by remember { mutableStateOf(baseUrl) }
+    var section by remember { mutableStateOf(Section.SONGS) }
     var query by remember { mutableStateOf("") }
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var total by remember { mutableIntStateOf(0) }
@@ -71,6 +77,16 @@ fun MujicaScreen() {
     var message by remember { mutableStateOf<String?>(null) }
     // 検索は「検索」を押したときの語で読む（入力の途中で何度も読まないように）
     var submittedQuery by remember { mutableStateOf("") }
+
+    // プレイリスト：一覧と、全部の曲（ID で引けるように）、開いているプレイリスト
+    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var libraryById by remember { mutableStateOf<Map<String, Track>>(emptyMap()) }
+    var openPlaylist by remember { mutableStateOf<Playlist?>(null) }
+
+    // 端末に保存した曲：保存・削除のたびに増やして、印と一覧を読み直す
+    var savedVersion by remember { mutableIntStateOf(0) }
+    var savedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var savedTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
 
     val controller = rememberPlaybackController()
     var isPlaying by remember { mutableStateOf(false) }
@@ -93,6 +109,12 @@ fun MujicaScreen() {
         onDispose { player.removeListener(listener) }
     }
 
+    // 保存済みの印と、保存済みの一覧を読み直す（保存・削除のたび）
+    LaunchedEffect(savedVersion) {
+        savedIds = OfflineStore.savedIds(context)
+        savedTracks = OfflineStore.savedTracks(context)
+    }
+
     // 接続先か検索語が変わったら、曲の一覧の最初のページを読み直す
     LaunchedEffect(baseUrl, submittedQuery) {
         if (baseUrl.isBlank()) return@LaunchedEffect
@@ -108,6 +130,42 @@ fun MujicaScreen() {
             message = "曲の一覧を読めませんでした：${e.message}"
         } finally {
             loading = false
+        }
+    }
+
+    // プレイリストを開いたとき（一覧に切り替えたとき）、プレイリストと全部の曲を読む
+    LaunchedEffect(section, baseUrl) {
+        if (section != Section.PLAYLISTS || baseUrl.isBlank()) return@LaunchedEffect
+        loading = true
+        try {
+            playlists = MujicaApi.listPlaylists(baseUrl)
+            libraryById = MujicaApi.listAllTracks(baseUrl).associateBy { it.id }
+        } catch (e: Exception) {
+            message = "プレイリストを読めませんでした：${e.message}"
+        } finally {
+            loading = false
+        }
+    }
+
+    // 曲を端末に保存する（音声を取って、保存済みの印を更新する）
+    fun saveTrack(track: Track) {
+        scope.launch {
+            message = null
+            try {
+                OfflineStore.save(context, baseUrl, track)
+                savedVersion += 1
+                message = "「${track.title ?: track.id}」を端末に保存しました"
+            } catch (e: Exception) {
+                message = "保存できませんでした：${e.message}"
+            }
+        }
+    }
+
+    fun removeTrack(track: Track) {
+        scope.launch {
+            OfflineStore.remove(context, track.id)
+            savedVersion += 1
+            message = "「${track.title ?: track.id}」を端末から消しました"
         }
     }
 
@@ -150,42 +208,42 @@ fun MujicaScreen() {
             }
         }
 
-        // 検索
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("検索") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = { submittedQuery = query.trim() }, enabled = baseUrl.isNotBlank()) { Text("検索") }
+        // 一覧の切り替え：曲・プレイリスト・端末に保存した曲
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            SectionButton("曲", section == Section.SONGS) { section = Section.SONGS; openPlaylist = null }
+            SectionButton("プレイリスト", section == Section.PLAYLISTS) { section = Section.PLAYLISTS }
+            SectionButton("保存済み", section == Section.SAVED) { section = Section.SAVED }
         }
 
         message?.let { Text(text = it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
 
-        // 曲の一覧
-        Text(
-            text = if (loading) "読み込み中…" else "${tracks.size} / ${total} 曲",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            itemsIndexed(tracks) { index, track ->
-                TrackRow(
-                    track = track,
-                    onClick = {
-                        if (track.sourceMissing) {
-                            message = "Qi Drive にファイルが見つかりません：${track.title ?: track.id}"
-                        } else {
-                            controller?.let { playFrom(it, baseUrl, tracks, index) }
-                        }
-                    },
+        when (section) {
+            Section.SONGS -> {
+                // 検索
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("検索") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = { submittedQuery = query.trim() }, enabled = baseUrl.isNotBlank()) { Text("検索") }
+                }
+                Text(
+                    text = if (loading) "読み込み中…" else "${tracks.size} / $total 曲",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
-            }
-            if (tracks.size < total) {
-                item {
-                    TextButton(onClick = {
+                TrackList(
+                    tracks = tracks,
+                    savedIds = savedIds,
+                    modifier = Modifier.weight(1f),
+                    onPlay = { index -> playOrWarn(controller, context, baseUrl, tracks, index) { message = it } },
+                    onSave = { saveTrack(it) },
+                    onRemove = { removeTrack(it) },
+                    moreAvailable = tracks.size < total,
+                    onMore = {
                         scope.launch {
                             loading = true
                             try {
@@ -198,10 +256,71 @@ fun MujicaScreen() {
                                 loading = false
                             }
                         }
-                    }) {
-                        Text("続きを読む")
+                    },
+                )
+            }
+
+            Section.PLAYLISTS -> {
+                val playlist = openPlaylist
+                if (playlist == null) {
+                    if (loading) Text("読み込み中…", modifier = Modifier.padding(vertical = 8.dp))
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        itemsIndexed(playlists) { _, item ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openPlaylist = item }
+                                    .padding(vertical = 10.dp),
+                            ) {
+                                Text(text = item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                Text(text = "${item.trackIds.size} 曲", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
+                } else {
+                    // 開いたプレイリストの曲（端末の一覧に無い曲は省く）
+                    val shown = playlist.trackIds.mapNotNull { libraryById[it] }
+                    val missing = playlist.trackIds.size - shown.size
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPlaylist = null }) { Text("← 一覧") }
+                        Text(text = playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                    if (missing > 0) {
+                        Text(
+                            text = "Mujica に無い曲 $missing 件は表示していません",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    TrackList(
+                        tracks = shown,
+                        savedIds = savedIds,
+                        modifier = Modifier.weight(1f),
+                        onPlay = { index -> playOrWarn(controller, context, baseUrl, shown, index) { message = it } },
+                        onSave = { saveTrack(it) },
+                        onRemove = { removeTrack(it) },
+                        moreAvailable = false,
+                        onMore = {},
+                    )
                 }
+            }
+
+            Section.SAVED -> {
+                Text(
+                    text = "${savedTracks.size} 曲（通信がなくても聴けます）",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                TrackList(
+                    tracks = savedTracks,
+                    savedIds = savedIds,
+                    modifier = Modifier.weight(1f),
+                    onPlay = { index -> playOrWarn(controller, context, baseUrl, savedTracks, index) { message = it } },
+                    onSave = { saveTrack(it) },
+                    onRemove = { removeTrack(it) },
+                    moreAvailable = false,
+                    onMore = {},
+                )
             }
         }
 
@@ -225,33 +344,95 @@ fun MujicaScreen() {
     }
 }
 
-// 一曲分の行（押すと、その曲から再生する）
+// 切り替えのボタン（選んでいるものは塗りつぶして見せる）
 @Composable
-private fun TrackRow(track: Track, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-    ) {
-        Text(
-            text = (track.title ?: track.id) + if (track.sourceMissing) "（参照切れ）" else "",
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-        )
-        val subtitle = listOfNotNull(track.artist, track.album).joinToString(" ・ ")
-        if (subtitle.isNotEmpty()) {
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+private fun SectionButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) {
+        Button(onClick = onClick) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick) { Text(label) }
+    }
+}
+
+// 曲の一覧。行の右の一つのボタンで、保存済みなら「削除」、未保存なら「保存」を出す
+@Composable
+private fun TrackList(
+    tracks: List<Track>,
+    savedIds: Set<String>,
+    onPlay: (Int) -> Unit,
+    onSave: (Track) -> Unit,
+    onRemove: (Track) -> Unit,
+    moreAvailable: Boolean,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier = modifier) {
+        itemsIndexed(tracks) { index, track ->
+            val saved = track.id in savedIds
+            TrackRow(
+                track = track,
+                saved = saved,
+                onPlay = { onPlay(index) },
+                onAction = { if (saved) onRemove(track) else onSave(track) },
+            )
+        }
+        if (moreAvailable) {
+            item {
+                TextButton(onClick = onMore) { Text("続きを読む") }
+            }
         }
     }
 }
 
-// 指定の曲から流す。キューは、表示している一覧の並び順。
-private fun playFrom(controller: MediaController, baseUrl: String, list: List<Track>, index: Int) {
+// 一曲分の行。押すと再生し、右のボタンで端末に保存・削除する
+@Composable
+private fun TrackRow(track: Track, saved: Boolean, onPlay: () -> Unit, onAction: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onPlay)
+                .padding(vertical = 8.dp),
+        ) {
+            Text(
+                text = (track.title ?: track.id) + if (track.sourceMissing) "（参照切れ）" else "",
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+            )
+            val subtitle = listOfNotNull(track.artist, track.album).joinToString(" ・ ")
+            if (subtitle.isNotEmpty()) {
+                Text(text = subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+        }
+        TextButton(onClick = onAction) {
+            Text(if (saved) "削除" else "保存")
+        }
+    }
+}
+
+// 指定の曲から再生する。参照切れの曲は再生せず、その旨を知らせる。
+private fun playOrWarn(
+    controller: MediaController?,
+    context: Context,
+    baseUrl: String,
+    list: List<Track>,
+    index: Int,
+    onMessage: (String) -> Unit,
+) {
+    val track = list[index]
+    if (track.sourceMissing) {
+        onMessage("Qi Drive にファイルが見つかりません：${track.title ?: track.id}")
+        return
+    }
+    controller?.let { playFrom(it, context, baseUrl, list, index) }
+}
+
+// 指定の曲から流す。キューは、表示している一覧の並び順。端末に保存済みの曲は端末のファイルを使う。
+private fun playFrom(controller: MediaController, context: Context, baseUrl: String, list: List<Track>, index: Int) {
     val items = list.map { track ->
         MediaItem.Builder()
             .setMediaId(track.id)
-            .setUri(MujicaApi.audioUrl(baseUrl, track.id))
+            .setUri(OfflineStore.sourceFor(context, baseUrl, track))
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(track.title ?: track.id)
