@@ -23,7 +23,7 @@ import { ImportIcon, WarningIcon } from "../icons";
 const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの間隔
 
 type Props = {
-  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenSettings: () => void; // 接続先が無いときに「接続先を設定する」で、設定の「一般」へ移る
   onOpenQiDrive: () => void; // 取り込みが無いときに「Qi Drive を開く」で移る
 };
 
@@ -151,7 +151,7 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
           <h2>接続先が未設定です</h2>
           <p>フォルダの取り込みはサーバーで行います。設定で接続先を入れると、ここで進み具合を見られます（デモでは使えません）。</p>
           <button type="button" className="btn primary" onClick={onOpenSettings}>
-            設定を開く
+            接続先を設定する
           </button>
         </div>
       </section>

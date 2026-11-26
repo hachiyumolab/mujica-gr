@@ -249,3 +249,62 @@ export function nextSort(current: Sort, key: SortKey): Sort {
   if (current.dir === "asc") return { key, dir: "desc" };
   return null;
 }
+
+// アーティストの一覧の 1 項目。アーティストはアルバムアーティスト（無ければアーティスト）でまとめる（アルバムと同じ考え方）。
+export type ArtistGroup = {
+  name: string;
+  trackIds: string[];
+  albumCount: number; // アルバムの数
+  coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
+};
+
+// 曲をアーティストごとにまとめる。並びは名前順（日本語の読み順に近い並び）。
+export function groupArtists(tracks: Track[]): ArtistGroup[] {
+  const byName = new Map<string, ArtistGroup & { albums: Set<string> }>();
+  for (const t of tracks) {
+    let g = byName.get(t.albumArtist);
+    if (!g) {
+      g = { name: t.albumArtist, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };
+      byName.set(t.albumArtist, g);
+    }
+    g.trackIds.push(t.id);
+    g.albums.add(t.album);
+    if (g.coverTrackId === null && t.hasCover) g.coverTrackId = t.id;
+  }
+  const order = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+  return [...byName.values()]
+    .map(({ albums, ...g }) => ({ ...g, albumCount: albums.size }))
+    .sort((a, b) => order.compare(a.name, b.name));
+}
+
+// ジャンルの一覧の 1 項目。genre はタグの値そのまま（ジャンルの無い曲は空文字）。
+export type GenreGroup = {
+  genre: string;
+  trackIds: string[];
+  coverTrackIds: string[]; // ジャケットを持つ曲（違うアルバムから最大 4 曲。タイルの絵に使う）
+};
+
+// 曲をジャンルごとにまとめる。並びは曲の多い順（同じなら名前順）。ジャンルの無い曲は最後にまとめる。
+export function groupGenres(tracks: Track[]): GenreGroup[] {
+  const byGenre = new Map<string, GenreGroup & { albums: Set<string> }>();
+  for (const t of tracks) {
+    let g = byGenre.get(t.genre);
+    if (!g) {
+      g = { genre: t.genre, trackIds: [], coverTrackIds: [], albums: new Set() };
+      byGenre.set(t.genre, g);
+    }
+    g.trackIds.push(t.id);
+    const albumKey = `${t.albumArtist}\u0000${t.album}`;
+    if (t.hasCover && g.coverTrackIds.length < 4 && !g.albums.has(albumKey)) {
+      g.coverTrackIds.push(t.id);
+      g.albums.add(albumKey);
+    }
+  }
+  const order = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+  return [...byGenre.values()]
+    .map(({ albums: _albums, ...g }) => g)
+    .sort((a, b) => {
+      if ((a.genre === "") !== (b.genre === "")) return a.genre === "" ? 1 : -1;
+      return b.trackIds.length - a.trackIds.length || order.compare(a.genre, b.genre);
+    });
+}

@@ -1,11 +1,14 @@
-// 設定画面。
-// ・サーバーの接続先：Mujica API の URL を入力し、接続を確認してから保存する（ライブラリ・Qi Drive・取り込み状況が使う）
-// ・表示：テーマ（OS に合わせる／ライト／ダーク）を選ぶ
-// ・キーボード操作の一覧と、アプリのバージョン
+// 設定画面。音楽を聴くこと以外の管理は、すべてここにまとめる（サイドバーは音楽だけにするため）。
+// タブ：
+// ・一般：サーバーの接続先（接続を確認してから保存。つながっているかも見せる）・表示・キーボード操作・バージョン
+// ・曲を追加：Qi Drive のフォルダを見て、曲を登録・アップロード・フォルダごと取り込む
+// ・取り込み状況：フォルダの取り込みの進み具合と、停止・再開・失敗分の再試行
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import type { ThemePref } from "../App";
+import { QiDriveBrowser } from "./QiDriveBrowser";
+import { ImportJobs } from "./ImportJobs";
 import { checkHealth } from "../qiDrive/client";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 
@@ -27,12 +30,56 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["Esc"], label: "メニューやキューの一覧を閉じる・選択を外す" },
 ];
 
+// 設定のタブ
+export type SettingsTab = "general" | "add" | "jobs";
+
+const TABS: { key: SettingsTab; label: string }[] = [
+  { key: "general", label: "一般" },
+  { key: "add", label: "曲を追加" },
+  { key: "jobs", label: "取り込み状況" },
+];
+
 type Props = {
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
   themePref: ThemePref;
   onChooseTheme: (pref: ThemePref) => void;
+  health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
+  onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
 };
 
-export function Settings({ themePref, onChooseTheme }: Props) {
+export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted }: Props) {
+  return (
+    <div className="settings-wrap">
+      <nav className="set-tabs" role="tablist" aria-label="設定の種類">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={tab === t.key ? "set-tab on" : "set-tab"}
+            onClick={() => onTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} />}
+      {tab === "add" && (
+        <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
+      )}
+      {tab === "jobs" && <ImportJobs onOpenSettings={() => onTab("general")} onOpenQiDrive={() => onTab("add")} />}
+    </div>
+  );
+}
+
+// 「一般」のタブ
+function GeneralSettings({
+  themePref,
+  onChooseTheme,
+  health,
+}: Pick<Props, "themePref" | "onChooseTheme" | "health">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
@@ -81,10 +128,11 @@ export function Settings({ themePref, onChooseTheme }: Props) {
 
         {/* 今の状態 */}
         <div className="set-status">
-          <span className={saved ? "conn-dot on" : "conn-dot"} aria-hidden="true" />
+          <span className={!saved ? "conn-dot" : health === "ng" ? "conn-dot ng" : health === "ok" ? "conn-dot ok" : "conn-dot checking"} aria-hidden="true" />
           {saved ? (
             <span>
-              保存中の接続先：<code>{saved}</code>
+              {health === "ng" ? "つながりません：" : health === "ok" ? "つながっています：" : "確かめています："}
+              <code>{saved}</code>
             </span>
           ) : (
             <span>まだ保存されていません。接続先が無いあいだは、デモの曲で試せます。</span>

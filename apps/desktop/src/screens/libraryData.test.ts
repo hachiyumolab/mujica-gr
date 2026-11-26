@@ -18,6 +18,8 @@ import {
   coverUrl,
   suggestFolder,
   sortTracks,
+  groupArtists,
+  groupGenres,
   nextSort,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
@@ -296,4 +298,34 @@ test("範囲選択：一覧の並びの順で、前後どちら向きでも同�
 test("範囲選択：起点が一覧に無ければ、押した曲だけ", () => {
   assert.deepEqual(rangeIds(["a", "b"], "x", "b"), ["b"]);
   assert.deepEqual(rangeIds(["a", "b"], "a", "x"), []);
+});
+
+test("アーティストの一覧：アルバムアーティストでまとめ、名前順、アルバムの数とジャケットの曲を持つ", () => {
+  const list = [
+    { ...track("1"), albumArtist: "B", album: "x" },
+    { ...track("2"), albumArtist: "A", album: "y", hasCover: true },
+    { ...track("3"), albumArtist: "B", album: "z", hasCover: true },
+    { ...track("4"), albumArtist: "B", album: "x" },
+  ];
+  assert.deepEqual(groupArtists(list), [
+    { name: "A", trackIds: ["2"], albumCount: 1, coverTrackId: "2" },
+    { name: "B", trackIds: ["1", "3", "4"], albumCount: 2, coverTrackId: "3" },
+  ]);
+});
+
+test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {
+  const list = [
+    { ...track("1"), genre: "Jazz" },
+    { ...track("2"), genre: "" },
+    { ...track("3"), genre: "Pop" },
+    { ...track("4"), genre: "Pop" },
+    { ...track("5"), genre: "" },
+    { ...track("6"), genre: "" },
+  ];
+  assert.deepEqual(groupGenres(list).map((g) => [g.genre, g.trackIds.length]), [["Pop", 2], ["Jazz", 1], ["", 3]]);
+});
+
+test("ジャンルの一覧：タイルの絵は違うアルバムのジャケットから最大 4 つ", () => {
+  const list = [1, 2, 3, 4, 5, 6].map((n) => ({ ...track(String(n)), genre: "Pop", hasCover: true, album: n <= 2 ? "same" : `a${n}` }));
+  assert.deepEqual(groupGenres(list)[0].coverTrackIds, ["1", "3", "4", "5"]);
 });

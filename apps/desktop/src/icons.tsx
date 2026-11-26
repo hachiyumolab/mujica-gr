@@ -205,3 +205,47 @@ export const QueueIcon = (p: IconProps) => (
     <path d="M16 14.5v6l4.5-3z" />
   </Line>
 );
+
+// ===== サイドバー（ライブラリ・プレイリスト・設定） =====
+
+// アルバム（ジャケットとレコード）
+export const AlbumIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3" y="4" width="14" height="16" rx="2" />
+    <circle cx="10" cy="12" r="3" />
+    <path d="M17 7.5a5 5 0 0 1 0 9" />
+  </Line>
+);
+
+// アーティスト（人）
+export const ArtistIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 20c0-3.6 3.6-6 8-6s8 2.4 8 6" />
+  </Line>
+);
+
+// ジャンル（札）
+export const GenreIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z" />
+    <circle cx="8" cy="8" r="1.5" />
+  </Line>
+);
+
+// プレイリスト（並んだ線と音符）
+export const PlaylistIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 6h12M4 11h12M4 16h6" />
+    <path d="M17 19.5V13l4-1" />
+    <circle cx="15.5" cy="19.5" r="1.5" />
+  </Line>
+);
+
+// 設定（歯車）
+export const GearIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </Line>
+);

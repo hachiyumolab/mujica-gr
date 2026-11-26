@@ -1,0 +1,92 @@
+// ライブラリの共通の状態（参照先・プレイリスト）。
+// サイドバー（プレイリストの一覧・作成・曲のドロップ）とライブラリ画面の両方が使うので、App の外側に置く。
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import type { Playlist } from "../qiDrive/client";
+import { demoApi, localApi, serverApi, type LibraryApi } from "../screens/libraryApi";
+import { appendTrackIds } from "../screens/libraryData";
+
+// 参照先：Mujica のライブラリ（接続先が無ければデモ）／この端末のライブラリ
+export type Mode = "server" | "device";
+
+// ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
+export type View = "songs" | "albums" | "artists" | "genres" | `pl:${string}`;
+
+// ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
+export const TRACKS_MIME = "application/x-mujica-tracks";
+
+type Library = {
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+  api: LibraryApi; // 参照先に合わせた窓口
+  playlists: Playlist[];
+  setPlaylists: (update: Playlist[] | ((ps: Playlist[]) => Playlist[])) => void;
+  reloadToken: number; // 増えると、ライブラリが曲とプレイリストを読み直す（取り込みが終わったときなど）
+  reload: () => void;
+  createPlaylist: (name: string) => Promise<Playlist>;
+  addToPlaylist: (playlistId: string, trackIds: string[]) => Promise<string>; // 結果の文を返す
+};
+
+const LibraryContext = createContext<Library | null>(null);
+
+export function LibraryProvider({ baseUrl, children }: { baseUrl: string; children: ReactNode }) {
+  const [mode, setMode] = useState<Mode>("server");
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  // 接続先が無ければ、端末の中だけのデモで動く
+  const api: LibraryApi = useMemo(() => {
+    if (mode === "device") return localApi;
+    return baseUrl ? serverApi(baseUrl) : demoApi;
+  }, [baseUrl, mode]);
+
+  const reload = useCallback(() => setReloadToken((n) => n + 1), []);
+
+  // 新しいプレイリストを作り、一覧の最後に足す
+  const createPlaylist = useCallback(
+    async (name: string) => {
+      const created = await api.createPlaylist(name);
+      setPlaylists((ps) => [...ps, created]);
+      return created;
+    },
+    [api],
+  );
+
+  // プレイリストの末尾に曲を足す（入っている曲は飛ばす）
+  const addToPlaylist = useCallback(
+    async (playlistId: string, trackIds: string[]) => {
+      const target = playlists.find((p) => p.id === playlistId);
+      if (!target) throw new Error("プレイリストが見つかりません");
+      const next = appendTrackIds(target.track_ids, trackIds);
+      if (next === null) {
+        return trackIds.length === 1
+          ? `その曲は「${target.name}」にすでにあります`
+          : `選んだ曲は、すべて「${target.name}」にあります`;
+      }
+      const updated = await api.setPlaylistTracks(target.id, next);
+      setPlaylists((ps) => ps.map((p) => (p.id === updated.id ? updated : p)));
+      const added = next.length - target.track_ids.length;
+      return added === 1 ? `「${target.name}」に追加しました` : `「${target.name}」に ${added} 曲を追加しました`;
+    },
+    [api, playlists],
+  );
+
+  const value: Library = {
+    mode,
+    setMode,
+    api,
+    playlists,
+    setPlaylists,
+    reloadToken,
+    reload,
+    createPlaylist,
+    addToPlaylist,
+  };
+  return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
+}
+
+export function useLibrary(): Library {
+  const library = useContext(LibraryContext);
+  if (!library) throw new Error("useLibrary は LibraryProvider の中で使ってください");
+  return library;
+}

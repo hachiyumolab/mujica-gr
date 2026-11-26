@@ -23,7 +23,8 @@ import { albumKeyOf, planSync, unsentTrackIds, uploadFolders } from "./syncPlan"
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
-import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
+import { useLibrary, TRACKS_MIME, type View } from "../library/LibraryContext";
+import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import {
   appendTrackId,
@@ -33,6 +34,8 @@ import {
   suggestFolder,
   fetchAllTracks,
   groupAlbums,
+  groupArtists,
+  groupGenres,
   moveTrackId,
   moveTrackIdTo,
   nextSort,
@@ -70,8 +73,11 @@ const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
 const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
 
-// 表示する一覧。`pl:` の後ろはプレイリストの ID。
-type SourceKey = "songs" | "albums" | `pl:${string}`;
+// 表示する一覧（サイドバーで選ぶ）。`pl:` の後ろはプレイリストの ID。
+type SourceKey = View;
+
+// ジャンルの無い曲をまとめた項目の表示名
+const NO_GENRE = "（ジャンルなし）";
 
 // 曲の長さの合計を「1時間 5分」「31分」のように表す
 function formatTotal(sec: number): string {
@@ -83,30 +89,29 @@ function formatTotal(sec: number): string {
 type Props = {
   active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
   baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
+  view: View; // 見ている一覧（サイドバーで選ぶ）
+  onView: (view: View) => void; // 一覧を移る（プレイリストを消したとき・曲の場所を見せるときなど）
+  searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
   reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
 };
 
-export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive }: Props) {
+export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const player = usePlayer();
-  // 接続先が無ければ、端末の中だけのデモで動く
-  const [mode, setMode] = useState<"server" | "device">("server"); // 参照先：Mujica のライブラリ／この端末のライブラリ
-  const api: LibraryApi = useMemo(() => {
-    if (mode === "device") return localApi;
-    return baseUrl ? serverApi(baseUrl) : demoApi;
-  }, [baseUrl, mode]);
+  // 参照先・窓口・プレイリストは、サイドバーと共通（LibraryContext）
+  const { mode, api, playlists, setPlaylists, reloadToken } = useLibrary();
   const onServer = mode === "server"; // サーバー（またはデモ）の一覧を見ているか
-  const [source, setSource] = useState<SourceKey>("songs");
+  const source: SourceKey = view;
+  const setSource = onView;
   const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
+  const [artistKey, setArtistKey] = useState<string | null>(null); // アーティストの一覧で開いているアーティスト
+  const [genreKey, setGenreKey] = useState<string | null>(null); // ジャンルの一覧で開いているジャンル
   const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
   const [tracks, setTracks] = useState<Track[]>([]);
   const [total, setTotal] = useState(0);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
-  const [newName, setNewName] = useState(""); // 新しいプレイリストの名前
   const [renaming, setRenaming] = useState(false); // 表示中のプレイリストの名前を変更中か
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認（二度押しで実行）
@@ -132,8 +137,8 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const anchorRef = useRef<string | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null); // 選んだ曲を足すプレイリストの選択肢
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
-  const [dropTab, setDropTab] = useState<string | null>(null); // 曲を落とそうとしているプレイリストのタブ
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
+  const [syncMenu, setSyncMenu] = useState<{ x: number; y: number } | null>(null); // 「サーバーと同期」のメニュー
   const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
 
   // 検索語は入力が止まってから送る
@@ -175,7 +180,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     return () => {
       live = false;
     };
-  }, [api, search, reloadKey]);
+  }, [api, search, reloadKey, reloadToken]);
 
   // プレイリストの一覧を読む（接続先が変わったとき）。
   // 読み終わるまでは空にしておく（前の参照先のプレイリストが残って見えないように）
@@ -192,20 +197,24 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
     return () => {
       live = false;
     };
-  }, [api, reloadKey]);
+  }, [api, reloadKey, reloadToken, setPlaylists]);
 
   // 別の一覧に移ったら、途中の確認や入力を取り消す
   useEffect(() => {
     setConfirmDelete(false);
     setRenaming(false);
     setAlbumKey(null);
+    setArtistKey(null);
+    setGenreKey(null);
   }, [source]);
 
-  // 参照先を切り替えたら、最初の一覧に戻す（プレイリストは参照先ごとに別物）
+  // 参照先を切り替えたら、プレイリストを見ていれば曲の一覧に戻す（プレイリストは参照先ごとに別物）
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   useEffect(() => {
-    setSource("songs");
+    if (sourceRef.current.startsWith("pl:")) setSource("songs");
     setRelink(null);
-  }, [mode]);
+  }, [mode, setSource]);
 
   // 開いたときに、端末に保存済みの曲を読む
   useEffect(() => {
@@ -257,12 +266,26 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
   // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
   const sortable = source === "songs";
+  const artists = useMemo(() => (source === "artists" ? groupArtists(visible) : []), [source, visible]);
+  const genres = useMemo(() => (source === "genres" ? groupGenres(visible) : []), [source, visible]);
   const shown: Track[] = useMemo(() => {
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
+    if (source === "artists" && artistKey !== null) return visible.filter((t) => t.albumArtist === artistKey);
+    if (source === "genres" && genreKey !== null) return visible.filter((t) => t.genre === genreKey);
     return sortable ? sortTracks(visible, sort) : visible;
-  }, [visible, album, sortable, sort]);
+  }, [visible, album, source, artistKey, genreKey, sortable, sort]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
-  const showGrid = source === "albums" && album === null; // ジャケットの一覧を出すか
+  // 一覧（タイル）を出すか：アルバム・アーティスト・ジャンルで、どれも開いていないとき
+  const gridKind: "albums" | "artists" | "genres" | null =
+    source === "albums" && album === null
+      ? "albums"
+      : source === "artists" && artistKey === null
+        ? "artists"
+        : source === "genres" && genreKey === null
+          ? "genres"
+          : null;
+  const showGrid = gridKind !== null;
+  const gridCount = gridKind === "albums" ? albums.length : gridKind === "artists" ? artists.length : genres.length;
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
   const rowArt = onServer && !!baseUrl && album === null;
 
@@ -414,25 +437,6 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
 
   // ===== プレイリスト =====
 
-  // 新しいプレイリストを作る
-  async function createNewPlaylist() {
-    const name = newName.trim();
-    if (!name || busy) return;
-    setBusy(true);
-    try {
-      const created = await api.createPlaylist(name);
-      setPlaylists((ps) => [...ps, created]);
-      setNewName("");
-      setCreating(false);
-      setSource(`pl:${created.id}`);
-      setNotice(`プレイリスト「${created.name}」を作りました`);
-    } catch (e) {
-      setNotice(`作成できませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   // プレイリストの曲を保存し、一覧の表示も更新する
   async function saveTracks(plist: Playlist, trackIds: string[], done: string) {
     setBusy(true);
@@ -473,23 +477,6 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   function endDrag() {
     setDragIds([]);
     setDropAt(null);
-    setDropTab(null);
-  }
-
-  // プレイリストのタブに入ったとき・上を動いているあいだ（今見ているプレイリスト自身には落とせない）
-  // 入ったときにも「落としてよい」と返す（すばやく落とすと、上を動く出来事が起きないまま離されるため）
-  function dragOverTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
-    if (dragIds.length === 0 || p.id === playlist?.id) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-    if (dropTab !== p.id) setDropTab(p.id);
-  }
-
-  // プレイリストのタブに落としたら、その曲（選んだ曲をまとめて動かしていれば、その全部）を追加する
-  function dropOnTab(e: DragEvent<HTMLButtonElement>, p: Playlist) {
-    e.preventDefault();
-    if (dragIds.length > 0 && p.id !== playlist?.id) addManyTo(p, dragIds);
-    endDrag();
   }
 
   // 行に入ったとき・上を動いているあいだ：行の上半分なら前、下半分なら後ろに落とす
@@ -1058,91 +1045,25 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
 
   return (
     <div className="lib">
-      {/* ===== 上段：参照先の切り替えと検索 ===== */}
-      <div className="lib-bar">
-        <div className="seg" role="tablist" aria-label="参照先">
-          <button type="button" role="tab" aria-selected={onServer} className={onServer ? "on" : ""} onClick={() => setMode("server")}>
-            {baseUrl ? "サーバー" : "デモ"}
-          </button>
-          <button type="button" role="tab" aria-selected={!onServer} className={!onServer ? "on" : ""} onClick={() => setMode("device")}>
-            この端末
-          </button>
-        </div>
-        <span className="grow" />
-        <label className="lib-search">
-          <SearchIcon />
-          <input
-            ref={searchRef}
-            type="search"
-            placeholder="曲・アーティスト・アルバムを検索"
-            aria-label="曲を検索"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-      </div>
-
-      {/* ===== 中段：一覧の種類（曲・アルバム）とプレイリスト ===== */}
-      <nav className="lib-tabs" aria-label="一覧の種類">
-        <button type="button" className={source === "songs" ? "lib-tab on" : "lib-tab"} onClick={() => setSource("songs")}>
-          曲
-        </button>
-        <button type="button" className={source === "albums" ? "lib-tab on" : "lib-tab"} onClick={() => setSource("albums")}>
-          アルバム
-        </button>
-        <span className="lib-tabs-sep" aria-hidden="true" />
-        {playlists.map((p) => {
-          const key: SourceKey = `pl:${p.id}`;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className={["lib-tab", source === key && "on", dropTab === p.id && "drop-target"].filter(Boolean).join(" ")}
-              onClick={() => setSource(key)}
-              onDragEnter={(e) => dragOverTab(e, p)}
-              onDragOver={(e) => dragOverTab(e, p)}
-              onDragLeave={() => setDropTab((t) => (t === p.id ? null : t))}
-              onDrop={(e) => dropOnTab(e, p)}
-            >
-              {p.name}
-            </button>
-          );
-        })}
-        {creating ? (
-          <form
-            className="lib-new"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void createNewPlaylist();
-            }}
-          >
+      {/* 検索欄は、上部のバーの右に置く（ライブラリを見ているときだけ） */}
+      {active &&
+        searchSlot &&
+        createPortal(
+          <label className="lib-search">
+            <SearchIcon />
             <input
-              autoFocus
-              placeholder="プレイリストの名前"
-              aria-label="新しいプレイリストの名前"
-              maxLength={200}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setCreating(false);
-              }}
-              onBlur={() => {
-                if (!newName.trim()) setCreating(false);
-              }}
+              ref={searchRef}
+              type="search"
+              placeholder="曲・アーティスト・アルバムを検索"
+              aria-label="曲を検索"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
-            <button type="submit" className="btn primary" disabled={busy || !newName.trim()}>
-              作成
-            </button>
-          </form>
-        ) : (
-          <button type="button" className="lib-tab lib-tab-add" onClick={() => setCreating(true)} title="新しいプレイリスト">
-            <PlusIcon />
-            {playlists.length === 0 ? "プレイリストを作る" : ""}
-          </button>
+          </label>,
+          searchSlot,
         )}
-      </nav>
 
-      {/* ===== 端末のライブラリの操作（取り込み・サーバーとの比較と送信） ===== */}
+      {/* ===== 端末のライブラリの操作（取り込みと、サーバーとの同期） ===== */}
       {!onServer && (
         <div className="lib-device">
           <button type="button" className="btn primary" disabled={busy} onClick={importToDevice}>
@@ -1150,19 +1071,35 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
             端末の音声を取り込む
           </button>
           <span className="grow" />
-          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={compareWithServer} title={baseUrl ? "" : "接続先を設定すると使えます"}>
-            サーバーと比べる
-          </button>
-          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={sendDeviceOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
-            端末だけの曲をサーバーに送る
-          </button>
-          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={receiveServerOnly} title={baseUrl ? "" : "接続先を設定すると使えます"}>
-            サーバーだけの曲を端末に取り込む
-          </button>
-          <button type="button" className="btn" disabled={busy || !baseUrl} onClick={syncPlaylistsNow} title={baseUrl ? "" : "接続先を設定すると使えます"}>
-            プレイリストを合わせる
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !baseUrl}
+            title={baseUrl ? "" : "接続先を設定すると使えます"}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setSyncMenu((cur) => (cur ? null : { x: r.right - 260, y: r.bottom + 4 }));
+            }}
+          >
+            サーバーと同期
+            <ChevronRightIcon className="btn-caret" />
           </button>
         </div>
+      )}
+      {syncMenu && (
+        <TrackMenu
+          x={syncMenu.x}
+          y={syncMenu.y}
+          onClose={() => setSyncMenu(null)}
+          entries={[
+            { kind: "item", label: "サーバーと比べる", disabled: busy, onSelect: () => void compareWithServer() },
+            { kind: "divider" },
+            { kind: "item", label: "端末だけの曲をサーバーに送る", disabled: busy, onSelect: () => void sendDeviceOnly() },
+            { kind: "item", label: "サーバーだけの曲を端末に取り込む", disabled: busy, onSelect: () => void receiveServerOnly() },
+            { kind: "divider" },
+            { kind: "item", label: "プレイリストを合わせる", disabled: busy, onSelect: () => void syncPlaylistsNow() },
+          ]}
+        />
       )}
 
       {/* ===== お知らせ ===== */}
@@ -1310,6 +1247,58 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         </header>
       )}
 
+      {source === "artists" && artistKey !== null && (
+        <header className="lib-head">
+          <button type="button" className="lib-back" onClick={() => setArtistKey(null)} aria-label="アーティストの一覧に戻る" title="アーティストの一覧に戻る">
+            <BackIcon />
+          </button>
+          <div className="lib-head-art round" aria-hidden="true">
+            {(() => {
+              const cover = shown.find((t) => t.hasCover);
+              const art = cover ? artOf(cover.id, true) : null;
+              return art ? <img src={art} alt="" /> : <span className="lib-initial">{[...(artistKey ?? "?")][0]}</span>;
+            })()}
+          </div>
+          <div className="lib-head-info">
+            <div className="lib-head-kind">アーティスト</div>
+            <h2 className="lib-head-title">{artistKey}</h2>
+            <div className="lib-head-sub">
+              {groupAlbums(shown).length} 枚のアルバム ・ {shown.length} 曲 ・ {formatTotal(shownSec)}
+            </div>
+          </div>
+          <div className="lib-head-actions">
+            <button type="button" className="btn primary" disabled={shown.length === 0} onClick={() => playFrom(shown, 0)}>
+              <PlayIcon />
+              再生
+            </button>
+          </div>
+        </header>
+      )}
+
+      {source === "genres" && genreKey !== null && (
+        <header className="lib-head">
+          <button type="button" className="lib-back" onClick={() => setGenreKey(null)} aria-label="ジャンルの一覧に戻る" title="ジャンルの一覧に戻る">
+            <BackIcon />
+          </button>
+          <div className="lib-head-art genre" aria-hidden="true">
+            <NoteIcon />
+          </div>
+          <div className="lib-head-info">
+            <div className="lib-head-kind">ジャンル</div>
+            <h2 className="lib-head-title">{genreKey || NO_GENRE}</h2>
+            <div className="lib-head-sub">
+              {shown.length} 曲 ・ {formatTotal(shownSec)}
+            </div>
+          </div>
+          <div className="lib-head-actions">
+            <button type="button" className="btn primary" disabled={shown.length === 0} onClick={() => playFrom(shown, 0)}>
+              <PlayIcon />
+              再生
+            </button>
+          </div>
+        </header>
+      )}
+
       {/* ===== 移動先の候補（「移動先を探す」を選んだとき） ===== */}
       {relink && (
         <section className="lib-relink" aria-label="移動先の候補">
@@ -1363,8 +1352,82 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         </section>
       )}
 
+      {/* ===== 一覧：アーティストのタイル ===== */}
+      {gridKind === "artists" && (
+        <div className="lib-albums">
+          {artists.map((a) => {
+            const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
+            return (
+              <div key={a.name} className="lib-album">
+                <div className="lib-album-art">
+                  <button
+                    type="button"
+                    className="lib-album-cover round"
+                    aria-label={`「${a.name}」を開く`}
+                    onClick={() => setArtistKey(a.name)}
+                  >
+                    {art ? <img src={art} alt="" loading="lazy" /> : <span className="lib-initial">{[...a.name][0]}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="lib-album-play"
+                    aria-label={`「${a.name}」を再生`}
+                    title="再生"
+                    onClick={() => playFrom(visible.filter((t) => t.albumArtist === a.name), 0)}
+                  >
+                    <PlayIcon />
+                  </button>
+                </div>
+                <button type="button" className="lib-album-text center" tabIndex={-1} onClick={() => setArtistKey(a.name)}>
+                  <span className="lib-album-title">{a.name}</span>
+                  <span className="lib-album-sub">
+                    {a.albumCount} 枚 ・ {a.trackIds.length} 曲
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ===== 一覧：ジャンルのタイル（ジャケットを 4 枚並べる） ===== */}
+      {gridKind === "genres" && (
+        <div className="lib-albums">
+          {genres.map((g) => {
+            const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
+            return (
+              <div key={g.genre} className="lib-album">
+                <div className="lib-album-art">
+                  <button
+                    type="button"
+                    className={arts.length >= 4 ? "lib-album-cover mosaic" : "lib-album-cover genre"}
+                    aria-label={`「${g.genre || NO_GENRE}」を開く`}
+                    onClick={() => setGenreKey(g.genre)}
+                  >
+                    {arts.length >= 4 ? arts.map((a) => <img key={a} src={a} alt="" loading="lazy" />) : <span className="lib-initial">{[...(g.genre || "?")][0]}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="lib-album-play"
+                    aria-label={`「${g.genre || NO_GENRE}」を再生`}
+                    title="再生"
+                    onClick={() => playFrom(visible.filter((t) => t.genre === g.genre), 0)}
+                  >
+                    <PlayIcon />
+                  </button>
+                </div>
+                <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => setGenreKey(g.genre)}>
+                  <span className="lib-album-title">{g.genre || NO_GENRE}</span>
+                  <span className="lib-album-sub">{g.trackIds.length} 曲</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* ===== 一覧：ジャケットの並び、または曲の表 ===== */}
-      {showGrid ? (
+      {gridKind === "artists" || gridKind === "genres" ? null : showGrid ? (
         <div className="lib-albums">
           {albums.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
@@ -1447,6 +1510,8 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
                       setDragIds(ids);
                       e.dataTransfer.effectAllowed = "copyMove";
                       e.dataTransfer.setData("text/plain", ids.length === 1 ? t.title : `${ids.length} 曲`);
+                      // サイドバーのプレイリストに落とすと追加できるよう、曲の ID も運ぶ
+                      e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));
                     }}
                     onDragEnter={(e) => dragOverRow(e, t.id)}
                     onDragOver={(e) => dragOverRow(e, t.id)}
@@ -1535,7 +1600,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
         />
       )}
       {/* 読み込みに失敗したときは「空」と誤解させないよう、出さない */}
-      {!loading && !error && (showGrid ? albums.length === 0 : shown.length === 0) && (
+      {!loading && !error && (showGrid ? gridCount === 0 : shown.length === 0) && (
         <div className="empty">
           <div className="empty-icon">{search ? <SearchIcon /> : <NoteIcon />}</div>
           <h2>{emptyText().title}</h2>
@@ -1550,9 +1615,15 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       {loading && tracks.length === 0 && <div className="lib-loading">読み込み中…</div>}
 
       {/* 件数と合計時間 */}
-      {(showGrid ? albums.length > 0 : shown.length > 0) && (
+      {(showGrid ? gridCount > 0 : shown.length > 0) && (
         <div className="lib-foot">
-          {showGrid ? `${albums.length} 枚のアルバム` : `${shown.length} 曲 ・ ${formatTotal(shownSec)}`}
+          {gridKind === "albums"
+            ? `${albums.length} 枚のアルバム`
+            : gridKind === "artists"
+              ? `${artists.length} 人のアーティスト`
+              : gridKind === "genres"
+                ? `${genres.length} のジャンル`
+                : `${shown.length} 曲 ・ ${formatTotal(shownSec)}`}
           {/* 読み込み中は、全体の何曲まで読めたかを出す */}
           {loading && ` ・ 読み込み中（${tracks.length} / ${total} 曲）`}
         </div>

@@ -23,14 +23,15 @@ import {
 const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 
 type Props = {
-  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenSettings: () => void; // 接続先が無いときに「接続先を設定する」で、設定の「一般」へ移る
   onOpenJobs: () => void; // 取り込みを始めたあと「取り込み状況を見る」で移る
+  onJobStarted?: () => void; // 取り込みを始めたことを知らせる（サイドバーの進み具合をすぐ出すため）
 };
 
 // 操作の結果。toJobs が真なら「取り込み状況を見る」も出す
 type Notice = { text: string; toJobs?: boolean };
 
-export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
+export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Props) {
   // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
   const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
@@ -103,6 +104,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     setNotice(null);
     try {
       const job = await startImportJob(baseUrl, target);
+      onJobStarted?.();
       setNotice({ text: `「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, toJobs: true });
     } catch (e) {
       setNotice({ text: `取り込めませんでした：${String(e)}` });
@@ -138,7 +140,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
           <h2>接続先が未設定です</h2>
           <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
           <button type="button" className="btn primary" onClick={onOpenSettings}>
-            設定を開く
+            接続先を設定する
           </button>
         </div>
       </section>
