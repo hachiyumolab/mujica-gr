@@ -1068,4 +1068,70 @@ mod tests {
         assert!(database::get(&db, "gone").unwrap().unwrap().source_missing);
         upstream_task.abort();
     }
+
+    // 常に 500 を返す Qi Drive の代わり（一時的な障害の再現）
+    async fn spawn_failing_upstream() -> (String, tokio::task::JoinHandle<()>) {
+        use axum::http::StatusCode;
+        use axum::routing::get;
+        let app = axum::Router::new().route(
+            "/api/v1/content",
+            get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        (format!("http://{address}"), task)
+    }
+
+    #[tokio::test]
+    async fn qi_drive_server_error_is_bad_gateway_and_does_not_mark_track_missing() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let (url, upstream_task) = spawn_failing_upstream().await;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        let state = stream_state(url, &db);
+
+        let error = stream_track(State(state), AxumPath("one".into()), HeaderMap::new())
+            .await
+            .err()
+            .expect("上流が 500 なら音声は返さない");
+        // 障害は Qi Drive 側の一時的なものなので、502 で返し、参照切れにはしない
+        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
+        assert!(!database::get(&db, "one").unwrap().unwrap().source_missing);
+        upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn unreachable_qi_drive_is_bad_gateway() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
+            [],
+        )
+        .unwrap();
+        // 誰も待っていないポート（接続が拒否される）
+        let state = stream_state("http://127.0.0.1:9".to_owned(), &db);
+
+        let error = stream_track(State(state), AxumPath("one".into()), HeaderMap::new())
+            .await
+            .err()
+            .expect("接続できなければ音声は返さない");
+        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
+        assert!(!database::get(&db, "one").unwrap().unwrap().source_missing);
+    }
 }
