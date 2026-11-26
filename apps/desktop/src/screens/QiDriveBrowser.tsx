@@ -9,6 +9,7 @@ import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { useLibrary } from "../library/LibraryContext";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -41,6 +42,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   const [busy, setBusy] = useState(false); // 通信中（二重操作を防ぐ）
   const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
   const [registered, setRegistered] = useState<Set<string>>(new Set()); // この画面で登録したファイル（パス）
+  const { reload: reloadLibrary } = useLibrary(); // 登録・アップロードのあと、ライブラリに新しい曲を出す
 
   // 接続先か場所が変わったら、フォルダの中身を読み直す
   useEffect(() => {
@@ -95,6 +97,8 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     });
     setBusy(false);
     setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
+    // アップロードした曲はサーバーに登録されるので、ライブラリにも出す
+    if (failed.length < files.length) reloadLibrary();
   }
 
   // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
@@ -123,6 +127,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
       const track = await registerTrack(baseUrl, target);
       setRegistered((s) => new Set(s).add(target));
       setNotice({ text: `ライブラリに登録しました：${track.title ?? name}` });
+      reloadLibrary();
     } catch (e) {
       setNotice({ text: `登録できませんでした：${String(e)}` });
     } finally {
