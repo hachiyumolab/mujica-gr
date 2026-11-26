@@ -11,7 +11,18 @@ import {
   setLocalPlaylistSync,
   setPlaylistTracks,
 } from "../qiDrive/client";
-import { planPlaylistSync, type LocalPl, type RemotePl } from "./syncPlan";
+import { countUnsentInPlaylists, planPlaylistSync, type LocalPl, type RemotePl } from "./syncPlan";
+
+// 同期の前に、端末のプレイリストにあるサーバー未アップロードの曲の数を数える（読むだけで、何も変えない）。
+export async function previewPlaylistSync(baseUrl: string): Promise<number> {
+  const [localLists, manifest] = await Promise.all([listLocalPlaylists(), fetchSyncManifest(baseUrl)]);
+  const serverHashes = new Set(manifest.tracks.flatMap((t) => (t.content_hash ? [t.content_hash] : [])));
+  // 端末の曲の ID は内容のハッシュ
+  return countUnsentInPlaylists(
+    localLists.map((p) => ({ hashes: p.track_ids })),
+    serverHashes,
+  );
+}
 
 // 同期の結果の文を返す。
 export async function syncPlaylists(baseUrl: string): Promise<string> {

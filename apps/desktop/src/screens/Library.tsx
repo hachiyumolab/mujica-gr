@@ -20,7 +20,7 @@ import {
   uploadFile,
 } from "../qiDrive/client";
 import { albumKeyOf, planSync, unsentTrackIds, uploadFolders } from "./syncPlan";
-import { syncPlaylists } from "./playlistSync";
+import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
 import { demoApi, localApi, serverApi, type LibraryApi } from "./libraryApi";
@@ -118,6 +118,7 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
   const [reloadKey, setReloadKey] = useState(0); // 増えると、曲の一覧を読み直す
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果（少しすると消える）
+  const [pendingSync, setPendingSync] = useState<number | null>(null); // 同期の前の警告（サーバーに無い曲の数）
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null); // 場所を見せた曲（少しのあいだ光らせる）
@@ -734,7 +735,29 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
   // ===== 端末とサーバーのやりとり =====
 
   // 端末とサーバーのプレイリストを合わせる（片方だけの名前は作り、同じ名前は統合しない）
+  // 先に、アップロードしていない曲がプレイリストにあるかを数える。あれば、続けるかを確認してもらう
   async function syncPlaylistsNow() {
+    if (!baseUrl || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const unsent = await previewPlaylistSync(baseUrl);
+      if (unsent > 0) {
+        setPendingSync(unsent);
+        return;
+      }
+      setNotice(await syncPlaylists(baseUrl));
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setNotice(`プレイリストを合わせられませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 警告を見たうえで「このまま合わせる」を押したときの同期
+  async function runPendingSync() {
+    setPendingSync(null);
     if (!baseUrl || busy) return;
     setBusy(true);
     setNotice(null);
@@ -1143,6 +1166,19 @@ export function Library({ active, baseUrl, reveal, onOpenSettings, onOpenQiDrive
       )}
 
       {/* ===== お知らせ ===== */}
+      {pendingSync !== null && (
+        <div className="banner" role="alert">
+          <span>
+            プレイリストに、まだアップロードしていない曲が {pendingSync} 件あります。その曲はサーバーのプレイリストには入りません。
+          </span>
+          <button type="button" className="link" onClick={runPendingSync}>
+            このまま合わせる
+          </button>
+          <button type="button" className="link" onClick={() => setPendingSync(null)}>
+            やめる
+          </button>
+        </div>
+      )}
       {!baseUrl && onServer && (
         <div className="banner" role="status">
           <span>デモの曲を表示しています。変更はサーバーに届きません。</span>
