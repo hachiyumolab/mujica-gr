@@ -54,7 +54,11 @@ pub struct LocalMeta {
 }
 
 // 端末のライブラリの DB を開く（無ければ作る）。
+// 初めて起動した端末では、入れ物のフォルダ（アプリのデータフォルダ）もまだ無いので、先に作る。
 pub fn open(db: &Path) -> Result<Connection, String> {
+    if let Some(dir) = db.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("ライブラリの保存先を作れません: {e}"))?;
+    }
     let connection = Connection::open(db).map_err(|e| format!("ライブラリを開けません: {e}"))?;
     connection
         .execute_batch(
@@ -420,6 +424,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let connection = open(&dir.path().join("library.sqlite")).unwrap();
         (dir, connection)
+    }
+
+    #[test]
+    fn opening_in_a_folder_that_does_not_exist_yet_creates_the_folder() {
+        // 初めて起動した端末では、アプリのデータフォルダがまだ無い
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("com.example.app").join("library.sqlite");
+        let connection = open(&db).unwrap();
+        connection.execute_batch("SELECT 1;").unwrap();
+        assert!(db.exists());
     }
 
     #[test]
