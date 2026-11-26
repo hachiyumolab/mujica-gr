@@ -595,4 +595,78 @@ mod tests {
         assert!(completed, "resumed job did not complete");
         upstream_task.abort();
     }
+
+    // テスト用に、ジョブを直接 DB へ入れる（ワーカーは起動しない）
+    fn insert_job(db: &std::path::Path, id: &str, status: &str) {
+        let conn = database::open(db).unwrap();
+        conn.execute(
+            "INSERT INTO import_jobs(id, source_path, status) VALUES (?1, 'Music', ?2)",
+            params![id, status],
+        )
+        .unwrap();
+    }
+
+    fn state_for(db: &std::path::Path) -> AppState {
+        AppState {
+            database_path: Arc::new(db.to_path_buf()),
+            qi_drive_url: Arc::from("http://127.0.0.1:9"),
+            http: reqwest::Client::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn cancel_marks_an_active_job_as_cancelling() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        insert_job(&db, "running-job", "running");
+
+        let Json(job) = cancel(State(state_for(&db)), Path("running-job".into()))
+            .await
+            .unwrap();
+        assert_eq!(job.status, "cancelling");
+    }
+
+    #[tokio::test]
+    async fn finished_jobs_cannot_be_cancelled_or_resumed() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        insert_job(&db, "done-job", "completed");
+
+        let cancel_error = cancel(State(state_for(&db)), Path("done-job".into()))
+            .await
+            .err()
+            .expect("完了したジョブは取り消せない");
+        assert_eq!(cancel_error.status(), StatusCode::CONFLICT);
+        assert_eq!(cancel_error.code(), "job_not_active");
+
+        let resume_error = resume(State(state_for(&db)), Path("done-job".into()))
+            .await
+            .err()
+            .expect("完了したジョブは再開できない");
+        assert_eq!(resume_error.status(), StatusCode::CONFLICT);
+        assert_eq!(resume_error.code(), "job_not_resumable");
+    }
+
+    #[tokio::test]
+    async fn a_new_folder_job_is_refused_while_another_is_active() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        // 進行中のジョブが一つある。同時に二つは動かさない（一意の制約で守る）
+        insert_job(&db, "busy-job", "queued");
+
+        let error = start(
+            State(state_for(&db)),
+            Json(StartRequest {
+                path: "Other".into(),
+            }),
+        )
+        .await
+        .err()
+        .expect("実行中のジョブがあれば、新しく始めない");
+        assert_eq!(error.status(), StatusCode::CONFLICT);
+        assert_eq!(error.code(), "import_job_active");
+    }
 }
