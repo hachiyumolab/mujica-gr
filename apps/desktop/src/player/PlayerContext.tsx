@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
 import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
+import { clampSeek, previousAction } from "./transport";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -56,7 +57,6 @@ const PlayerLiveContext = createContext<PlayerLive>({ elapsed: 0, duration: 0, v
 
 const VOLUME_KEY = "mujica.volume"; // 音量は端末ごとに覚えておく
 const MODE_KEY = "mujica.playMode"; // シャッフルとリピートも覚えておく
-const RESTART_SEC = 3; // 「前の曲」を押したとき、ここより進んでいれば曲の頭に戻すだけにする
 const SEEK_STEP_SEC = 5; // ← → キーで動かす秒数
 
 // 保存した音量を読む。読めなければ 0.7。
@@ -179,8 +179,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
     if (!audio || posRef.current < 0) return;
-    const max = Number.isFinite(audio.duration) ? audio.duration : Infinity;
-    audio.currentTime = Math.max(0, Math.min(sec, max));
+    audio.currentTime = clampSeek(sec, audio.duration);
     setElapsed(audio.currentTime);
   }, []);
 
@@ -195,11 +194,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = audioRef.current;
     if (!audio || posRef.current < 0) return;
     const target = stepOrder(posRef.current, orderRef.current.length, -1, modeRef.current.repeat === "all");
-    if (audio.currentTime > RESTART_SEC || target === null) {
-      seek(0);
-      return;
-    }
-    loadAt(target);
+    const action = previousAction(audio.currentTime, target);
+    if (action.kind === "restart") seek(0);
+    else loadAt(action.pos);
   }, [loadAt, seek]);
 
   const setVolume = useCallback((v: number) => setVolumeState(Math.max(0, Math.min(1, v))), []);
