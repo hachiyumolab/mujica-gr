@@ -14,10 +14,13 @@ import {
   moveTrackId,
   moveTrackIdTo,
   playlistNameError,
+  uniquePlaylistName,
   groupAlbums,
   coverUrl,
   suggestFolder,
   sortTracks,
+  groupArtists,
+  groupGenres,
   nextSort,
 } from "./libraryData.ts";
 import type { ApiTrack } from "../qiDrive/client.ts";
@@ -156,7 +159,13 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     hasCover: false,
     sourcePath: "音楽/夏/海.flac",
     format: "Flac",
+    addedAt: "",
   });
+});
+
+test("曲の変換：登録日時を引き継ぐ（無ければ空文字）", () => {
+  assert.equal(toTrack({ ...full, added_at: "2026-11-26 15:52:13" }).addedAt, "2026-11-26 15:52:13");
+  assert.equal(toTrack(full).addedAt, "");
 });
 
 test("曲の変換：参照切れの印を引き継ぐ", () => {
@@ -296,4 +305,54 @@ test("範囲選択：一覧の並びの順で、前後どちら向きでも同�
 test("範囲選択：起点が一覧に無ければ、押した曲だけ", () => {
   assert.deepEqual(rangeIds(["a", "b"], "x", "b"), ["b"]);
   assert.deepEqual(rangeIds(["a", "b"], "a", "x"), []);
+});
+
+test("アーティストの一覧：アルバムアーティストでまとめ、名前順、アルバムの数とジャケットの曲を持つ", () => {
+  const list = [
+    { ...track("1"), albumArtist: "B", album: "x" },
+    { ...track("2"), albumArtist: "A", album: "y", hasCover: true },
+    { ...track("3"), albumArtist: "B", album: "z", hasCover: true },
+    { ...track("4"), albumArtist: "B", album: "x" },
+  ];
+  assert.deepEqual(groupArtists(list), [
+    { name: "A", trackIds: ["2"], albumCount: 1, coverTrackId: "2" },
+    { name: "B", trackIds: ["1", "3", "4"], albumCount: 2, coverTrackId: "3" },
+  ]);
+});
+
+test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {
+  const list = [
+    { ...track("1"), genre: "Jazz" },
+    { ...track("2"), genre: "" },
+    { ...track("3"), genre: "Pop" },
+    { ...track("4"), genre: "Pop" },
+    { ...track("5"), genre: "" },
+    { ...track("6"), genre: "" },
+  ];
+  assert.deepEqual(groupGenres(list).map((g) => [g.genre, g.trackIds.length]), [["Pop", 2], ["Jazz", 1], ["", 3]]);
+});
+
+test("ジャンルの一覧：タイルの絵は違うアルバムのジャケットから最大 4 つ", () => {
+  const list = [1, 2, 3, 4, 5, 6].map((n) => ({ ...track(String(n)), genre: "Pop", hasCover: true, album: n <= 2 ? "same" : `a${n}` }));
+  assert.deepEqual(groupGenres(list)[0].coverTrackIds, ["1", "3", "4", "5"]);
+});
+
+test("新しいプレイリストの名前：落としたものの名前を使い、空なら「新しいプレイリスト」にする", () => {
+  assert.equal(uniquePlaylistName("夏のアルバム", []), "夏のアルバム");
+  assert.equal(uniquePlaylistName("  ", []), "新しいプレイリスト");
+  assert.equal(uniquePlaylistName("", ["朝のリスト"]), "新しいプレイリスト");
+});
+
+test("新しいプレイリストの名前：同じ名前があれば、番号を付けて重ならないようにする", () => {
+  assert.equal(uniquePlaylistName("夏", ["夏"]), "夏 2");
+  assert.equal(uniquePlaylistName("夏", ["夏", "夏 2"]), "夏 3");
+  assert.equal(uniquePlaylistName("夏", ["秋", "夏 2"]), "夏");
+});
+
+test("新しいプレイリストの名前：長すぎる名前は、番号を付けても 200 文字に収まる", () => {
+  const long = "あ".repeat(300);
+  const first = uniquePlaylistName(long, []);
+  const second = uniquePlaylistName(long, [first]);
+  assert.equal(playlistNameError(first), null);
+  assert.equal(playlistNameError(second), null);
 });

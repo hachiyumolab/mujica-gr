@@ -137,3 +137,7 @@ kbd {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+
+.set-sync-actions {
+  flex-wrap: wrap;
+}

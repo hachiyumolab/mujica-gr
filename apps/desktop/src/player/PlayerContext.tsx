@@ -312,6 +312,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat && e.code === "Space") return;
+      if (e.altKey) return; // Alt＋← → は、ページの戻る・進むに使う
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu']"))) return;
       // 小さな窓（曲の情報など）が開いているあいだは、裏の操作をしない

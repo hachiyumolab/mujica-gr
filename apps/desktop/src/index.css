@@ -17,6 +17,7 @@
   --text-muted: #6c667c;
   --text-faint: #9b95aa;
   --text-on-accent: #ffffff;
+  --text-on-accent-button: #101010;
 
   /* --- ブランド（主役＝ブルー） --- */
   --accent: #54a1e8;
@@ -53,6 +54,7 @@
   /* --- タイポグラフィ --- */
   --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 10px; /* 表の行番号など、補助の数字（これより小さいと、Windows の通常の画面で読みにくい） */
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -84,19 +86,19 @@
   --shadow-md: 0 6px 20px rgba(40, 24, 64, 0.1);
 }
 
-/* --- ダーク：OS設定（地をブランドのプラムへ） --- */
+/* --- ダーク：OS設定（無彩色の黒とグレー） --- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14101f;
-    --surface: #1c1830;
-    --surface-raised: #241f3a;
-    --field: #282340;
-    --border: #332c4a;
+    --bg: #101010;
+    --surface: #181818;
+    --surface-raised: #222222;
+    --field: #262626;
+    --border: #353535;
     --hover: rgba(255, 255, 255, 0.05);
     --scrim: rgba(0, 0, 0, 0.55);
-    --text: #ece8f6;
-    --text-muted: #a49dbb;
-    --text-faint: #6c6584;
+    --text: #f2f2f2;
+    --text-muted: #b3b3b3;
+    --text-faint: #909090;
 
     --accent-hover: #81b6ee;
     --accent-active: #a1c8f2;
@@ -154,16 +156,16 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #14101f;
-  --surface: #1c1830;
-  --surface-raised: #241f3a;
-  --field: #282340;
-  --border: #332c4a;
+  --bg: #101010;
+  --surface: #181818;
+  --surface-raised: #222222;
+  --field: #262626;
+  --border: #353535;
   --hover: rgba(255, 255, 255, 0.05);
   --scrim: rgba(0, 0, 0, 0.55);
-  --text: #ece8f6;
-  --text-muted: #a49dbb;
-  --text-faint: #6c6584;
+  --text: #f2f2f2;
+  --text-muted: #b3b3b3;
+  --text-faint: #909090;
   --accent-hover: #81b6ee;
   --accent-active: #a1c8f2;
   --accent-soft: rgba(84, 161, 232, 0.18);
@@ -181,6 +183,27 @@
   --info: #81b6ee;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--theme-fade-duration);
+  animation-timing-function: ease-in-out;
+  pointer-events: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-fading :is(body, body *) {
+    transition: background-color var(--theme-fade-duration) ease-in-out,
+      color var(--theme-fade-duration) ease-in-out,
+      border-color var(--theme-fade-duration) ease-in-out,
+      box-shadow var(--theme-fade-duration) ease-in-out;
+  }
 }
 
 /* --- 基本リセットとベース --- */
@@ -202,6 +225,28 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* アプリの画面の文字は選べないようにする（行の Shift＋クリックなどで、文字が選択色に塗られないように）。
+     macOS の WebView（Safari と同じ WebKit）は -webkit- の付いた書き方しか効かないので、両方書く。 */
+  -webkit-user-select: none;
+  user-select: none;
+  /* 端までスクロールしたときの、ページ全体のゴムのような伸び縮みと、右クリック長押しの既定メニューも止める */
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+
+/* 入力欄と、コピーしたいことがある文字（ファイルの場所・エラー文・接続先は <code> で出している）だけは選べる */
+input,
+textarea,
+code {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 画像やリンクを、つかんで運べてしまうのを止める（曲の行のドラッグが、中のジャケット画像に奪われないようにもなる） */
+img,
+a {
+  -webkit-user-drag: none;
+  user-drag: none;
 }
 
 /* 金額など桁をそろえる数字に使う */

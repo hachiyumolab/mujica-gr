@@ -1,0 +1,238 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createLocalPlaylist, deleteLocalPlaylist, importFromServer, listLocalPlaylists, listLocalTracks,
+  renameLocalPlaylist, setLocalPlaylistTracks, uploadFile,
+} from "../qiDrive/client";
+import { demoApi, serverApi } from "../screens/libraryApi";
+import { fetchAllTracks, suggestFolder } from "../screens/libraryData";
+import { albumKeyOf } from "../screens/syncPlan";
+import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
+
+const emptyDevice: DeviceLibrary = { tracks: [], playlists: [] };
+const cacheKey = (url: string) => `mujica.catalog.${url}`;
+
+function cachedServer(url: string): ServerLibrary | null {
+  if (!url) return null;
+  try {
+    const data = JSON.parse(localStorage.getItem(cacheKey(url)) ?? "null") as ServerLibrary | null;
+    return data && Array.isArray(data.tracks) && Array.isArray(data.playlists) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useCatalog(baseUrl: string, revision: number, reload: () => void) {
+  const demo = !isTauri() && !baseUrl;
+  const remoteApi = useMemo(() => demo ? demoApi : baseUrl ? serverApi(baseUrl) : null, [baseUrl, demo]);
+  const [remote, setRemote] = useState(() => ({
+    api: remoteApi, data: cachedServer(baseUrl), revision: -1, connected: false, status: remoteApi ? "loading" : "idle", error: null as string | null,
+  }));
+  const [device, setDevice] = useState({ data: emptyDevice, loading: !demo, revision: -1, error: null as string | null });
+
+  useEffect(() => {
+    if (!remoteApi) return;
+    let live = true;
+    setRemote((r) => r.api === remoteApi
+      ? { ...r, status: "loading", error: null }
+      : { api: remoteApi, data: cachedServer(baseUrl), revision: -1, connected: false, status: "loading", error: null });
+    Promise.all([
+      fetchAllTracks((offset, limit) => remoteApi.listTracks("", limit, offset), 500, () => !live),
+      remoteApi.listPlaylists(),
+    ]).then(([page, playlists]) => {
+      if (!live || !page) return;
+      const data = { tracks: page.items, playlists };
+      setRemote({ api: remoteApi, data, revision, connected: true, status: "ready", error: null });
+      if (baseUrl) {
+        try {
+          // 音源は保存せず、オフラインでも一覧と保存済みの曲を見つけるために使う。
+          localStorage.setItem(cacheKey(baseUrl), JSON.stringify(data));
+        } catch { /* 空き容量が無ければ、今回読み込んだ一覧だけを使う。 */ }
+      }
+    }).catch((error: unknown) => {
+      if (live) setRemote((r) => ({ ...r, revision, connected: false, status: "failed", error: String(error) }));
+    });
+    return () => { live = false; };
+  }, [baseUrl, remoteApi, revision]);
+
+  useEffect(() => {
+    if (demo) return;
+    let live = true;
+    setDevice((current) => ({ ...current, loading: true, error: null }));
+    Promise.all([listLocalTracks(""), listLocalPlaylists()])
+      .then(([tracks, playlists]) => {
+        if (live) setDevice({ data: { tracks, playlists }, loading: false, revision, error: null });
+      })
+      .catch((error: unknown) => {
+        if (live) setDevice((current) => ({ ...current, loading: false, revision, error: String(error) }));
+      });
+    return () => { live = false; };
+  }, [demo, revision]);
+
+  const sameServer = remote.api === remoteApi;
+  const online = sameServer && remote.connected;
+  const server = remoteApi && sameServer ? remote.data : null;
+  const local = demo ? emptyDevice : device.data;
+  const catalog = useMemo(() => makeCatalog(server, local, online, demo), [server, local, online, demo]);
+
+  const writing = useRef(false);
+  const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (!demo && device.revision !== revision);
+
+  // 同じ並びを元に二つの更新を送ると、後から送った方が先の更新を上書きする。
+  async function writePlaylist<T>(run: () => Promise<T>): Promise<T> {
+    if (writing.current || loading) throw new Error("ライブラリの更新が終わってから、もう一度お試しください");
+    writing.current = true;
+    try {
+      return await run();
+    } finally {
+      writing.current = false;
+    }
+  }
+
+  // 保存先の ID に変換する。送信や取り込みが必要な場合は、全件を確認してから始める。
+  async function targetIds(scope: LibraryPlaylist["scope"], ids: string[], original?: LibraryPlaylist) {
+    if (scope === "demo") return ids;
+    const existing = new Map<string, string[]>();
+    for (const id of original?.original.track_ids ?? []) {
+      const shownId = catalog.byId.get(id)?.track.id ?? id;
+      existing.set(shownId, [...(existing.get(shownId) ?? []), id]);
+    }
+    const transfers = new Map<string, () => Promise<string>>();
+    const resolved = ids.map((id) => {
+      const preserved = existing.get(id);
+      if (preserved) return preserved;
+      const entry = catalog.byId.get(id);
+      if (scope === "server") {
+        if (entry?.server) return entry.server.id;
+        if (!entry?.device) throw new Error("追加する曲が見つかりません");
+        const track = entry.device;
+        const key = albumKeyOf(track.album_artist, track.artist, track.album);
+        const folder = suggestFolder((server?.tracks ?? [])
+          .filter((t) => albumKeyOf(t.album_artist ?? null, t.artist, t.album) === key)
+          .map((t) => t.source_path));
+        transfers.set(id, async () => (await uploadFile(baseUrl, folder, track.path)).id);
+      } else {
+        if (entry?.device) return entry.device.id;
+        const track = entry?.server;
+        const hash = track?.content_hash;
+        if (!track || !hash || !online || track.source_missing) {
+          throw new Error("この端末に取り込めない曲が含まれています");
+        }
+        transfers.set(id, async () => (await importFromServer(baseUrl, track.id, hash)).id);
+      }
+      return { id };
+    });
+    if (transfers.size === 0) return resolved.flatMap((id) => typeof id === "string" || Array.isArray(id) ? id : []);
+    const upload = scope === "server";
+    const accepted = await confirm(
+      upload
+        ? `この端末にだけある ${transfers.size} 曲をサーバーに送って、プレイリストに追加しますか？`
+        : `サーバーにだけある ${transfers.size} 曲をこの端末に取り込んで、プレイリストに追加しますか？`,
+      { title: upload ? "アップロードして追加" : "取り込んで追加", kind: "info" },
+    );
+    if (!accepted) throw new Error("操作を取り消しました");
+    const moved = new Map<string, string>();
+    for (const [id, run] of transfers) {
+      try {
+        moved.set(id, await run());
+      } catch (error) {
+        // 途中まで取り込めた曲も一覧へ反映する。
+        reload();
+        throw error;
+      }
+    }
+    return resolved.flatMap((id) => typeof id === "string" || Array.isArray(id) ? id : moved.get(id.id)!);
+  }
+
+  function checkWritable(p: LibraryPlaylist) {
+    if (!p.writable) throw new Error("サーバーに再接続すると編集できます");
+  }
+
+  function forTrack(id: string) {
+    const entry = catalog.byId.get(id);
+    if (!remoteApi || !entry || (!demo && (!online || !entry.server))) {
+      throw new Error("サーバーの曲情報を編集できません");
+    }
+    return { api: remoteApi, id: entry.server?.id ?? id };
+  }
+
+  const api = {
+    // 接続できるときは共有リスト、端末だけで使っているときは端末のリストを作る。
+    createPlaylist(name: string, ids: string[] = []) {
+      return writePlaylist(async () => {
+        const scope = demo ? "demo" : online && baseUrl ? "server" : "device";
+        const converted = await targetIds(scope, ids);
+        try {
+          if (scope === "device") {
+            const created = await createLocalPlaylist(name, converted);
+            return catalog.display(created, scope, `device:${created.id}`);
+          }
+          if (!remoteApi) throw new Error("サーバーが見つかりません");
+          const created = await remoteApi.createPlaylist(name, converted);
+          return catalog.display(created, scope);
+        } finally {
+          reload();
+        }
+      });
+    },
+    setPlaylistTracks(p: LibraryPlaylist, ids: string[]) {
+      return writePlaylist(async () => {
+        checkWritable(p);
+        const converted = await targetIds(p.scope, ids, p);
+        try {
+          if (p.scope === "device") {
+            await setLocalPlaylistTracks(p.original.id, converted);
+          } else {
+            if (!remoteApi) throw new Error("サーバーが見つかりません");
+            await remoteApi.setPlaylistTracks(p.original.id, converted);
+          }
+        } finally {
+          reload();
+        }
+      });
+    },
+    renamePlaylist(p: LibraryPlaylist, name: string) {
+      return writePlaylist(async () => {
+        checkWritable(p);
+        if (p.scope === "device") await renameLocalPlaylist(p.original.id, name);
+        else await remoteApi!.renamePlaylist(p.original.id, name);
+        reload();
+      });
+    },
+    deletePlaylist(p: LibraryPlaylist) {
+      return writePlaylist(async () => {
+        checkWritable(p);
+        if (p.scope === "device") await deleteLocalPlaylist(p.original.id);
+        else await remoteApi!.deletePlaylist(p.original.id);
+        reload();
+      });
+    },
+    async removeTrack(id: string) {
+      const target = forTrack(id);
+      await target.api.removeTrack(target.id);
+      reload();
+    },
+    async rescanTrack(id: string) {
+      const target = forTrack(id);
+      await target.api.rescanTrack(target.id);
+      reload();
+    },
+    relinkCandidates(id: string) {
+      const target = forTrack(id);
+      return target.api.relinkCandidates(target.id);
+    },
+    async relinkTrack(id: string, path: string) {
+      const target = forTrack(id);
+      await target.api.relinkTrack(target.id, path);
+      reload();
+    },
+  };
+
+  return {
+    ...catalog, api, demo, online,
+    loading,
+    serverError: sameServer ? remote.error : null,
+    deviceError: demo ? null : device.error,
+  };
+}

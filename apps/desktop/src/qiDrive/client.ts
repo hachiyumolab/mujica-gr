@@ -39,6 +39,9 @@ export type ApiTrack = {
   source_missing?: boolean;
   // ジャケット（カバー画像）が保存されているか
   has_cover?: boolean;
+  content_hash?: string | null;
+  // ライブラリに登録された日時（サーバーの時計の UTC。「2026-11-26 15:52:13」の形）
+  added_at?: string;
 };
 
 // 移動先の候補（同じファイル名の項目）。
@@ -233,12 +236,20 @@ export function listLocalPlaylists(): Promise<LocalPlaylist[]> {
   return invoke<LocalPlaylist[]>("local_list_playlists");
 }
 
-export function createLocalPlaylist(name: string): Promise<LocalPlaylist> {
-  return invoke<LocalPlaylist>("local_create_playlist", { name });
+export function createLocalPlaylist(name: string, trackIds?: string[]): Promise<LocalPlaylist> {
+  return invoke<LocalPlaylist>("local_create_playlist", { name, trackIds });
 }
 
 export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<void> {
   return invoke<void>("local_set_playlist_tracks", { id, trackIds });
+}
+
+export function renameLocalPlaylist(id: string, name: string): Promise<void> {
+  return invoke<void>("local_rename_playlist", { id, name });
+}
+
+export function deleteLocalPlaylist(id: string): Promise<void> {
+  return invoke<void>("local_delete_playlist", { id });
 }
 
 // サーバーの同じプレイリストに合わせる（名前・曲・日時を書き換え、サーバーの ID とつなぐ）。

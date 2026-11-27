@@ -9,6 +9,7 @@ import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { useLibrary } from "../library/LibraryContext";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -23,14 +24,15 @@ import {
 const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 
 type Props = {
-  onOpenSettings: () => void; // 接続先が無いときに「設定を開く」で移る
+  onOpenSettings: () => void; // 接続先が無いときに「接続先を設定する」で、設定の「一般」へ移る
   onOpenJobs: () => void; // 取り込みを始めたあと「取り込み状況を見る」で移る
+  onJobStarted?: () => void; // 取り込みを始めたことを知らせる（サイドバーの進み具合をすぐ出すため）
 };
 
 // 操作の結果。toJobs が真なら「取り込み状況を見る」も出す
 type Notice = { text: string; toJobs?: boolean };
 
-export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
+export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Props) {
   // 接続先は「設定」画面で保存したものを使う（ここでは入力しない）
   const [baseUrl] = useState(loadBaseUrl);
   const [path, setPath] = useState(""); // 今いるフォルダ（ルートは空文字）
@@ -40,6 +42,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
   const [busy, setBusy] = useState(false); // 通信中（二重操作を防ぐ）
   const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
   const [registered, setRegistered] = useState<Set<string>>(new Set()); // この画面で登録したファイル（パス）
+  const { reload: reloadLibrary } = useLibrary(); // 登録・アップロードのあと、ライブラリに新しい曲を出す
 
   // 接続先か場所が変わったら、フォルダの中身を読み直す
   useEffect(() => {
@@ -94,6 +97,8 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     });
     setBusy(false);
     setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
+    // アップロードした曲はサーバーに登録されるので、ライブラリにも出す
+    if (failed.length < files.length) reloadLibrary();
   }
 
   // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
@@ -103,6 +108,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
     setNotice(null);
     try {
       const job = await startImportJob(baseUrl, target);
+      onJobStarted?.();
       setNotice({ text: `「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, toJobs: true });
     } catch (e) {
       setNotice({ text: `取り込めませんでした：${String(e)}` });
@@ -121,6 +127,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
       const track = await registerTrack(baseUrl, target);
       setRegistered((s) => new Set(s).add(target));
       setNotice({ text: `ライブラリに登録しました：${track.title ?? name}` });
+      reloadLibrary();
     } catch (e) {
       setNotice({ text: `登録できませんでした：${String(e)}` });
     } finally {
@@ -138,7 +145,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs }: Props) {
           <h2>接続先が未設定です</h2>
           <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
           <button type="button" className="btn primary" onClick={onOpenSettings}>
-            設定を開く
+            接続先を設定する
           </button>
         </div>
       </section>

@@ -78,7 +78,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
             <div className="pl-title">再生していません</div>
           )}
           {p.error ? (
-            <div className="pl-sub pl-error" role="alert">
+            <div className="pl-sub pl-error" role="alert" title={p.error}>
               {p.error}
             </div>
           ) : (

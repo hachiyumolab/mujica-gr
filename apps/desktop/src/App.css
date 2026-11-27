@@ -93,8 +93,7 @@
 }
 
 /* アイコンレール（折りたたみ）時のツールチップ：ホバーで右にラベル表示 */
-.app.collapsed .nav::after,
-.app.collapsed .conn::after {
+.app.collapsed .nav::after {
   content: attr(data-label);
   position: absolute;
   left: calc(100% + 10px);
@@ -114,7 +113,7 @@
   z-index: 70;
 }
 .app.collapsed .nav:hover::after,
-.app.collapsed .conn:hover::after {
+.app.collapsed .nav:focus-visible::after {
   opacity: 1;
 }
 
@@ -150,7 +149,7 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 18px var(--side-pad-x);
+  padding: 14px var(--side-pad-x);
   overflow: visible;
   z-index: 10;
 }
@@ -162,7 +161,7 @@
   align-items: center;
   gap: 10px;
   height: var(--icon-mark);
-  margin: 8px 0 16px;
+  margin: 4px 0 12px;
   /* 左パディング = (レールのコンテンツ幅 − マーク幅) / 2。
      レール時に中央寄せされるマークと、展開時のマークのXを一致させる */
   padding: 0 0 0 calc((var(--rail-content-w) - var(--icon-mark)) / 2);
@@ -171,16 +170,13 @@
 .brand .mark {
   width: var(--icon-mark);
   height: var(--icon-mark);
-  border-radius: 9px;
-  background: var(--brand-gradient);
   flex: none;
-  box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-on-accent);
+  color: var(--text);
 }
-/* マークの中の音符（色面の上なので、色面上の文字色で描く） */
+/* ブランド行の音符 */
 .brand .mark-note {
   width: 18px;
   height: 18px;
@@ -192,63 +188,21 @@
 }
 .brand .wordmark {
   flex: 1;
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--text-md);
+  font-weight: 650;
   letter-spacing: -0.02em;
   white-space: nowrap;
   /* 行の高さをマーク(30px)より低く保つ。1.6 のままだと 35.2px になり行が膨らむ */
   line-height: 1;
 }
-.brand .g {
-  background: var(--brand-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-/* レール時：ブランドアイコンにホバーすると展開アイコンに変化 */
-.brand .mark {
-  position: relative;
-}
-.brand .mark-hint {
-  position: absolute;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: var(--field);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  color: var(--text);
-}
-.brand .mark-hint svg {
-  width: 16px;
-  height: 16px;
-}
-.app.collapsed .brand {
-  cursor: pointer;
-}
-.app.collapsed .brand:hover .mark-hint {
-  display: flex;
-}
-/* レールでは丸トグルは隠す（ブランド自体がトグルになるため） */
-.app.collapsed .brand .collapse {
-  display: none;
-}
-/* 狭い幅（中間・モバイル）は暗幕/項目クリックで閉じるので、ピルは出さない（広い幅専用） */
-.app.medium .brand .collapse,
-.app.mobile .brand .collapse {
-  display: none;
-}
-/* 折りたたみトグル：右の境界線上に乗る小さな丸ボタン */
+/* ブランド行の右端に置く折りたたみボタン */
 .brand .collapse {
-  position: absolute;
-  top: 26px;
-  right: -8px;
-  width: 16px;
-  height: 30px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 0;
   color: var(--text-muted);
   z-index: 20;
   padding: 0;
@@ -264,25 +218,27 @@
 .brand .collapse svg {
   width: 13px;
   height: 13px;
-  transition: transform 0.2s;
 }
 .app.collapsed .brand {
   justify-content: center;
   /* height と margin は展開時と共通。左のインデントだけ外して中央寄せにする */
   padding: 0;
 }
-.app.collapsed .wordmark {
-  display: none;
+.app.collapsed .brand .collapse {
+  width: var(--icon-mark);
+  height: var(--icon-mark);
+  color: var(--text);
 }
-.app.collapsed .collapse svg {
-  transform: rotate(180deg);
+.app.collapsed .brand .collapse svg {
+  width: 18px;
+  height: 18px;
 }
 
 .navscroll {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   overflow-y: auto;
   margin: 8px -6px;
   padding: 0 6px;
@@ -302,7 +258,7 @@
   padding: 0 14px 0 calc((var(--rail-content-w) - var(--icon-nav)) / 2);
   flex: none;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -317,9 +273,17 @@
   color: var(--text);
 }
 .nav.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--field);
+  color: var(--text);
   font-weight: 600;
+}
+.nav.active::before {
+  content: "";
+  position: absolute;
+  inset: 9px auto 9px 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
 }
 .ic {
   width: var(--icon-nav);
@@ -341,30 +305,6 @@
   display: none;
 }
 
-/* 接続先の表示（サイドバーの下端）。押すと設定を開く。
-   高さを固定し、レール時と展開時で区切り線(border-top)の位置が動かないようにする */
-.conn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 58px;
-  margin-top: 6px;
-  /* 左パディング = (レールのコンテンツ幅 − 丸の幅) / 2。レール時と展開時で丸のXを一致させる */
-  padding: 0 10px 0 calc((var(--rail-content-w) - var(--icon-conn)) / 2);
-  flex: none;
-  position: relative;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.conn:hover .conn-sub {
-  color: var(--link);
-}
 .conn-dot {
   width: var(--icon-conn);
   height: var(--icon-conn);
@@ -386,28 +326,6 @@
 .conn-dot.checking {
   background: var(--text-faint);
   box-shadow: none;
-}
-.conn-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-.conn-head {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-.conn-sub {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.app.collapsed .conn {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
 }
 
 /* ===== メイン ===== */
@@ -592,7 +510,7 @@
 .btn.primary {
   border-color: transparent;
   background: var(--accent);
-  color: var(--text-on-accent);
+  color: var(--text-on-accent-button);
 }
 .btn.primary:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -602,7 +520,7 @@
   color: var(--danger);
 }
 
-/* いくつかから 1 つを選ぶ切り替え（セグメント。ライブラリの参照先・設定のテーマなど） */
+/* いくつかから 1 つを選ぶ切り替え（セグメント。設定のテーマなど） */
 .seg {
   display: inline-flex;
   padding: 3px;
@@ -864,4 +782,357 @@
 }
 .info-warn {
   color: var(--warning);
+}
+
+/* ===== サイドバー（音楽だけ） ===== */
+.playlist-device {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.app.collapsed .playlist-device {
+  display: none;
+}
+/* 見出し（ライブラリ・プレイリスト） */
+.side-head {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin-top: var(--space-2);
+  padding: 0 calc((var(--rail-content-w) - var(--icon-nav)) / 2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-faint);
+  flex: none;
+}
+.side-head-row span {
+  flex: 1;
+}
+.side-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.side-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.side-add svg {
+  width: 16px;
+  height: 16px;
+}
+.app.collapsed .side-head {
+  /* レールでは見出しの文字を出さず、区切りの線だけにする */
+  height: 1px;
+  margin: var(--space-2) 10px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--border);
+  color: transparent;
+}
+/* ライブラリの項目は、前より少し低くして並びを詰める */
+.navscroll .nav {
+  height: 36px;
+  font-size: var(--text-base);
+}
+/* プレイリストの項目：小さめ。名前が長ければ「…」で切る */
+.navscroll .nav-pl {
+  height: 34px;
+  font-size: var(--text-sm);
+}
+.nav-pl .ic {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+}
+.nav .lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 曲をドラッグして、このプレイリストに落とせるとき */
+.nav.drop-target {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.app.collapsed .nav-pl {
+  display: none;
+}
+/* 新しいプレイリストの名前の欄 */
+.side-new {
+  padding: 2px 4px;
+}
+.side-new input {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.app.collapsed .side-add,
+.app.collapsed .side-new {
+  display: none;
+}
+
+/* 取り込み中の進み具合（サイドバーの下） */
+.side-import {
+  position: relative;
+  flex: none;
+  margin-top: var(--space-2);
+}
+.imp-pill {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 11px;
+  row-gap: 4px;
+  width: 100%;
+  padding: 8px 10px 8px calc((var(--rail-content-w) - var(--icon-nav)) / 2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.imp-pill:hover,
+.app.collapsed .imp-pill:hover {
+  background: var(--hover);
+}
+.imp-ic {
+  color: var(--text-muted);
+}
+/* 狭いサイドバーでも折り返さないよう、「取り込み中」の下に件数を縦に並べる */
+.imp-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.35;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.imp-count {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.imp-pill .imp-bar {
+  grid-column: 2;
+}
+.imp-bar {
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  overflow: hidden;
+}
+.imp-bar span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.app.collapsed .imp-pill {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+}
+/* 取り込みの進み具合の小さな窓（サイドバーの上に浮かべる） */
+.imp-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.imp-job {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.imp-job-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-job-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.imp-pop .link {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}
+
+/* 設定（サイドバーの一番下）。つながらないときは歯車に赤い点 */
+.nav-settings {
+  flex: none;
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  height: 40px;
+}
+.nav-ic-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.nav-alert {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ===== 上部のバー：検索欄の置き場所 ===== */
+.topbar-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.topbar-slot:empty {
+  display: none;
+}
+.app.mobile .topbar-slot .lib-search {
+  width: 160px;
+}
+
+/* ===== 設定のタブ ===== */
+.settings-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.set-tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+.set-tab {
+  height: 40px;
+  padding: 0 var(--space-4);
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.set-tab:hover {
+  color: var(--text);
+}
+.set-tab.on {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+/* 全体の通知は、ライブラリの通知と重ならないよう、少し上に出す */
+.app-toast {
+  bottom: calc(var(--player-h) + var(--space-4) + 56px);
+}
+
+/* 戻る・進む（上のバーの左端） */
+.nav-hist {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.nav-hist button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.nav-hist button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-hist button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nav-hist svg {
+  width: 20px;
+  height: 20px;
+}
+.nav-hist .flip {
+  transform: scaleX(-1); /* 戻るの矢印を左右に反転して、進むにする */
+}
+
+/* プレイリストの欄：下のあいている場所まで広げて、そこも「新しいプレイリストを作る」落とし先にする */
+.side-pl {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  border-radius: var(--radius-md);
+}
+.side-pl.drop-new {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* 曲を運んでいるあいだだけ出る、「ここに落とすと新しいプレイリスト」の案内 */
+.side-newdrop {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none; /* 案内の上でも、落とし先は下の欄として扱う */
+}
+.side-pl.drop-new .side-newdrop {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.side-newdrop .ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
 }

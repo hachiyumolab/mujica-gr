@@ -1,11 +1,15 @@
-// 設定画面。
-// ・サーバーの接続先：Mujica API の URL を入力し、接続を確認してから保存する（ライブラリ・Qi Drive・取り込み状況が使う）
-// ・表示：テーマ（OS に合わせる／ライト／ダーク）を選ぶ
-// ・キーボード操作の一覧と、アプリのバージョン
+// 設定画面。音楽を聴くこと以外の管理は、すべてここにまとめる（サイドバーは音楽だけにするため）。
+// タブ：
+// ・一般：サーバーの接続先（接続を確認してから保存。つながっているかも見せる）・表示・キーボード操作・バージョン
+// ・曲を追加：Qi Drive のフォルダを見て、曲を登録・アップロード・フォルダごと取り込む
+// ・取り込み状況：フォルダの取り込みの進み具合と、停止・再開・失敗分の再試行
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import type { ThemePref } from "../App";
+import { QiDriveBrowser } from "./QiDriveBrowser";
+import { ImportJobs } from "./ImportJobs";
+import { DeviceSync } from "./DeviceSync";
 import { checkHealth } from "../qiDrive/client";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 
@@ -22,17 +26,69 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "5 秒戻る／進む" },
   { keys: ["⌘←", "⌘→"], label: "前の曲／次の曲" },
   { keys: ["/", "⌘F"], label: "検索欄へ移る" },
+  { keys: ["⌘[", "⌘]"], label: "前のページへ戻る／次のページへ進む（Windows は Alt＋← →。マウスの戻る・進むボタンも使える）" },
+  { keys: ["ダブルクリック", "Enter"], label: "曲を再生する（ジャケットの ▶ は 1 クリック）" },
+  { keys: ["⌘A"], label: "表示中の曲をすべて選ぶ" },
   { keys: ["⌘クリック"], label: "曲を選ぶ／選ぶのをやめる（まとめて操作できる）" },
   { keys: ["Shift クリック"], label: "前に選んだ曲から、ここまでをまとめて選ぶ" },
   { keys: ["Esc"], label: "メニューやキューの一覧を閉じる・選択を外す" },
+  { keys: ["⌘＋", "⌘−", "⌘0"], label: "表示を大きく／小さく／元の大きさに" },
+];
+
+// 設定のタブ
+export type SettingsTab = "general" | "add" | "jobs" | "sync";
+
+const TABS: { key: SettingsTab; label: string }[] = [
+  { key: "general", label: "一般" },
+  { key: "add", label: "曲を追加" },
+  { key: "jobs", label: "取り込み状況" },
+  { key: "sync", label: "この端末と同期" },
 ];
 
 type Props = {
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
   themePref: ThemePref;
   onChooseTheme: (pref: ThemePref) => void;
+  health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
+  onBaseUrl: (value: string) => void;
+  onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
 };
 
-export function Settings({ themePref, onChooseTheme }: Props) {
+export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted, onBaseUrl }: Props) {
+  return (
+    <div className="settings-wrap">
+      <nav className="set-tabs" role="tablist" aria-label="設定の種類">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={tab === t.key ? "set-tab on" : "set-tab"}
+            onClick={() => onTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} onBaseUrl={onBaseUrl} />}
+      {tab === "add" && (
+        <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
+      )}
+      {tab === "sync" && <DeviceSync baseUrl={loadBaseUrl()} />}
+      {tab === "jobs" && <ImportJobs onOpenSettings={() => onTab("general")} onOpenQiDrive={() => onTab("add")} />}
+    </div>
+  );
+}
+
+// 「一般」のタブ
+function GeneralSettings({
+  themePref,
+  onChooseTheme,
+  health,
+  onBaseUrl,
+}: Pick<Props, "themePref" | "onChooseTheme" | "health" | "onBaseUrl">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
@@ -54,6 +110,7 @@ export function Settings({ themePref, onChooseTheme }: Props) {
     try {
       await checkHealth(value);
       saveBaseUrl(value);
+      onBaseUrl(value);
       setSaved(value);
       setMessage({ ok: true, text: "接続できました。この接続先を保存しました。" });
     } catch (e) {
@@ -63,12 +120,13 @@ export function Settings({ themePref, onChooseTheme }: Props) {
     }
   }
 
-  // 保存した接続先を消して、デモに戻す
+  // 保存した接続先を消して、この端末だけで使う
   function forget() {
     saveBaseUrl("");
+    onBaseUrl("");
     setSaved("");
     setDraft("");
-    setMessage({ ok: true, text: "接続先を消しました。サーバーを使わないデモで動きます。" });
+    setMessage({ ok: true, text: "接続先を消しました。この端末に取り込んだ曲を聴けます。" });
   }
 
   return (
@@ -81,13 +139,14 @@ export function Settings({ themePref, onChooseTheme }: Props) {
 
         {/* 今の状態 */}
         <div className="set-status">
-          <span className={saved ? "conn-dot on" : "conn-dot"} aria-hidden="true" />
+          <span className={!saved ? "conn-dot" : health === "ng" ? "conn-dot ng" : health === "ok" ? "conn-dot ok" : "conn-dot checking"} aria-hidden="true" />
           {saved ? (
             <span>
-              保存中の接続先：<code>{saved}</code>
+              {health === "ng" ? "つながりません：" : health === "ok" ? "つながっています：" : "確かめています："}
+              <code>{saved}</code>
             </span>
           ) : (
-            <span>まだ保存されていません。接続先が無いあいだは、デモの曲で試せます。</span>
+            <span>まだ保存されていません。この端末に取り込んだ曲を聴けます。</span>
           )}
         </div>
 
@@ -125,7 +184,7 @@ export function Settings({ themePref, onChooseTheme }: Props) {
         {saved && (
           <div className="set-foot">
             <button type="button" className="link" onClick={forget}>
-              接続先を消してデモに戻す
+              接続先を消す
             </button>
           </div>
         )}
