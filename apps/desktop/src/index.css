@@ -85,19 +85,19 @@
   --shadow-md: 0 6px 20px rgba(40, 24, 64, 0.1);
 }
 
-/* --- ダーク：OS設定（地をブランドのプラムへ） --- */
+/* --- ダーク：OS設定（無彩色の黒とグレー） --- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14101f;
-    --surface: #1c1830;
-    --surface-raised: #241f3a;
-    --field: #282340;
-    --border: #332c4a;
+    --bg: #101010;
+    --surface: #181818;
+    --surface-raised: #222222;
+    --field: #262626;
+    --border: #353535;
     --hover: rgba(255, 255, 255, 0.05);
     --scrim: rgba(0, 0, 0, 0.55);
-    --text: #ece8f6;
-    --text-muted: #a49dbb;
-    --text-faint: #6c6584;
+    --text: #f2f2f2;
+    --text-muted: #b3b3b3;
+    --text-faint: #909090;
 
     --accent-hover: #81b6ee;
     --accent-active: #a1c8f2;
@@ -155,16 +155,16 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #14101f;
-  --surface: #1c1830;
-  --surface-raised: #241f3a;
-  --field: #282340;
-  --border: #332c4a;
+  --bg: #101010;
+  --surface: #181818;
+  --surface-raised: #222222;
+  --field: #262626;
+  --border: #353535;
   --hover: rgba(255, 255, 255, 0.05);
   --scrim: rgba(0, 0, 0, 0.55);
-  --text: #ece8f6;
-  --text-muted: #a49dbb;
-  --text-faint: #6c6584;
+  --text: #f2f2f2;
+  --text-muted: #b3b3b3;
+  --text-faint: #909090;
   --accent-hover: #81b6ee;
   --accent-active: #a1c8f2;
   --accent-soft: rgba(84, 161, 232, 0.18);

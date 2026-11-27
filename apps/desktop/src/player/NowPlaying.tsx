@@ -39,11 +39,9 @@ export function NowPlaying({ onClose }: Props) {
   return (
     <section className="now" aria-label="再生画面">
       {/* 背景：ジャケットをぼかして敷く（無ければブランドのグラデ） */}
-      <div
-        className={art ? "now-bg" : "now-bg plain"}
-        style={art ? ({ "--now-art": `url("${art}")` } as CSSProperties) : undefined}
-        aria-hidden="true"
-      />
+      {art && (
+        <div className="now-bg" style={{ "--now-art": `url("${art}")` } as CSSProperties} aria-hidden="true" />
+      )}
 
       <button type="button" className="now-close" onClick={onClose} aria-label="再生画面を閉じる" title="閉じる（Esc）">
         <BackIcon />
