@@ -14,6 +14,7 @@ import {
   moveTrackId,
   moveTrackIdTo,
   playlistNameError,
+  uniquePlaylistName,
   groupAlbums,
   coverUrl,
   suggestFolder,
@@ -334,4 +335,24 @@ test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最�
 test("ジャンルの一覧：タイルの絵は違うアルバムのジャケットから最大 4 つ", () => {
   const list = [1, 2, 3, 4, 5, 6].map((n) => ({ ...track(String(n)), genre: "Pop", hasCover: true, album: n <= 2 ? "same" : `a${n}` }));
   assert.deepEqual(groupGenres(list)[0].coverTrackIds, ["1", "3", "4", "5"]);
+});
+
+test("新しいプレイリストの名前：落としたものの名前を使い、空なら「新しいプレイリスト」にする", () => {
+  assert.equal(uniquePlaylistName("夏のアルバム", []), "夏のアルバム");
+  assert.equal(uniquePlaylistName("  ", []), "新しいプレイリスト");
+  assert.equal(uniquePlaylistName("", ["朝のリスト"]), "新しいプレイリスト");
+});
+
+test("新しいプレイリストの名前：同じ名前があれば、番号を付けて重ならないようにする", () => {
+  assert.equal(uniquePlaylistName("夏", ["夏"]), "夏 2");
+  assert.equal(uniquePlaylistName("夏", ["夏", "夏 2"]), "夏 3");
+  assert.equal(uniquePlaylistName("夏", ["秋", "夏 2"]), "夏");
+});
+
+test("新しいプレイリストの名前：長すぎる名前は、番号を付けても 200 文字に収まる", () => {
+  const long = "あ".repeat(300);
+  const first = uniquePlaylistName(long, []);
+  const second = uniquePlaylistName(long, [first]);
+  assert.equal(playlistNameError(first), null);
+  assert.equal(playlistNameError(second), null);
 });

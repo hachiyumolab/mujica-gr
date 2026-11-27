@@ -25,6 +25,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["←", "→"], label: "5 秒戻る／進む" },
   { keys: ["⌘←", "⌘→"], label: "前の曲／次の曲" },
   { keys: ["/", "⌘F"], label: "検索欄へ移る" },
+  { keys: ["⌘[", "⌘]"], label: "前のページへ戻る／次のページへ進む（Windows は Alt＋← →。マウスの戻る・進むボタンも使える）" },
   { keys: ["ダブルクリック", "Enter"], label: "曲を再生する（ジャケットの ▶ は 1 クリック）" },
   { keys: ["⌘A"], label: "表示中の曲をすべて選ぶ" },
   { keys: ["⌘クリック"], label: "曲を選ぶ／選ぶのをやめる（まとめて操作できる）" },

@@ -19,9 +19,23 @@ export const TRACKS_MIME = "application/x-mujica-tracks";
 // ids は曲の ID の並び。サイドバーのプレイリストに落とすと、その曲がすべて追加される。
 // 運ぶのは専用の形式だけにする。曲名などの文字（text/plain）も運ぶと、Finder やデスクトップに落としたときに
 // 「テキストクリッピング」のファイルができてしまうため
-export function startTrackDrag(e: DragEvent, ids: string[]): void {
+// label は、何も無いところに落として新しいプレイリストを作るときの名前に使う（アルバム名など。専用の形式で運ぶので、文字としては落ちない）
+export const TRACKS_LABEL_MIME = "application/x-mujica-label";
+export function startTrackDrag(e: DragEvent, ids: string[], label = ""): void {
   e.dataTransfer.effectAllowed = "copy";
   e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));
+  if (label) e.dataTransfer.setData(TRACKS_LABEL_MIME, label);
+}
+
+// 落とされたものの曲（ID の並び）と名前。曲を運んだものでなければ null
+export function readTrackDrag(e: DragEvent): { ids: string[]; label: string } | null {
+  try {
+    const ids: unknown = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
+    if (!Array.isArray(ids) || ids.length === 0) return null;
+    return { ids: ids.filter((x): x is string => typeof x === "string"), label: e.dataTransfer.getData(TRACKS_LABEL_MIME) };
+  } catch {
+    return null;
+  }
 }
 
 type Library = {

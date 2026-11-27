@@ -79,6 +79,17 @@ export function playlistNameError(name: string): string | null {
   return null;
 }
 
+// 新しいプレイリストの名前を決める。base が空なら「新しいプレイリスト」。同じ名前がすでにあれば「 2」「 3」…を付けて、重ならないようにする
+export const DEFAULT_PLAYLIST_NAME = "新しいプレイリスト";
+export function uniquePlaylistName(base: string, existing: string[]): string {
+  const name = [...(base.trim() || DEFAULT_PLAYLIST_NAME)].slice(0, 190).join(""); // 末尾の番号のぶん、200 文字より短く切る
+  const taken = new Set(existing.map((n) => n.trim()));
+  if (!taken.has(name)) return name;
+  for (let n = 2; ; n++) {
+    if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
+  }
+}
+
 // 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。
 // 1 曲も増えないときは null。
 export function appendTrackIds(trackIds: string[], ids: string[]): string[] | null {

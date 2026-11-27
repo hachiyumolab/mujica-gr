@@ -23,7 +23,7 @@ import { albumKeyOf, planSync, unsentTrackIds, uploadFolders } from "./syncPlan"
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
-import { useLibrary, startTrackDrag, TRACKS_MIME, type View } from "../library/LibraryContext";
+import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View } from "../library/LibraryContext";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import {
@@ -55,6 +55,7 @@ import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import { ServerUnreachable } from "./ServerUnreachable";
 import { Home } from "./Home";
+import type { ViewOptions } from "../App";
 import { loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
 import {
@@ -93,24 +94,28 @@ type Props = {
   active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
   baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
   view: View; // 見ている一覧（サイドバーで選ぶ）
-  onView: (view: View) => void; // 一覧を移る（プレイリストを消したとき・曲の場所を見せるときなど）
+  detail: { album: string | null; artist: string | null; genre: string | null }; // 開いているアルバム・アーティスト・ジャンル（見ているページの一部。戻る・進むで復元できるよう、App が持つ）
+  onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
   reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
 };
 
-export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onOpenSettings, onOpenQiDrive }: Props) {
+export function Library({ active, baseUrl, view, detail, onView, searchSlot, reveal, onOpenSettings, onOpenQiDrive }: Props) {
   const player = usePlayer();
   // 参照先・窓口・プレイリストは、サイドバーと共通（LibraryContext）
   const { mode, api, playlists, setPlaylists, reloadToken } = useLibrary();
   const onServer = mode === "server"; // サーバー（またはデモ）の一覧を見ているか
   const source: SourceKey = view;
   const setSource = onView;
-  const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
-  const [artistKey, setArtistKey] = useState<string | null>(null); // アーティストの一覧で開いているアーティスト
-  const [genreKey, setGenreKey] = useState<string | null>(null); // ジャンルの一覧で開いているジャンル
-  const openAlbumRef = useRef<string | null>(null); // 一覧を移ったあとに開くアルバム（ホームのタイルから開くとき）
+  const albumKey = detail.album; // アルバムの一覧で開いているアルバム
+  const artistKey = detail.artist; // アーティストの一覧で開いているアーティスト
+  const genreKey = detail.genre; // ジャンルの一覧で開いているジャンル
+  // 詳細を開く・閉じる（履歴に残るので、戻るで元の一覧に戻れる）
+  const setAlbumKey = (key: string | null) => onView(source, { detail: { album: key } });
+  const setArtistKey = (key: string | null) => onView(source, { detail: { artist: key } });
+  const setGenreKey = (key: string | null) => onView(source, { detail: { genre: key } });
   const [recent, setRecent] = useState<string[]>(() => loadRecent("server")); // 最近聴いた曲（新しい順）。ホームに使う
   const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
   const [query, setQuery] = useState(""); // 入力中の検索語
@@ -208,10 +213,6 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
   useEffect(() => {
     setConfirmDelete(false);
     setRenaming(false);
-    setAlbumKey(openAlbumRef.current); // ホームからアルバムを開いたときは、移った先でそのアルバムを開く
-    openAlbumRef.current = null;
-    setArtistKey(null);
-    setGenreKey(null);
   }, [source]);
 
   // 参照先が変わったら、その参照先の「最近聴いた曲」に読み替える
@@ -237,15 +238,14 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
 
   // ホームの「アルバムを開く」：アルバムの一覧へ移り、そのアルバムを開く
   function openAlbumFromHome(key: string) {
-    openAlbumRef.current = key;
-    setSource("albums");
+    setSource("albums", { detail: { album: key } });
   }
 
   // 参照先を切り替えたら、プレイリストを見ていれば曲の一覧に戻す（プレイリストは参照先ごとに別物）
   const sourceRef = useRef(source);
   sourceRef.current = source;
   useEffect(() => {
-    if (sourceRef.current.startsWith("pl:")) setSource("songs");
+    if (sourceRef.current.startsWith("pl:")) setSource("songs", { replace: true });
     setRelink(null);
   }, [mode, setSource]);
 
@@ -661,7 +661,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
     try {
       await api.deletePlaylist(playlist.id);
       setPlaylists((ps) => ps.filter((p) => p.id !== playlist.id));
-      setSource("songs");
+      setSource("songs", { replace: true }); // 消したプレイリストのページが、戻る先に残らないよう置き換える
       setNotice(`プレイリスト「${playlist.name}」を削除しました`);
     } catch (e) {
       setNotice(`削除できませんでした：${String(e)}`);
@@ -1199,7 +1199,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art pl"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds)}
+            onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             <NoteIcon />
@@ -1280,7 +1280,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds)}
+            onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             {album.coverTrackId && artOf(album.coverTrackId, true) ? (
@@ -1326,7 +1326,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art round"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds)}
+            onDragStart={(e) => startTrackDrag(e, shownIds, artistKey ?? "")}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             {(() => {
@@ -1360,7 +1360,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art genre"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds)}
+            onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || NO_GENRE)}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             <NoteIcon />
@@ -1460,7 +1460,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id))}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id), a.name)}
                 >
                   <button
                     type="button"
@@ -1502,7 +1502,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id))}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || NO_GENRE)}
                 >
                   <button
                     type="button"
@@ -1543,7 +1543,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id))}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id), a.title)}
                 >
                   <button
                     type="button"
@@ -1621,6 +1621,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                       e.dataTransfer.effectAllowed = "copyMove";
                       // サイドバーのプレイリストに落とすと追加できるよう、曲の ID も運ぶ
                       e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));
+                      if (ids.length === 1) e.dataTransfer.setData(TRACKS_LABEL_MIME, t.title); // 何も無いところに落とすと、曲名のプレイリストができる
                     }}
                     onDragEnter={(e) => dragOverRow(e, t.id)}
                     onDragOver={(e) => dragOverRow(e, t.id)}

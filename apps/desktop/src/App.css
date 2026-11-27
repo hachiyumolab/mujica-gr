@@ -1131,3 +1131,73 @@
 .app-toast {
   bottom: calc(var(--player-h) + var(--space-4) + 56px);
 }
+
+/* 戻る・進む（上のバーの左端） */
+.nav-hist {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.nav-hist button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.nav-hist button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-hist button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nav-hist svg {
+  width: 20px;
+  height: 20px;
+}
+.nav-hist .flip {
+  transform: scaleX(-1); /* 戻るの矢印を左右に反転して、進むにする */
+}
+
+/* プレイリストの欄：下のあいている場所まで広げて、そこも「新しいプレイリストを作る」落とし先にする */
+.side-pl {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  border-radius: var(--radius-md);
+}
+.side-pl.drop-new {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* 曲を運んでいるあいだだけ出る、「ここに落とすと新しいプレイリスト」の案内 */
+.side-newdrop {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none; /* 案内の上でも、落とし先は下の欄として扱う */
+}
+.side-pl.drop-new .side-newdrop {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.side-newdrop .ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}

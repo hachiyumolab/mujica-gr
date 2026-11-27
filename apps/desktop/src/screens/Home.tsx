@@ -75,7 +75,7 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               type="button"
               className="home-card-art"
               draggable
-              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id))}
+              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id), today.title)}
               onClick={() => onOpenAlbum(today.key)}
               aria-label={`「${today.title}」を開く`}
             >
@@ -133,7 +133,7 @@ function AlbumRow({
             <div
               className="lib-album-art"
               draggable
-              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id))}
+              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
             >
               <button type="button" className="lib-album-cover" aria-label={`「${a.title}」を開く`} onClick={() => onOpen(a.key)}>
                 {cover(a)}

@@ -12,6 +12,8 @@ import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
 import { useZoom } from "./useZoom";
+import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
+import { BackIcon } from "./icons";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -25,8 +27,37 @@ function titleOf(screen: Screen): string {
   ];
 }
 
+// 見ているページ。画面に加えて、設定のタブと、開いているアルバム・アーティスト・ジャンルまでを含める
+// （戻る・進むで、開いていたアルバムまで元どおりになるように）
+type Place = {
+  screen: Screen;
+  tab: SettingsTab;
+  album: string | null;
+  artist: string | null;
+  genre: string | null;
+};
+const START: Place = { screen: "home", tab: "general", album: null, artist: null, genre: null }; // 最初はホーム
+
+// 同じページか（設定のタブは、設定を見ているときだけ区別する）
+function samePlace(a: Place, b: Place): boolean {
+  return (
+    a.screen === b.screen &&
+    (a.screen !== "settings" || a.tab === b.tab) &&
+    a.album === b.album &&
+    a.artist === b.artist &&
+    a.genre === b.genre
+  );
+}
+
+// ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
+export type ViewOptions = {
+  detail?: Partial<Pick<Place, "album" | "artist" | "genre">>; // 移った先で開く詳細
+  replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
+};
+
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
+const IS_MAC = /Mac/i.test(navigator.platform); // ショートカットの表示を Mac／Windows で切り替える
 const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
 
 // テーマの選び方：OS に合わせる／いつもライト／いつもダーク
@@ -59,8 +90,10 @@ function App() {
 function Shell({ baseUrl }: { baseUrl: string }) {
   const { reload } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
-  const [screen, setScreen] = useState<Screen>("home"); // 表示中の画面（最初はホーム）
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general"); // 設定の中のタブ
+  const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
+  const place = currentOf(nav);
+  const screen = place.screen; // 表示中の画面
+  const settingsTab = place.tab; // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
   const [notice, setNotice] = useState<string | null>(null); // 全体の通知（取り込みの完了など）
   // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
@@ -153,26 +186,79 @@ function Shell({ baseUrl }: { baseUrl: string }) {
 
   const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
   const scrollPos = useRef<Partial<Record<string, number>>>({}); // 画面ごとのスクロール位置
-  const scrollKey = screen === "settings" ? `settings:${settingsTab}` : screen;
+  // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
+  const scrollKey = screen === "settings" ? `settings:${settingsTab}` : [screen, place.album, place.artist, place.genre].join("|");
+  const scrollKeyRef = useRef(scrollKey);
+  scrollKeyRef.current = scrollKey;
 
   // 画面が変わったら、その画面で前に見ていた位置に戻す（初めての画面は一番上）
   useLayoutEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = scrollPos.current[scrollKey] ?? 0;
   }, [scrollKey]);
 
-  // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）
+  // 今のページのスクロール位置を覚えておく（戻ったときに同じ位置から見られるように）
+  const rememberScroll = useCallback(() => {
+    if (contentRef.current) scrollPos.current[scrollKeyRef.current] = contentRef.current.scrollTop;
+  }, []);
+
+  // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）。詳細（開いているアルバムなど）は閉じた状態で移る
   function go(next: Screen, tab?: SettingsTab) {
-    // 今の画面のスクロール位置を覚えておく（戻ったときに同じ位置から見られるように）
-    if (contentRef.current) scrollPos.current[scrollKey] = contentRef.current.scrollTop;
-    setScreen(next);
-    if (tab) setSettingsTab(tab);
+    rememberScroll();
+    setNav((h) => pushPage(h, { screen: next, tab: tab ?? currentOf(h).tab, album: null, artist: null, genre: null }, samePlace));
     setDrawerOpen(false);
     setNowOpen(false); // 画面を選んだら、再生画面は閉じて、その画面を見せる
     // ふつうに画面を移るときは、前の「曲の場所を見せる」合図を消す（ライブラリに戻るたびに飛ばないように）
     setReveal(null);
   }
-  // ライブラリの中から一覧を移る（プレイリストを消したときなど。スクロールの記録や合図はそのまま）
-  const onView = useCallback((v: View) => setScreen(v), []);
+  // ライブラリの中から一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど。合図はそのまま）
+  const onView = useCallback(
+    (v: View, options?: ViewOptions) => {
+      rememberScroll();
+      setNav((h) => {
+        const next: Place = { screen: v, tab: currentOf(h).tab, album: null, artist: null, genre: null, ...options?.detail };
+        return options?.replace ? replacePage(h, next) : pushPage(h, next, samePlace);
+      });
+    },
+    [rememberScroll],
+  );
+
+  // 戻る・進む（ボタン・キー・マウスのボタンから）
+  const navigate = useCallback(
+    (dir: "back" | "forward") => {
+      rememberScroll();
+      setNav((h) => (dir === "back" ? goBack(h) : goForward(h)));
+      setDrawerOpen(false);
+      setNowOpen(false);
+      setReveal(null);
+    },
+    [rememberScroll],
+  );
+  const backEnabled = canGoBack(nav);
+  const forwardEnabled = canGoForward(nav);
+
+  // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = historyActionOf(e);
+      if (!action) return;
+      // 入力欄の中の Alt＋← → は、文字の移動に使う。小さな窓が開いているあいだは、裏のページを動かさない
+      if (e.altKey && e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+      if (document.querySelector("[aria-modal='true']")) return;
+      e.preventDefault();
+      navigate(action);
+    };
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      navigate(e.button === 3 ? "back" : "forward");
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mouseup", onMouse);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouse);
+    };
+  }, [navigate]);
 
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
@@ -261,6 +347,15 @@ function Shell({ baseUrl }: { baseUrl: string }) {
             <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
+            {/* 戻る・進む（Web ブラウザや Apple Music と同じ、上のバーの左端） */}
+            <div className="nav-hist">
+              <button type="button" disabled={!backEnabled} onClick={() => navigate("back")} aria-label="前のページへ戻る" title={`前のページへ戻る（${IS_MAC ? "⌘[" : "Alt＋←"}）`}>
+                <BackIcon />
+              </button>
+              <button type="button" disabled={!forwardEnabled} onClick={() => navigate("forward")} aria-label="次のページへ進む" title={`次のページへ進む（${IS_MAC ? "⌘]" : "Alt＋→"}）`}>
+                <BackIcon className="flip" />
+              </button>
+            </div>
             <h1>{titleOf(screen)}</h1>
             <span className="grow" />
             {/* 検索欄の置き場所（ライブラリが自分の検索欄をここに描く） */}
@@ -292,6 +387,7 @@ function Shell({ baseUrl }: { baseUrl: string }) {
                 active={screen !== "settings"}
                 baseUrl={baseUrl}
                 view={screen === "settings" ? "songs" : screen}
+                detail={place}
                 onView={onView}
                 searchSlot={searchSlot}
                 reveal={reveal}
@@ -318,7 +414,12 @@ function Shell({ baseUrl }: { baseUrl: string }) {
             nowOpen={nowOpen}
             onToggleNow={() => setNowOpen((v) => !v)}
             onReveal={(id) => {
-              go(screen === "settings" ? "songs" : screen);
+              // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
+              if (screen === "settings") go("songs");
+              else {
+                setNowOpen(false);
+                setDrawerOpen(false);
+              }
               setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
             }}
           />
