@@ -13,7 +13,7 @@ import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
-import { BackIcon } from "./icons";
+import { BackIcon, NoteIcon } from "./icons";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -75,6 +75,7 @@ function loadThemePref(): ThemePref {
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+const THEME_FADE_MS = 220;
 
 // 接続先を読み、ライブラリの共通の状態（LibraryProvider）で包む
 function App() {
@@ -155,9 +156,36 @@ function Shell({ baseUrl }: { baseUrl: string }) {
     .filter(Boolean)
     .join(" ");
 
-  // テーマをルート要素に反映（index.css の [data-theme] が効く）
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+  // 初回は描画前に適用し、切り替え時だけフェードする
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previous = root.dataset.theme;
+    if (previous === theme) return;
+    if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.dataset.theme = theme;
+      return;
+    }
+
+    root.style.setProperty("--theme-fade-duration", `${THEME_FADE_MS}ms`);
+    if (typeof document.startViewTransition === "function") {
+      let cancelled = false;
+      const transition = document.startViewTransition(() => {
+        if (!cancelled) root.dataset.theme = theme;
+      });
+      return () => {
+        cancelled = true;
+        transition.skipTransition();
+      };
+    }
+
+    // 古い WebView では、背景色と文字色を CSS で補間する
+    root.classList.add("theme-fading");
+    root.dataset.theme = theme;
+    const timer = window.setTimeout(() => root.classList.remove("theme-fading"), THEME_FADE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      root.classList.remove("theme-fading");
+    };
   }, [theme]);
 
   // OS のライト／ダークが変わったら追いかける（「OS に合わせる」のとき）
@@ -293,52 +321,29 @@ function Shell({ baseUrl }: { baseUrl: string }) {
           importing={importing.active}
           notify={notify}
           brand={
-            <>
-              <div
-                className="brand"
-                onClick={() => {
-                  // レール時はブランドをクリックすると展開
-                  if (railVisual) {
-                    if (isMedium) setDrawerOpen(true);
-                    else setCollapsed(false);
-                  }
-                }}
-              >
-                <span className="mark">
-                  {/* アプリの印（音符）。レールでホバーすると展開アイコンに変化 */}
-                  <svg className="mark-note" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M9 17.5V6l10-2v11.5" />
-                    <circle cx="6.5" cy="17.5" r="2.5" />
-                    <circle cx="16.5" cy="15.5" r="2.5" />
-                  </svg>
-                  <span className="mark-hint" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M7 6l6 6-6 6M13 6l6 6-6 6" />
-                    </svg>
-                  </span>
-                </span>
-                <span className="wordmark">
-                  {/* アプリ名のロゴ（.g は色付けする部分） */}
-                  <span className="g">Mujic</span>@ GR
-                </span>
-                {!isMobile && (
-                  <button
-                    className="collapse"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (isMedium) setDrawerOpen((v) => !v);
-                      else setCollapsed((v) => !v);
-                    }}
-                    aria-label="サイドバーを開閉"
-                    title="サイドバーを開閉"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14 6l-6 6 6 6" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-            </>
+            <div className="brand">
+              {!railVisual && (
+                <>
+                  <span className="mark"><NoteIcon className="mark-note" /></span>
+                  <span className="wordmark">Mujic@ GR</span>
+                </>
+              )}
+              {!isMobile && (
+                <button
+                  type="button"
+                  className="collapse"
+                  aria-expanded={!railVisual}
+                  aria-label={railVisual ? "サイドバーを展開" : "サイドバーを閉じる"}
+                  title={railVisual ? "サイドバーを展開" : "サイドバーを閉じる"}
+                  onClick={() => {
+                    if (isMedium) setDrawerOpen((v) => !v);
+                    else setCollapsed((v) => !v);
+                  }}
+                >
+                  {railVisual ? <NoteIcon className="mark-note" /> : <BackIcon />}
+                </button>
+              )}
+            </div>
           }
         />
 

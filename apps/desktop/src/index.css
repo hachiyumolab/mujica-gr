@@ -185,6 +185,27 @@
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
+/* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--theme-fade-duration);
+  animation-timing-function: ease-in-out;
+  pointer-events: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-fading :is(body, body *) {
+    transition: background-color var(--theme-fade-duration) ease-in-out,
+      color var(--theme-fade-duration) ease-in-out,
+      border-color var(--theme-fade-duration) ease-in-out,
+      box-shadow var(--theme-fade-duration) ease-in-out;
+  }
+}
+
 /* --- 基本リセットとベース --- */
 * {
   box-sizing: border-box;

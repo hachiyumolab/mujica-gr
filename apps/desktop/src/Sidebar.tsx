@@ -35,6 +35,8 @@ type Props = {
 };
 
 export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, serverDown, importing, notify, brand }: Props) {
+  const serverLabel = hasServer ? "サーバー" : "デモ";
+  const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
   const { mode, setMode, playlists, createPlaylist, addToPlaylist } = useLibrary();
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
@@ -151,11 +153,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
       {brand}
 
       {/* 参照先の切り替え（プレイリストも参照先ごとに別物） */}
-      <div className="side-mode seg" role="tablist" aria-label="参照先">
-        <button type="button" role="tab" aria-selected={mode === "server"} className={mode === "server" ? "on" : ""} onClick={() => setMode("server")}>
-          {hasServer ? "サーバー" : "デモ"}
+      <div className="side-mode" role="group" aria-label="参照先">
+        <button type="button" aria-pressed={mode === "server"} className={mode === "server" ? "on" : ""} onClick={() => setMode("server")}>
+          {serverLabel}
         </button>
-        <button type="button" role="tab" aria-selected={mode === "device"} className={mode === "device" ? "on" : ""} onClick={() => setMode("device")}>
+        <button type="button" aria-pressed={mode === "device"} className={mode === "device" ? "on" : ""} onClick={() => setMode("device")}>
           この端末
         </button>
       </div>
@@ -166,6 +168,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
           type="button"
           className={screen === "home" ? "nav active" : "nav"}
           data-label="ホーム"
+          aria-label="ホーム"
           aria-current={screen === "home" ? "page" : undefined}
           onClick={() => onView("home")}
         >
@@ -180,6 +183,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
             key={item.view}
             className={screen === item.view ? "nav active" : "nav"}
             data-label={item.label}
+            aria-label={item.label}
             aria-current={screen === item.view ? "page" : undefined}
             onClick={() => onView(item.view)}
           >
@@ -232,7 +236,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
               </button>
             );
           })}
-          {creating ? (
+          {creating && (
             <form
               className="side-new"
               onSubmit={(e) => {
@@ -259,17 +263,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
                 }}
               />
             </form>
-          ) : (
-            playlists.length === 0 && (
-              <button type="button" className="side-empty" onClick={() => setCreating(true)}>
-                ＋ プレイリストを作る
-              </button>
-            )
           )}
           {dragging && (
             <div className="side-newdrop" aria-hidden="true">
               <PlusIcon className="ic" />
-              <span className="lbl">ここに落として、新しいプレイリストを作る</span>
+              <span className="lbl">ここに落として新規作成</span>
             </div>
           )}
         </div>
@@ -282,6 +280,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
             type="button"
             className="imp-pill"
             data-label={`取り込み中 ${done} / ${all} 件`}
+            aria-label={`取り込み中 ${done} / ${all} 件`}
             aria-expanded={popOpen}
             onClick={() => setPopOpen((v) => !v)}
           >
@@ -326,7 +325,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
       <button
         type="button"
         className={screen === "settings" ? "nav nav-settings active" : "nav nav-settings"}
-        data-label={serverDown ? "設定（サーバーにつながりません）" : "設定"}
+        data-label={settingsLabel}
+        aria-label={settingsLabel}
         aria-current={screen === "settings" ? "page" : undefined}
         onClick={onSettings}
       >
