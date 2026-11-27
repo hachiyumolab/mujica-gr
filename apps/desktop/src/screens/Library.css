@@ -308,24 +308,7 @@
   text-align: center;
 }
 
-/* # の列：ホバーすると番号の代わりに再生の印を出す（押すと再生。行のダブルクリックでも再生できる） */
-.lib-table:not(.has-art) tbody .c-num {
-  cursor: pointer;
-}
-.lib-table .row-play {
-  display: none;
-  width: 14px;
-  height: 14px;
-  color: var(--text);
-  vertical-align: middle;
-}
-.lib-table tbody tr:hover .row-play {
-  display: inline-block;
-}
-.lib-table:not(.has-art) tbody tr:hover .num,
-.lib-table:not(.has-art) tbody tr:hover .lib-eq {
-  display: none;
-}
+/* 再生中の曲の、番号の代わりに出る動くバー */
 .lib-eq {
   width: 16px;
   height: 16px;

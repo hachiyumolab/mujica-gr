@@ -53,7 +53,7 @@
   /* --- タイポグラフィ --- */
   --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text-2xs: 11px; /* 表の行番号など、補助の数字 */
+  --text-2xs: 10px; /* 表の行番号など、補助の数字（これより小さいと、Windows の通常の画面で読みにくい） */
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;

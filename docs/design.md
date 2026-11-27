@@ -95,7 +95,7 @@ UIの見た目のルール集。色・文字・余白などを**トークン（�
 | 標準フォント | `--font-sans` | `system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif` |
 | 数字・コード | `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` |
 
-**サイズ段階**：`--text-2xs 11`（表の行番号など補助の数字） / `--text-xs 12` / `--text-sm 13` / `--text-base 14` / `--text-md 15` / `--text-lg 18` / `--text-xl 22` / `--text-2xl 28`（px）。
+**サイズ段階**：`--text-2xs 10`（表の行番号など補助の数字） / `--text-xs 12` / `--text-sm 13` / `--text-base 14` / `--text-md 15` / `--text-lg 18` / `--text-xl 22` / `--text-2xl 28`（px）。
 **ウェイト**：本文 400、強調・見出し 600、数字の強調 500。
 **数字の桁揃え**：金額表示に `font-variant-numeric: tabular-nums;` を使う。
 

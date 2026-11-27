@@ -288,7 +288,6 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
   const showGrid = gridKind !== null;
   const gridCount = gridKind === "albums" ? albums.length : gridKind === "artists" ? artists.length : genres.length;
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
-  const rowArt = onServer && !!baseUrl && album === null;
 
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
   const artOf = useCallback(
@@ -1497,7 +1496,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
         </div>
       ) : (
         shown.length > 0 && (
-          <table className={rowArt ? "lib-table has-art" : "lib-table"}>
+          <table className="lib-table">
             <thead>
               <tr>
                 <th className="c-num">#</th>
@@ -1551,21 +1550,17 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                     }}
                     onContextMenu={(e) => openMenu(e, t.id)}
                   >
-                    {/* 番号の列：ジャケットが無い一覧（アルバムの中など）では、ホバーで番号が再生ボタンに変わる（Apple Music と同じ） */}
-                    <td className="c-num" onClick={rowArt ? undefined : (e) => playButton(e, t.id, i)}>
+                    <td className="c-num">
                       {playing ? <EqIcon playing={player.isPlaying} className="lib-eq" /> : <span className="num">{i + 1}</span>}
-                      {!rowArt && (playing && player.isPlaying ? <PauseIcon className="row-play" /> : <PlayIcon className="row-play" />)}
                     </td>
                     <td className="c-title">
                       <div className="title-cell">
-                        {/* 小さなジャケット（ジャケットを持てるサーバーの曲だけ。無い曲は空の枠で高さをそろえる） */}
-                        {rowArt && (
-                          <span className="row-art" onClick={(e) => playButton(e, t.id, i)}>
-                            {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
-                            {/* ホバーでジャケットの上に出る再生ボタン（Apple Music と同じ。再生中の曲なら一時停止） */}
-                            {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
-                          </span>
-                        )}
+                        {/* 小さなジャケット。無い曲・端末の曲は ♪ の枠で、高さと操作をそろえる。
+                            ホバーで ▶ が重なり、押すと再生（再生中の曲なら一時停止）。どの一覧でも同じ場所・同じ操作にする */}
+                        <span className="row-art" onClick={(e) => playButton(e, t.id, i)}>
+                          {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
+                          {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
+                        </span>
                         <div className="title-body">
                           <div className="title-line">
                             <span className="title-text">{t.title}</span>

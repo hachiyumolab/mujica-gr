@@ -56,7 +56,7 @@ function App() {
 function Shell({ baseUrl }: { baseUrl: string }) {
   const { reload } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
-  const [screen, setScreen] = useState<Screen>("songs"); // 表示中の画面
+  const [screen, setScreen] = useState<Screen>("albums"); // 表示中の画面（最初はアルバム。ホーム画面を作ったら、そちらにする）
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general"); // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
   const [notice, setNotice] = useState<string | null>(null); // 全体の通知（取り込みの完了など）
