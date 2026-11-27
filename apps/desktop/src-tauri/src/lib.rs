@@ -79,11 +79,15 @@ async fn local_list_playlists(app: tauri::AppHandle) -> Result<Vec<local::LocalP
 }
 
 #[tauri::command]
-async fn local_create_playlist(app: tauri::AppHandle, name: String) -> Result<local::LocalPlaylist, String> {
+async fn local_create_playlist(
+    app: tauri::AppHandle,
+    name: String,
+    track_ids: Option<Vec<String>>,
+) -> Result<local::LocalPlaylist, String> {
     let db = library_db(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let connection = local::open(&db)?;
-        local::create_playlist(&connection, &name)
+        local::create_playlist(&connection, &name, &track_ids.unwrap_or_default())
     })
     .await
     .map_err(|e| format!("プレイリストの作成が中断されました: {e}"))?

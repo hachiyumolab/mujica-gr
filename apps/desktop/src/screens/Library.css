@@ -108,10 +108,9 @@
   overflow: hidden;
   box-shadow: var(--shadow-md);
 }
-/* プレイリストはジャケットが無いので、ブランドのグラデで「自分のリスト」らしく見せる */
+/* ジャケットが無いプレイリストは、無彩色の面に音符を表示する */
 .lib-head-art.pl {
-  background: var(--brand-gradient);
-  color: var(--text-on-accent);
+  color: var(--text-muted);
 }
 .lib-head-art svg {
   width: 40px;
@@ -516,7 +515,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--text-on-accent);
+  color: var(--text-on-accent-button);
   box-shadow: var(--shadow-md);
   cursor: pointer;
   opacity: 0;
@@ -693,17 +692,12 @@
   align-items: center;
   text-align: center;
 }
-/* ジャケットが無いときの頭文字（ブランドのグラデの上に大きく） */
+/* ジャケットが無いときは明るい頭文字で見分ける */
 .lib-initial {
   font-size: 44px;
   font-weight: 700;
-  color: var(--text-on-accent);
+  color: var(--text-muted);
   line-height: 1;
-}
-.lib-album-cover:has(.lib-initial),
-.lib-head-art:has(.lib-initial),
-.lib-album-cover.genre {
-  background: var(--brand-gradient);
 }
 /* ジャンル：違うアルバムのジャケットを 2×2 に並べる */
 .lib-album-cover.mosaic {
@@ -717,8 +711,7 @@
   object-fit: cover;
 }
 .lib-head-art.genre {
-  background: var(--brand-gradient);
-  color: var(--text-on-accent);
+  color: var(--text-muted);
 }
 
 /* ボタンの中の小さな下向きの印（メニューが開くことを示す） */

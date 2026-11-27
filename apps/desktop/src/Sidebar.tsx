@@ -33,6 +33,7 @@ type Props = {
 };
 
 export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, brand }: Props) {
+  const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
   const { api, playlists, addToPlaylist, loading } = useLibrary();
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
@@ -87,17 +88,22 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
-    if (!e.dataTransfer.types.includes(TRACKS_MIME) || id === dragFrom || !playlists.find((p) => p.id === id)?.writable) return;
-    e.preventDefault();
-    e.stopPropagation(); // プレイリストの上では、「新しいプレイリストの場所」には反応させない
-    e.dataTransfer.dropEffect = "copy";
+    if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
+    e.stopPropagation(); // 無効な落とし先でも、新規作成の領域には伝えない。
     setDropNew(false);
+    if (loading || id === dragFrom || !playlists.find((p) => p.id === id)?.writable) {
+      e.dataTransfer.dropEffect = "none";
+      setDropOn(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
     if (dropOn !== id) setDropOn(id);
   }
 
   // 何も無いところ（プレイリストの欄のあいている場所）に運んでいるとき
   function dragOverNew(e: DragEvent) {
-    if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
+    if (loading || !e.dataTransfer.types.includes(TRACKS_MIME)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     setDropNew(true);
@@ -108,7 +114,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     e.preventDefault();
     setDropNew(false);
     setDragging(false);
-    const dragged = readTrackDrag(e);
+    const dragged = readTrackDrag(e.dataTransfer);
     if (!dragged || loading) return;
     const ids = appendTrackIds([], dragged.ids) ?? []; // 同じ曲が重なっていたら 1 つにする
     if (ids.length === 0) return;
@@ -117,7 +123,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       const filled = await api.createPlaylist(name, ids);
       notify(`プレイリスト「${filled.name}」を作って、${ids.length} 曲を入れました`);
     } catch (err) {
-      notify(`プレイリストを作れませんでした：${String(err)}`);
+      notify(`ドロップした曲を保存できませんでした：${String(err)}`);
     }
   }
 
@@ -126,15 +132,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     e.stopPropagation(); // 新しいプレイリストを作る側の落とし先には届けない
     setDropOn(null);
     if (id === dragFrom || loading) return;
-    let ids: string[] = [];
+    const dragged = readTrackDrag(e.dataTransfer);
+    if (!dragged) return;
     try {
-      ids = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
-    } catch {
-      return;
-    }
-    if (!Array.isArray(ids) || ids.length === 0) return;
-    try {
-      notify(await addToPlaylist(id, ids));
+      notify(await addToPlaylist(id, dragged.ids));
     } catch (err) {
       notify(`追加できませんでした：${String(err)}`);
     }
@@ -154,6 +155,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           type="button"
           className={screen === "home" ? "nav active" : "nav"}
           data-label="ホーム"
+          aria-label="ホーム"
           aria-current={screen === "home" ? "page" : undefined}
           onClick={() => onView("home")}
         >
@@ -168,6 +170,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             key={item.view}
             className={screen === item.view ? "nav active" : "nav"}
             data-label={item.label}
+            aria-label={item.label}
             aria-current={screen === item.view ? "page" : undefined}
             onClick={() => onView(item.view)}
           >
@@ -223,7 +226,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               </button>
             );
           })}
-          {creating ? (
+          {creating && (
             <form
               className="side-new"
               onSubmit={(e) => {
@@ -250,17 +253,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 }}
               />
             </form>
-          ) : (
-            playlists.length === 0 && (
-              <button type="button" className="side-empty" disabled={loading} onClick={() => setCreating(true)}>
-                ＋ プレイリストを作る
-              </button>
-            )
           )}
           {dragging && (
             <div className="side-newdrop" aria-hidden="true">
               <PlusIcon className="ic" />
-              <span className="lbl">ここに落として、新しいプレイリストを作る</span>
+              <span className="lbl">ここに落として新規作成</span>
             </div>
           )}
         </div>
@@ -273,6 +270,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             type="button"
             className="imp-pill"
             data-label={`取り込み中 ${done} / ${all} 件`}
+            aria-label={`取り込み中 ${done} / ${all} 件`}
             aria-expanded={popOpen}
             onClick={() => setPopOpen((v) => !v)}
           >
@@ -317,7 +315,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       <button
         type="button"
         className={screen === "settings" ? "nav nav-settings active" : "nav nav-settings"}
-        data-label={serverDown ? "設定（サーバーにつながりません）" : "設定"}
+        data-label={settingsLabel}
+        aria-label={settingsLabel}
         aria-current={screen === "settings" ? "page" : undefined}
         onClick={onSettings}
       >

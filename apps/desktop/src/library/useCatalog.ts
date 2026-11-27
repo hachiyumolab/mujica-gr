@@ -165,22 +165,12 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         const converted = await targetIds(scope, ids);
         try {
           if (scope === "device") {
-            const created = await createLocalPlaylist(name);
-            if (converted.length) {
-              try { await setLocalPlaylistTracks(created.id, converted); }
-              catch (error) { await deleteLocalPlaylist(created.id).catch(() => {}); throw error; }
-            }
-            return catalog.display({ ...created, track_ids: converted }, scope, `device:${created.id}`);
+            const created = await createLocalPlaylist(name, converted);
+            return catalog.display(created, scope, `device:${created.id}`);
           }
           if (!remoteApi) throw new Error("サーバーが見つかりません");
-          const created = await remoteApi.createPlaylist(name);
-          try {
-            const filled = converted.length ? await remoteApi.setPlaylistTracks(created.id, converted) : created;
-            return catalog.display(filled, scope);
-          } catch (error) {
-            await remoteApi.deletePlaylist(created.id).catch(() => {});
-            throw error;
-          }
+          const created = await remoteApi.createPlaylist(name, converted);
+          return catalog.display(created, scope);
         } finally {
           reload();
         }

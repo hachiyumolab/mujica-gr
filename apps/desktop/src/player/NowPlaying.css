@@ -16,19 +16,15 @@
   }
 }
 
-/* 背景：ジャケットを大きくぼかし、上に背景色を重ねて文字を読みやすくする */
+/* 背景：ジャケットを無彩色にして薄くぼかし、上に背景色を重ねて文字を読みやすくする */
 .now-bg {
   position: absolute;
   inset: -60px;
   background-image: var(--now-art);
   background-size: cover;
   background-position: center;
-  filter: blur(60px) saturate(1.3);
-  opacity: 0.55;
-}
-.now-bg.plain {
-  background-image: var(--brand-gradient);
-  opacity: 0.25;
+  filter: grayscale(1) blur(60px);
+  opacity: 0.14;
 }
 .now::after {
   content: "";
