@@ -1199,7 +1199,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art pl"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
+            onDragStart={(e) => startTrackDrag(e, shownIds)}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             <NoteIcon />
@@ -1280,7 +1280,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
+            onDragStart={(e) => startTrackDrag(e, shownIds)}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             {album.coverTrackId && artOf(album.coverTrackId, true) ? (
@@ -1326,7 +1326,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art round"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds, artistKey ?? "")}
+            onDragStart={(e) => startTrackDrag(e, shownIds)}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             {(() => {
@@ -1360,7 +1360,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             className="lib-head-art genre"
             aria-hidden="true"
             draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || NO_GENRE)}
+            onDragStart={(e) => startTrackDrag(e, shownIds)}
             title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
           >
             <NoteIcon />
@@ -1460,7 +1460,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id), a.name)}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id))}
                 >
                   <button
                     type="button"
@@ -1502,7 +1502,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || NO_GENRE)}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id))}
                 >
                   <button
                     type="button"
@@ -1543,7 +1543,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id), a.title)}
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id))}
                 >
                   <button
                     type="button"
@@ -1619,7 +1619,6 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                       const ids = selected.has(t.id) ? selectedIds : [t.id];
                       setDragIds(ids);
                       e.dataTransfer.effectAllowed = "copyMove";
-                      e.dataTransfer.setData("text/plain", ids.length === 1 ? t.title : `${ids.length} 曲`);
                       // サイドバーのプレイリストに落とすと追加できるよう、曲の ID も運ぶ
                       e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));
                     }}

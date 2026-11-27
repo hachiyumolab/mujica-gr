@@ -157,7 +157,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
               draggable={p.track_ids.length > 0}
               onDragStart={(e) => {
                 setDragFrom(p.id);
-                startTrackDrag(e, p.track_ids, p.name);
+                startTrackDrag(e, p.track_ids);
               }}
               onDragEnd={() => setDragFrom(null)}
               onDragEnter={(e) => dragOver(e, p.id)}
