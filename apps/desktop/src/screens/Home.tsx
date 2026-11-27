@@ -6,6 +6,7 @@
 import { useMemo } from "react";
 import "./Home.css";
 import { NoteIcon, PlayIcon } from "../icons";
+import { startTrackDrag } from "../library/LibraryContext";
 import type { Album, Track } from "./libraryData";
 import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
 
@@ -70,7 +71,14 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
         )}
         {today && (
           <article className="home-card">
-            <button type="button" className="home-card-art" onClick={() => onOpenAlbum(today.key)} aria-label={`「${today.title}」を開く`}>
+            <button
+              type="button"
+              className="home-card-art"
+              draggable
+              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id), today.title)}
+              onClick={() => onOpenAlbum(today.key)}
+              aria-label={`「${today.title}」を開く`}
+            >
               {cover(today)}
             </button>
             <div className="home-card-body">
@@ -93,8 +101,8 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
         )}
       </section>
 
-      <AlbumRow title="最近追加したアルバム" albums={newest} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
-      <AlbumRow title="最近聴いたアルバム" albums={recent} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+      <AlbumRow title="最近追加したアルバム" albums={newest} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+      <AlbumRow title="最近聴いたアルバム" albums={recent} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
     </div>
   );
 }
@@ -103,12 +111,14 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
 function AlbumRow({
   title,
   albums,
+  tracks,
   cover,
   onOpen,
   onPlay,
 }: {
   title: string;
   albums: Album[];
+  tracks: Track[]; // 全曲（タイルをドラッグしたときに、そのアルバムの曲を集める）
   cover: (album: Album) => React.ReactNode;
   onOpen: (key: string) => void;
   onPlay: (key: string) => void;
@@ -120,7 +130,11 @@ function AlbumRow({
       <div className="home-row">
         {albums.map((a) => (
           <div key={a.key} className="lib-album">
-            <div className="lib-album-art">
+            <div
+              className="lib-album-art"
+              draggable
+              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
+            >
               <button type="button" className="lib-album-cover" aria-label={`「${a.title}」を開く`} onClick={() => onOpen(a.key)}>
                 {cover(a)}
               </button>

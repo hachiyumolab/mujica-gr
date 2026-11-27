@@ -1,7 +1,7 @@
 // ライブラリの共通の状態（参照先・プレイリスト）。
 // サイドバー（プレイリストの一覧・作成・曲のドロップ）とライブラリ画面の両方が使うので、App の外側に置く。
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { DragEvent, ReactNode } from "react";
 import type { Playlist } from "../qiDrive/client";
 import { demoApi, localApi, serverApi, type LibraryApi } from "../screens/libraryApi";
 import { appendTrackIds } from "../screens/libraryData";
@@ -14,6 +14,14 @@ export type View = "home" | "songs" | "albums" | "artists" | "genres" | `pl:${st
 
 // ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
 export const TRACKS_MIME = "application/x-mujica-tracks";
+
+// つかんだもの（アルバム・アーティスト・プレイリストのジャケットなど）の曲をまとめて運ぶ。
+// ids は曲の ID の並び、label はドラッグ中に添える名前。サイドバーのプレイリストに落とすと、その曲がすべて追加される
+export function startTrackDrag(e: DragEvent, ids: string[], label: string): void {
+  e.dataTransfer.effectAllowed = "copy";
+  e.dataTransfer.setData("text/plain", label);
+  e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));
+}
 
 type Library = {
   mode: Mode;

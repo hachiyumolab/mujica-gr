@@ -23,7 +23,7 @@ import { albumKeyOf, planSync, unsentTrackIds, uploadFolders } from "./syncPlan"
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
 import { isConnectionError } from "../qiDrive/errors";
-import { useLibrary, TRACKS_MIME, type View } from "../library/LibraryContext";
+import { useLibrary, startTrackDrag, TRACKS_MIME, type View } from "../library/LibraryContext";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import {
@@ -1195,7 +1195,13 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
       {/* ===== 見出し：プレイリストやアルバムを開いているとき ===== */}
       {playlist && (
         <header className="lib-head">
-          <div className="lib-head-art pl" aria-hidden="true">
+          <div
+            className="lib-head-art pl"
+            aria-hidden="true"
+            draggable={shownIds.length > 0}
+            onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
+            title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
+          >
             <NoteIcon />
           </div>
           <div className="lib-head-info">
@@ -1270,7 +1276,13 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
           <button type="button" className="lib-back" onClick={() => setAlbumKey(null)} aria-label="アルバムの一覧に戻る" title="アルバムの一覧に戻る">
             <BackIcon />
           </button>
-          <div className="lib-head-art" aria-hidden="true">
+          <div
+            className="lib-head-art"
+            aria-hidden="true"
+            draggable={shownIds.length > 0}
+            onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
+            title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
+          >
             {album.coverTrackId && artOf(album.coverTrackId, true) ? (
               <img src={artOf(album.coverTrackId, true) ?? ""} alt="" />
             ) : (
@@ -1310,7 +1322,13 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
           <button type="button" className="lib-back" onClick={() => setArtistKey(null)} aria-label="アーティストの一覧に戻る" title="アーティストの一覧に戻る">
             <BackIcon />
           </button>
-          <div className="lib-head-art round" aria-hidden="true">
+          <div
+            className="lib-head-art round"
+            aria-hidden="true"
+            draggable={shownIds.length > 0}
+            onDragStart={(e) => startTrackDrag(e, shownIds, artistKey ?? "")}
+            title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
+          >
             {(() => {
               const cover = shown.find((t) => t.hasCover);
               const art = cover ? artOf(cover.id, true) : null;
@@ -1338,7 +1356,13 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
           <button type="button" className="lib-back" onClick={() => setGenreKey(null)} aria-label="ジャンルの一覧に戻る" title="ジャンルの一覧に戻る">
             <BackIcon />
           </button>
-          <div className="lib-head-art genre" aria-hidden="true">
+          <div
+            className="lib-head-art genre"
+            aria-hidden="true"
+            draggable={shownIds.length > 0}
+            onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || NO_GENRE)}
+            title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
+          >
             <NoteIcon />
           </div>
           <div className="lib-head-info">
@@ -1433,7 +1457,11 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             return (
               <div key={a.name} className="lib-album">
-                <div className="lib-album-art">
+                <div
+                  className="lib-album-art"
+                  draggable
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id), a.name)}
+                >
                   <button
                     type="button"
                     className="lib-album-cover round"
@@ -1471,7 +1499,11 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
             return (
               <div key={g.genre} className="lib-album">
-                <div className="lib-album-art">
+                <div
+                  className="lib-album-art"
+                  draggable
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || NO_GENRE)}
+                >
                   <button
                     type="button"
                     className={arts.length >= 4 ? "lib-album-cover mosaic" : "lib-album-cover genre"}
@@ -1508,7 +1540,11 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
             return (
               <div key={a.key} className="lib-album">
                 {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
-                <div className="lib-album-art">
+                <div
+                  className="lib-album-art"
+                  draggable
+                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id), a.title)}
+                >
                   <button
                     type="button"
                     className="lib-album-cover"

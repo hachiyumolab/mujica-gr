@@ -2,12 +2,12 @@
 //   上：参照先（サーバー／この端末）
 //   ホーム：開いてすぐ聴き始められる入口
 //   ライブラリ：曲・アルバム・アーティスト・ジャンル
-//   プレイリスト：一覧と「＋」（曲をドラッグして落とすと追加できる）
+//   プレイリスト：一覧と「＋」（曲・アルバム・アーティストのジャケット・ほかのプレイリストをドラッグして落とすと追加できる）
 //   下：取り込み中の進み具合（あるときだけ）と設定
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
 import { useState } from "react";
 import type { DragEvent, ReactNode } from "react";
-import { useLibrary, TRACKS_MIME, type View } from "./library/LibraryContext";
+import { useLibrary, startTrackDrag, TRACKS_MIME, type View } from "./library/LibraryContext";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { playlistNameError } from "./screens/libraryData";
@@ -40,6 +40,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null); // 曲を落とそうとしているプレイリスト
+  const [dragFrom, setDragFrom] = useState<string | null>(null); // いまつかんでいるプレイリスト（自分自身には落とせない）
   const [popOpen, setPopOpen] = useState(false); // 取り込みの進み具合の小さな窓
 
   // 新しいプレイリストを作って、そのプレイリストを開く
@@ -66,7 +67,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
-    if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
+    if (!e.dataTransfer.types.includes(TRACKS_MIME) || id === dragFrom) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     if (dropOn !== id) setDropOn(id);
@@ -75,6 +76,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   async function drop(e: DragEvent, id: string) {
     e.preventDefault();
     setDropOn(null);
+    if (id === dragFrom) return;
     let ids: string[] = [];
     try {
       ids = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
@@ -151,6 +153,13 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
               data-label={p.name}
               aria-current={screen === view ? "page" : undefined}
               onClick={() => onView(view)}
+              // プレイリストをつかんで別のプレイリストに落とすと、その曲をすべて追加する
+              draggable={p.track_ids.length > 0}
+              onDragStart={(e) => {
+                setDragFrom(p.id);
+                startTrackDrag(e, p.track_ids, p.name);
+              }}
+              onDragEnd={() => setDragFrom(null)}
               onDragEnter={(e) => dragOver(e, p.id)}
               onDragOver={(e) => dragOver(e, p.id)}
               onDragLeave={() => setDropOn((cur) => (cur === p.id ? null : cur))}
