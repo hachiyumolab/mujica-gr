@@ -286,12 +286,18 @@
   text-align: center;
   padding: 0;
   font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs); /* 行番号は補助の情報なので、ほかの列より一段小さく、薄く */
   color: var(--text-faint);
 }
 .lib-table .c-time {
   width: 72px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* 曲名の列は幅を決めず、残りをすべて使う（ジャケットのぶんもあるので、いちばん広くとる） */
+.lib-table .c-artist,
+.lib-table .c-album {
+  width: 20%;
 }
 .lib-table .c-genre {
   width: 14%;
@@ -302,7 +308,10 @@
   text-align: center;
 }
 
-/* # の列：ホバーすると番号の代わりに再生の印を出す（クリックで再生できることが分かるように） */
+/* # の列：ホバーすると番号の代わりに再生の印を出す（押すと再生。行のダブルクリックでも再生できる） */
+.lib-table:not(.has-art) tbody .c-num {
+  cursor: pointer;
+}
 .lib-table .row-play {
   display: none;
   width: 14px;
@@ -313,8 +322,8 @@
 .lib-table tbody tr:hover .row-play {
   display: inline-block;
 }
-.lib-table tbody tr:hover .num,
-.lib-table tbody tr:hover .lib-eq {
+.lib-table:not(.has-art) tbody tr:hover .num,
+.lib-table:not(.has-art) tbody tr:hover .lib-eq {
   display: none;
 }
 .lib-eq {
@@ -338,6 +347,8 @@
   min-width: 0;
 }
 .row-art {
+  position: relative;
+  cursor: pointer;
   width: 32px;
   height: 32px;
   flex: none;
@@ -357,6 +368,21 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* ホバーでジャケットを暗くして、上に再生（再生中なら一時停止）の印を重ねる */
+.row-art .art-play {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  display: none;
+  background: var(--scrim);
+  color: var(--text-on-accent);
+}
+.lib-table tbody tr:hover .row-art .art-play {
+  display: block;
 }
 .title-line {
   display: flex;

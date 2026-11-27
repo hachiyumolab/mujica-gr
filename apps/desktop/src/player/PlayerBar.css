@@ -89,8 +89,19 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
+/* エラー文は長いので、「…」で省略せず、横にスクロールして全部読めるようにする（トラックパッドの横スワイプ・Shift＋ホイール） */
 .pl-error {
   color: var(--danger);
+  text-overflow: clip;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pl-error::-webkit-scrollbar {
+  height: 4px;
+}
+.pl-error::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-pill);
 }
 .player.idle .pl-title {
   color: var(--text-muted);

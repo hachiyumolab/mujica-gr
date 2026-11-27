@@ -62,6 +62,7 @@ import {
   EqIcon,
   MoreIcon,
   NoteIcon,
+  PauseIcon,
   PlayIcon,
   PlusIcon,
   SearchIcon,
@@ -418,6 +419,21 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
     return () => window.removeEventListener("keydown", onKey);
   }, [active, selected.size]);
 
+  // ⌘A（Windows は Ctrl+A）で、表の曲をすべて選ぶ（Web ページの「画面の文字を全部選ぶ」ではなく、音楽アプリの全選択）
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.key === "a" || e.key === "A") || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select") || el?.isContentEditable) return; // 入力欄では、文字の全選択のまま
+      if (document.querySelector("[aria-modal='true']")) return;
+      e.preventDefault();
+      if (!showGrid) setSelected(new Set(shownIds));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, showGrid, shownIds]);
+
   // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
   useEffect(() => {
     if (!active) return;
@@ -510,8 +526,9 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
     setPicker(null);
   }
 
-  // 行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまでを選ぶ、何も押していなければ再生する
-  function clickRow(e: MouseEvent, id: string, i: number) {
+  // 行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまでを選ぶ、何も押していなければその 1 曲だけを選ぶ。
+  // 再生はダブルクリック（か Enter、行頭の再生ボタン）。曲の一覧の定番の操作（Apple Music・Spotify・foobar2000 など）に合わせている
+  function clickRow(e: MouseEvent, id: string) {
     if (e.metaKey || e.ctrlKey) {
       setSelected((cur) => {
         const next = new Set(cur);
@@ -526,9 +543,17 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
       setSelected(new Set(rangeIds(shownIds, anchorRef.current ?? id, id)));
       return;
     }
-    if (selected.size > 0) clearSelection();
+    setSelected(new Set([id]));
+    setPicker(null);
     anchorRef.current = id;
-    playFrom(shown, i);
+  }
+
+  // 行頭の再生ボタン：再生中の曲なら一時停止／再開、そうでなければその曲から流す
+  function playButton(e: MouseEvent, id: string, i: number) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return; // 修飾キー付きは、行の選択として扱う（行のクリックへ渡す）
+    e.stopPropagation();
+    if (player.current?.id === id) player.toggle();
+    else playFrom(shown, i);
   }
 
   // 複数の曲を、プレイリストの末尾に足す（入っている曲は飛ばす）
@@ -1472,7 +1497,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
         </div>
       ) : (
         shown.length > 0 && (
-          <table className="lib-table">
+          <table className={rowArt ? "lib-table has-art" : "lib-table"}>
             <thead>
               <tr>
                 <th className="c-num">#</th>
@@ -1517,22 +1542,28 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
                     onDragOver={(e) => dragOverRow(e, t.id)}
                     onDrop={dropOnRow}
                     onDragEnd={endDrag}
-                    onClick={(e) => clickRow(e, t.id, i)}
+                    onClick={(e) => clickRow(e, t.id)}
+                    onDoubleClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") playFrom(shown, i);
                     }}
                     onContextMenu={(e) => openMenu(e, t.id)}
                   >
-                    <td className="c-num">
+                    {/* 番号の列：ジャケットが無い一覧（アルバムの中など）では、ホバーで番号が再生ボタンに変わる（Apple Music と同じ） */}
+                    <td className="c-num" onClick={rowArt ? undefined : (e) => playButton(e, t.id, i)}>
                       {playing ? <EqIcon playing={player.isPlaying} className="lib-eq" /> : <span className="num">{i + 1}</span>}
-                      <PlayIcon className="row-play" />
+                      {!rowArt && (playing && player.isPlaying ? <PauseIcon className="row-play" /> : <PlayIcon className="row-play" />)}
                     </td>
                     <td className="c-title">
                       <div className="title-cell">
                         {/* 小さなジャケット（ジャケットを持てるサーバーの曲だけ。無い曲は空の枠で高さをそろえる） */}
                         {rowArt && (
-                          <span className="row-art" aria-hidden="true">
+                          <span className="row-art" onClick={(e) => playButton(e, t.id, i)}>
                             {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
+                            {/* ホバーでジャケットの上に出る再生ボタン（Apple Music と同じ。再生中の曲なら一時停止） */}
+                            {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
                           </span>
                         )}
                         <div className="title-body">
@@ -1629,8 +1660,9 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
         </div>
       )}
 
-      {/* 選んだ曲をまとめて操作する帯（一覧の下端に、スクロールしても見えるように置く） */}
-      {selectedIds.length > 0 && !showGrid && (
+      {/* 選んだ曲をまとめて操作する帯（一覧の下端に、スクロールしても見えるように置く）。
+          1 曲を選んだだけ（クリックしただけ）のときは出さない。1 曲の操作は行の「…」メニューでできる */}
+      {selectedIds.length > 1 && !showGrid && (
         <div className="selbar" role="toolbar" aria-label="選んだ曲の操作">
           <span className="selbar-count">{selectedIds.length} 曲を選択中</span>
           {playlists.some((p) => p.id !== playlist?.id) && (

@@ -53,6 +53,7 @@
   /* --- タイポグラフィ --- */
   --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 11px; /* 表の行番号など、補助の数字 */
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -202,6 +203,28 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* アプリの画面の文字は選べないようにする（行の Shift＋クリックなどで、文字が選択色に塗られないように）。
+     macOS の WebView（Safari と同じ WebKit）は -webkit- の付いた書き方しか効かないので、両方書く。 */
+  -webkit-user-select: none;
+  user-select: none;
+  /* 端までスクロールしたときの、ページ全体のゴムのような伸び縮みと、右クリック長押しの既定メニューも止める */
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+
+/* 入力欄と、コピーしたいことがある文字（ファイルの場所・エラー文・接続先は <code> で出している）だけは選べる */
+input,
+textarea,
+code {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 画像やリンクを、つかんで運べてしまうのを止める（曲の行のドラッグが、中のジャケット画像に奪われないようにもなる） */
+img,
+a {
+  -webkit-user-drag: none;
+  user-drag: none;
 }
 
 /* 金額など桁をそろえる数字に使う */

@@ -12,12 +12,13 @@ import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { playlistNameError } from "./screens/libraryData";
 import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, ImportIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
-// ライブラリの項目
+// ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
+// アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
 const LIBRARY: { view: View; label: string; icon: ReactNode }[] = [
-  { view: "songs", label: "曲", icon: <NoteIcon className="ic" /> },
-  { view: "albums", label: "アルバム", icon: <AlbumIcon className="ic" /> },
   { view: "artists", label: "アーティスト", icon: <ArtistIcon className="ic" /> },
+  { view: "albums", label: "アルバム", icon: <AlbumIcon className="ic" /> },
   { view: "genres", label: "ジャンル", icon: <GenreIcon className="ic" /> },
+  { view: "songs", label: "曲", icon: <NoteIcon className="ic" /> },
 ];
 
 type Props = {
