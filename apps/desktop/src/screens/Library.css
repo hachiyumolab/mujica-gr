@@ -517,7 +517,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--text-on-accent);
+  color: var(--text-on-accent-button);
   box-shadow: var(--shadow-md);
   cursor: pointer;
   opacity: 0;

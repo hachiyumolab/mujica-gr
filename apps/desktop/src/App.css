@@ -544,7 +544,7 @@
 .btn.primary {
   border-color: transparent;
   background: var(--accent);
-  color: var(--text-on-accent);
+  color: var(--text-on-accent-button);
 }
 .btn.primary:hover:not(:disabled) {
   background: var(--accent-hover);
