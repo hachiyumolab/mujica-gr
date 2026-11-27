@@ -46,7 +46,7 @@ type Library = {
   setPlaylists: (update: Playlist[] | ((ps: Playlist[]) => Playlist[])) => void;
   reloadToken: number; // 増えると、ライブラリが曲とプレイリストを読み直す（取り込みが終わったときなど）
   reload: () => void;
-  createPlaylist: (name: string) => Promise<Playlist>;
+  createPlaylist: (name: string, trackIds?: string[]) => Promise<Playlist>;
   addToPlaylist: (playlistId: string, trackIds: string[]) => Promise<string>; // 結果の文を返す
 };
 
@@ -67,8 +67,8 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
 
   // 新しいプレイリストを作り、一覧の最後に足す
   const createPlaylist = useCallback(
-    async (name: string) => {
-      const created = await api.createPlaylist(name);
+    async (name: string, trackIds?: string[]) => {
+      const created = await api.createPlaylist(name, trackIds);
       setPlaylists((ps) => [...ps, created]);
       return created;
     },

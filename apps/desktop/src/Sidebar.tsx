@@ -35,7 +35,7 @@ type Props = {
 };
 
 export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, serverDown, importing, notify, brand }: Props) {
-  const { mode, setMode, api, playlists, setPlaylists, createPlaylist, addToPlaylist } = useLibrary();
+  const { mode, setMode, playlists, createPlaylist, addToPlaylist } = useLibrary();
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,12 +116,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
     if (ids.length === 0) return;
     try {
       const name = uniquePlaylistName(dragged.label, playlists.map((p) => p.name));
-      const created = await createPlaylist(name);
-      const filled = await api.setPlaylistTracks(created.id, ids);
-      setPlaylists((ps) => ps.map((p) => (p.id === filled.id ? filled : p)));
+      const filled = await createPlaylist(name, ids);
       notify(`プレイリスト「${filled.name}」を作って、${ids.length} 曲を入れました`);
     } catch (err) {
-      notify(`プレイリストを作れませんでした：${String(err)}`);
+      notify(`ドロップした曲を保存できませんでした：${String(err)}`);
     }
   }
 

@@ -245,7 +245,11 @@ pub fn list_tracks(connection: &Connection, q: &str) -> Result<Vec<LocalTrack>, 
 }
 
 // プレイリストを作る。id は作った時刻と名前から決める（同じ名前でも別のプレイリストになる）。
-pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlaylist, String> {
+pub fn create_playlist(
+    connection: &Connection,
+    name: &str,
+    track_ids: &[String],
+) -> Result<LocalPlaylist, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 200 {
         return Err("名前は 1〜200 文字で指定してください".to_string());
@@ -255,19 +259,26 @@ pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlayl
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let id = format!("pl-{nanos:x}");
-    connection
+    let transaction = connection
+        .unchecked_transaction()
+        .map_err(|e| format!("保存を始められません: {e}"))?;
+    transaction
         .execute(
             "INSERT INTO playlists (id, name, updated_at) VALUES (?1, ?2, CURRENT_TIMESTAMP)",
             params![id, trimmed],
         )
         .map_err(|e| format!("プレイリストを作れません: {e}"))?;
-    let updated_at: String = connection
+    insert_playlist_tracks(&transaction, &id, track_ids)?;
+    let updated_at: String = transaction
         .query_row("SELECT updated_at FROM playlists WHERE id = ?1", [&id], |row| row.get(0))
         .map_err(|e| format!("プレイリストを読めません: {e}"))?;
+    transaction
+        .commit()
+        .map_err(|e| format!("プレイリストを保存できません: {e}"))?;
     Ok(LocalPlaylist {
         id,
         name: trimmed.to_string(),
-        track_ids: Vec::new(),
+        track_ids: track_ids.to_vec(),
         remote_id: None,
         updated_at,
     })
@@ -281,14 +292,7 @@ pub fn set_playlist_tracks(connection: &Connection, id: &str, track_ids: &[Strin
     transaction
         .execute("DELETE FROM playlist_entries WHERE playlist_id = ?1", [id])
         .map_err(|e| format!("プレイリストを更新できません: {e}"))?;
-    for (position, track_id) in track_ids.iter().enumerate() {
-        transaction
-            .execute(
-                "INSERT INTO playlist_entries (playlist_id, position, track_id) VALUES (?1, ?2, ?3)",
-                params![id, position as i64, track_id],
-            )
-            .map_err(|e| format!("曲を入れられません（端末にない曲かもしれません）: {e}"))?;
-    }
+    insert_playlist_tracks(&transaction, id, track_ids)?;
     transaction
         .execute(
             "UPDATE playlists SET updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
@@ -298,6 +302,22 @@ pub fn set_playlist_tracks(connection: &Connection, id: &str, track_ids: &[Strin
     transaction
         .commit()
         .map_err(|e| format!("プレイリストを保存できません: {e}"))
+}
+
+fn insert_playlist_tracks(
+    connection: &Connection,
+    id: &str,
+    track_ids: &[String],
+) -> Result<(), String> {
+    for (position, track_id) in track_ids.iter().enumerate() {
+        connection
+            .execute(
+                "INSERT INTO playlist_entries (playlist_id, position, track_id) VALUES (?1, ?2, ?3)",
+                params![id, position as i64, track_id],
+            )
+            .map_err(|e| format!("曲を入れられません（端末にない曲かもしれません）: {e}"))?;
+    }
+    Ok(())
 }
 
 // サーバーの同じプレイリストに合わせて、名前・曲・日時を書き換える（同期）。
@@ -502,7 +522,7 @@ mod tests {
         let ta = import_file(&connection, &a).unwrap();
         let tb = import_file(&connection, &b).unwrap();
 
-        let playlist = create_playlist(&connection, " 朝 ").unwrap();
+        let playlist = create_playlist(&connection, " 朝 ", &[]).unwrap();
         assert_eq!(playlist.name, "朝");
         set_playlist_tracks(&connection, &playlist.id, &[tb.id.clone(), ta.id.clone()]).unwrap();
         let listed = list_playlists(&connection).unwrap();
@@ -515,12 +535,26 @@ mod tests {
     }
 
     #[test]
+    fn create_with_tracks_does_not_leave_an_empty_playlist_on_failure() {
+        let (dir, connection) = setup();
+        let path = dir.path().join("a.wav");
+        std::fs::write(&path, silent_wav(1, 1)).unwrap();
+        let track = import_file(&connection, &path).unwrap();
+
+        assert!(create_playlist(&connection, "朝", &[track.id.clone(), "nope".into()]).is_err());
+        assert!(list_playlists(&connection).unwrap().is_empty());
+
+        let created = create_playlist(&connection, "朝", &[track.id]).unwrap();
+        assert_eq!(list_playlists(&connection).unwrap(), vec![created]);
+    }
+
+    #[test]
     fn sync_keeps_the_identity_and_backs_up_only_real_changes() {
         let (dir, connection) = setup();
         let path = dir.path().join("a.wav");
         std::fs::write(&path, silent_wav(1, 1)).unwrap();
         let track = import_file(&connection, &path).unwrap();
-        let playlist = create_playlist(&connection, "朝").unwrap();
+        let playlist = create_playlist(&connection, "朝", &[]).unwrap();
         set_playlist_tracks(&connection, &playlist.id, &[track.id.clone()]).unwrap();
 
         // 初めて同期：サーバーの ID（remote-1）とつなぐ。前の版（内容つき）を残す
@@ -544,7 +578,7 @@ mod tests {
         assert_eq!(listed[0].updated_at, "2026-01-02 00:00:00");
 
         // 同じサーバーの版を、別の端末のプレイリストに二重につなぐことはできない
-        let other = create_playlist(&connection, "別").unwrap();
+        let other = create_playlist(&connection, "別", &[]).unwrap();
         let clash = set_playlist_from_sync(&connection, &other.id, "remote-1", "別", &[], "2026-01-03 00:00:00");
         assert!(clash.is_err());
     }
@@ -568,7 +602,7 @@ mod tests {
     #[test]
     fn empty_playlist_names_are_rejected() {
         let (_dir, connection) = setup();
-        assert!(create_playlist(&connection, "   ").is_err());
-        assert!(create_playlist(&connection, &"a".repeat(201)).is_err());
+        assert!(create_playlist(&connection, "   ", &[]).is_err());
+        assert!(create_playlist(&connection, &"a".repeat(201), &[]).is_err());
     }
 }
