@@ -27,7 +27,7 @@ import { playlistNameError } from "./libraryData";
 export type LibraryApi = {
   listTracks(q: string, limit: number, offset: number): Promise<TrackList>;
   listPlaylists(): Promise<Playlist[]>;
-  createPlaylist(name: string): Promise<Playlist>;
+  createPlaylist(name: string, trackIds?: string[]): Promise<Playlist>;
   setPlaylistTracks(id: string, trackIds: string[]): Promise<Playlist>;
   renamePlaylist(id: string, name: string): Promise<Playlist>;
   deletePlaylist(id: string): Promise<unknown>;
@@ -42,7 +42,20 @@ export function serverApi(baseUrl: string): LibraryApi {
   return {
     listTracks: (q, limit, offset) => listTracks(baseUrl, q, limit, offset),
     listPlaylists: () => listPlaylists(baseUrl),
-    createPlaylist: (name) => createPlaylist(baseUrl, name),
+    async createPlaylist(name, trackIds = []) {
+      const created = await createPlaylist(baseUrl, name);
+      if (trackIds.length === 0) return created;
+      try {
+        return await setPlaylistTracks(baseUrl, created.id, trackIds);
+      } catch (saveError) {
+        try {
+          await deletePlaylist(baseUrl, created.id);
+        } catch (cleanupError) {
+          throw new Error(`「${created.name}」がサーバーに残っている可能性があります。曲の保存: ${String(saveError)}。後処理: ${String(cleanupError)}`);
+        }
+        throw saveError;
+      }
+    },
     setPlaylistTracks: (id, trackIds) => setPlaylistTracks(baseUrl, id, trackIds),
     renamePlaylist: (id, name) => renamePlaylist(baseUrl, id, name),
     deletePlaylist: (id) => deletePlaylist(baseUrl, id),
@@ -100,12 +113,15 @@ export const demoApi: LibraryApi = {
   async listPlaylists() {
     return demoLists.map((p) => ({ ...p, track_ids: [...p.track_ids] }));
   },
-  async createPlaylist(name) {
+  async createPlaylist(name, trackIds = []) {
     const trimmed = name.trim();
     const problem = playlistNameError(trimmed);
     if (problem) throw new Error(problem);
+    const known = new Set(demoTracks.map((t) => t.id));
+    const missing = trackIds.find((id) => !known.has(id));
+    if (missing !== undefined) throw new Error(`曲が見つかりません: ${missing}`);
     demoSeq += 1;
-    const created: Playlist = { id: `demo-new-${demoSeq}`, name: trimmed, created_at: DEMO_TIME, updated_at: DEMO_TIME, track_ids: [] };
+    const created: Playlist = { id: `demo-new-${demoSeq}`, name: trimmed, created_at: DEMO_TIME, updated_at: DEMO_TIME, track_ids: [...trackIds] };
     demoLists = [...demoLists, created];
     return { ...created };
   },
@@ -189,9 +205,9 @@ export const localApi: LibraryApi = {
     const lists = await listLocalPlaylists();
     return lists.map((p) => ({ id: p.id, name: p.name, created_at: "", updated_at: "", track_ids: p.track_ids }));
   },
-  async createPlaylist(name) {
-    const created = await createLocalPlaylist(name);
-    return { id: created.id, name: created.name, created_at: "", updated_at: "", track_ids: [] };
+  async createPlaylist(name, trackIds) {
+    const created = await createLocalPlaylist(name, trackIds);
+    return { id: created.id, name: created.name, created_at: "", updated_at: "", track_ids: created.track_ids };
   },
   async setPlaylistTracks(id, trackIds) {
     await setLocalPlaylistTracks(id, trackIds);

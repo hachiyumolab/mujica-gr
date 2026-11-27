@@ -28,11 +28,13 @@ export function startTrackDrag(e: DragEvent, ids: string[], label = ""): void {
 }
 
 // 落とされたものの曲（ID の並び）と名前。曲を運んだものでなければ null
-export function readTrackDrag(e: DragEvent): { ids: string[]; label: string } | null {
+export function readTrackDrag(data: Pick<DataTransfer, "getData">): { ids: string[]; label: string } | null {
   try {
-    const ids: unknown = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
+    const ids: unknown = JSON.parse(data.getData(TRACKS_MIME));
     if (!Array.isArray(ids) || ids.length === 0) return null;
-    return { ids: ids.filter((x): x is string => typeof x === "string"), label: e.dataTransfer.getData(TRACKS_LABEL_MIME) };
+    const trackIds = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (trackIds.length === 0) return null;
+    return { ids: trackIds, label: data.getData(TRACKS_LABEL_MIME) };
   } catch {
     return null;
   }
@@ -46,7 +48,7 @@ type Library = {
   setPlaylists: (update: Playlist[] | ((ps: Playlist[]) => Playlist[])) => void;
   reloadToken: number; // 増えると、ライブラリが曲とプレイリストを読み直す（取り込みが終わったときなど）
   reload: () => void;
-  createPlaylist: (name: string) => Promise<Playlist>;
+  createPlaylist: (name: string, trackIds?: string[]) => Promise<Playlist>;
   addToPlaylist: (playlistId: string, trackIds: string[]) => Promise<string>; // 結果の文を返す
 };
 
@@ -67,8 +69,8 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
 
   // 新しいプレイリストを作り、一覧の最後に足す
   const createPlaylist = useCallback(
-    async (name: string) => {
-      const created = await api.createPlaylist(name);
+    async (name: string, trackIds?: string[]) => {
+      const created = await api.createPlaylist(name, trackIds);
       setPlaylists((ps) => [...ps, created]);
       return created;
     },

@@ -235,8 +235,8 @@ export function listLocalPlaylists(): Promise<LocalPlaylist[]> {
   return invoke<LocalPlaylist[]>("local_list_playlists");
 }
 
-export function createLocalPlaylist(name: string): Promise<LocalPlaylist> {
-  return invoke<LocalPlaylist>("local_create_playlist", { name });
+export function createLocalPlaylist(name: string, trackIds?: string[]): Promise<LocalPlaylist> {
+  return invoke<LocalPlaylist>("local_create_playlist", { name, trackIds });
 }
 
 export function setLocalPlaylistTracks(id: string, trackIds: string[]): Promise<void> {
