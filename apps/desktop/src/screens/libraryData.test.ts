@@ -158,7 +158,13 @@ test("曲の変換：タグの値をそのまま使い、長さは秒に丸め�
     hasCover: false,
     sourcePath: "音楽/夏/海.flac",
     format: "Flac",
+    addedAt: "",
   });
+});
+
+test("曲の変換：登録日時を引き継ぐ（無ければ空文字）", () => {
+  assert.equal(toTrack({ ...full, added_at: "2026-11-26 15:52:13" }).addedAt, "2026-11-26 15:52:13");
+  assert.equal(toTrack(full).addedAt, "");
 });
 
 test("曲の変換：参照切れの印を引き継ぐ", () => {

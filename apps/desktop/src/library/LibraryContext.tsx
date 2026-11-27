@@ -10,7 +10,7 @@ import { appendTrackIds } from "../screens/libraryData";
 export type Mode = "server" | "device";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
-export type View = "songs" | "albums" | "artists" | "genres" | `pl:${string}`;
+export type View = "home" | "songs" | "albums" | "artists" | "genres" | `pl:${string}`;
 
 // ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
 export const TRACKS_MIME = "application/x-mujica-tracks";

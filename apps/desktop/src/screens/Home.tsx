@@ -1,0 +1,142 @@
+// ホーム画面。開いてすぐ聴き始められる入口。
+//   ・続きから（最後に聴いていた曲を、そのアルバムの続きと一緒に流す）
+//   ・きょうの 1 枚（日替わりのアルバム。忘れていた曲との出会い）
+//   ・最近追加したアルバム／最近聴いたアルバム
+// 聴いた記録は端末の中だけに残す（サーバーには送らない）。表示の計算は homeData.ts にある。
+import { useMemo } from "react";
+import "./Home.css";
+import { NoteIcon, PlayIcon } from "../icons";
+import type { Album, Track } from "./libraryData";
+import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
+
+const ROW_MAX = 14; // 1 つの帯に並べるアルバムの数
+
+type Props = {
+  albums: Album[]; // 全アルバム
+  tracks: Track[]; // 全曲
+  recentIds: string[]; // 最近聴いた曲（新しい順）
+  artOf: (id: string, hasCover: boolean) => string | null; // ジャケットの URL
+  onOpenAlbum: (key: string) => void;
+  onPlayAlbum: (key: string) => void;
+  onPlayTrack: (list: Track[], index: number) => void; // 曲の並びと、その何番目から流すか
+};
+
+export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbum, onPlayTrack }: Props) {
+  // 続きから：最近聴いた曲のうち、いまもライブラリにある最新の曲（そのアルバムの順で、続けて流す）
+  const resume = useMemo(() => {
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    for (const id of recentIds) {
+      const track = byId.get(id);
+      if (!track) continue;
+      const list = tracks.filter((t) => albumKeyOf(t) === albumKeyOf(track));
+      return { track, list, index: list.findIndex((t) => t.id === id) };
+    }
+    return null;
+  }, [tracks, recentIds]);
+
+  const today = useMemo(() => albumOfTheDay(albums, todayKey()), [albums]);
+  const newest = useMemo(() => newestAlbums(albums, tracks, ROW_MAX), [albums, tracks]);
+  const recent = useMemo(() => recentAlbums(albums, tracks, recentIds, ROW_MAX), [albums, tracks, recentIds]);
+
+  // ジャケット（無ければ ♪ の枠）
+  const cover = (album: Album) => {
+    const url = album.coverTrackId ? artOf(album.coverTrackId, true) : null;
+    return url ? <img src={url} alt="" loading="lazy" /> : <NoteIcon />;
+  };
+
+  return (
+    <div className="home">
+      {/* 大きなカード：続きから／きょうの 1 枚 */}
+      <section className="home-hero">
+        {resume && (
+          <article className="home-card">
+            <div className="home-card-art" aria-hidden="true">
+              {resume.track.hasCover ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
+            </div>
+            <div className="home-card-body">
+              <div className="home-card-kind">続きから</div>
+              <div className="home-card-title">{resume.track.title}</div>
+              <div className="home-card-sub">
+                {resume.track.artist} ・ {resume.track.album}
+              </div>
+              <div className="home-card-actions">
+                <button type="button" className="btn primary" onClick={() => onPlayTrack(resume.list, Math.max(0, resume.index))}>
+                  <PlayIcon />
+                  再生
+                </button>
+              </div>
+            </div>
+          </article>
+        )}
+        {today && (
+          <article className="home-card">
+            <button type="button" className="home-card-art" onClick={() => onOpenAlbum(today.key)} aria-label={`「${today.title}」を開く`}>
+              {cover(today)}
+            </button>
+            <div className="home-card-body">
+              <div className="home-card-kind">きょうの 1 枚</div>
+              <div className="home-card-title">{today.title}</div>
+              <div className="home-card-sub">
+                {today.artist} ・ {today.trackIds.length} 曲
+              </div>
+              <div className="home-card-actions">
+                <button type="button" className="btn primary" onClick={() => onPlayAlbum(today.key)}>
+                  <PlayIcon />
+                  再生
+                </button>
+                <button type="button" className="btn" onClick={() => onOpenAlbum(today.key)}>
+                  アルバムを開く
+                </button>
+              </div>
+            </div>
+          </article>
+        )}
+      </section>
+
+      <AlbumRow title="最近追加したアルバム" albums={newest} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+      <AlbumRow title="最近聴いたアルバム" albums={recent} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+    </div>
+  );
+}
+
+// アルバムのタイルを横に並べた帯（はみ出す分は横にスクロール）。タイルはアルバムの一覧と同じ見た目・同じ操作
+function AlbumRow({
+  title,
+  albums,
+  cover,
+  onOpen,
+  onPlay,
+}: {
+  title: string;
+  albums: Album[];
+  cover: (album: Album) => React.ReactNode;
+  onOpen: (key: string) => void;
+  onPlay: (key: string) => void;
+}) {
+  if (albums.length === 0) return null;
+  return (
+    <section className="home-section">
+      <h2 className="home-h">{title}</h2>
+      <div className="home-row">
+        {albums.map((a) => (
+          <div key={a.key} className="lib-album">
+            <div className="lib-album-art">
+              <button type="button" className="lib-album-cover" aria-label={`「${a.title}」を開く`} onClick={() => onOpen(a.key)}>
+                {cover(a)}
+              </button>
+              <button type="button" className="lib-album-play" aria-label={`「${a.title}」を再生`} title="再生" onClick={() => onPlay(a.key)}>
+                <PlayIcon />
+              </button>
+            </div>
+            <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => onOpen(a.key)}>
+              <span className="lib-album-title">{a.title}</span>
+              <span className="lib-album-sub">
+                {a.artist} ・ {a.trackIds.length} 曲
+              </span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

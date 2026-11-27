@@ -1,5 +1,6 @@
 // サイドバー。音楽アプリとして「聴くもの」だけを並べる。
 //   上：参照先（サーバー／この端末）
+//   ホーム：開いてすぐ聴き始められる入口
 //   ライブラリ：曲・アルバム・アーティスト・ジャンル
 //   プレイリスト：一覧と「＋」（曲をドラッグして落とすと追加できる）
 //   下：取り込み中の進み具合（あるときだけ）と設定
@@ -10,7 +11,7 @@ import { useLibrary, TRACKS_MIME, type View } from "./library/LibraryContext";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { playlistNameError } from "./screens/libraryData";
-import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, ImportIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, HomeIcon, ImportIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -107,6 +108,18 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
       </div>
 
       <nav className="navscroll" aria-label="ライブラリ">
+        {/* ホーム：開いてすぐ聴き始められる入口（ライブラリの外、いちばん上） */}
+        <button
+          type="button"
+          className={screen === "home" ? "nav active" : "nav"}
+          data-label="ホーム"
+          aria-current={screen === "home" ? "page" : undefined}
+          onClick={() => onView("home")}
+        >
+          <HomeIcon className="ic" />
+          <span className="lbl">ホーム</span>
+        </button>
+
         <div className="side-head">ライブラリ</div>
         {LIBRARY.map((item) => (
           <button

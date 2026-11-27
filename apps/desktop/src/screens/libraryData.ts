@@ -15,6 +15,7 @@ export type Track = {
   hasCover: boolean;
   sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
   format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
+  addedAt: string; // ライブラリに登録された日時（「最近追加」の並びに使う。分からなければ空文字）
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
@@ -38,6 +39,7 @@ export function toTrack(raw: ApiTrack): Track {
     hasCover: raw.has_cover === true,
     sourcePath: raw.source_path,
     format: raw.format?.trim() ?? "",
+    addedAt: raw.added_at?.trim() ?? "",
   };
 }
 

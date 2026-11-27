@@ -39,6 +39,8 @@ export type ApiTrack = {
   source_missing?: boolean;
   // ジャケット（カバー画像）が保存されているか
   has_cover?: boolean;
+  // ライブラリに登録された日時（サーバーの時計の UTC。「2026-11-26 15:52:13」の形）
+  added_at?: string;
 };
 
 // 移動先の候補（同じファイル名の項目）。

@@ -54,6 +54,8 @@ import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { Home } from "./Home";
+import { loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
 import {
   BackIcon,
@@ -108,6 +110,8 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
   const [albumKey, setAlbumKey] = useState<string | null>(null); // アルバムの一覧で開いているアルバム
   const [artistKey, setArtistKey] = useState<string | null>(null); // アーティストの一覧で開いているアーティスト
   const [genreKey, setGenreKey] = useState<string | null>(null); // ジャンルの一覧で開いているジャンル
+  const openAlbumRef = useRef<string | null>(null); // 一覧を移ったあとに開くアルバム（ホームのタイルから開くとき）
+  const [recent, setRecent] = useState<string[]>(() => loadRecent("server")); // 最近聴いた曲（新しい順）。ホームに使う
   const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
   const [query, setQuery] = useState(""); // 入力中の検索語
   const [search, setSearch] = useState(""); // API に送る検索語（入力が止まってから）
@@ -204,10 +208,38 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
   useEffect(() => {
     setConfirmDelete(false);
     setRenaming(false);
-    setAlbumKey(null);
+    setAlbumKey(openAlbumRef.current); // ホームからアルバムを開いたときは、移った先でそのアルバムを開く
+    openAlbumRef.current = null;
     setArtistKey(null);
     setGenreKey(null);
   }, [source]);
+
+  // 参照先が変わったら、その参照先の「最近聴いた曲」に読み替える
+  useEffect(() => {
+    setRecent(loadRecent(mode));
+  }, [mode]);
+
+  // 曲を聴き始めたら、「最近聴いた曲」に足して残す（ホームの「続きから」「最近聴いたアルバム」に使う）
+  const playingId = player.current?.id ?? null;
+  useEffect(() => {
+    if (!playingId) return;
+    setRecent((cur) => {
+      const next = pushRecent(cur, playingId);
+      if (next !== cur) saveRecent(mode, next);
+      return next;
+    });
+  }, [playingId, mode]);
+
+  // ホームで検索語を入れたら、結果が見える「曲」の一覧へ移る
+  useEffect(() => {
+    if (source === "home" && search) setSource("songs");
+  }, [source, search, setSource]);
+
+  // ホームの「アルバムを開く」：アルバムの一覧へ移り、そのアルバムを開く
+  function openAlbumFromHome(key: string) {
+    openAlbumRef.current = key;
+    setSource("albums");
+  }
 
   // 参照先を切り替えたら、プレイリストを見ていれば曲の一覧に戻す（プレイリストは参照先ごとに別物）
   const sourceRef = useRef(source);
@@ -277,8 +309,10 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
   }, [visible, album, source, artistKey, genreKey, sortable, sort]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   // 一覧（タイル）を出すか：アルバム・アーティスト・ジャンルで、どれも開いていないとき
-  const gridKind: "albums" | "artists" | "genres" | null =
-    source === "albums" && album === null
+  const gridKind: "home" | "albums" | "artists" | "genres" | null =
+    source === "home"
+      ? "home"
+      : source === "albums" && album === null
       ? "albums"
       : source === "artists" && artistKey === null
         ? "artists"
@@ -286,7 +320,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
           ? "genres"
           : null;
   const showGrid = gridKind !== null;
-  const gridCount = gridKind === "albums" ? albums.length : gridKind === "artists" ? artists.length : genres.length;
+  const gridCount = gridKind === "artists" ? artists.length : gridKind === "genres" ? genres.length : albums.length;
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
 
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
@@ -1376,6 +1410,22 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
         </section>
       )}
 
+      {/* ===== ホーム ===== */}
+      {gridKind === "home" && !loading && albums.length > 0 && (
+        <Home
+          albums={albums}
+          tracks={visible}
+          recentIds={recent}
+          artOf={artOf}
+          onOpenAlbum={openAlbumFromHome}
+          onPlayAlbum={(key) => {
+            const list = visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === key);
+            playFrom(list, 0);
+          }}
+          onPlayTrack={playFrom}
+        />
+      )}
+
       {/* ===== 一覧：アーティストのタイル ===== */}
       {gridKind === "artists" && (
         <div className="lib-albums">
@@ -1451,7 +1501,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
       )}
 
       {/* ===== 一覧：ジャケットの並び、または曲の表 ===== */}
-      {gridKind === "artists" || gridKind === "genres" ? null : showGrid ? (
+      {gridKind === "home" || gridKind === "artists" || gridKind === "genres" ? null : showGrid ? (
         <div className="lib-albums">
           {albums.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
@@ -1641,7 +1691,7 @@ export function Library({ active, baseUrl, view, onView, searchSlot, reveal, onO
       {loading && tracks.length === 0 && <div className="lib-loading">読み込み中…</div>}
 
       {/* 件数と合計時間 */}
-      {(showGrid ? gridCount > 0 : shown.length > 0) && (
+      {gridKind !== "home" && (showGrid ? gridCount > 0 : shown.length > 0) && (
         <div className="lib-foot">
           {gridKind === "albums"
             ? `${albums.length} 枚のアルバム`

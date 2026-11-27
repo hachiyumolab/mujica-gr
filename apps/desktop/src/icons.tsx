@@ -209,6 +209,14 @@ export const QueueIcon = (p: IconProps) => (
 // ===== サイドバー（ライブラリ・プレイリスト・設定） =====
 
 // アルバム（ジャケットとレコード）
+// ホーム（家）
+export const HomeIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 11.5 12 4l9 7.5" />
+    <path d="M5.5 10v9.5a1 1 0 0 0 1 1H10v-5.5h4v5.5h3.5a1 1 0 0 0 1-1V10" />
+  </Line>
+);
+
 export const AlbumIcon = (p: IconProps) => (
   <Line {...p}>
     <rect x="3" y="4" width="14" height="16" rx="2" />

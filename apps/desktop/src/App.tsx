@@ -11,6 +11,7 @@ import { useImportMonitor } from "./library/useImportMonitor";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
+import { useZoom } from "./useZoom";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -19,7 +20,9 @@ type Screen = View | "settings";
 function titleOf(screen: Screen): string {
   if (screen === "settings") return "設定";
   if (screen.startsWith("pl:")) return "プレイリスト";
-  return { songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル" }[screen as "songs" | "albums" | "artists" | "genres"];
+  return { home: "ホーム", songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル" }[
+    screen as "home" | "songs" | "albums" | "artists" | "genres"
+  ];
 }
 
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
@@ -56,7 +59,7 @@ function App() {
 function Shell({ baseUrl }: { baseUrl: string }) {
   const { reload } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
-  const [screen, setScreen] = useState<Screen>("albums"); // 表示中の画面（最初はアルバム。ホーム画面を作ったら、そちらにする）
+  const [screen, setScreen] = useState<Screen>("home"); // 表示中の画面（最初はホーム）
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general"); // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
   const [notice, setNotice] = useState<string | null>(null); // 全体の通知（取り込みの完了など）
@@ -173,6 +176,7 @@ function Shell({ baseUrl }: { baseUrl: string }) {
 
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
+  useZoom(notify); // ⌘＋ / ⌘− / ⌘0 で、アプリ全体の大きさを変える
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
