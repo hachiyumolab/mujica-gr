@@ -9,6 +9,7 @@ import "./Settings.css";
 import type { ThemePref } from "../App";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
+import { DeviceSync } from "./DeviceSync";
 import { checkHealth } from "../qiDrive/client";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 
@@ -35,12 +36,13 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 ];
 
 // 設定のタブ
-export type SettingsTab = "general" | "add" | "jobs";
+export type SettingsTab = "general" | "add" | "jobs" | "sync";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "general", label: "一般" },
   { key: "add", label: "曲を追加" },
   { key: "jobs", label: "取り込み状況" },
+  { key: "sync", label: "この端末と同期" },
 ];
 
 type Props = {
@@ -49,10 +51,11 @@ type Props = {
   themePref: ThemePref;
   onChooseTheme: (pref: ThemePref) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
+  onBaseUrl: (value: string) => void;
   onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
 };
 
-export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted }: Props) {
+export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted, onBaseUrl }: Props) {
   return (
     <div className="settings-wrap">
       <nav className="set-tabs" role="tablist" aria-label="設定の種類">
@@ -69,10 +72,11 @@ export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobSt
           </button>
         ))}
       </nav>
-      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} />}
+      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} onBaseUrl={onBaseUrl} />}
       {tab === "add" && (
         <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
       )}
+      {tab === "sync" && <DeviceSync baseUrl={loadBaseUrl()} />}
       {tab === "jobs" && <ImportJobs onOpenSettings={() => onTab("general")} onOpenQiDrive={() => onTab("add")} />}
     </div>
   );
@@ -83,7 +87,8 @@ function GeneralSettings({
   themePref,
   onChooseTheme,
   health,
-}: Pick<Props, "themePref" | "onChooseTheme" | "health">) {
+  onBaseUrl,
+}: Pick<Props, "themePref" | "onChooseTheme" | "health" | "onBaseUrl">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
@@ -105,6 +110,7 @@ function GeneralSettings({
     try {
       await checkHealth(value);
       saveBaseUrl(value);
+      onBaseUrl(value);
       setSaved(value);
       setMessage({ ok: true, text: "接続できました。この接続先を保存しました。" });
     } catch (e) {
@@ -114,12 +120,13 @@ function GeneralSettings({
     }
   }
 
-  // 保存した接続先を消して、デモに戻す
+  // 保存した接続先を消して、この端末だけで使う
   function forget() {
     saveBaseUrl("");
+    onBaseUrl("");
     setSaved("");
     setDraft("");
-    setMessage({ ok: true, text: "接続先を消しました。サーバーを使わないデモで動きます。" });
+    setMessage({ ok: true, text: "接続先を消しました。この端末に取り込んだ曲を聴けます。" });
   }
 
   return (
@@ -139,7 +146,7 @@ function GeneralSettings({
               <code>{saved}</code>
             </span>
           ) : (
-            <span>まだ保存されていません。接続先が無いあいだは、デモの曲で試せます。</span>
+            <span>まだ保存されていません。この端末に取り込んだ曲を聴けます。</span>
           )}
         </div>
 
@@ -177,7 +184,7 @@ function GeneralSettings({
         {saved && (
           <div className="set-foot">
             <button type="button" className="link" onClick={forget}>
-              接続先を消してデモに戻す
+              接続先を消す
             </button>
           </div>
         )}

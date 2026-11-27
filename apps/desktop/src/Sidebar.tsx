@@ -1,5 +1,4 @@
 // サイドバー。音楽アプリとして「聴くもの」だけを並べる。
-//   上：参照先（サーバー／この端末）
 //   ホーム：開いてすぐ聴き始められる入口
 //   ライブラリ：曲・アルバム・アーティスト・ジャンル
 //   プレイリスト：一覧と「＋」（曲・アルバム・アーティストのジャケット・ほかのプレイリストをドラッグして落とすと追加できる）
@@ -27,15 +26,14 @@ type Props = {
   onView: (view: View) => void;
   onSettings: () => void;
   onImportJobs: () => void; // 取り込みの進み具合から「取り込み状況を開く」
-  hasServer: boolean; // 接続先があるか（無ければデモ）
   serverDown: boolean; // 接続先につながらないか
   importing: ImportJob[]; // 作業中の取り込み
   notify: (text: string) => void; // 操作の結果を知らせる
   brand: ReactNode; // 上端のロゴと開閉ボタン（App が持つ）
 };
 
-export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, serverDown, importing, notify, brand }: Props) {
-  const { mode, setMode, api, playlists, setPlaylists, createPlaylist, addToPlaylist } = useLibrary();
+export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, brand }: Props) {
+  const { api, playlists, addToPlaylist, loading } = useLibrary();
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,13 +66,13 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   // 新しいプレイリストを作って、そのプレイリストを開く
   async function create() {
     const problem = playlistNameError(newName);
-    if (problem || busy) {
+    if (problem || busy || loading) {
       if (problem && newName.trim()) notify(problem);
       return;
     }
     setBusy(true);
     try {
-      const created = await createPlaylist(newName.trim());
+      const created = await api.createPlaylist(newName.trim());
       setNewName("");
       setCreating(false);
       onView(`pl:${created.id}`);
@@ -89,7 +87,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
-    if (!e.dataTransfer.types.includes(TRACKS_MIME) || id === dragFrom) return;
+    if (!e.dataTransfer.types.includes(TRACKS_MIME) || id === dragFrom || !playlists.find((p) => p.id === id)?.writable) return;
     e.preventDefault();
     e.stopPropagation(); // プレイリストの上では、「新しいプレイリストの場所」には反応させない
     e.dataTransfer.dropEffect = "copy";
@@ -111,14 +109,12 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
     setDropNew(false);
     setDragging(false);
     const dragged = readTrackDrag(e);
-    if (!dragged) return;
+    if (!dragged || loading) return;
     const ids = appendTrackIds([], dragged.ids) ?? []; // 同じ曲が重なっていたら 1 つにする
     if (ids.length === 0) return;
     try {
       const name = uniquePlaylistName(dragged.label, playlists.map((p) => p.name));
-      const created = await createPlaylist(name);
-      const filled = await api.setPlaylistTracks(created.id, ids);
-      setPlaylists((ps) => ps.map((p) => (p.id === filled.id ? filled : p)));
+      const filled = await api.createPlaylist(name, ids);
       notify(`プレイリスト「${filled.name}」を作って、${ids.length} 曲を入れました`);
     } catch (err) {
       notify(`プレイリストを作れませんでした：${String(err)}`);
@@ -129,7 +125,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
     e.preventDefault();
     e.stopPropagation(); // 新しいプレイリストを作る側の落とし先には届けない
     setDropOn(null);
-    if (id === dragFrom) return;
+    if (id === dragFrom || loading) return;
     let ids: string[] = [];
     try {
       ids = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
@@ -151,16 +147,6 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   return (
     <aside className="side">
       {brand}
-
-      {/* 参照先の切り替え（プレイリストも参照先ごとに別物） */}
-      <div className="side-mode seg" role="tablist" aria-label="参照先">
-        <button type="button" role="tab" aria-selected={mode === "server"} className={mode === "server" ? "on" : ""} onClick={() => setMode("server")}>
-          {hasServer ? "サーバー" : "デモ"}
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "device"} className={mode === "device" ? "on" : ""} onClick={() => setMode("device")}>
-          この端末
-        </button>
-      </div>
 
       <nav className="navscroll" aria-label="ライブラリ">
         {/* ホーム：開いてすぐ聴き始められる入口（ライブラリの外、いちばん上） */}
@@ -202,7 +188,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
         >
           <div className="side-head side-head-row">
             <span>プレイリスト</span>
-            <button type="button" className="side-add" onClick={() => setCreating(true)} aria-label="新しいプレイリスト" title="新しいプレイリスト">
+            <button type="button" className="side-add" disabled={loading} onClick={() => setCreating(true)} aria-label="新しいプレイリスト" title="新しいプレイリスト">
               <PlusIcon />
             </button>
           </div>
@@ -231,6 +217,9 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
               >
                 <PlaylistIcon className="ic" />
                 <span className="lbl">{p.name}</span>
+                {p.scope === "device" && <span className="playlist-device">
+                  {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
+                </span>}
               </button>
             );
           })}
@@ -263,7 +252,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
             </form>
           ) : (
             playlists.length === 0 && (
-              <button type="button" className="side-empty" onClick={() => setCreating(true)}>
+              <button type="button" className="side-empty" disabled={loading} onClick={() => setCreating(true)}>
                 ＋ プレイリストを作る
               </button>
             )

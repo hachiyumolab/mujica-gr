@@ -89,6 +89,21 @@ async fn local_create_playlist(app: tauri::AppHandle, name: String) -> Result<lo
     .map_err(|e| format!("プレイリストの作成が中断されました: {e}"))?
 }
 
+// 端末のプレイリストに対する編集は、サーバーに送らない。
+#[tauri::command]
+async fn local_rename_playlist(app: tauri::AppHandle, id: String, name: String) -> Result<(), String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || local::rename_playlist(&local::open(&db)?, &id, &name))
+        .await.map_err(|e| format!("名前の変更が中断されました: {e}"))?
+}
+
+#[tauri::command]
+async fn local_delete_playlist(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let db = library_db(&app)?;
+    tauri::async_runtime::spawn_blocking(move || local::delete_playlist(&local::open(&db)?, &id))
+        .await.map_err(|e| format!("削除が中断されました: {e}"))?
+}
+
 // サーバーの曲を端末に取り込む。音声を端末に保存し、内容のハッシュがサーバーの記録どおりかを確かめてから登録する。
 // 一致しなければ保存したファイルを消して失敗にする。同じ内容が端末に既にあれば、増やさず既存の曲を返す。
 #[tauri::command]
@@ -367,6 +382,8 @@ pub fn run() {
             local_list_tracks,
             local_list_playlists,
             local_create_playlist,
+            local_rename_playlist,
+            local_delete_playlist,
             local_set_playlist_tracks,
             local_import_from_server,
             local_set_playlist_sync,

@@ -245,11 +245,16 @@ pub fn list_tracks(connection: &Connection, q: &str) -> Result<Vec<LocalTrack>, 
 }
 
 // プレイリストを作る。id は作った時刻と名前から決める（同じ名前でも別のプレイリストになる）。
-pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlaylist, String> {
+fn checked_playlist_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 200 {
         return Err("名前は 1〜200 文字で指定してください".to_string());
     }
+    Ok(trimmed)
+}
+
+pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlaylist, String> {
+    let trimmed = checked_playlist_name(name)?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -271,6 +276,32 @@ pub fn create_playlist(connection: &Connection, name: &str) -> Result<LocalPlayl
         remote_id: None,
         updated_at,
     })
+}
+
+// 端末のプレイリストだけを変更する（音声ファイルには触れない）。
+pub fn rename_playlist(connection: &Connection, id: &str, name: &str) -> Result<(), String> {
+    let name = checked_playlist_name(name)?;
+    let changed = connection.execute(
+        "UPDATE playlists SET name = ?2, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+        params![id, name],
+    ).map_err(|e| format!("名前を変えられません: {e}"))?;
+    if changed == 0 {
+        return Err("プレイリストが見つかりません".to_string());
+    }
+    Ok(())
+}
+
+pub fn delete_playlist(connection: &Connection, id: &str) -> Result<(), String> {
+    let transaction = connection.unchecked_transaction()
+        .map_err(|e| format!("削除を始められません: {e}"))?;
+    let changed = transaction.execute("DELETE FROM playlists WHERE id = ?1", [id])
+        .map_err(|e| format!("プレイリストを削除できません: {e}"))?;
+    if changed == 0 {
+        return Err("プレイリストが見つかりません".to_string());
+    }
+    transaction.execute("DELETE FROM playlist_backups WHERE playlist_id = ?1", [id])
+        .map_err(|e| format!("保存した版を削除できません: {e}"))?;
+    transaction.commit().map_err(|e| format!("削除を確定できません: {e}"))
 }
 
 // プレイリストの曲を、指定の並びに置き換える。存在しない曲 ID は拒否する。

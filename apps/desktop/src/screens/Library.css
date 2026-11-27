@@ -8,16 +8,14 @@
 }
 
 /* ===== 端末のライブラリの操作 ===== */
-.lib-device .grow {
-  flex: 1;
+.lib-filter {
+  margin-block: 0 var(--space-3);
 }
-/* 端末のライブラリの操作の帯（取り込みを左に、サーバーとのやりとりを右に） */
-.lib-device {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+
+.lib-filter [aria-pressed="true"] {
+  background: var(--accent-soft);
 }
+
 
 /* 検索欄（虫めがねのアイコン付き） */
 .lib-search {

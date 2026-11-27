@@ -78,16 +78,16 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 // 接続先を読み、ライブラリの共通の状態（LibraryProvider）で包む
 function App() {
-  // 接続先は設定画面で変わるので、描画のたびに読み直す
-  const baseUrl = loadBaseUrl();
+  // 設定で接続先が変わったらライブラリに反映する
+  const [baseUrl, setBaseUrl] = useState(loadBaseUrl);
   return (
     <LibraryProvider baseUrl={baseUrl}>
-      <Shell baseUrl={baseUrl} />
+      <Shell baseUrl={baseUrl} onBaseUrl={setBaseUrl} />
     </LibraryProvider>
   );
 }
 
-function Shell({ baseUrl }: { baseUrl: string }) {
+function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: string) => void }) {
   const { reload } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
@@ -125,6 +125,12 @@ function Shell({ baseUrl }: { baseUrl: string }) {
       window.clearInterval(timer);
     };
   }, [baseUrl]);
+
+  const previousHealth = useRef(health);
+  useEffect(() => {
+    if (baseUrl && previousHealth.current !== "checking" && health !== "checking" && previousHealth.current !== health) reload();
+    previousHealth.current = health;
+  }, [baseUrl, health, reload]);
 
   // ウィンドウ幅を監視（レスポンシブ判定）
   useEffect(() => {
@@ -287,7 +293,6 @@ function Shell({ baseUrl }: { baseUrl: string }) {
           onView={(v) => go(v)}
           onSettings={() => go("settings")}
           onImportJobs={() => go("settings", "jobs")}
-          hasServer={!!baseUrl}
           serverDown={!!baseUrl && health === "ng"}
           importing={importing.active}
           notify={notify}
@@ -393,6 +398,7 @@ function Shell({ baseUrl }: { baseUrl: string }) {
                 reveal={reveal}
                 onOpenSettings={() => go("settings", "general")}
                 onOpenQiDrive={() => go("settings", "add")}
+                onOpenDeviceSync={() => go("settings", "sync")}
               />
             </div>
             {screen === "settings" && (
@@ -403,6 +409,7 @@ function Shell({ baseUrl }: { baseUrl: string }) {
                 onChooseTheme={chooseTheme}
                 health={baseUrl ? health : null}
                 onJobStarted={importing.refresh}
+                onBaseUrl={onBaseUrl}
               />
             )}
           </div>
