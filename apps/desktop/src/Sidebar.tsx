@@ -89,11 +89,16 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
-    if (!e.dataTransfer.types.includes(TRACKS_MIME) || id === dragFrom) return;
-    e.preventDefault();
-    e.stopPropagation(); // プレイリストの上では、「新しいプレイリストの場所」には反応させない
-    e.dataTransfer.dropEffect = "copy";
+    if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
+    e.stopPropagation(); // 元のプレイリストの上でも、空白のドロップ領域には伝えない
     setDropNew(false);
+    if (id === dragFrom) {
+      e.dataTransfer.dropEffect = "none";
+      setDropOn(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
     if (dropOn !== id) setDropOn(id);
   }
 
@@ -110,7 +115,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
     e.preventDefault();
     setDropNew(false);
     setDragging(false);
-    const dragged = readTrackDrag(e);
+    const dragged = readTrackDrag(e.dataTransfer);
     if (!dragged) return;
     const ids = appendTrackIds([], dragged.ids) ?? []; // 同じ曲が重なっていたら 1 つにする
     if (ids.length === 0) return;
@@ -128,15 +133,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, hasServer, s
     e.stopPropagation(); // 新しいプレイリストを作る側の落とし先には届けない
     setDropOn(null);
     if (id === dragFrom) return;
-    let ids: string[] = [];
+    const dragged = readTrackDrag(e.dataTransfer);
+    if (!dragged) return;
     try {
-      ids = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
-    } catch {
-      return;
-    }
-    if (!Array.isArray(ids) || ids.length === 0) return;
-    try {
-      notify(await addToPlaylist(id, ids));
+      notify(await addToPlaylist(id, dragged.ids));
     } catch (err) {
       notify(`追加できませんでした：${String(err)}`);
     }

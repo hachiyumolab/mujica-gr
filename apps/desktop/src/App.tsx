@@ -243,13 +243,14 @@ function Shell({ baseUrl }: { baseUrl: string }) {
       if (!action) return;
       // 入力欄の中の Alt＋← → は、文字の移動に使う。小さな窓が開いているあいだは、裏のページを動かさない
       if (e.altKey && e.target instanceof Element && e.target.closest("input, textarea, select")) return;
-      if (document.querySelector("[aria-modal='true']")) return;
       e.preventDefault();
+      if (document.querySelector("[aria-modal='true']")) return;
       navigate(action);
     };
     const onMouse = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
+      if (document.querySelector("[aria-modal='true']")) return;
       navigate(e.button === 3 ? "back" : "forward");
     };
     window.addEventListener("keydown", onKey);

@@ -28,11 +28,13 @@ export function startTrackDrag(e: DragEvent, ids: string[], label = ""): void {
 }
 
 // 落とされたものの曲（ID の並び）と名前。曲を運んだものでなければ null
-export function readTrackDrag(e: DragEvent): { ids: string[]; label: string } | null {
+export function readTrackDrag(data: Pick<DataTransfer, "getData">): { ids: string[]; label: string } | null {
   try {
-    const ids: unknown = JSON.parse(e.dataTransfer.getData(TRACKS_MIME));
+    const ids: unknown = JSON.parse(data.getData(TRACKS_MIME));
     if (!Array.isArray(ids) || ids.length === 0) return null;
-    return { ids: ids.filter((x): x is string => typeof x === "string"), label: e.dataTransfer.getData(TRACKS_LABEL_MIME) };
+    const trackIds = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (trackIds.length === 0) return null;
+    return { ids: trackIds, label: data.getData(TRACKS_LABEL_MIME) };
   } catch {
     return null;
   }
