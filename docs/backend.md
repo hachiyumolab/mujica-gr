@@ -278,7 +278,10 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 4: フォルダ取り込みジョブと失敗記録を追加して version 5 にする。
 - version 5: 取り込み対象の保存と取り消し状態を追加して version 6 にする。
 - version 6: 対象項目ごとの失敗状態を復元して version 7 にする。
-- version 7: そのまま起動する。
+- version 7: 曲の内容ハッシュ用の列と index を追加して version 8 にする。
+- version 8: プレイリストの古い版を残す `playlist_versions` を追加して version 9 にする。
+- version 9: `playlists.sort_order`（プレイリストの並び順。今までの並びは作った順の番号で引き継ぐ）を追加して version 10 にする。
+- version 10: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
