@@ -100,14 +100,18 @@ export function moveBefore(ids: string[], id: string, targetId: string, after: b
   return next.every((x, i) => x === ids[i]) ? null : next;
 }
 
-// 並びの中の 1 つを、1 つ上（delta = -1）か 1 つ下（+1）へ動かす。端にいて動けないときは null
-export function shiftItem(ids: string[], id: string, delta: -1 | 1): string[] | null {
-  const from = ids.indexOf(id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= ids.length) return null;
-  const next = [...ids];
-  [next[from], next[to]] = [next[to], next[from]];
-  return next;
+// 覚えておいた並び順（ids）を、一覧に当てる。ids にあるものを、その順で先頭に並べる。
+// ids に無いもの（あとから作ったものなど）は、元の並びのまま最後に付く。一覧に無い ID は無視する
+export function sortByOrder<T extends { id: string }>(items: T[], ids: string[]): T[] {
+  if (ids.length === 0) return items;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const first = ids.flatMap((id) => {
+    const item = byId.get(id);
+    byId.delete(id); // 同じ ID が重なっていても、1 回だけ使う
+    return item ? [item] : [];
+  });
+  const listed = new Set(first.map((item) => item.id));
+  return [...first, ...items.filter((item) => !listed.has(item.id))];
 }
 
 // 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。

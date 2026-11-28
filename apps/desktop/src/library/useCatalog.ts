@@ -6,12 +6,32 @@ import {
   renameLocalPlaylist, setLocalPlaylistTracks, uploadFile,
 } from "../qiDrive/client";
 import { demoApi, serverApi } from "../screens/libraryApi";
-import { fetchAllTracks, suggestFolder } from "../screens/libraryData";
+import { fetchAllTracks, sortByOrder, suggestFolder } from "../screens/libraryData";
 import { albumKeyOf } from "../screens/syncPlan";
 import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
 
 const emptyDevice: DeviceLibrary = { tracks: [], playlists: [] };
 const cacheKey = (url: string) => `mujica.catalog.${url}`;
+// この端末に覚えておく、プレイリストの並び順（サーバーに保存できなかったときだけ使う）
+const orderKey = (url: string) => `mujica.playlistOrder.${url}`;
+
+function loadOrder(url: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(orderKey(url)) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveOrder(url: string, ids: string[]): void {
+  try {
+    if (ids.length === 0) localStorage.removeItem(orderKey(url));
+    else localStorage.setItem(orderKey(url), JSON.stringify(ids));
+  } catch {
+    // 保存できなければ、この回の表示だけの並びになる
+  }
+}
 
 function cachedServer(url: string): ServerLibrary | null {
   if (!url) return null;
@@ -75,6 +95,10 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   const server = remoteApi && sameServer ? remote.data : null;
   const local = demo ? emptyDevice : device.data;
   const catalog = useMemo(() => makeCatalog(server, local, online, demo), [server, local, online, demo]);
+  // 並び順：サーバーに保存できたときはサーバーの並びが正。保存できなかったときだけ、この端末に覚えた並びを上に当てる
+  const [savedOrder, setSavedOrder] = useState(() => loadOrder(baseUrl));
+  useEffect(() => setSavedOrder(loadOrder(baseUrl)), [baseUrl]);
+  const playlists = useMemo(() => sortByOrder(catalog.playlists, savedOrder), [catalog.playlists, savedOrder]);
 
   const writing = useRef(false);
   const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (!demo && device.revision !== revision);
@@ -193,21 +217,26 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
       });
     },
     // サーバー（とデモ）のプレイリストの並び順を保存する。ids は画面に出ているプレイリストの ID を、上から順に並べたもの。
-    // 端末だけのプレイリストは並べ替えの対象外（作った順のまま、サーバーのものの下に並ぶ）
+    // 端末だけのプレイリストは並べ替えの対象外（作った順のまま、サーバーのものの下に並ぶ）。
+    // サーバーに保存できないとき（古いサーバーで並び順の API が無い・通信できない）も、並べ替え自体は止めず、この端末に並びを覚える
     reorderPlaylists(ids: string[]) {
       return writePlaylist(async () => {
-        if (!remoteApi) throw new Error("サーバーが見つかりません");
-        if (!demo && !online) throw new Error("サーバーに再接続すると並べ替えられます");
         const originals = ids.map((id) => {
           const p = catalog.playlists.find((x) => x.id === id);
           if (!p || p.scope === "device") throw new Error("このプレイリストは並べ替えられません");
           return p.original.id;
         });
+        let remember = ids; // 保存できなかったときに、この端末に覚える並び
         try {
+          if (!remoteApi || (!demo && !online)) throw new Error("サーバーに保存できません");
           await remoteApi.reorderPlaylists(originals);
-        } finally {
-          reload();
+          remember = []; // サーバーに保存できた：サーバーの並びが正なので、端末の覚えは消す
+        } catch {
+          // 並びは端末に覚えて、そのまま使えるようにする
         }
+        saveOrder(baseUrl, remember);
+        setSavedOrder(remember);
+        reload();
       });
     },
     renamePlaylist(p: LibraryPlaylist, name: string) {
@@ -248,7 +277,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   };
 
   return {
-    ...catalog, api, demo, online,
+    ...catalog, playlists, api, demo, online,
     loading,
     serverError: sameServer ? remote.error : null,
     deviceError: demo ? null : device.error,

@@ -16,7 +16,7 @@ import {
   playlistNameError,
   uniquePlaylistName,
   moveBefore,
-  shiftItem,
+  sortByOrder,
   groupAlbums,
   coverUrl,
   suggestFolder,
@@ -383,10 +383,14 @@ test("並べ替え：元の並びは変えない", () => {
   assert.deepEqual(ids, ["a", "b", "c"]);
 });
 
-test("並べ替え：1 つ上・1 つ下へ。端では動けない", () => {
-  assert.deepEqual(shiftItem(["a", "b", "c"], "b", -1), ["b", "a", "c"]);
-  assert.deepEqual(shiftItem(["a", "b", "c"], "b", 1), ["a", "c", "b"]);
-  assert.equal(shiftItem(["a", "b", "c"], "a", -1), null);
-  assert.equal(shiftItem(["a", "b", "c"], "c", 1), null);
-  assert.equal(shiftItem(["a", "b", "c"], "x", 1), null);
+test("並び順の適用：覚えた順に先頭へ並べ、無いものは元の並びのまま最後に付く", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  assert.deepEqual(sortByOrder(items, ["c", "a"]).map((x) => x.id), ["c", "a", "b", "d"]);
+  assert.deepEqual(sortByOrder(items, ["d", "c", "b", "a"]).map((x) => x.id), ["d", "c", "b", "a"]);
+});
+
+test("並び順の適用：何も覚えていなければそのまま。一覧に無い ID と重なった ID は無視する", () => {
+  const items = [{ id: "a" }, { id: "b" }];
+  assert.equal(sortByOrder(items, []), items);
+  assert.deepEqual(sortByOrder(items, ["x", "b", "b"]).map((x) => x.id), ["b", "a"]);
 });

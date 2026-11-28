@@ -2,7 +2,7 @@
 //   ホーム：開いてすぐ聴き始められる入口
 //   ライブラリ：曲・アルバム・アーティスト・ジャンル
 //   プレイリスト：一覧と「＋」。曲・アルバム・アーティストのジャケットを落とすと追加できる。
-//     プレイリスト自身は、つかんで動かして並べ替える（サーバーのものだけ）。右クリックか「…」で、名前の変更・複製・移動・削除
+//     プレイリスト自身は、つかんで動かして並べ替える（サーバーのものだけ）。右クリックか「…」で、名前の変更・複製・削除
 //   下：取り込み中の進み具合（あるときだけ）と設定
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import type { LibraryPlaylist } from "./library/catalog";
 import { TrackMenu, type MenuEntry } from "./screens/TrackMenu";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
-import { appendTrackIds, moveBefore, playlistNameError, shiftItem, uniquePlaylistName } from "./screens/libraryData";
+import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
 import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
@@ -175,7 +175,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     if (e.dataTransfer.types.includes(PLAYLIST_MIME)) {
       // プレイリストの並べ替え：落とした位置（前か後ろ）に動かす
       const moved = e.dataTransfer.getData(PLAYLIST_MIME);
-      const after = insertAt?.id === id ? insertAt.after : false;
+      const box = e.currentTarget.getBoundingClientRect();
+      const after = e.clientY > box.top + box.height / 2; // 落とした位置が、行の下半分なら後ろ
       setDragFrom(null);
       setInsertAt(null);
       await saveOrder(moveBefore(orderIds, moved, id, after));
@@ -261,22 +262,13 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     }
   }
 
-  // メニューの中身（並べ替えられるのは、サーバーのプレイリストだけ）
+  // メニューの中身（並べ替えはドラッグで行うので、ここには入れない）
   function menuEntries(p: LibraryPlaylist): MenuEntry[] {
-    const canOrder = orderable(p);
-    const up = canOrder ? shiftItem(orderIds, p.id, -1) : null;
-    const down = canOrder ? shiftItem(orderIds, p.id, 1) : null;
     const entries: MenuEntry[] = [
       { kind: "heading", label: p.name },
       { kind: "item", label: "名前を変更", disabled: !p.writable, onSelect: () => startRename(p) },
       { kind: "item", label: "複製", disabled: loading, onSelect: () => void duplicate(p) },
     ];
-    if (canOrder) {
-      entries.push(
-        { kind: "item", label: "一つ上へ", disabled: !up, onSelect: () => void saveOrder(up) },
-        { kind: "item", label: "一つ下へ", disabled: !down, onSelect: () => void saveOrder(down) },
-      );
-    }
     entries.push(
       { kind: "divider" },
       {
