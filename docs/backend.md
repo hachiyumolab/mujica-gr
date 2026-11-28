@@ -84,8 +84,9 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
 
 | API | 操作 |
 |---|---|
-| `GET /api/v1/playlists` | 全プレイリストを配列で取得 |
+| `GET /api/v1/playlists` | 全プレイリストを配列で取得（並び順は `sort_order`、同じなら作った順） |
 | `POST /api/v1/playlists` | `{"name":"お気に入り"}` で作成 |
+| `PUT /api/v1/playlists/order` | `{"ids":["ID", "ID"]}` で、プレイリスト自体の並び順を変える（上から順）。一覧に無いものは今の順のまま最後に付く。存在しない ID や重なった ID は 400 で断り、並びは変えない。新しく作ったプレイリストは最後に入る |
 | `GET /api/v1/playlists/{id}` | 1件を取得 |
 | `PATCH /api/v1/playlists/{id}` | `{"name":"新しい名前"}` で名前変更 |
 | `DELETE /api/v1/playlists/{id}` | プレイリストを削除 |

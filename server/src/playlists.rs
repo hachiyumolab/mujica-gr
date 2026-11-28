@@ -35,6 +35,12 @@ struct NameRequest {
     name: String,
 }
 
+// プレイリストの並び順（上から順に並べた ID）
+#[derive(Deserialize)]
+struct OrderRequest {
+    ids: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct TracksRequest {
     track_ids: Vec<String>,
@@ -43,6 +49,7 @@ struct TracksRequest {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/playlists", get(list).post(create))
+        .route("/api/v1/playlists/order", put(reorder))
         .route(
             "/api/v1/playlists/{id}",
             get(read).patch(rename).delete(remove),
@@ -119,7 +126,7 @@ async fn list(State(state): State<AppState>) -> Result<Json<Vec<Playlist>>, ApiE
     let items = tokio::task::spawn_blocking(move || {
         let conn = database::open(&path)?;
         let mut statement = conn
-            .prepare("SELECT id FROM playlists ORDER BY created_at, id")
+            .prepare("SELECT id FROM playlists ORDER BY sort_order, created_at, id")
             .map_err(db_error)?;
         let ids = statement
             .query_map([], |row| row.get::<_, String>(0))
@@ -145,7 +152,7 @@ async fn create(
         let conn = database::open(&path)?;
         let id = uuid::Uuid::new_v4().to_string();
         conn.execute(
-            "INSERT INTO playlists(id, name) VALUES (?1, ?2)",
+            "INSERT INTO playlists(id, name, sort_order) VALUES (?1, ?2, COALESCE((SELECT MAX(sort_order) FROM playlists), -1) + 1)", // 並びの最後に入れる
             params![id, name],
         )
         .map_err(db_error)?;
@@ -154,6 +161,43 @@ async fn create(
     .await
     .map_err(|e| ApiError::internal(format!("プレイリスト作成が中断されました: {e}")))??;
     Ok((StatusCode::CREATED, Json(item)))
+}
+
+// プレイリストの並び順を変える。ids は上から順に並べた ID。
+// 一覧に無いプレイリスト（並べ替えの途中で、ほかの端末が作ったもの）は、今の順のまま最後に付ける
+async fn reorder(
+    State(state): State<AppState>,
+    Json(request): Json<OrderRequest>,
+) -> Result<StatusCode, ApiError> {
+    let path = state.database_path.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut conn = database::open(&path)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+        let existing: Vec<String> = {
+            let mut statement = tx
+                .prepare("SELECT id FROM playlists ORDER BY sort_order, created_at, id")
+                .map_err(db_error)?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(0)).map_err(db_error)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_error)?
+        };
+        let mut seen = std::collections::HashSet::new();
+        for id in &request.ids {
+            if !existing.contains(id) {
+                return Err(ApiError::bad_request("playlist_not_found", format!("プレイリストが見つかりません: {id}")));
+            }
+            if !seen.insert(id.as_str()) {
+                return Err(ApiError::bad_request("duplicate_playlist", format!("同じプレイリストが重なっています: {id}")));
+            }
+        }
+        let rest = existing.iter().filter(|id| !seen.contains(id.as_str()));
+        for (position, id) in request.ids.iter().chain(rest).enumerate() {
+            tx.execute("UPDATE playlists SET sort_order = ?1 WHERE id = ?2", params![position as i64, id]).map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("並び順の更新が中断されました: {e}")))?
 }
 
 async fn read(
@@ -506,6 +550,61 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        server.abort();
+    }
+
+    // 起動した本物の HTTP サーバー（一時的な DB）に対して、並び順の API を確かめる
+    #[tokio::test]
+    async fn playlists_can_be_reordered_and_new_ones_go_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("catalog.sqlite");
+        database::initialize(&db_path).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db_path.clone()),
+            qi_drive_url: Arc::from("http://127.0.0.1:9"),
+            http: reqwest::Client::new(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, crate::api::router(state)).await.unwrap();
+        });
+        let client = reqwest::Client::new();
+        let base = format!("http://{address}/api/v1/playlists");
+
+        let mut ids = Vec::new();
+        for name in ["朝", "昼", "夜"] {
+            let body = serde_json::json!({ "name": name }).to_string();
+            let created: serde_json::Value = client.post(&base).header("content-type", "application/json").body(body).send().await.unwrap().text().await.map(|text| serde_json::from_str(&text).unwrap()).unwrap();
+            ids.push(created["id"].as_str().unwrap().to_owned());
+        }
+        let names = |client: reqwest::Client, base: String| async move {
+            let list: Vec<serde_json::Value> = client.get(&base).send().await.unwrap().text().await.map(|text| serde_json::from_str(&text).unwrap()).unwrap();
+            list.iter().map(|p| p["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        // 作った順に並ぶ
+        assert_eq!(names(client.clone(), base.clone()).await, ["朝", "昼", "夜"]);
+
+        // 逆順に並べ替える
+        let order = |ids: Vec<&str>| serde_json::json!({ "ids": ids }).to_string();
+        let put = |body: String| client.put(format!("{base}/order")).header("content-type", "application/json").body(body).send();
+        let response = put(order(vec![&ids[2], &ids[1], &ids[0]])).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(names(client.clone(), base.clone()).await, ["夜", "昼", "朝"]);
+
+        // 一部だけ指定すると、残りは今の順のまま最後に付く
+        assert_eq!(put(order(vec![&ids[0]])).await.unwrap().status(), StatusCode::NO_CONTENT);
+        assert_eq!(names(client.clone(), base.clone()).await, ["朝", "夜", "昼"]);
+
+        // 新しく作ったものは、いちばん最後に入る
+        let created: serde_json::Value = client.post(&base).header("content-type", "application/json").body(r#"{"name":"新規"}"#).send().await.unwrap().text().await.map(|text| serde_json::from_str(&text).unwrap()).unwrap();
+        assert_eq!(names(client.clone(), base.clone()).await, ["朝", "夜", "昼", "新規"]);
+        let _ = created;
+
+        // 間違った指定は、並びを変えずに断る
+        assert_eq!(put(order(vec!["no-such-id"])).await.unwrap().status(), StatusCode::BAD_REQUEST);
+        assert_eq!(put(order(vec![&ids[0], &ids[0]])).await.unwrap().status(), StatusCode::BAD_REQUEST);
+        assert_eq!(names(client.clone(), base.clone()).await, ["朝", "夜", "昼", "新規"]);
         server.abort();
     }
 }
