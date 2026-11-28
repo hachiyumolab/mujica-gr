@@ -15,6 +15,8 @@ import {
   moveTrackIdTo,
   playlistNameError,
   uniquePlaylistName,
+  moveBefore,
+  shiftItem,
   groupAlbums,
   coverUrl,
   suggestFolder,
@@ -355,4 +357,36 @@ test("新しいプレイリストの名前：長すぎる名前は、番号を�
   const second = uniquePlaylistName(long, [first]);
   assert.equal(playlistNameError(first), null);
   assert.equal(playlistNameError(second), null);
+});
+
+test("並べ替え：別の項目の前へ動かす", () => {
+  assert.deepEqual(moveBefore(["a", "b", "c", "d"], "d", "b", false), ["a", "d", "b", "c"]);
+  assert.deepEqual(moveBefore(["a", "b", "c", "d"], "a", "c", false), ["b", "a", "c", "d"]);
+});
+
+test("並べ替え：別の項目の後ろへ動かす", () => {
+  assert.deepEqual(moveBefore(["a", "b", "c", "d"], "a", "c", true), ["b", "c", "a", "d"]);
+  assert.deepEqual(moveBefore(["a", "b", "c", "d"], "b", "d", true), ["a", "c", "d", "b"]);
+});
+
+test("並べ替え：動かしても並びが変わらないとき・目印が無いときは null", () => {
+  assert.equal(moveBefore(["a", "b", "c"], "b", "a", true), null); // すでに a の後ろ
+  assert.equal(moveBefore(["a", "b", "c"], "a", "b", false), null); // すでに b の前
+  assert.equal(moveBefore(["a", "b", "c"], "a", "a", true), null); // 自分自身
+  assert.equal(moveBefore(["a", "b", "c"], "x", "a", true), null);
+  assert.equal(moveBefore(["a", "b", "c"], "a", "x", true), null);
+});
+
+test("並べ替え：元の並びは変えない", () => {
+  const ids = ["a", "b", "c"];
+  moveBefore(ids, "c", "a", false);
+  assert.deepEqual(ids, ["a", "b", "c"]);
+});
+
+test("並べ替え：1 つ上・1 つ下へ。端では動けない", () => {
+  assert.deepEqual(shiftItem(["a", "b", "c"], "b", -1), ["b", "a", "c"]);
+  assert.deepEqual(shiftItem(["a", "b", "c"], "b", 1), ["a", "c", "b"]);
+  assert.equal(shiftItem(["a", "b", "c"], "a", -1), null);
+  assert.equal(shiftItem(["a", "b", "c"], "c", 1), null);
+  assert.equal(shiftItem(["a", "b", "c"], "x", 1), null);
 });

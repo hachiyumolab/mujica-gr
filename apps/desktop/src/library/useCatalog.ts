@@ -192,6 +192,24 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         }
       });
     },
+    // サーバー（とデモ）のプレイリストの並び順を保存する。ids は画面に出ているプレイリストの ID を、上から順に並べたもの。
+    // 端末だけのプレイリストは並べ替えの対象外（作った順のまま、サーバーのものの下に並ぶ）
+    reorderPlaylists(ids: string[]) {
+      return writePlaylist(async () => {
+        if (!remoteApi) throw new Error("サーバーが見つかりません");
+        if (!demo && !online) throw new Error("サーバーに再接続すると並べ替えられます");
+        const originals = ids.map((id) => {
+          const p = catalog.playlists.find((x) => x.id === id);
+          if (!p || p.scope === "device") throw new Error("このプレイリストは並べ替えられません");
+          return p.original.id;
+        });
+        try {
+          await remoteApi.reorderPlaylists(originals);
+        } finally {
+          reload();
+        }
+      });
+    },
     renamePlaylist(p: LibraryPlaylist, name: string) {
       return writePlaylist(async () => {
         checkWritable(p);

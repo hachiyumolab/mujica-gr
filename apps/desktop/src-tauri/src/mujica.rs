@@ -199,6 +199,21 @@ pub async fn rename_playlist(base: &str, id: &str, name: &str) -> Result<Value, 
     read_json(response).await
 }
 
+/// プレイリストの並び順を変える（`PUT /api/v1/playlists/order` に `{"ids"}`）。成功時の本文は無い（204）。
+pub async fn reorder_playlists(base: &str, ids: &[String]) -> Result<Value, String> {
+    for id in ids {
+        checked_id(id)?;
+    }
+    let url = build_url(base, "/api/v1/playlists/order", &[])?;
+    let response = client(SHORT_TIMEOUT)?
+        .put(url)
+        .json(&serde_json::json!({ "ids": ids }))
+        .send()
+        .await
+        .map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 曲をライブラリから外す（`DELETE /api/v1/library/tracks/{id}`）。Qi Drive の実ファイルは消えない。
 /// 成功時の本文は無い（204）。
 pub async fn remove_track(base: &str, id: &str) -> Result<Value, String> {

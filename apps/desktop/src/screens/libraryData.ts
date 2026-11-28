@@ -90,6 +90,26 @@ export function uniquePlaylistName(base: string, existing: string[]): string {
   }
 }
 
+// 並びの中の 1 つを、別の項目の前（after が偽）か後ろ（真）へ動かした新しい並びを返す。
+// 動かす項目か目印が並びに無いとき、動かしても並びが変わらないときは null
+export function moveBefore(ids: string[], id: string, targetId: string, after: boolean): string[] | null {
+  if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return null;
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.indexOf(targetId) + (after ? 1 : 0);
+  const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return next.every((x, i) => x === ids[i]) ? null : next;
+}
+
+// 並びの中の 1 つを、1 つ上（delta = -1）か 1 つ下（+1）へ動かす。端にいて動けないときは null
+export function shiftItem(ids: string[], id: string, delta: -1 | 1): string[] | null {
+  const from = ids.indexOf(id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= ids.length) return null;
+  const next = [...ids];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
 // 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。
 // 1 曲も増えないときは null。
 export function appendTrackIds(trackIds: string[], ids: string[]): string[] | null {

@@ -265,6 +265,15 @@ async fn mujica_set_playlist_tracks(
     mujica::replace_playlist_tracks(&base_url, &id, &track_ids).await
 }
 
+// プレイリストの並び順を変える（Mujica API 経由。ids は上から順に並べた ID）
+#[tauri::command]
+async fn mujica_reorder_playlists(
+    base_url: String,
+    ids: Vec<String>,
+) -> Result<serde_json::Value, String> {
+    mujica::reorder_playlists(&base_url, &ids).await
+}
+
 // プレイリストの名前を変える（Mujica API 経由）
 #[tauri::command]
 async fn mujica_rename_playlist(
@@ -371,6 +380,7 @@ pub fn run() {
             mujica_create_playlist,
             mujica_set_playlist_tracks,
             mujica_rename_playlist,
+            mujica_reorder_playlists,
             mujica_delete_playlist,
             mujica_remove_track,
             mujica_rescan_track,

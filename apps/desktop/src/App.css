@@ -1136,3 +1136,79 @@
   height: 18px;
   flex: none;
 }
+
+/* ===== プレイリストの行（名前のボタンと、右端の「…」を並べる） ===== */
+.pl-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.pl-row .nav-pl {
+  width: 100%;
+  padding-right: 34px; /* 右端の「…」と重ならないよう、あけておく */
+}
+.pl-more {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pl-more svg {
+  width: 16px;
+  height: 16px;
+}
+.pl-row:hover .pl-more,
+.pl-row:focus-within .pl-more,
+.pl-row.menu-open .pl-more {
+  display: inline-flex;
+}
+.pl-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pl-row.menu-open .nav-pl {
+  background: var(--hover);
+}
+/* 曲をドラッグして、このプレイリストに落とせるとき */
+.pl-row.drop-target .nav-pl {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+/* 並べ替え：つかんでいるプレイリストは薄くし、落とすと入る位置に線を出す */
+.pl-row.dragging {
+  opacity: 0.4;
+}
+.pl-row.insert-before::before,
+.pl-row.insert-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+.pl-row.insert-before::before {
+  top: -3px;
+}
+.pl-row.insert-after::after {
+  bottom: -3px;
+}
+.app.collapsed .pl-row {
+  display: none;
+}
