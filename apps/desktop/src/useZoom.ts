@@ -8,14 +8,16 @@ export function useZoom(notify: (text: string) => void) {
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return; // ブラウザで開いているときは、ブラウザ自身の拡大に任せる
-    let zoom = loadZoom();
-    if (zoom !== ZOOM_DEFAULT) void applyZoom(zoom);
+    const first = loadZoom();
+    if (first !== ZOOM_DEFAULT) void applyZoom(first);
 
     const onKey = (e: KeyboardEvent) => {
       const action = zoomActionOf(e);
       if (!action) return;
       e.preventDefault();
-      zoom = action === "reset" ? ZOOM_DEFAULT : stepZoom(zoom, action === "in" ? 1 : -1);
+      // 設定画面からも変えられるので、いつも保存された値を読んでから動かす（手元の値がずれないように）
+      const current = loadZoom();
+      const zoom = action === "reset" ? ZOOM_DEFAULT : stepZoom(current, action === "in" ? 1 : -1);
       saveZoom(zoom);
       void applyZoom(zoom);
       notifyRef.current(`表示の大きさ ${Math.round(zoom * 100)}%`);

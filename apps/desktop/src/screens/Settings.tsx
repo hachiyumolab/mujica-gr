@@ -10,8 +10,10 @@ import type { ThemePref } from "../App";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
-import { checkHealth } from "../qiDrive/client";
+import { checkHealth, deleteOffline, offlineFiles } from "../qiDrive/client";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
+import { diagnosticsText } from "../qiDrive/diagnostics";
+import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 
 // テーマの選び方の表示名
 const THEMES: { key: ThemePref; label: string }[] = [
@@ -94,6 +96,8 @@ function GeneralSettings({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [version, setVersion] = useState<string | null>(null); // アプリのバージョン（Tauri の外では分からない）
+  const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
+  const [copied, setCopied] = useState<string | null>(null); // 診断情報のコピーの結果
 
   // アプリのバージョンを読む
   useEffect(() => {
@@ -101,6 +105,30 @@ function GeneralSettings({
       .then(setVersion)
       .catch(() => setVersion(null));
   }, []);
+
+  // 表示の大きさを変える（保存して、アプリに反映する）
+  function changeZoom(next: number) {
+    setZoom(next);
+    saveZoom(next);
+    void applyZoom(next);
+  }
+
+  // 診断情報を、クリップボードにコピーする（不具合の報告に貼れるように）
+  async function copyDiagnostics() {
+    const text = diagnosticsText({
+      version,
+      platform: navigator.platform,
+      userAgent: navigator.userAgent,
+      baseUrl: saved,
+      zoom,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("診断情報をコピーしました。");
+    } catch {
+      setCopied("コピーできませんでした。");
+    }
+  }
 
   // 接続を確かめてから保存する（確かめられなければ保存しない）
   async function connectAndSave() {
@@ -210,7 +238,25 @@ function GeneralSettings({
             </button>
           ))}
         </div>
+
+        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
+        <div className="set-zoom" role="group" aria-label="表示の大きさ">
+          <span className="set-label">大きさ</span>
+          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
+            小さく
+          </button>
+          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
+          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
+            大きく
+          </button>
+          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
+            元に戻す
+          </button>
+        </div>
       </div>
+
+      {/* ===== 端末に保存した曲 ===== */}
+      <OfflineSettings />
 
       {/* ===== キーボード操作 ===== */}
       <div className="card set-card">
@@ -236,7 +282,83 @@ function GeneralSettings({
       <div className="card set-card set-about">
         <span className="set-about-name">Mujic@ GR</span>
         <span className="set-about-ver">{version ? `バージョン ${version}` : "バージョン不明（ブラウザで表示中）"}</span>
+        <div className="set-foot">
+          <button type="button" className="link" onClick={() => void copyDiagnostics()}>
+            診断情報をコピー
+          </button>
+          {copied && <span className="set-msg" role="status">{copied}</span>}
+        </div>
       </div>
     </section>
+  );
+}
+
+// 端末に保存した曲（通信なしで聴くための保存）の件数と、まとめて消す操作。
+// 消しても、Mujica の曲や Qi Drive のファイルは消えない。
+function OfflineSettings() {
+  const [count, setCount] = useState<number | null>(null); // 保存している曲の数（読めなければ null）
+  const [confirming, setConfirming] = useState(false); // 「すべて消す」の確認（二度押しで実行）
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  // 保存の件数を読む
+  useEffect(() => {
+    offlineFiles()
+      .then((files) => setCount(Object.keys(files).length))
+      .catch(() => setCount(null));
+  }, []);
+
+  // 保存した曲を、すべて端末から消す
+  async function clearAll() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const ids = Object.keys(await offlineFiles());
+      for (const id of ids) await deleteOffline(id);
+      setCount(0);
+      setConfirming(false);
+      setMessage(`${ids.length} 曲の保存を消しました。曲や Qi Drive のファイルは消えていません。`);
+    } catch (e) {
+      setMessage(`消せませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card set-card">
+      <div className="set-head">
+        <h2>端末に保存した曲</h2>
+        <p>通信がなくても聴けるように、端末に保存した曲です。消しても、Mujica の曲や Qi Drive のファイルは消えません。</p>
+      </div>
+      <div className="set-status">
+        <span>
+          {count === null ? "この環境では確認できません（アプリで開くと分かります）" : `${count} 曲を保存しています`}
+        </span>
+      </div>
+      {count !== null && count > 0 && (
+        <div className="set-foot">
+          {confirming ? (
+            <>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => void clearAll()}>
+                {busy ? "消しています…" : "本当に消す"}
+              </button>
+              <button type="button" className="link" disabled={busy} onClick={() => setConfirming(false)}>
+                やめる
+              </button>
+            </>
+          ) : (
+            <button type="button" className="link" onClick={() => setConfirming(true)}>
+              すべて消す
+            </button>
+          )}
+        </div>
+      )}
+      {message && (
+        <p className="set-msg" role="status">
+          {message}
+        </p>
+      )}
+    </div>
   );
 }
