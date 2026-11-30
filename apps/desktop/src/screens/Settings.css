@@ -141,3 +141,17 @@ kbd {
 .set-sync-actions {
   flex-wrap: wrap;
 }
+
+/* 表示の大きさ：ボタンと今の値を一列に並べる */
+.set-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.set-zoom-value {
+  min-width: 4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
