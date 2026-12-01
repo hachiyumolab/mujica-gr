@@ -1111,30 +1111,16 @@
   min-height: 96px;
   border-radius: var(--radius-md);
 }
-.side-pl.drop-new {
+/* 曲を運んでいるあいだだけ出る「新規プレイリスト」の行。ほかのプレイリストの行と同じ形・同じ大きさ。
+   落とし先に入ったら、曲を落とせるプレイリストと同じ色になる */
+.pl-ghost {
+  pointer-events: none; /* 行の上でも、落とし先は、下の欄全体として扱う */
+  color: var(--text-faint);
+}
+.pl-ghost.on {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-/* 曲を運んでいるあいだだけ出る、「ここに落とすと新しいプレイリスト」の案内 */
-.side-newdrop {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 14px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  pointer-events: none; /* 案内の上でも、落とし先は下の欄として扱う */
-}
-.side-pl.drop-new .side-newdrop {
-  border-color: var(--accent);
   color: var(--accent);
-}
-.side-newdrop .ic {
-  width: 18px;
-  height: 18px;
-  flex: none;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 /* ===== プレイリストの行（名前のボタンと、右端の「…」を並べる） ===== */

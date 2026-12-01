@@ -327,7 +327,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
 
         {/* プレイリストの欄。プレイリストの上に落とすと追加、あいている場所に落とすと、新しいプレイリストを作って入れる */}
         <div
-          className={dropNew ? "side-pl drop-new" : "side-pl"}
+          className="side-pl"
           onDragEnter={dragOverNew}
           onDragOver={dragOverNew}
           onDragLeave={(e) => {
@@ -463,10 +463,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               />
             </form>
           )}
+          {/* 曲を運んでいるあいだだけ、プレイリストの並びの最後に出る行。ほかの行と同じ形で、ここ（と、下のあいている場所）に落とすと新規作成 */}
           {dragging && (
-            <div className="side-newdrop" aria-hidden="true">
+            <div className={dropNew ? "nav nav-pl pl-ghost on" : "nav nav-pl pl-ghost"} aria-hidden="true">
               <PlusIcon className="ic" />
-              <span className="lbl">ここに落として新規作成</span>
+              <span className="lbl">新規プレイリスト</span>
             </div>
           )}
         </div>
