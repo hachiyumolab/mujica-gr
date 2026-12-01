@@ -3,7 +3,7 @@
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent, MouseEvent } from "react";
+import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -46,6 +46,7 @@ import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import { Home } from "./Home";
+import { genreHue } from "./genreStyle";
 import type { ViewOptions } from "../App";
 import { loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
@@ -133,7 +134,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null); // 選んだ曲を足すプレイリストの選択肢
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
-  const moreRef = useRef<HTMLTableRowElement>(null); // 表の下端の目印（見えてきたら続きを描く）
+  // 表の下端の目印（見えてきたら続きを描く）。ref ではなく state に持つ：
+  // ホームなど、表が無い画面から曲の一覧へ移ったときに、目印が現れたことを知って、見張りを作れるようにするため
+  const [moreEl, setMoreEl] = useState<HTMLTableRowElement | null>(null);
 
   // 検索語は入力が止まってから送る
   useEffect(() => {
@@ -343,17 +346,16 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
   // 表の下端の目印が見えてきたら（少し手前から）、続きの行を描く
   useEffect(() => {
-    const target = moreRef.current;
-    if (!target) return;
+    if (!moreEl) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) setRowLimit((n) => n + ROW_STEP);
       },
-      { root: target.closest(".content"), rootMargin: "800px 0px" },
+      { root: moreEl.closest(".content"), rootMargin: "800px 0px" },
     );
-    observer.observe(target);
+    observer.observe(moreEl);
     return () => observer.disconnect();
-  }, [rowLimit, shown.length]);
+  }, [moreEl, rowLimit, shown.length]);
 
   // プレーヤーの曲名が押されたら、その曲を見せる。今の一覧に無ければ、検索を消して「曲」の一覧で探す
   useEffect(() => {
@@ -1110,7 +1112,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             <BackIcon />
           </button>
           <div
-            className="lib-head-art genre"
+            className={genreHue(genreKey ?? "") === null ? "lib-head-art genre none" : "lib-head-art genre"}
+            style={genreHue(genreKey ?? "") === null ? undefined : ({ "--genre-hue": genreHue(genreKey ?? "") } as CSSProperties)}
             aria-hidden="true"
             draggable={shownIds.length > 0}
             onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || NO_GENRE)}
@@ -1250,6 +1253,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         <div className="lib-albums">
           {genres.map((g) => {
             const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
+            const hue = genreHue(g.genre);
             return (
               <div key={g.genre} className="lib-album">
                 <div
@@ -1257,13 +1261,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                   draggable
                   onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || NO_GENRE)}
                 >
+                  {/* ジャンルの色のカード。名前を大きく、そのジャンルのジャケットを 1 枚だけ斜めに差し込む（ジャンルごとの色は genreStyle.ts） */}
                   <button
                     type="button"
-                    className={arts.length >= 4 ? "lib-album-cover mosaic" : "lib-album-cover genre"}
+                    className={hue === null ? "lib-album-cover genre-tile none" : "lib-album-cover genre-tile"}
+                    style={hue === null ? undefined : ({ "--genre-hue": hue } as CSSProperties)}
                     aria-label={`「${g.genre || NO_GENRE}」を開く`}
                     onClick={() => setGenreKey(g.genre)}
                   >
-                    {arts.length >= 4 ? arts.map((a) => <img key={a} src={a} alt="" loading="lazy" />) : <span className="lib-initial">{[...(g.genre || "?")][0]}</span>}
+                    <span className="genre-name">{g.genre || NO_GENRE}</span>
+                    <span className="genre-count">{g.trackIds.length} 曲</span>
+                    {arts[0] && <img className="genre-art" src={arts[0]} alt="" loading="lazy" />}
                   </button>
                   <button
                     type="button"
@@ -1275,10 +1283,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                     <PlayIcon />
                   </button>
                 </div>
-                <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => setGenreKey(g.genre)}>
-                  <span className="lib-album-title">{g.genre || NO_GENRE}</span>
-                  <span className="lib-album-sub">{g.trackIds.length} 曲</span>
-                </button>
               </div>
             );
           })}
@@ -1444,7 +1448,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               })}
               {/* まだ描いていない行があるときの目印（見えてきたら続きを描く） */}
               {rowLimit < shown.length && (
-                <tr ref={moreRef} className="lib-more" aria-hidden="true">
+                <tr ref={setMoreEl} className="lib-more" aria-hidden="true">
                   <td colSpan={album === null ? 7 : 6} />
                 </tr>
               )}
