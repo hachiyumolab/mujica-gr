@@ -9,6 +9,7 @@ import { demoApi, serverApi } from "../screens/libraryApi";
 import { fetchAllTracks, suggestFolder } from "../screens/libraryData";
 import { albumKeyOf } from "../screens/syncPlan";
 import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
+import { loadPending, mergeEdit, recordEdit, savePending, type PendingMap } from "./pendingEdits";
 
 const emptyDevice: DeviceLibrary = { tracks: [], playlists: [] };
 const cacheKey = (url: string) => `mujica.catalog.${url}`;
@@ -75,6 +76,25 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   const server = remoteApi && sameServer ? remote.data : null;
   const local = demo ? emptyDevice : device.data;
   const catalog = useMemo(() => makeCatalog(server, local, online, demo), [server, local, online, demo]);
+
+  // サーバーにつながっていない間にした、プレイリストの曲の変更（つながったら送る）。画面にはすぐ反映する
+  const [pending, setPending] = useState<PendingMap>(() => loadPending(baseUrl));
+  useEffect(() => setPending(loadPending(baseUrl)), [baseUrl]);
+  const [synced, setSynced] = useState<{ text: string } | null>(null); // 溜めていた変更を送った結果の知らせ（画面が通知に出す。同じ文でも毎回の知らせになるよう、オブジェクトで持つ）
+  function commitPending(next: PendingMap) {
+    setPending(next);
+    savePending(baseUrl, next);
+  }
+  const playlists = useMemo(
+    () =>
+      catalog.playlists.map((p) => {
+        const edit = p.scope === "server" ? pending[p.original.id] : undefined;
+        if (!edit) return p;
+        // 画面の曲 ID にそろえて、変更後の並びを見せる（未送信の印つき）
+        return { ...p, pending: true, track_ids: [...new Set(edit.desired.map((id) => catalog.byId.get(id)?.track.id ?? id))] };
+      }),
+    [catalog, pending],
+  );
 
   const writing = useRef(false);
   const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (!demo && device.revision !== revision);
@@ -145,8 +165,9 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     return resolved.flatMap((id) => typeof id === "string" || Array.isArray(id) ? id : moved.get(id.id)!);
   }
 
-  function checkWritable(p: LibraryPlaylist) {
-    if (!p.writable) throw new Error("サーバーに再接続すると編集できます");
+  // 名前の変更・削除は、サーバーにつながっているときだけ（曲の変更は、つながっていなくても溜められる）
+  function checkConnected(p: LibraryPlaylist) {
+    if (!p.connected) throw new Error("サーバーに再接続すると編集できます");
   }
 
   function forTrack(id: string) {
@@ -178,7 +199,17 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     },
     setPlaylistTracks(p: LibraryPlaylist, ids: string[]) {
       return writePlaylist(async () => {
-        checkWritable(p);
+        // サーバーのプレイリストで、つながっていないとき：変更を溜めておき、つながったら送る
+        // （送るのに、アップロードが要る曲＝この端末だけの曲は、つながっていないと追加できない）
+        if (p.scope === "server" && !online) {
+          const serverIds = [...new Set(ids.map((id) => {
+            const serverId = catalog.byId.get(id)?.server?.id;
+            if (!serverId) throw new Error("サーバーにつながっていないため、この端末だけの曲は追加できません");
+            return serverId;
+          }))];
+          commitPending(recordEdit(pending, p.original.id, p.original.track_ids, serverIds));
+          return;
+        }
         const converted = await targetIds(p.scope, ids, p);
         try {
           if (p.scope === "device") {
@@ -186,6 +217,12 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
           } else {
             if (!remoteApi) throw new Error("サーバーが見つかりません");
             await remoteApi.setPlaylistTracks(p.original.id, converted);
+            // 最新の並びを送ったので、溜めていた変更は要らない
+            if (pending[p.original.id]) {
+              const rest = { ...pending };
+              delete rest[p.original.id];
+              commitPending(rest);
+            }
           }
         } finally {
           reload();
@@ -194,7 +231,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     },
     renamePlaylist(p: LibraryPlaylist, name: string) {
       return writePlaylist(async () => {
-        checkWritable(p);
+        checkConnected(p);
         if (p.scope === "device") await renameLocalPlaylist(p.original.id, name);
         else await remoteApi!.renamePlaylist(p.original.id, name);
         reload();
@@ -202,7 +239,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     },
     deletePlaylist(p: LibraryPlaylist) {
       return writePlaylist(async () => {
-        checkWritable(p);
+        checkConnected(p);
         if (p.scope === "device") await deleteLocalPlaylist(p.original.id);
         else await remoteApi!.deletePlaylist(p.original.id);
         reload();
@@ -229,8 +266,50 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     },
   };
 
+  // サーバーにつながったら、溜めていた変更を、サーバーの最新のプレイリストに当てて送る
+  const flushing = useRef(false);
+  useEffect(() => {
+    if (!online || !remoteApi || !server || loading || flushing.current) return;
+    const entries = Object.entries(pending);
+    if (entries.length === 0) return;
+    flushing.current = true;
+    const known = new Set(server.tracks.map((t) => t.id)); // サーバーで消された曲は、送らない
+    void (async () => {
+      const rest = { ...pending };
+      let sent = 0;
+      let failed = 0;
+      for (const [id, edit] of entries) {
+        const current = server.playlists.find((x) => x.id === id);
+        if (!current) {
+          delete rest[id]; // サーバーで消されたプレイリスト：変更は捨てる
+          continue;
+        }
+        const merged = mergeEdit(edit, current.track_ids).filter((trackId) => known.has(trackId));
+        try {
+          if (merged.length !== current.track_ids.length || merged.some((x, i) => x !== current.track_ids[i])) {
+            await remoteApi.setPlaylistTracks(id, merged);
+            sent += 1;
+          }
+          delete rest[id];
+        } catch {
+          failed += 1; // 送れなかったものは残して、次につながったときにやり直す
+        }
+      }
+      // 1 件でも片づいたときだけ、記録を更新する（失敗だけが残ったときに更新すると、効果が再実行されて、無限に再試行してしまう）
+      if (Object.keys(rest).length !== entries.length) commitPending(rest);
+      if (sent > 0) reload();
+      if (sent > 0 || failed > 0) {
+        setSynced({
+          text: failed > 0 ? `未送信の変更のうち ${failed} 件を、サーバーに送れませんでした` : `つながっていない間の変更を、サーバーに送りました（${sent} 件）`,
+        });
+      }
+    })().finally(() => {
+      flushing.current = false;
+    });
+  }, [online, remoteApi, server, loading, pending]);
+
   return {
-    ...catalog, api, demo, online,
+    ...catalog, playlists, api, demo, online, synced,
     loading,
     serverError: sameServer ? remote.error : null,
     deviceError: demo ? null : device.error,

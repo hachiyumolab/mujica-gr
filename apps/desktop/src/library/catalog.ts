@@ -9,7 +9,13 @@ export type CatalogTrack = {
 export type LibraryPlaylist = Playlist & {
   scope: "server" | "device" | "demo";
   original: Playlist | LocalPlaylist;
+  // 曲の追加・取り外し・順番の変更ができるか。サーバーにつながっていなくても、できる
+  // （つながっていない間の変更は「未送信の変更」として溜め、つながったら送る）
   writable: boolean;
+  // 名前の変更・削除・並べ替えができるか。サーバーのプレイリストは、サーバーにつながっているときだけ
+  connected: boolean;
+  // サーバーに送っていない変更があるか
+  pending: boolean;
 };
 
 export type ServerLibrary = { tracks: ApiTrack[]; playlists: Playlist[] };
@@ -81,7 +87,9 @@ export function makeCatalog(
       track_ids: [...new Set(original.track_ids.map((id) => byId.get(id)?.track.id ?? id))],
       scope,
       original,
-      writable: scope !== "server" || online,
+      writable: true,
+      connected: scope !== "server" || online,
+      pending: false,
     };
   }
 

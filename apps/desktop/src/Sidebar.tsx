@@ -220,6 +220,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               >
                 <PlaylistIcon className="ic" />
                 <span className="lbl">{p.name}</span>
+                {p.pending && <span className="playlist-device" title="サーバーに送っていない変更があります">未送信</span>}
                 {p.scope === "device" && <span className="playlist-device">
                   {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
                 </span>}
