@@ -84,8 +84,9 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
 
 | API | 操作 |
 |---|---|
-| `GET /api/v1/playlists` | 全プレイリストを配列で取得 |
+| `GET /api/v1/playlists` | 全プレイリストを配列で取得（並び順は `sort_order`、同じなら作った順） |
 | `POST /api/v1/playlists` | `{"name":"お気に入り"}` で作成 |
+| `PUT /api/v1/playlists/order` | `{"ids":["ID", "ID"]}` で、プレイリスト自体の並び順を変える（上から順）。一覧に無いものは今の順のまま最後に付く。存在しない ID や重なった ID は 400 で断り、並びは変えない。新しく作ったプレイリストは最後に入る |
 | `GET /api/v1/playlists/{id}` | 1件を取得 |
 | `PATCH /api/v1/playlists/{id}` | `{"name":"新しい名前"}` で名前変更 |
 | `DELETE /api/v1/playlists/{id}` | プレイリストを削除 |
@@ -277,7 +278,10 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 4: フォルダ取り込みジョブと失敗記録を追加して version 5 にする。
 - version 5: 取り込み対象の保存と取り消し状態を追加して version 6 にする。
 - version 6: 対象項目ごとの失敗状態を復元して version 7 にする。
-- version 7: そのまま起動する。
+- version 7: 曲の内容ハッシュ用の列と index を追加して version 8 にする。
+- version 8: プレイリストの古い版を残す `playlist_versions` を追加して version 9 にする。
+- version 9: `playlists.sort_order`（プレイリストの並び順。今までの並びは作った順の番号で引き継ぐ）を追加して version 10 にする。
+- version 10: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。

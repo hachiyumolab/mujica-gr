@@ -1,16 +1,19 @@
 // サイドバー。音楽アプリとして「聴くもの」だけを並べる。
 //   ホーム：開いてすぐ聴き始められる入口
 //   ライブラリ：曲・アルバム・アーティスト・ジャンル
-//   プレイリスト：一覧と「＋」（曲・アルバム・アーティストのジャケット・ほかのプレイリストをドラッグして落とすと追加できる）
+//   プレイリスト：一覧と「＋」。曲・アルバム・アーティストのジャケットを落とすと追加できる。
+//     プレイリスト自身は、つかんで動かして並べ替える（サーバーのものだけ）。右クリックか「…」で、名前の変更・複製・削除
 //   下：取り込み中の進み具合（あるときだけ）と設定
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
-import { useLibrary, readTrackDrag, startTrackDrag, TRACKS_MIME, type View } from "./library/LibraryContext";
+import { useLibrary, readTrackDrag, PLAYLIST_MIME, TRACKS_MIME, type View } from "./library/LibraryContext";
+import type { LibraryPlaylist } from "./library/catalog";
+import { TrackMenu, type MenuEntry } from "./screens/TrackMenu";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
-import { appendTrackIds, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
-import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, HomeIcon, ImportIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
+import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -35,11 +38,20 @@ type Props = {
 export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, brand }: Props) {
   const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
   const { api, playlists, addToPlaylist, loading } = useLibrary();
+  // 並べ替えの対象：サーバーのプレイリスト（端末だけのものは、作った順のまま下に並ぶ）
+  const orderable = (p: LibraryPlaylist) => p.scope !== "device" && p.writable && !loading;
+  const orderIds = playlists.filter((p) => p.scope !== "device").map((p) => p.id);
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null); // 曲を落とそうとしているプレイリスト
-  const [dragFrom, setDragFrom] = useState<string | null>(null); // いまつかんでいるプレイリスト（自分自身には落とせない）
+  const [dragFrom, setDragFrom] = useState<string | null>(null); // いま並べ替えのためにつかんでいるプレイリスト
+  const [insertAt, setInsertAt] = useState<{ id: string; after: boolean } | null>(null); // 並べ替えで、落とすと入る位置（この項目の前か後ろ）
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている「…」メニュー
+  const [confirmDelete, setConfirmDelete] = useState(false); // 削除の確認中か（メニューの「削除」を 2 回押すと実行）
+  const [renameId, setRenameId] = useState<string | null>(null); // 名前を書き換え中のプレイリスト
+  const [renameText, setRenameText] = useState("");
+  const renaming = useRef<string | null>(null); // 書き換え中のプレイリスト（Enter・Esc・フォーカスが外れたときに、保存が二重に走らないための印）
   const [popOpen, setPopOpen] = useState(false); // 取り込みの進み具合の小さな窓
   const [dragging, setDragging] = useState(false); // 曲（アルバムなども含む）をつかんで運んでいる最中か
   const [dropNew, setDropNew] = useState(false); // 何も無いところ（新しいプレイリストの場所）の上に運んでいるか
@@ -53,6 +65,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       setDragging(false);
       setDropNew(false);
       setDropOn(null); // どの落とし先の強調も、ドラッグが終わったら必ず消す
+      setDragFrom(null);
+      setInsertAt(null);
     };
     window.addEventListener("dragstart", start);
     window.addEventListener("dragend", end);
@@ -88,6 +102,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
+    if (e.dataTransfer.types.includes(PLAYLIST_MIME)) return reorderOver(e, id);
     if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
     e.stopPropagation(); // 無効な落とし先でも、新規作成の領域には伝えない。
     setDropNew(false);
@@ -99,6 +114,32 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     if (dropOn !== id) setDropOn(id);
+  }
+
+  // プレイリストを別のプレイリストの上へ運んでいるとき（並べ替え）。上半分なら前、下半分なら後ろに入る
+  function reorderOver(e: DragEvent, id: string) {
+    e.stopPropagation();
+    const target = playlists.find((p) => p.id === id);
+    if (!dragFrom || id === dragFrom || !target || !orderable(target)) {
+      e.dataTransfer.dropEffect = "none";
+      setInsertAt(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const box = e.currentTarget.getBoundingClientRect();
+    const after = e.clientY > box.top + box.height / 2;
+    if (insertAt?.id !== id || insertAt.after !== after) setInsertAt({ id, after });
+  }
+
+  // 並べ替えを保存する。ids は上から順に並べたサーバーのプレイリストの ID
+  async function saveOrder(ids: string[] | null) {
+    if (!ids) return;
+    try {
+      await api.reorderPlaylists(ids);
+    } catch (err) {
+      notify(`並べ替えを保存できませんでした：${String(err)}`);
+    }
   }
 
   // 何も無いところ（プレイリストの欄のあいている場所）に運んでいるとき
@@ -131,6 +172,16 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     e.preventDefault();
     e.stopPropagation(); // 新しいプレイリストを作る側の落とし先には届けない
     setDropOn(null);
+    if (e.dataTransfer.types.includes(PLAYLIST_MIME)) {
+      // プレイリストの並べ替え：落とした位置（前か後ろ）に動かす
+      const moved = e.dataTransfer.getData(PLAYLIST_MIME);
+      const box = e.currentTarget.getBoundingClientRect();
+      const after = e.clientY > box.top + box.height / 2; // 落とした位置が、行の下半分なら後ろ
+      setDragFrom(null);
+      setInsertAt(null);
+      await saveOrder(moveBefore(orderIds, moved, id, after));
+      return;
+    }
     if (id === dragFrom || loading) return;
     const dragged = readTrackDrag(e.dataTransfer);
     if (!dragged) return;
@@ -140,6 +191,101 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       notify(`追加できませんでした：${String(err)}`);
     }
   }
+
+  // ===== 「…」メニュー（右クリックでも開く） =====
+  function openMenu(e: React.MouseEvent, p: LibraryPlaylist) {
+    e.preventDefault();
+    e.stopPropagation();
+    setConfirmDelete(false);
+    const target = e.target as HTMLElement;
+    const button = target.closest("button.pl-more")?.getBoundingClientRect();
+    // 「…」が見えていなければ（位置が取れなければ）、行の位置を使う
+    const anchor = button && button.width > 0 ? button : target.closest(".pl-row")?.getBoundingClientRect();
+    if (anchor && anchor.width > 0 && target.closest("button.pl-more")) {
+      setMenu({ id: p.id, x: anchor.right + 6, y: anchor.top }); // 「…」の右隣に開く
+    } else {
+      setMenu({ id: p.id, x: e.clientX, y: e.clientY });
+    }
+  }
+  function closeMenu() {
+    setMenu(null);
+    setConfirmDelete(false);
+  }
+
+  // 名前をその場で書き換える
+  function startRename(p: LibraryPlaylist) {
+    setRenameText(p.name);
+    setRenameId(p.id);
+    renaming.current = p.id;
+  }
+  function cancelRename() {
+    renaming.current = null; // 入力欄が消えるときに出る「フォーカスが外れた」で、保存されないようにする
+    setRenameId(null);
+  }
+  async function commitRename(p: LibraryPlaylist) {
+    if (renaming.current !== p.id) return; // もう保存した・やめた
+    renaming.current = null;
+    const name = renameText.trim();
+    setRenameId(null); // 保存の結果を待たずに、入力欄は閉じる
+    if (!name || name === p.name) return;
+    const problem = playlistNameError(name);
+    if (problem) {
+      notify(problem);
+      return;
+    }
+    try {
+      await api.renamePlaylist(p, name);
+      notify(`名前を「${name}」に変えました`);
+    } catch (err) {
+      notify(`名前を変えられませんでした：${String(err)}`);
+    }
+  }
+
+  // 同じ曲のプレイリストを、もう 1 つ作る
+  async function duplicate(p: LibraryPlaylist) {
+    try {
+      const name = uniquePlaylistName(`${p.name}のコピー`, playlists.map((x) => x.name));
+      const created = await api.createPlaylist(name, p.track_ids);
+      notify(`「${created.name}」を作りました（${p.track_ids.length} 曲）`);
+    } catch (err) {
+      notify(`複製できませんでした：${String(err)}`);
+    }
+  }
+
+  async function remove(p: LibraryPlaylist) {
+    try {
+      await api.deletePlaylist(p);
+      if (screen === `pl:${p.id}`) onView("songs"); // 見ていたプレイリストを消したら、曲の一覧へ
+      notify(`プレイリスト「${p.name}」を削除しました`);
+    } catch (err) {
+      notify(`削除できませんでした：${String(err)}`);
+    }
+  }
+
+  // メニューの中身（並べ替えはドラッグで行うので、ここには入れない）
+  function menuEntries(p: LibraryPlaylist): MenuEntry[] {
+    const entries: MenuEntry[] = [
+      { kind: "heading", label: p.name },
+      { kind: "item", label: "名前を変更", disabled: !p.writable, onSelect: () => startRename(p) },
+      { kind: "item", label: "複製", disabled: loading, onSelect: () => void duplicate(p) },
+    ];
+    entries.push(
+      { kind: "divider" },
+      {
+        kind: "item",
+        danger: true,
+        disabled: !p.writable,
+        label: confirmDelete ? "もう一度押すと削除します" : "削除",
+        keepOpen: !confirmDelete, // 1 回目は閉じずに確認を出す
+        onSelect: () => {
+          if (!confirmDelete) setConfirmDelete(true);
+          else void remove(p);
+        },
+      },
+    );
+    return entries;
+  }
+  const menuPlaylist = menu ? playlists.find((p) => p.id === menu.id) : undefined;
 
   // 作業中の取り込み全体の進み具合（件数の合計で出す）
   const done = importing.reduce((n, j) => n + j.processed, 0);
@@ -181,7 +327,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
 
         {/* プレイリストの欄。プレイリストの上に落とすと追加、あいている場所に落とすと、新しいプレイリストを作って入れる */}
         <div
-          className={dropNew ? "side-pl drop-new" : "side-pl"}
+          className="side-pl"
           onDragEnter={dragOverNew}
           onDragOver={dragOverNew}
           onDragLeave={(e) => {
@@ -197,33 +343,96 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           </div>
           {playlists.map((p) => {
             const view: View = `pl:${p.id}`;
+            if (renameId === p.id) {
+              // 名前の書き換え中：その場に入力欄を出す（Enter で保存、Esc でやめる。ほかへ移っても保存する）
+              return (
+                <form
+                  key={p.id}
+                  className="side-new"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void commitRename(p);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    aria-label="プレイリストの新しい名前"
+                    maxLength={200}
+                    value={renameText}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setRenameText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelRename();
+                      }
+                    }}
+                    onBlur={() => void commitRename(p)}
+                  />
+                </form>
+              );
+            }
+            const canOrder = orderable(p);
+            const rowClass = [
+              "pl-row",
+              menu?.id === p.id && "menu-open",
+              dropOn === p.id && "drop-target",
+              dragFrom === p.id && "dragging",
+              insertAt?.id === p.id && (insertAt.after ? "insert-after" : "insert-before"),
+            ]
+              .filter(Boolean)
+              .join(" ");
             return (
-              <button
-                type="button"
+              <div
                 key={p.id}
-                className={["nav", "nav-pl", screen === view && "active", dropOn === p.id && "drop-target"].filter(Boolean).join(" ")}
-                data-label={p.name}
-                aria-current={screen === view ? "page" : undefined}
-                onClick={() => onView(view)}
-                // プレイリストをつかんで別のプレイリストに落とすと、その曲をすべて追加する
-                draggable={p.track_ids.length > 0}
+                className={rowClass}
+                // サーバーのプレイリストは、つかんで動かすと並べ替えられる（曲は運ばない）
+                draggable={canOrder}
                 onDragStart={(e) => {
+                  if (!canOrder) return;
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData(PLAYLIST_MIME, p.id);
                   setDragFrom(p.id);
-                  startTrackDrag(e, p.track_ids, `${p.name}（コピー）`);
                 }}
-                onDragEnd={() => setDragFrom(null)}
+                onDragEnd={() => {
+                  setDragFrom(null);
+                  setInsertAt(null);
+                }}
                 onDragEnter={(e) => dragOver(e, p.id)}
                 onDragOver={(e) => dragOver(e, p.id)}
-                onDragLeave={() => setDropOn((cur) => (cur === p.id ? null : cur))}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  setDropOn((cur) => (cur === p.id ? null : cur));
+                  setInsertAt((cur) => (cur?.id === p.id ? null : cur));
+                }}
                 onDrop={(e) => void drop(e, p.id)}
-                title={`${p.name}（${p.track_ids.length} 曲）`}
+                onContextMenu={(e) => openMenu(e, p)}
               >
-                <PlaylistIcon className="ic" />
-                <span className="lbl">{p.name}</span>
-                {p.scope === "device" && <span className="playlist-device">
-                  {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
-                </span>}
-              </button>
+                <button
+                  type="button"
+                  className={["nav", "nav-pl", screen === view && "active"].filter(Boolean).join(" ")}
+                  data-label={p.name}
+                  aria-current={screen === view ? "page" : undefined}
+                  onClick={() => onView(view)}
+                  title={`${p.name}（${p.track_ids.length} 曲）`}
+                >
+                  <PlaylistIcon className="ic" />
+                  <span className="lbl">{p.name}</span>
+                  {p.scope === "device" && <span className="playlist-device">
+                    {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
+                  </span>}
+                </button>
+                <button
+                  type="button"
+                  className="pl-more"
+                  aria-label={`「${p.name}」のメニュー`}
+                  title="メニュー"
+                  aria-haspopup="menu"
+                  onClick={(e) => openMenu(e, p)}
+                >
+                  <MoreIcon />
+                </button>
+              </div>
             );
           })}
           {creating && (
@@ -254,10 +463,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               />
             </form>
           )}
+          {/* 曲を運んでいるあいだだけ、プレイリストの並びの最後に出る行。ほかの行と同じ形で、ここ（と、下のあいている場所）に落とすと新規作成 */}
           {dragging && (
-            <div className="side-newdrop" aria-hidden="true">
+            <div className={dropNew ? "nav nav-pl pl-ghost on" : "nav nav-pl pl-ghost"} aria-hidden="true">
               <PlusIcon className="ic" />
-              <span className="lbl">ここに落として新規作成</span>
+              <span className="lbl">新規プレイリスト</span>
             </div>
           )}
         </div>
@@ -326,6 +536,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         </span>
         <span className="lbl">設定</span>
       </button>
+      {menu && menuPlaylist && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuPlaylist)} onClose={closeMenu} />}
     </aside>
   );
 }

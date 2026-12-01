@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=9 => {}
+        1..=10 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -187,6 +187,19 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              );
              CREATE INDEX IF NOT EXISTS playlist_versions_playlist ON playlist_versions(playlist_id, id);
              PRAGMA user_version = 9;
+             COMMIT;",
+        ).map_err(|e| ApiError::internal(format!("プレイリストの DB を移行できません: {e}")))?;
+    }
+    if version < 10 {
+        // プレイリストの並び順の列を足す。今までの並び（作った順）を、そのまま 0, 1, 2… の番号にして引き継ぐ
+        connection.execute_batch(
+            "BEGIN;
+             ALTER TABLE playlists ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+             UPDATE playlists SET sort_order = (
+                 SELECT COUNT(*) FROM playlists other
+                 WHERE (other.created_at, other.id) < (playlists.created_at, playlists.id)
+             );
+             PRAGMA user_version = 10;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("プレイリストの DB を移行できません: {e}")))?;
     }
@@ -474,7 +487,7 @@ pub fn sync_manifest_page(path: &Path, after: Option<&str>, limit: u32) -> Resul
     };
     let playlists = if after.is_none() {
         let mut heads_statement = connection
-            .prepare("SELECT id, name, updated_at FROM playlists ORDER BY created_at, id")
+            .prepare("SELECT id, name, updated_at FROM playlists ORDER BY sort_order, created_at, id")
             .map_err(err)?;
         let heads = heads_statement
             .query_map([], |row| {
@@ -543,7 +556,7 @@ pub fn sync_manifest(path: &Path) -> Result<SyncManifest, ApiError> {
         .map_err(err)?;
 
     let mut playlists_statement = connection
-        .prepare("SELECT id, name, updated_at FROM playlists ORDER BY created_at, id")
+        .prepare("SELECT id, name, updated_at FROM playlists ORDER BY sort_order, created_at, id")
         .map_err(err)?;
     let heads = playlists_statement
         .query_map([], |row| {
@@ -868,5 +881,27 @@ mod paging_tests {
         let mut expected = ids.clone();
         expected.sort();
         assert_eq!(all, expected);
+    }
+
+    // 並び順の列がまだ無い古い DB を開くと、今までの並び（作った順）のまま番号が振られる
+    #[test]
+    fn old_playlists_keep_their_order_when_sort_order_is_added() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("catalog.sqlite");
+        initialize(&db_path).unwrap();
+        let conn = open(&db_path).unwrap();
+        // 版 9（並び順の列が無い）の状態に戻す
+        conn.execute_batch("ALTER TABLE playlists DROP COLUMN sort_order; PRAGMA user_version = 9;").unwrap();
+        for (id, name, at) in [("b", "二番目", "2026-11-02 00:00:00"), ("a", "一番目", "2026-11-01 00:00:00"), ("c", "三番目", "2026-11-03 00:00:00")] {
+            conn.execute("INSERT INTO playlists(id, name, created_at) VALUES (?1, ?2, ?3)", rusqlite::params![id, name, at]).unwrap();
+        }
+        drop(conn);
+        initialize(&db_path).unwrap();
+        let conn = open(&db_path).unwrap();
+        let mut statement = conn.prepare("SELECT name FROM playlists ORDER BY sort_order").unwrap();
+        let names: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(names, ["一番目", "二番目", "三番目"]);
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, 10);
     }
 }

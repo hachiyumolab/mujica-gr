@@ -10,6 +10,7 @@ import {
   relinkTrack,
   removeTrack,
   renamePlaylist,
+  reorderPlaylists,
   rescanTrack,
   setPlaylistTracks,
   type ApiTrack,
@@ -25,6 +26,7 @@ export type LibraryApi = {
   createPlaylist(name: string, trackIds?: string[]): Promise<Playlist>;
   setPlaylistTracks(id: string, trackIds: string[]): Promise<Playlist>;
   renamePlaylist(id: string, name: string): Promise<Playlist>;
+  reorderPlaylists(ids: string[]): Promise<unknown>; // ids は上から順に並べた ID
   deletePlaylist(id: string): Promise<unknown>;
   removeTrack(id: string): Promise<unknown>;
   rescanTrack(id: string): Promise<ApiTrack>;
@@ -53,6 +55,7 @@ export function serverApi(baseUrl: string): LibraryApi {
     },
     setPlaylistTracks: (id, trackIds) => setPlaylistTracks(baseUrl, id, trackIds),
     renamePlaylist: (id, name) => renamePlaylist(baseUrl, id, name),
+    reorderPlaylists: (ids) => reorderPlaylists(baseUrl, ids),
     deletePlaylist: (id) => deletePlaylist(baseUrl, id),
     removeTrack: (id) => removeTrack(baseUrl, id),
     rescanTrack: (id) => rescanTrack(baseUrl, id),
@@ -136,6 +139,15 @@ export const demoApi: LibraryApi = {
     const updated = { ...findList(id), name: trimmed };
     demoLists = demoLists.map((p) => (p.id === id ? updated : p));
     return { ...updated };
+  },
+  async reorderPlaylists(ids) {
+    // 一覧に無いものは、今の順のまま最後に付く（サーバーと同じ）
+    const known = new Set(demoLists.map((p) => p.id));
+    if (ids.some((id) => !known.has(id))) throw new Error("プレイリストが見つかりません");
+    if (new Set(ids).size !== ids.length) throw new Error("同じプレイリストが重なっています");
+    const first = ids.map((id) => findList(id));
+    demoLists = [...first, ...demoLists.filter((p) => !ids.includes(p.id))];
+    return undefined;
   },
   async deletePlaylist(id) {
     findList(id);

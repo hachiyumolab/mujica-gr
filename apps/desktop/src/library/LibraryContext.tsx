@@ -16,6 +16,9 @@ export const TRACKS_MIME = "application/x-mujica-tracks";
 // 「テキストクリッピング」のファイルができてしまうため
 // label は、何も無いところに落として新しいプレイリストを作るときの名前に使う（アルバム名など。専用の形式で運ぶので、文字としては落ちない）
 export const TRACKS_LABEL_MIME = "application/x-mujica-label";
+
+// サイドバーでプレイリストをつかんで、並べ替えるときの種類（曲を運ぶものとは別。曲のコピーにはならない）
+export const PLAYLIST_MIME = "application/x-mujica-playlist";
 export function startTrackDrag(e: DragEvent, ids: string[], label = ""): void {
   e.dataTransfer.effectAllowed = "copy";
   e.dataTransfer.setData(TRACKS_MIME, JSON.stringify(ids));

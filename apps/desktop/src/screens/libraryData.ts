@@ -90,6 +90,30 @@ export function uniquePlaylistName(base: string, existing: string[]): string {
   }
 }
 
+// 並びの中の 1 つを、別の項目の前（after が偽）か後ろ（真）へ動かした新しい並びを返す。
+// 動かす項目か目印が並びに無いとき、動かしても並びが変わらないときは null
+export function moveBefore(ids: string[], id: string, targetId: string, after: boolean): string[] | null {
+  if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return null;
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.indexOf(targetId) + (after ? 1 : 0);
+  const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return next.every((x, i) => x === ids[i]) ? null : next;
+}
+
+// 覚えておいた並び順（ids）を、一覧に当てる。ids にあるものを、その順で先頭に並べる。
+// ids に無いもの（あとから作ったものなど）は、元の並びのまま最後に付く。一覧に無い ID は無視する
+export function sortByOrder<T extends { id: string }>(items: T[], ids: string[]): T[] {
+  if (ids.length === 0) return items;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const first = ids.flatMap((id) => {
+    const item = byId.get(id);
+    byId.delete(id); // 同じ ID が重なっていても、1 回だけ使う
+    return item ? [item] : [];
+  });
+  const listed = new Set(first.map((item) => item.id));
+  return [...first, ...items.filter((item) => !listed.has(item.id))];
+}
+
 // 複数の曲 ID を、並べた順に末尾へ足した並びを返す。すでに入っている曲は飛ばす（重複させない）。
 // 1 曲も増えないときは null。
 export function appendTrackIds(trackIds: string[], ids: string[]): string[] | null {

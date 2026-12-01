@@ -94,6 +94,11 @@ export function renamePlaylist(baseUrl: string, id: string, name: string): Promi
   return invoke<Playlist>("mujica_rename_playlist", { baseUrl, id, name });
 }
 
+// プレイリストの並び順を変える（ids は上から順に並べた ID）。
+export function reorderPlaylists(baseUrl: string, ids: string[]): Promise<unknown> {
+  return invoke<unknown>("mujica_reorder_playlists", { baseUrl, ids });
+}
+
 // 曲のタグと音声特性を、Qi Drive から読み直す。
 export function rescanTrack(baseUrl: string, id: string): Promise<ApiTrack> {
   return invoke<ApiTrack>("mujica_rescan_track", { baseUrl, id });
