@@ -699,19 +699,58 @@
   color: var(--text-muted);
   line-height: 1;
 }
-/* ジャンル：違うアルバムのジャケットを 2×2 に並べる */
-.lib-album-cover.mosaic {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-}
-.lib-album-cover.mosaic img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+/* ジャンルのタイル：ジャンルの色（--genre-hue）のグラデーションに、名前を大きく。色の決まりは index.css の --genre-* */
+.lib-album-cover.genre-tile,
 .lib-head-art.genre {
-  color: var(--text-muted);
+  background: linear-gradient(
+    135deg,
+    oklch(var(--genre-l1) var(--genre-c1) var(--genre-hue)),
+    oklch(var(--genre-l2) var(--genre-c2) calc(var(--genre-hue) + 25))
+  );
+  color: var(--text-on-accent);
+}
+/* ジャンルが無いものは、色を付けない（色の鮮やかさを 0.02 に落とす） */
+.lib-album-cover.genre-tile.none,
+.lib-head-art.genre.none {
+  background: linear-gradient(135deg, oklch(var(--genre-l1) 0.02 260), oklch(var(--genre-l2) 0.02 260));
+}
+.lib-album-cover.genre-tile {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: var(--space-4);
+  text-align: left;
+}
+.genre-name {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.25);
+}
+.genre-count {
+  position: relative;
+  z-index: 1;
+  font-size: var(--text-xs);
+  opacity: 0.9;
+}
+/* そのジャンルのジャケット 1 枚を、右下に斜めに差し込む（どのタイルでも同じ位置・同じ大きさ） */
+.lib-album-cover.genre-tile .genre-art {
+  position: absolute;
+  right: -14%;
+  bottom: -10%;
+  width: 58%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  transform: rotate(20deg);
+  box-shadow: var(--shadow-md);
 }
 
 /* ボタンの中の小さな下向きの印（メニューが開くことを示す） */

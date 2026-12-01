@@ -3,7 +3,7 @@
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent, MouseEvent } from "react";
+import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -46,6 +46,7 @@ import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
 import { TrackMenu, type MenuEntry } from "./TrackMenu";
 import { Home } from "./Home";
+import { genreHue } from "./genreStyle";
 import type { ViewOptions } from "../App";
 import { loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
@@ -1111,7 +1112,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             <BackIcon />
           </button>
           <div
-            className="lib-head-art genre"
+            className={genreHue(genreKey ?? "") === null ? "lib-head-art genre none" : "lib-head-art genre"}
+            style={genreHue(genreKey ?? "") === null ? undefined : ({ "--genre-hue": genreHue(genreKey ?? "") } as CSSProperties)}
             aria-hidden="true"
             draggable={shownIds.length > 0}
             onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || NO_GENRE)}
@@ -1251,6 +1253,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         <div className="lib-albums">
           {genres.map((g) => {
             const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
+            const hue = genreHue(g.genre);
             return (
               <div key={g.genre} className="lib-album">
                 <div
@@ -1258,13 +1261,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                   draggable
                   onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || NO_GENRE)}
                 >
+                  {/* ジャンルの色のカード。名前を大きく、そのジャンルのジャケットを 1 枚だけ斜めに差し込む（ジャンルごとの色は genreStyle.ts） */}
                   <button
                     type="button"
-                    className={arts.length >= 4 ? "lib-album-cover mosaic" : "lib-album-cover genre"}
+                    className={hue === null ? "lib-album-cover genre-tile none" : "lib-album-cover genre-tile"}
+                    style={hue === null ? undefined : ({ "--genre-hue": hue } as CSSProperties)}
                     aria-label={`「${g.genre || NO_GENRE}」を開く`}
                     onClick={() => setGenreKey(g.genre)}
                   >
-                    {arts.length >= 4 ? arts.map((a) => <img key={a} src={a} alt="" loading="lazy" />) : <span className="lib-initial">{[...(g.genre || "?")][0]}</span>}
+                    <span className="genre-name">{g.genre || NO_GENRE}</span>
+                    <span className="genre-count">{g.trackIds.length} 曲</span>
+                    {arts[0] && <img className="genre-art" src={arts[0]} alt="" loading="lazy" />}
                   </button>
                   <button
                     type="button"
@@ -1276,10 +1283,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                     <PlayIcon />
                   </button>
                 </div>
-                <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => setGenreKey(g.genre)}>
-                  <span className="lib-album-title">{g.genre || NO_GENRE}</span>
-                  <span className="lib-album-sub">{g.trackIds.length} 曲</span>
-                </button>
               </div>
             );
           })}
