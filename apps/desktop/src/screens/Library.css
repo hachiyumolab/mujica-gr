@@ -1423,3 +1423,14 @@
 .lib-group-table tbody tr:hover .group-genre svg {
   visibility: hidden;
 }
+
+/* 自動で保存した曲（スマートダウンロード）は、灰色の ✓。ホバーで緑になり、押すと「自分で保存した曲」になる（消すのではない） */
+.lib-track-download.saved.auto {
+  color: var(--text-faint);
+}
+.lib-track-download.saved.auto:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--success);
+}
+.lib-track-download.saved.auto:not(:disabled):is(:hover, :focus-visible) .lib-download-check {
+  display: block;
+}

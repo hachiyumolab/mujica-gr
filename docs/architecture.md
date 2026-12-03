@@ -88,6 +88,14 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 - OS のメディア操作（⏯ キー・コントロールセンター）は Media Session API でつなぐ（`useMediaSession.ts`）。
 - キーボード：スペース＝再生／一時停止、←→＝5 秒、⌘←→＝前後の曲、/ と ⌘F＝検索、⌘／Shift クリック＝複数選択、Esc＝閉じる・選択を外す（一覧は設定画面にも載せている）。Esc で何かを閉じた部品は `preventDefault()` で「使った」と印を付け、ほかの Esc の処理は印があれば何もしない。
 
+### 4-2c. ダウンロード品質とスマートダウンロード（F25・F26）
+
+- 品質を下げる変換はサーバーで行う（`server/src/transcode.rs`、ffmpeg）。端末で変換すると、元のファイルをまるごと受け取るので通信量が減らないため。変換したファイルはサーバーで使い回す。
+- 端末の保存はサーバーの曲 ID で管理し、`offline-index.json` に「自分で保存したか自動か・品質・保存した時刻」を残す（`apps/desktop/src-tauri/src/mujica.rs`）。変換したファイルは中身のハッシュが元と違うので、ハッシュでは見分けない。
+- スマートダウンロードの決め方（何曲先まで・どれを消すか）は `library/smartDownload.ts` に置き、テストで確かめる。動かすのは `library/SmartDownloader.tsx`。再生位置（1 秒ごとに変わる）を見張るので、ライブラリの画面全体が毎秒描き直されないよう、画面に何も出さない別の部品にしている。
+- 自動の保存は、一括ダウンロードの「中止」の合図を使わない（自分で押した一括ダウンロードを止めても、自動の保存は止まらない。中止の合図が残っていても、自動の保存は動ける）。
+- 数字と理由は [仕様](download-spec.md)。
+
 ### 4-2a. ページの移動（戻る・進む）
 - 見ているページ（画面・設定のタブ・開いているアルバム／アーティスト／ジャンル）を履歴に残す（`navHistory.ts` は計算だけの部品、`App.tsx` が状態を持つ）。ボタンは上のバーの左端。キーは Mac が ⌘[ ⌘]、Windows が Alt＋← →（⌘← → は前の曲・次の曲に使っているため使わない）。マウスの戻る・進むボタンも受ける。履歴は 100 ページまで。
 - ライブラリの中の自動的な切り替え（プレイリストを消したときなど）は、履歴に残さず置き換える。
@@ -172,7 +180,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 | `POST /api/v1/library/tracks/{id}/rescan` | Qi Drive からタグと音声特性を読み直す |
 | `POST /api/v1/library/tracks/{id}/relink` | 移動先パスのタグを読み、曲 ID を維持して参照先を更新する |
 | `GET /api/v1/library/tracks/{id}/relink-candidates` | 同名の移動先候補とサイズ・登録状態を返す |
-| `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す |
+| `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す。`?quality=standard\|saver` で、ダウンロード用に AAC に変換して返す（F25） |
 | `GET /api/v1/library/tracks/{id}/cover` | 保存済みジャケットを返す |
 | `DELETE /api/v1/library/tracks/{id}` | カタログ行を削除。Qi Drive の音声ファイルは変更しない |
 | `/api/v1/playlists` | プレイリストの作成・取得・名前変更・削除と曲順の更新 |

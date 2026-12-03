@@ -12,7 +12,8 @@ import type { PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
-import { checkHealth, deleteOffline, offlineFiles } from "../qiDrive/client";
+import { checkHealth } from "../qiDrive/client";
+import { DataSettings } from "./DataSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
@@ -40,12 +41,13 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 ];
 
 // 設定のタブ
-export type SettingsTab = "general" | "display" | "playback" | "add" | "jobs" | "sync";
+export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "general", label: "一般" },
   { key: "display", label: "表示" },
   { key: "playback", label: "再生" },
+  { key: "data", label: "データ" },
   { key: "add", label: "曲を追加" },
   { key: "jobs", label: "取り込み状況" },
   { key: "sync", label: "この端末と同期" },
@@ -112,6 +114,7 @@ export function Settings({
           </div>
         </section>
       )}
+      {tab === "data" && <DataSettings />}
       {tab === "add" && (
         <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
       )}
@@ -327,9 +330,6 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         )}
       </div>
 
-      {/* ===== 端末に保存した曲 ===== */}
-      <OfflineSettings />
-
       {/* ===== キーボード操作 ===== */}
       <div className="card set-card">
         <div className="set-head">
@@ -362,75 +362,5 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         </div>
       </div>
     </section>
-  );
-}
-
-// 端末に保存した曲（通信なしで聴くための保存）の件数と、まとめて消す操作。
-// 消しても、Mujica の曲や Qi Drive のファイルは消えない。
-function OfflineSettings() {
-  const [count, setCount] = useState<number | null>(null); // 保存している曲の数（読めなければ null）
-  const [confirming, setConfirming] = useState(false); // 「すべて消す」の確認（二度押しで実行）
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  // 保存の件数を読む
-  useEffect(() => {
-    offlineFiles()
-      .then((files) => setCount(Object.keys(files).length))
-      .catch(() => setCount(null));
-  }, []);
-
-  // 保存した曲を、すべて端末から消す
-  async function clearAll() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const ids = Object.keys(await offlineFiles());
-      for (const id of ids) await deleteOffline(id);
-      setCount(0);
-      setConfirming(false);
-      setMessage(`${ids.length} 曲の保存を消しました。曲や Qi Drive のファイルは消えていません。`);
-    } catch (e) {
-      setMessage(`消せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="card set-card">
-      <div className="set-head">
-        <h2>端末に保存した曲</h2>
-        <p>通信がなくても聴けるように、端末に保存した曲です。消しても、Mujica の曲や Qi Drive のファイルは消えません。</p>
-      </div>
-      <div className="set-status">
-        <span>
-          {count === null ? "この環境では確認できません（アプリで開くと分かります）" : `${count} 曲を保存しています`}
-        </span>
-      </div>
-      {count !== null && count > 0 && (
-        <div className="set-foot">
-          {confirming ? (
-            <>
-              <button type="button" className="btn danger" disabled={busy} onClick={() => void clearAll()}>
-                {busy ? "消しています…" : "本当に消す"}
-              </button>
-              <button type="button" className="link" disabled={busy} onClick={() => setConfirming(false)}>
-                やめる
-              </button>
-            </>
-          ) : (
-            <button type="button" className="link" onClick={() => setConfirming(true)}>
-              すべて消す
-            </button>
-          )}
-        </div>
-      )}
-      {message && (
-        <p className="set-msg" role="status">
-          {message}
-        </p>
-      )}
-    </div>
   );
 }

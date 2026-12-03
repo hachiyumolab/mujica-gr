@@ -244,10 +244,17 @@ async fn mujica_download_track(
     cancel: tauri::State<'_, DownloadCancel>,
     base_url: String,
     id: String,
+    quality: Option<String>, // F25：original・standard・saver（無ければ元の音質）
+    origin: Option<String>,  // manual（自分で保存）・smart（スマートダウンロード）。無ければ manual
 ) -> Result<String, String> {
     let dir = offline_dir(&app)?;
+    let quality = quality.unwrap_or_else(|| mujica::QUALITY_ORIGINAL.to_owned());
+    let origin = mujica::checked_origin(origin.as_deref().unwrap_or("manual"))?.to_owned();
+    // 自動の保存は、一括ダウンロードの「中止」では止めない（中止の合図が残っていても、自動の保存は続けられるように）
+    let never = AtomicBool::new(false);
+    let cancel_flag = if origin == "smart" { &never } else { &cancel.0 };
     let mut last_sent: Option<Instant> = None;
-    let path = mujica::download_track_with(&base_url, &id, &dir, &cancel.0, |received, total| {
+    let saved = mujica::download_track_with(&base_url, &id, &dir, &quality, cancel_flag, |received, total| {
         let finished = total.is_some_and(|total| received >= total);
         let due = last_sent.map_or(true, |at| at.elapsed() >= PROGRESS_INTERVAL);
         if finished || due {
@@ -256,7 +263,27 @@ async fn mujica_download_track(
         }
     })
     .await?;
-    Ok(path.to_string_lossy().into_owned())
+    let saved_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    mujica::record_offline(&dir, &id, mujica::OfflineMeta { origin, quality: saved.quality, saved_at })?;
+    Ok(saved.path.to_string_lossy().into_owned())
+}
+
+// 保存した曲の一覧（品質・自分で保存したか自動か・保存した時刻・大きさ）
+#[tauri::command]
+fn mujica_offline_entries(app: tauri::AppHandle) -> Result<Vec<mujica::OfflineEntry>, String> {
+    let dir = offline_dir(&app)?;
+    mujica::offline_entries(&dir)
+}
+
+// 自動で保存した曲を、自分で保存した曲にする（自動では消されなくなる）。その逆も
+#[tauri::command]
+fn mujica_set_offline_origin(app: tauri::AppHandle, id: String, origin: String) -> Result<(), String> {
+    mujica::checked_id(&id)?;
+    let dir = offline_dir(&app)?;
+    mujica::set_offline_origin(&dir, &id, &origin)
 }
 
 // 一括ダウンロードを中止する（今の曲は途中でやめ、残りの曲は始めない）
@@ -283,7 +310,8 @@ fn mujica_offline_files(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
 fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String> {
     mujica::checked_id(&id)?;
     let dir = offline_dir(&app)?;
-    mujica::remove_offline_files(&dir, &id)
+    mujica::remove_offline_files(&dir, &id)?;
+    mujica::forget_offline(&dir, &id)
 }
 
 // 疎通確認：Mujica API のヘルスチェック
@@ -469,6 +497,8 @@ pub fn run() {
             mujica_cancel_downloads,
             mujica_reset_download_cancel,
             mujica_offline_files,
+            mujica_offline_entries,
+            mujica_set_offline_origin,
             mujica_delete_offline,
             local_import_files,
             local_list_tracks,

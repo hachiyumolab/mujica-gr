@@ -232,3 +232,77 @@ kbd {
     transition: none;
   }
 }
+
+/* ===== データ：ダウンロード品質（3 つの選択肢を横に並べ、名前と容量の目安を出す）===== */
+.set-quality {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.set-quality-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.set-quality-option:hover {
+  background: var(--hover);
+}
+.set-quality-option.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.set-quality-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.set-quality-size {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.app.mobile .set-quality {
+  grid-template-columns: 1fr;
+}
+.set-card .set-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.set-note {
+  color: var(--text-muted);
+}
+
+/* ===== データ：スマートダウンロードの上限と使用量 ===== */
+.set-smart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.set-row-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.set-row-inline .set-label {
+  min-width: 128px;
+}
+.set-usage {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.set-status .link {
+  margin-left: auto;
+}

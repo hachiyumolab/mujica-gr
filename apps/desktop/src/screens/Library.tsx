@@ -13,7 +13,9 @@ import {
   resetDownloadCancel,
   onDownloadProgress,
   DOWNLOAD_CANCELLED,
-  offlineFiles,
+  offlineEntries,
+  setOfflineOrigin,
+  type OfflineEntry,
   type RelinkCandidates,
 } from "../qiDrive/client";
 import { formatSize } from "../qiDrive/paths";
@@ -55,6 +57,8 @@ import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MyBoomCard } from "./MyBoomCard";
+import { SmartDownloader } from "../library/SmartDownloader";
+import { QUALITY_LABELS, getDownloadPreferences, useDownloadPreferences, type SavedEntry } from "../library/smartDownload";
 import { LibraryStatusBar } from "./LibraryStatusBar";
 import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
@@ -173,6 +177,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [relink, setRelink] = useState<{ track: Track; result: RelinkCandidates } | null>(null); // 移動先の候補
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
   const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
+  const [offlineMeta, setOfflineMeta] = useState<Map<string, OfflineEntry>>(new Map()); // 保存の記録（サーバーの曲 ID → 品質・自分で保存したか自動か）
+  const downloadPrefs = useDownloadPreferences(); // ダウンロード品質（F25）とスマートダウンロード（F26）の設定
   const [confirmDropOffline, setConfirmDropOffline] = useState<string[] | null>(null);
   const bulkOfflineButton = useRef<HTMLButtonElement>(null);
   const offlineRead = useRef(0);
@@ -357,6 +363,21 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const sortable = source === "songs";
   const artists = useMemo(() => (source === "artists" ? groupArtists(visible) : []), [source, visible]);
   const genres = useMemo(() => (source === "genres" ? groupGenres(visible) : []), [source, visible]);
+  // 曲ごとの、最後に聴いた時刻（ミリ秒。30 秒以上聴いた回だけ）。スマートダウンロードで、聴かなくなった曲を見分けるのに使う
+  const lastHeard = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const listen of listening.listens) {
+      if (!listen.counted) continue;
+      const key = trackKey(listen.track);
+      if ((map.get(key) ?? 0) < listen.startedAt) map.set(key, listen.startedAt);
+    }
+    return map;
+  }, [listening.listens]);
+  const smartEntries: SavedEntry[] = useMemo(
+    () => [...offlineMeta.values()].map((e) => ({ id: e.id, origin: e.origin, savedAt: e.saved_at, bytes: e.bytes })),
+    [offlineMeta],
+  );
+
   // 曲ごとの再生回数（振り返りの再生履歴から。この端末で聴いた分）。並び順の「再生回数」に使う
   const plays = useMemo(() => playCounts(listening.listens), [listening.listens]);
   const playsOf = useCallback((t: Track) => plays.get(trackKey(t)) ?? 0, [plays]);
@@ -1003,18 +1024,23 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   // 端末に保存済みの曲を読む（Tauri の外では読めないので、空のまま）
   async function refreshOffline() {
     const read = ++offlineRead.current;
-    const files = await offlineFiles().catch(() => ({}));
-    if (read === offlineRead.current) setOffline(files);
+    const entries = await offlineEntries().catch(() => [] as OfflineEntry[]);
+    if (read !== offlineRead.current) return;
+    setOffline(Object.fromEntries(entries.map((e) => [e.id, e.path])));
+    setOfflineMeta(new Map(entries.map((e) => [e.id, e])));
   }
 
   // 一括保存は１曲ずつ行い、途中で失敗しても保存済みの曲を使えるようにする。
   // 進み具合は、画面右下のパネル（DownloadPanel）に、曲ごとに出す。「中止」で、今の曲は途中でやめ、残りは始めない
-  async function saveOffline(ids: string[]) {
+  // force：保存済みの曲も、今の品質で入れ直す（設定の「データ」から。自分で保存したか自動かは、そのまま引き継ぐ）
+  async function saveOffline(ids: string[], options: { force?: boolean } = {}) {
     if (offlineLock.current || !baseUrl) return;
+    const quality = getDownloadPreferences().quality;
     const pending = [...new Set(ids)].flatMap((id) => {
-      const remoteId = downloadSources.get(id);
+      const remoteId = options.force ? (downloadedIds.get(id)?.[0] ?? byId.get(id)?.server?.id) : downloadSources.get(id);
       const track = byId.get(id)?.track;
-      return remoteId ? [{ id, remoteId, title: track?.title?.trim() || "（タイトル未設定）", artist: track?.artist?.trim() || "" }] : [];
+      const origin = options.force && remoteId ? (offlineMeta.get(remoteId)?.origin ?? "manual") : "manual";
+      return remoteId ? [{ id, remoteId, origin, title: track?.title?.trim() || "（タイトル未設定）", artist: track?.artist?.trim() || "" }] : [];
     });
     if (!pending.length) return;
     offlineLock.current = true;
@@ -1032,7 +1058,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         if (cancelRequested.current) break;
         setBatch((b) => b && startItem(b, item.id));
         try {
-          await downloadTrack(baseUrl, item.remoteId);
+          await downloadTrack(baseUrl, item.remoteId, { quality, origin: item.origin });
           setBatch((b) => b && finishItem(b, item.id, "done"));
         } catch (error) {
           const message = String(error);
@@ -1162,6 +1188,36 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           cells: common(g.trackIds) };
       }),
     };
+  }
+
+  // 設定の「データ」で「この品質で入れ直す」を押したとき：品質の違う保存を、今の品質で入れ直す（進み具合は右下のパネル）
+  const redownloadRef = useRef<() => void>(() => {});
+  redownloadRef.current = () => {
+    const quality = getDownloadPreferences().quality;
+    const ids = [...offlineMeta.values()]
+      .filter((e) => e.quality !== quality)
+      .flatMap((e) => {
+        const trackId = byId.get(e.id)?.track.id;
+        return trackId ? [trackId] : [];
+      });
+    void saveOffline(ids, { force: true });
+  };
+  useEffect(() => {
+    const redownload = () => redownloadRef.current();
+    const changed = () => void refreshOffline();
+    window.addEventListener("mujica:redownload", redownload);
+    window.addEventListener("mujica:offline-changed", changed);
+    return () => {
+      window.removeEventListener("mujica:redownload", redownload);
+      window.removeEventListener("mujica:offline-changed", changed);
+    };
+  }, []);
+
+  // 自動で保存した曲を、自分で保存した曲にする（自動では消されなくなる）
+  async function keepOffline(trackId: string) {
+    for (const id of downloadedIds.get(trackId) ?? []) await setOfflineOrigin(id, "manual").catch(() => {});
+    await refreshOffline();
+    setNotice("自分で保存した曲にしました（自動では消されません）");
   }
 
   // 一括保存を中止する（今の曲は途中でやめ、書きかけは消える。保存済みの曲は残る）
@@ -1613,11 +1669,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       return <span className="lib-track-storage" role="img" aria-label="この端末に取り込み済み" title="この端末に取り込み済み"><StorageIcon /></span>;
     }
     if (!downloaded && !downloadSources.has(track.id) && !working) return null;
-    const action = downloaded ? "ダウンロードを削除" : "ダウンロード";
+    // 自動で保存した曲（スマートダウンロード）か。押すと消すのではなく、自分で保存した曲にする
+    const auto = downloaded && (downloadedIds.get(track.id) ?? []).every((id) => offlineMeta.get(id)?.origin === "smart");
+    const action = auto ? "自分で保存した曲にする" : downloaded ? "ダウンロードを削除" : "ダウンロード";
     return (
-      <button type="button" className={`lib-track-download${downloaded ? " saved" : ""}`}
-        aria-label={`「${track.title}」の${action}`}
-        title={downloaded ? "ダウンロードを削除（ライブラリには残ります）" : action}
+      <button type="button" className={`lib-track-download${downloaded ? " saved" : ""}${auto ? " auto" : ""}`}
+        aria-label={`「${track.title}」：${action}`}
+        title={auto ? "自動で保存（スマートダウンロード）。押すと、自分で保存した曲にします（自動では消されなくなります）"
+          : downloaded ? "ダウンロードを削除（ライブラリには残ります）" : action}
         disabled={!!offlineWork}
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
         onDoubleClick={(event) => event.stopPropagation()}
@@ -1625,10 +1684,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         onClick={(event) => {
           event.stopPropagation();
           if (!downloaded) void saveOffline([track.id]);
+          else if (auto) void keepOffline(track.id);
           else if (event.detail > 0 && window.matchMedia("(hover: none)").matches) openMenu(event, track.id);
           else void dropOffline([track.id]);
         }}>
-        {working ? <span className="lib-download-spinner" aria-hidden="true" /> : downloaded ? (
+        {working ? <span className="lib-download-spinner" aria-hidden="true" /> : auto ? (
+          <SavedOnDeviceIcon className="lib-download-check" />
+        ) : downloaded ? (
           <><SavedOnDeviceIcon className="lib-download-check" /><TrashIcon className="lib-download-trash" /></>
         ) : <DownloadedIcon />}
       </button>
@@ -2461,6 +2523,26 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         />
       )}
 
+      {/* スマートダウンロード（F26）。設定でオンのときだけ働く */}
+      {!demo && baseUrl && (
+        <SmartDownloader
+          enabled={downloadPrefs.smart}
+          online={online}
+          baseUrl={baseUrl}
+          quality={downloadPrefs.quality}
+          capBytes={downloadPrefs.smartCapGb * 1e9}
+          entries={smartEntries}
+          serverIdOf={(trackId) => byId.get(trackId)?.server?.id ?? null}
+          lastListenAt={(serverId) => {
+            const track = trackById.get(byId.get(serverId)?.track.id ?? "");
+            return track ? lastHeard.get(trackKey(track)) : undefined;
+          }}
+          protectedTrackIds={() => playlists.filter((p) => p.scope === "personal").flatMap((p) => p.track_ids)}
+          busy={() => offlineLock.current}
+          onChanged={refreshOffline}
+        />
+      )}
+
       {/* 操作の結果（少しすると消える） */}
       {notice && (
         <div className="toast" role="status">
@@ -2547,6 +2629,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           track={info}
           where={demo ? "demo" : byId.get(info.id)?.server ? "server" : "device"}
           offline={localPaths.has(info.id)}
+          savedQuality={(() => {
+            const meta = (downloadedIds.get(info.id) ?? []).map((id) => offlineMeta.get(id)).find(Boolean);
+            return meta ? `${QUALITY_LABELS[meta.quality]}${meta.origin === "smart" ? "・自動で保存" : ""}` : undefined;
+          })()}
           onClose={() => setInfo(null)}
         />
       )}

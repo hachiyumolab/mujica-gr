@@ -23,6 +23,7 @@ cargo run --manifest-path server/Cargo.toml
 | `MUJICA_BIND` | `127.0.0.1:3920` | API の bind アドレス。別端末から使う場合は Linux ホストの Tailscale IP を指定する |
 | `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | 共有カタログ DB |
 | `QI_DRIVE_URL` | `http://127.0.0.1:9191` | Qi Drive Server のベース URL |
+| `MUJICA_FFMPEG` | `ffmpeg` | ダウンロード品質（`?quality=`）の変換に使う ffmpeg。Docker イメージには入っている。無いときは元の音質を返す |
 
 ## API（初期実装）
 

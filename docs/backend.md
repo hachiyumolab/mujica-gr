@@ -214,7 +214,22 @@ Qi Drive の保存ルート以下から元の曲と同じファイル名を検�
 
 ### `GET /api/v1/library/tracks/{id}/audio`
 
-Qi Drive の `GET /api/v1/content?path=...` を呼び、本文を全量バッファせずにクライアントへ中継する。次の上流ヘッダーがあれば応答へコピーする。
+`quality` を付けると、端末へのダウンロード用に小さくした音声を返す（F25。[仕様](download-spec.md)）。
+
+| `quality` | 返すもの |
+|---|---|
+| 無し・`original` | 元のファイル（下の中継） |
+| `standard` | AAC 160kbps（`audio/mp4`） |
+| `saver` | AAC 96kbps（`audio/mp4`） |
+| それ以外 | 400 `invalid_quality` |
+
+- 変換は ffmpeg で行う（`MUJICA_FFMPEG` で実行ファイルを変えられる。既定は `ffmpeg`）。タグとジャケットは引き継ぐ。
+- 目標のビットレートが元の 8 割以上になる曲（元が 128kbps の曲を `standard` で頼んだ、など）は変換せず、元のファイルを返す。
+- ffmpeg が無いとき・元のファイルを取れないとき・変換に失敗したときも、元のファイルを返す（端末の保存が失敗しないように）。
+- 変換したファイルはカタログの隣の `transcode/` に置き、内容のハッシュとビットレートの名前で使い回す。合計 20 GiB を超えたら、最後に使った時刻が古いものから消す。同時に変換するのは 2 曲まで。
+- どの応答にも、実際に返した品質を `X-Mujica-Quality`（`original`・`standard`・`saver`）で付ける。変換したファイルには `Range` を使わず、全体を `Content-Length` 付きで返す。
+
+`quality` が無いときは、Qi Drive の `GET /api/v1/content?path=...` を呼び、本文を全量バッファせずにクライアントへ中継する。次の上流ヘッダーがあれば応答へコピーする。
 
 - `Content-Type`
 - `Content-Encoding`

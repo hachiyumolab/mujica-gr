@@ -7,6 +7,7 @@ mod imports;
 mod metadata;
 mod models;
 mod playlists;
+mod transcode;
 mod uploads;
 
 use std::net::SocketAddr;

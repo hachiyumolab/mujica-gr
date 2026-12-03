@@ -182,8 +182,34 @@ export function importJobAction(
 }
 
 // 曲を端末に保存する（オフラインで聴くため）。保存したファイルのパスを返す。
-export function downloadTrack(baseUrl: string, id: string): Promise<string> {
-  return invoke<string>("mujica_download_track", { baseUrl, id });
+//   quality：保存する品質（F25。サーバーで AAC に変換する。無ければ元の音質）
+//   origin：manual（自分で保存）・smart（スマートダウンロードが保存。一括ダウンロードの「中止」では止まらない）
+export function downloadTrack(
+  baseUrl: string,
+  id: string,
+  options: { quality?: "original" | "standard" | "saver"; origin?: "manual" | "smart" } = {},
+): Promise<string> {
+  return invoke<string>("mujica_download_track", { baseUrl, id, quality: options.quality ?? "original", origin: options.origin ?? "manual" });
+}
+
+// 保存した曲の一覧の 1 件（id はサーバーの曲 ID。saved_at は UNIX 秒）
+export type OfflineEntry = {
+  id: string;
+  path: string;
+  origin: "manual" | "smart";
+  quality: "original" | "standard" | "saver";
+  saved_at: number;
+  bytes: number;
+};
+
+// 保存した曲の一覧（品質・自分で保存したか自動か・保存した時刻・大きさ）
+export function offlineEntries(): Promise<OfflineEntry[]> {
+  return invoke<OfflineEntry[]>("mujica_offline_entries");
+}
+
+// 自動で保存した曲を、自分で保存した曲にする（自動では消されなくなる）
+export function setOfflineOrigin(id: string, origin: "manual" | "smart"): Promise<void> {
+  return invoke<void>("mujica_set_offline_origin", { id, origin });
 }
 
 // ダウンロードを中止したときのエラー文（Rust の DOWNLOAD_CANCELLED と同じ。失敗と中止を見分けるのに使う）
