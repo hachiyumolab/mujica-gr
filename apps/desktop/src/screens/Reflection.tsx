@@ -151,7 +151,7 @@ export function Reflection({ tab, onTab, listens, past, ready, failed, available
 
       {ready && tab === "past" && (
         <>
-          {past.length === 0 && <p className="reflection-empty">「いまのお気に入り」を新しいリストに切り替えると、ここに過去の選曲が残ります。</p>}
+          {past.length === 0 && <p className="reflection-empty">「マイブーム」を新しいリストに切り替えると、ここに過去の選曲が残ります。</p>}
           {past.map((session) => (
             <details className="reflection-card reflection-past" key={session.id}>
               <summary>{dateRange(session.startedAt, session.endedAt)} <span>{session.tracks.length}曲</span></summary>
@@ -163,7 +163,7 @@ export function Reflection({ tab, onTab, listens, past, ready, failed, available
                 {session.tracks.map((track) => (
                   <li key={track.id}>
                     <TrackLabel track={track} />
-                    <button type="button" className="btn" aria-label={`${track.title}をいまのお気に入りに追加`} disabled={!addable(track)}
+                    <button type="button" className="btn" aria-label={`${track.title}をマイブームに追加`} disabled={!addable(track)}
                       onClick={() => onAdd(track)}><PlusIcon />追加</button>
                   </li>
                 ))}

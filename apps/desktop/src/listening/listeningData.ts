@@ -18,8 +18,8 @@ export type Listen = {
 };
 
 export const PERSONAL_LISTS = {
-  "personal-current": "いまのお気に入り",
-  "personal-favorites": "ずっと好きな曲",
+  "personal-current": "マイブーム",
+  "personal-favorites": "マイベスト",
 } as const;
 export type PersonalListId = keyof typeof PERSONAL_LISTS;
 

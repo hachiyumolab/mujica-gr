@@ -1728,7 +1728,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       {gridKind === "home" && (
         <section className="listening-home-card">
           <header>
-            <h2>いまのお気に入り</h2>
+            <h2>マイブーム</h2>
             <div className="reflection-actions">
               {currentTracks.some(playable) && (
                 <>
