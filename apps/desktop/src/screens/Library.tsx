@@ -3,7 +3,7 @@
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, DragEvent, MouseEvent } from "react";
+import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
@@ -1159,7 +1159,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }
 
   // まとまりの表に出す行と列
-  function groupTableModel(kind: GridKind): { rows: GroupRow[]; titleLabel: string; columns: GroupColumn[]; thumbShape: "square" | "round"; dividerBefore?: { key: string; label: string } } {
+  function groupTableModel(kind: GridKind): { rows: GroupRow[]; titleLabel: string; columns: GroupColumn[]; thumbShape: "square" | "round"; dividerBefore?: { key: string; label: string; extra?: ReactNode } } {
     const secOf = (ids: string[]) => ids.reduce((sum, id) => sum + (trackById.get(id)?.durationSec ?? 0), 0);
     // 追加日は日付だけ（「2026/11/26」）
     const dateOf = (ids: string[]) => addedOf(ids).slice(0, 10).replace(/-/g, "/");
@@ -1182,8 +1182,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         titleLabel: "プレイリスト",
         thumbShape: "square",
         columns: [cols.count, cols.time, { ...cols.added, label: "作成日" }],
-        // 作ったプレイリストの 1 つめの上に、区切りの行を入れる（最初からあるものが 1 つも無いとき＝検索で外れたときは入れない）
-        dividerBefore: pinnedPlaylists.length && madePlaylists.length ? { key: madePlaylists[0].id, label: MADE_PLAYLISTS } : undefined,
+        // 作ったプレイリストの 1 つめの上に、見出しの行を入れる。並び順はここに置く（並び順が効くのは、この下の行だけなので、
+        // 効く範囲のすぐ上に置く。ページ名の横だと、最初からある 2 つも並べ替わるように見える）
+        dividerBefore: madePlaylists.length ? { key: madePlaylists[0].id, label: MADE_PLAYLISTS, extra: sortControl } : undefined,
         rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
@@ -1827,7 +1828,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       {active && browseTitle && headSlot && createPortal(
         <>
           <header className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
-            <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{sortControl}</div>
+            <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{!playlistIndex && sortControl}</div>
             {!playlistIndex && collectionPlayback}
           </header>
           <div className="lib-col-head" ref={setColHead} />
@@ -2142,6 +2143,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             thumbSize={thumbSize[kind]}
             headInto={colHead}
             headWidth={tableWidth}
+            // プレイリストは、列見出しでは並べ替えない（並び順は「作ったプレイリスト」の見出しの横の 1 か所にする）
+            sortable={kind !== "playlists"}
             titleSortKey="name"
             sort={groupSort[kind]}
             onSort={(key: GroupSortKey) => {
@@ -2172,7 +2175,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           {madePlaylists.length > 0 && (
             // 作ったプレイリストの段。上の段とのあいだに線を引き、見出しを付ける
             <section className={pinnedPlaylists.length ? "lib-pl-made divided" : "lib-pl-made"} aria-label={MADE_PLAYLISTS}>
-              {pinnedPlaylists.length > 0 && <h2 className="lib-pl-made-title">{MADE_PLAYLISTS}</h2>}
+              {/* 見出しと並び順。並び順が効くのはこの段だけなので、ページ名の横ではなく、ここに置く */}
+              <div className="lib-pl-made-head">
+                <h2 className="lib-pl-made-title">{MADE_PLAYLISTS}</h2>
+                {sortControl}
+              </div>
               <div className="lib-albums" style={tileStyle}>{madePlaylists.map(playlistTile)}</div>
             </section>
           )}

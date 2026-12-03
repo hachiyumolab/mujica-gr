@@ -45,17 +45,18 @@ type Props = {
   headInto?: HTMLElement | null;
   headWidth?: number;
   // この行の上に、区切りの見出しの行を入れる（プレイリストの、最初からあるものと作ったもののあいだ）
-  dividerBefore?: { key: string; label: string };
+  dividerBefore?: { key: string; label: string; extra?: ReactNode }; // extra：見出しの横に置くもの（並び順など）
+  sortable?: boolean; // 列見出しを押して並べ替えられるか（はじめは できる）
 };
 
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
-  headInto, headWidth, dividerBefore,
+  headInto, headWidth, dividerBefore, sortable = true,
 }: Props) {
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
-    if (!sortKey) return <th key={label} className={className}>{label}</th>;
+    if (!sortKey || !sortable) return <th key={label} className={className}>{label}</th>;
     const on = sort.key === sortKey;
     return (
       <th key={label} className={className} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -95,7 +96,9 @@ export function GroupTable({
           <Fragment key={row.key}>
           {dividerBefore?.key === row.key && (
             <tr className="group-divider">
-              <th colSpan={columns.length + 2} scope="colgroup">{dividerBefore.label}</th>
+              <th colSpan={columns.length + 2} scope="colgroup">
+                <div className="group-divider-head">{dividerBefore.label}{dividerBefore.extra}</div>
+              </th>
             </tr>
           )}
           <tr

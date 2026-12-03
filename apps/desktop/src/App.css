@@ -134,19 +134,27 @@
   overflow: visible;
 }
 
-/* 中間幅：レールから暗幕付きオーバーレイで全開（コンテンツはそのまま・暗幕で暗くなる） */
+/* 中間幅：レールのまま、内容の上に重ねて横に広げる（内容は動かさず、暗幕で暗くする）。
+   サイドバーは、レールと同じグリッドの枠に置いたまま、幅だけを伸ばして右の内容の上へはみ出させる。
+   上端・左端・下端・角丸は、作りの上でレールと同じになる（macOS の、狭い窓でサイドバーを出すときと同じ）。
+   別の場所（窓の角）に別の形で出し直すと、開くたびに大きく飛んで見える */
 .app.medium {
   grid-template-columns: var(--rail-w) 1fr;
 }
-.app.medium.drawer-open .side {
-  position: fixed;
-  top: 0;
-  /* 展開したドロワーの下端を、プレーヤーの手前にそろえる */
-  bottom: calc(var(--player-h) + var(--space-2) * 2);
-  left: 0;
-  height: auto;
+/* 後ろにある .app:not(.mobile) .side（パネルの形）より優先させるため、:not(.mobile) を付ける（中間幅はモバイルにはならない） */
+.app.medium:not(.mobile) .side {
+  justify-self: start; /* 枠の幅に引き伸ばさず、下の width で決める */
+  width: var(--rail-w);
+  overflow: hidden; /* 伸び縮みの途中で、文字が枠の外に出ないように */
+  transition: width 0.18s ease, box-shadow 0.18s ease;
+}
+/* レールのときは、ツールチップを右に出すので、はみ出しを許す */
+.app.medium.collapsed:not(.mobile) .side {
+  overflow: visible;
+}
+.app.medium.drawer-open:not(.mobile) .side {
   width: var(--side-w);
-  z-index: 60;
+  z-index: 60; /* 暗幕（55）より前 */
   box-shadow: var(--shadow-md);
 }
 /* ===== サイドバー ===== */

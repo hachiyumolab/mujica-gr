@@ -1452,13 +1452,33 @@
   font-size: var(--text-md);
   font-weight: 600;
 }
-/* 表：作ったプレイリストの 1 つめの上に入る、見出しの行。列見出しとは違い、スクロールで固定しない */
+/* 表：作ったプレイリストの 1 つめの上に入る、見出しの行。スクロールで固定しない */
 .lib-table .group-divider th {
   position: static;
+  /* タイルの段と同じく、線は見出しの上に引く（最初からある 2 つとの区切り） */
   padding: var(--space-6) var(--table-cell-inset) var(--space-2);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  border-bottom: 0; /* 列見出しの下線は受け継がない */
   background: none;
   color: var(--text);
   font-size: var(--text-md);
   font-weight: 600;
+}
+/* 作ったプレイリストの見出しと、その横の並び順（並び順は、効く範囲のすぐ上に置く） */
+.lib-pl-made-head,
+.group-divider-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lib-pl-made-head {
+  margin-bottom: var(--space-3);
+}
+.lib-pl-made-head .lib-pl-made-title {
+  margin: 0;
+}
+/* 表の見出しの行の中では、ボタンの文字の大きさを、ページ名の横と同じにする */
+.group-divider-head .lib-sort {
+  font-size: var(--text-sm);
+  font-weight: 400;
 }
