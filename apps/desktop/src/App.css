@@ -1242,3 +1242,17 @@
   border-top: 0;
   padding: 0 var(--space-4);
 }
+
+/* ===== macOS：タイトルバーを透明にして、信号機のボタンを、土台（--canvas）の上に置く =====
+   上に 28px の帯をあけ、そこをつかんでウィンドウを動かせる（data-tauri-drag-region）。パネルは、その下から始まる */
+.app[data-titlebar="overlay"]:not(.mobile) {
+  padding-top: calc(var(--space-2) + 28px);
+}
+.titlebar-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 5;
+}

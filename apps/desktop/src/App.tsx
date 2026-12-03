@@ -11,6 +11,7 @@ import { useImportMonitor } from "./library/useImportMonitor";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
+import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
@@ -58,6 +59,8 @@ export type ViewOptions = {
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
 const IS_MAC = /Mac/i.test(navigator.platform); // ショートカットの表示を Mac／Windows で切り替える
+// macOS のアプリでは、タイトルバーを透明にして（tauri.conf.json の titleBarStyle: Overlay）、信号機のボタンを土台の上に置く
+const TITLEBAR_OVERLAY = IS_MAC && isTauri();
 const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
 
 // テーマの選び方：OS に合わせる／いつもライト／いつもダーク
@@ -321,7 +324,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
   return (
     <PlayerProvider>
-      <div className={appClass}>
+      <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+        {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
+        {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}
         {/* ===== サイドバー（音楽だけ。管理は設定の中） ===== */}
         <Sidebar
           screen={screen}
