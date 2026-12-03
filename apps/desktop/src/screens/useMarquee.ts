@@ -11,7 +11,7 @@ const DRAG_START_PX = 4; // これより動いたら、クリックではなく�
 const EDGE_PX = 48; // スクロールする範囲の上下の端から、この距離に入ったら自動でスクロールする
 
 // ここから押し始めたときは、範囲選択を始めない（タイル・ボタン・入力欄・メニュー・表など、それぞれの操作を優先する）
-const IGNORE = "[data-tile-key], button, a, input, select, textarea, label, [role='menu'], .selbar, .lib-statusbar, table, [draggable='true']";
+const IGNORE = "[data-tile-key], button, a, input, select, textarea, label, [role='menu'], .selbar, .lib-browse-head, .lib-statusbar, table, [draggable='true']";
 
 type Options = {
   enabled: boolean;
@@ -36,6 +36,8 @@ export function useMarquee(options: Options) {
     const scroller = root?.closest<HTMLElement>(".content");
     if (!root || !scroller) return;
     e.preventDefault(); // 文字の選択を始めない
+    const head = root.querySelector(".lib-browse-head");
+    const listTop = (top: number) => Math.max(top, head?.getBoundingClientRect().bottom ?? top);
 
     const additive = e.metaKey || e.ctrlKey || e.shiftKey;
     const base = additive ? latest.current.getSelected() : [];
@@ -50,13 +52,14 @@ export function useMarquee(options: Options) {
     const update = () => {
       const scroll = scroller.scrollTop;
       const box = boxFrom(start, { x: pointer.x, y: pointer.y + scroll });
-      // 見せる四角は、スクロールする範囲の中に収める
+      // 見せる四角は、固定された見出しより下の一覧内に収める。
       const view = scroller.getBoundingClientRect();
+      const top = listTop(view.top);
       setBand({
         left: Math.max(box.left, view.left),
         right: Math.min(box.right, view.right),
-        top: Math.max(box.top - scroll, view.top),
-        bottom: Math.min(box.bottom - scroll, view.bottom),
+        top: Math.max(box.top - scroll, top),
+        bottom: Math.max(top, Math.min(box.bottom - scroll, view.bottom)),
       });
       const hits = new Set(base);
       for (const el of root.querySelectorAll<HTMLElement>("[data-tile-key]")) {
@@ -70,8 +73,9 @@ export function useMarquee(options: Options) {
     // 毎フレーム：端の近くなら自動でスクロールし、変わっていれば描き直す
     const tick = () => {
       const view = scroller.getBoundingClientRect();
+      const top = listTop(view.top);
       let dy = 0;
-      if (pointer.y < view.top + EDGE_PX) dy = -Math.ceil((view.top + EDGE_PX - pointer.y) / 4);
+      if (pointer.y < top + EDGE_PX) dy = -Math.ceil((top + EDGE_PX - pointer.y) / 4);
       else if (pointer.y > view.bottom - EDGE_PX) dy = Math.ceil((pointer.y - (view.bottom - EDGE_PX)) / 4);
       if (dy !== 0) {
         const before = scroller.scrollTop;

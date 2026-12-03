@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -170,6 +170,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [relink, setRelink] = useState<{ track: Track; result: RelinkCandidates } | null>(null); // 移動先の候補
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
   const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
+  const [confirmDropOffline, setConfirmDropOffline] = useState<string[] | null>(null);
+  const bulkOfflineButton = useRef<HTMLButtonElement>(null);
   const offlineRead = useRef(0);
   const offlineLock = useRef(false);
   const cancelRequested = useRef(false); // 一括保存の「中止」を押したか
@@ -222,6 +224,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     genres: readPref("thumb.genres", 48, isThumbSize),
   }));
   const rootRef = useRef<HTMLDivElement>(null); // 範囲選択でタイルを探す範囲
+  const browseHeadRef = useRef<HTMLElement>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
   // 表の下端の目印（見えてきたら続きを描く）。ref ではなく state に持つ：
@@ -314,6 +317,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const playlist = playlists.find((p) => p.id === playlistId) ?? null;
   const scopeAvailable = !!baseUrl && (source === "songs" || source === "artists" || source === "albums" || source === "genres");
   const deviceOnly = scopeAvailable && libraryScope === "device";
+  // 曲が絞り込まれている範囲を離れたら、その一覧に対する確認を閉じる。
+  useEffect(() => {
+    setConfirmDropOffline(null);
+  }, [active, baseUrl, source, albumKey, artistKey, genreKey, deviceOnly, search]);
+
   const visible: Track[] = useMemo(() => {
     const list = playlist ? playlistTracks(tracks, playlist.track_ids) : source.startsWith("pl:") ? [] : tracks;
     const needle = search.normalize("NFKC").toLocaleLowerCase();
@@ -359,6 +367,24 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           ? "genres"
           : null;
   const showGrid = gridKind !== null;
+  const browseTitle = source === "songs" ? BROWSE_TITLES.songs
+    : gridKind && gridKind !== "home" ? BROWSE_TITLES[gridKind] : null;
+
+  // 操作ボタンが折り返しても、表の列見出しをページ見出しのすぐ下に合わせる。
+  useLayoutEffect(() => {
+    const head = browseHeadRef.current;
+    const root = rootRef.current;
+    if (!active || !head || !root) return;
+    const update = () => root.style.setProperty("--browse-head-height", `${head.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(head);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--browse-head-height");
+    };
+  }, [active, browseTitle]);
+
   const gridCount = gridKind === "artists" ? artists.length : gridKind === "genres" ? genres.length : albums.length;
   // サーバーから読めず、端末にも控えが無くて、見せるものが何も無い状態（初めて開いたときにつながらない、など）
   const noServerAndNothing = !!serverError && !loading && !search && !deviceOnly && (showGrid ? gridCount === 0 : shown.length === 0);
@@ -1388,8 +1414,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     <CollectionPlayback key={JSON.stringify([source, albumKey, artistKey, genreKey])}
       canPlay={playableCount > 0} canShuffle={playableCount > 1} onAction={playCollection} />
   );
-  const browseTitle = source === "songs" ? BROWSE_TITLES.songs
-    : gridKind && gridKind !== "home" ? BROWSE_TITLES[gridKind] : null;
   const emptyLibrary = emptyText();
   // 「ダウンロード済みだけ表示」のフィルター。押すと入・切が替わるチップ（アイコン＋文字）にする。
   // ライブラリ全体に効く設定なので、ページごとではなく、上のバー（検索の隣）に 1 つだけ置く。
@@ -1407,6 +1431,26 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     </button>
   );
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
+
+  function playlistDownloadControl() {
+    if (!showDownloadColumn || !playlist?.track_ids.length) return null;
+    // 見出しのボタンは検索結果だけでなく、プレイリスト全体を対象にする。
+    const ids = playlist.track_ids;
+    const count = ids.filter((id) => downloadSources.has(id)).length;
+    const saved = ids.every((id) => localPaths.has(id));
+    const working = offlineWork?.downloading && ids.some((id) => offlineWork.ids.has(id));
+    const label = working ? "ダウンロード中" : saved ? "端末に保存済み" : "ダウンロード";
+    const description = working || saved ? label
+      : count > 0 ? `プレイリストの未保存曲をダウンロード（${count.toLocaleString()} 曲）`
+      : online ? "ダウンロードできる曲がありません" : "サーバーに接続するとダウンロードできます";
+    return (
+      <button type="button" className="btn" disabled={!count || !!offlineWork} title={description}
+        onClick={() => void saveOffline(ids)}>
+        {working ? <span className="lib-download-spinner" aria-hidden="true" /> : saved ? <SavedOnDeviceIcon /> : <DownloadedIcon />}
+        {label}
+      </button>
+    );
+  }
 
   // タイルの並び（.lib-albums）に渡す、タイルの最小幅
   const tileStyle = tileKind === null ? undefined : ({ "--tile-min": `${tileSize[tileKind]}px` } as CSSProperties);
@@ -1511,17 +1555,30 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     return entries;
   }
 
-  // 曲の表の「保存」の列の見出し＝この列の曲をまとめてダウンロードするボタン（メールの「全部選ぶ」と同じ考え方）。
-  // 曲ごとのダウンロードのボタンの真上に置くので、何がまとめて保存されるのかが位置で分かる。
-  // 開いたアルバム・アーティスト・ジャンル・プレイリストだけ（「曲」の一覧で全曲を一度に落とすのは重すぎるので出さない）
+  // 開いたアルバムなどの曲表では、「保存」列の見出しからまとめて操作できる。
+  // ダウンロード済みで絞っているときは、その一覧にあるダウンロードだけが削除対象。
   const bulkDownloadable = album !== null || (source === "artists" && artistKey !== null)
     || (source === "genres" && genreKey !== null) || playlist !== null;
   function downloadAllCell() {
     if (!bulkDownloadable) return null;
-    const ids = shown.map((t) => t.id);
+    const ids = shownIds;
     const count = ids.filter((id) => downloadSources.has(id)).length;
     const working = offlineWork?.downloading && ids.some((id) => offlineWork.ids.has(id));
     if (working) return <span className="lib-track-storage" role="img" aria-label="保存中" title="保存中"><span className="lib-download-spinner" aria-hidden="true" /></span>;
+    if (deviceOnly) {
+      // 取り込んだ音源も絞り込みに含まれるので、ダウンロードの ID がある曲だけを使う。
+      const downloaded = ids.filter((id) => downloadedIds.has(id));
+      if (downloaded.length > 0) {
+        const label = `${downloaded.length.toLocaleString()} 曲のダウンロードを削除…`;
+        return (
+          <button ref={bulkOfflineButton} type="button" className="lib-track-download saved" disabled={!!offlineWork}
+            aria-label={label} title={label} aria-haspopup="dialog" onClick={() => setConfirmDropOffline(downloaded)}>
+            <SavedOnDeviceIcon className="lib-download-check" />
+            <TrashIcon className="lib-download-trash" />
+          </button>
+        );
+      }
+    }
     if (count > 0) {
       const label = count === ids.length ? `${count} 曲をすべてダウンロード` : `まだ保存していない ${count} 曲をダウンロード`;
       return (
@@ -1609,7 +1666,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         )}
 
       {browseTitle && (
-        <header className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
+        <header ref={browseHeadRef} className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
           <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{sortControl}</div>
           {collectionPlayback}
         </header>
@@ -1633,7 +1690,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
       {/* ===== 見出し：プレイリストやアルバムを開いているとき ===== */}
       {playlist && (
-        <header className={playlist.scope === "personal" ? "lib-head personal-list-head" : "lib-head"}>
+        <header className={playlist.scope === "personal" ? "lib-head lib-head-with-playback personal-list-head" : "lib-head lib-head-with-playback"}>
           <div
             className="lib-head-art pl"
             aria-hidden="true"
@@ -1678,9 +1735,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               {playlist.pending && " ・ サーバーに未送信の変更あり（つながると送ります）"}
             </div>
           </div>
-          {/* 右上は再生の操作だけ（アルバムと同じ形）。名前の変更・削除などの管理の操作は「…」にしまう */}
+          {/* 名前の変更・削除などは、再生やダウンロードと分けて「…」にしまう */}
           <div className="lib-head-actions">
             {collectionPlayback}
+            {playlistDownloadControl()}
             {mixable && (
               <button type="button" className="btn" onClick={playMixed}>発見をまぜて再生</button>
             )}
@@ -2423,6 +2481,22 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             void removeFromLibrary(id);
           }}
           onCancel={() => setConfirmRemove(null)}
+        />
+      )}
+      {active && confirmDropOffline && (
+        <ConfirmDialog
+          title={`${confirmDropOffline.length.toLocaleString()} 曲のダウンロードを削除しますか？`}
+          message="この端末に保存したダウンロードを削除します。曲はライブラリに残ります。"
+          confirmLabel="削除"
+          onConfirm={() => {
+            const ids = confirmDropOffline;
+            setConfirmDropOffline(null);
+            void dropOffline(ids);
+          }}
+          onCancel={() => {
+            setConfirmDropOffline(null);
+            bulkOfflineButton.current?.focus({ preventScroll: true });
+          }}
         />
       )}
       {sortMenu && (

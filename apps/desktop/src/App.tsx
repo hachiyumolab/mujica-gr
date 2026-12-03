@@ -4,6 +4,10 @@ import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
+import {
+  loadPlaybackPreferences, loadPlayerArtworkBackground, savePlaybackPreferences, savePlayerArtworkBackground,
+  type PlaybackPreferences,
+} from "./player/playbackPreferences";
 import { NowPlaying } from "./player/NowPlaying";
 import { Sidebar } from "./Sidebar";
 import { LibraryProvider, useLibrary, type View } from "./library/LibraryContext";
@@ -105,6 +109,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const closeNow = useCallback(() => setNowOpen(false), []);
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
+  const [artworkBackground, setArtworkBackground] = useState(loadPlayerArtworkBackground);
+  const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
   const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
   // サーバーにつながるか（つながらないときは、サイドバーの設定に赤い点を出す）
@@ -219,6 +225,16 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     chooseTheme(theme === "dark" ? "light" : "dark");
   }
 
+  function chooseArtworkBackground(enabled: boolean) {
+    setArtworkBackground(enabled);
+    savePlayerArtworkBackground(enabled);
+  }
+
+  function choosePlaybackPreferences(next: PlaybackPreferences) {
+    setPlaybackPreferences(next);
+    savePlaybackPreferences(next);
+  }
+
   const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
   const scrollPos = useRef<Partial<Record<string, number>>>({}); // 画面ごとのスクロール位置
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
@@ -329,7 +345,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   });
 
   return (
-    <PlayerProvider>
+    <PlayerProvider preferences={playbackPreferences}>
       <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
         {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
         {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}
@@ -433,6 +449,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 onTab={(t) => go("settings", t)}
                 themePref={themePref}
                 onChooseTheme={chooseTheme}
+                artworkBackground={artworkBackground}
+                onChooseArtworkBackground={chooseArtworkBackground}
+                playbackPreferences={playbackPreferences}
+                onChoosePlaybackPreferences={choosePlaybackPreferences}
                 health={baseUrl ? health : null}
                 onJobStarted={importing.refresh}
                 onBaseUrl={onBaseUrl}
@@ -447,6 +467,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}
         <PlayerBar
           nowOpen={nowOpen}
+          artworkBackground={artworkBackground}
           onToggleNow={() => setNowOpen((v) => !v)}
           onReveal={(id) => {
             // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）

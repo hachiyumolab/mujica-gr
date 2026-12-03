@@ -16,6 +16,37 @@ use tauri::{Emitter, Manager};
 #[derive(Default)]
 struct DownloadCancel(AtomicBool);
 
+// WebView で音声を計測できるよう、音声の本文だけをバイナリで渡す。
+#[tauri::command]
+async fn mujica_audio_for_analysis(base_url: String, id: String) -> Result<tauri::ipc::Response, String> {
+    mujica::audio_for_analysis(&base_url, &id).await.map(tauri::ipc::Response::new)
+}
+
+// オフライン保存・取り込み済み音源は、プレーヤーが再生を許可された同じ範囲だけを読む。
+#[tauri::command]
+async fn local_audio_for_analysis(app: tauri::AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    use std::io::Read;
+
+    let path = std::path::PathBuf::from(path);
+    if !app.asset_protocol_scope().is_allowed(&path) {
+        return Err("計測を許可されていない音声です".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let limit = mujica::AUDIO_ANALYSIS_MAX_BYTES as u64;
+        let file = std::fs::File::open(&path).map_err(|error| format!("音声を開けません: {error}"))?;
+        let metadata = file.metadata().map_err(|error| format!("音声の大きさを調べられません: {error}"))?;
+        if !metadata.is_file() || metadata.len() > limit {
+            return Err("計測できない音声ファイルです".into());
+        }
+        let mut data = Vec::new();
+        file.take(limit + 1).read_to_end(&mut data).map_err(|error| format!("音声を読めません: {error}"))?;
+        if data.len() > mujica::AUDIO_ANALYSIS_MAX_BYTES {
+            return Err("計測用の音声が大きすぎます".into());
+        }
+        Ok(tauri::ipc::Response::new(data))
+    }).await.map_err(|error| format!("音声の読み込みが中断されました: {error}"))?
+}
+
 // ダウンロードの進み具合（画面へ送る知らせ。total は、サーバーが大きさを教えないときは None）
 #[derive(Clone, serde::Serialize)]
 struct DownloadProgress {
@@ -433,6 +464,8 @@ pub fn run() {
             mujica_list_import_jobs,
             mujica_import_job_action,
             mujica_download_track,
+            mujica_audio_for_analysis,
+            local_audio_for_analysis,
             mujica_cancel_downloads,
             mujica_reset_download_cancel,
             mujica_offline_files,

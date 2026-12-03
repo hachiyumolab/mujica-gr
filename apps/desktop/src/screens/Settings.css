@@ -155,3 +155,80 @@ kbd {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+.set-divider {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+.set-playback .set-switch + .set-switch {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-5);
+}
+.set-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+.set-switch-copy {
+  display: grid;
+  gap: var(--space-1);
+}
+.set-switch-description {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.set-switch-control {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 42px;
+  height: 24px;
+}
+.set-switch-control input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.set-switch-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  pointer-events: none;
+}
+.set-switch-track::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--text-faint);
+  transition: transform 0.16s ease;
+}
+.set-switch-control input:checked + .set-switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.set-switch-control input:checked + .set-switch-track::before {
+  background: var(--text-on-accent-button);
+  transform: translateX(18px);
+}
+.set-switch-control input:focus-visible + .set-switch-track {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-switch-track::before {
+    transition: none;
+  }
+}

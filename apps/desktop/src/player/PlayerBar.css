@@ -1,6 +1,7 @@
 /* 画面下部のプレーヤー。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
 
 .player {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.6fr) minmax(150px, 1fr);
   align-items: center;
@@ -12,12 +13,97 @@
   flex: none;
 }
 
+/* ジャケットの異なる部分を重ね、輪郭が残らない程度にぼかしてプレーヤー全体に敷く。 */
+.pl-artwork-backdrop {
+  --pl-artwork-base: var(--surface-raised);
+  --pl-artwork-strength: 0.23;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--pl-artwork-base);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+:root[data-theme="dark"] .pl-artwork-backdrop {
+  --pl-artwork-base: var(--canvas);
+  --pl-artwork-strength: 0.22;
+}
+.pl-artwork-backdrop[data-ready="true"] {
+  opacity: 1;
+}
+.pl-artwork-tints {
+  position: absolute;
+  inset: -42px;
+  filter: blur(38px) saturate(1.15);
+  opacity: var(--pl-artwork-strength);
+}
+.pl-artwork-tints img {
+  position: absolute;
+  left: 0;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+}
+.pl-artwork-tints img + img {
+  left: auto;
+  right: 0;
+  object-position: center 78%;
+  mask-image: linear-gradient(to right, transparent, var(--text) 58%);
+}
+.pl-artwork-backdrop::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(ellipse at 56% 138%, var(--pl-artwork-base), transparent 63%);
+}
+/* グリッドの操作部は背景の上に置く。キューの重なり順は既存の指定を使う。 */
+.player > :is(.pl-now, .pl-center, .pl-vol) {
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-artwork-backdrop {
+    transition: none;
+  }
+}
+
 /* ===== 左：今の曲 ===== */
 .pl-now {
+  position: relative;
+  min-width: 0;
+  /* 曲情報だけを切り抜き、操作ボタンに重ねない。余白はフォーカスの輪郭を見せる分。 */
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden;
+}
+.pl-now-content {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  transform: var(--pl-swipe-transform, none);
+  transition: transform 180ms cubic-bezier(.2,.75,.28,1);
+}
+.pl-now-content[data-sliding] {
+  transition: none;
+}
+.pl-now-current {
+  position: relative;
+  z-index: 1;
+}
+.pl-now-outgoing {
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-now-content {
+    transform: none;
+    transition: none;
+  }
 }
 .pl-art {
   width: 48px;

@@ -7,10 +7,9 @@ import type { SwipeDir } from "./swipe";
 type Props = {
   progress: { dir: SwipeDir; ratio: number } | null;
   label: Record<SwipeDir, string>; // 読み上げ用（「戻る」「次の曲」など）
-  compact?: boolean; // プレーヤーの中に出すときは小さく
 };
 
-export function SwipeHint({ progress, label, compact = false }: Props) {
+export function SwipeHint({ progress, label }: Props) {
   if (!progress) return null;
   const { dir, ratio } = progress;
   return (
@@ -20,7 +19,6 @@ export function SwipeHint({ progress, label, compact = false }: Props) {
         // 指を右へ＝左端から出る（戻る・前の曲）、指を左へ＝右端から出る（進む・次の曲）
         dir === "right" ? "from-left" : "from-right",
         ratio >= 1 && "ready",
-        compact && "compact",
       ]
         .filter(Boolean)
         .join(" ")}

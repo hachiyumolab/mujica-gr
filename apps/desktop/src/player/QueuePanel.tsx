@@ -36,7 +36,7 @@ export function QueuePanel({ onClose }: Props) {
   }, [onClose]);
 
   return (
-    <aside ref={ref} className="queue" aria-label="再生キュー">
+    <aside ref={ref} className="queue" aria-label="再生キュー" data-swipe-ignore="">
       <div className="queue-head">
         <h2>再生キュー</h2>
         {p.shuffle && <span className="queue-tag">シャッフル中</span>}

@@ -551,7 +551,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       >
         <span className="nav-ic-wrap">
           <GearIcon className="ic" />
-          {serverDown && <span className="nav-alert" aria-label="サーバーにつながりません" />}
+          {serverDown && <span className="nav-alert" aria-hidden="true" />}
         </span>
         <span className="lbl">設定</span>
       </button>

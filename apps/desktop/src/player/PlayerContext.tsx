@@ -1,12 +1,14 @@
-// 再生の中心。<audio> 要素と再生キュー（これから流す曲の並び）を、アプリ全体で 1 つだけ持つ。
+// 再生の中心。再生キューは 1 つだけ持ち、曲間を重ねるときだけもう 1 つの音声要素を使う。
 // 画面（ライブラリなど）の中に置くと、別の画面へ移ったときに一緒に消えて音が止まってしまうため、
 // App の一番外側に置き、どの画面からも usePlayer() で操作する。
 // 流す順番は「順番」（キューの添字の並び）で持ち、シャッフルのときはこれを並べ替える。
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { AudioHTMLAttributes, ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
 import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
+import type { PlaybackPreferences } from "./playbackPreferences";
+import { releaseAudio, useAudioEffects } from "./useAudioEffects";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 
@@ -85,20 +87,26 @@ function loadMode(): { shuffle: boolean; repeat: Repeat } {
   }
 }
 
-export function PlayerProvider({ children }: { children: ReactNode }) {
+export function PlayerProvider({ children, preferences }: { children: ReactNode; preferences: PlaybackPreferences }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const firstAudioRef = useRef<HTMLAudioElement>(null);
+  const secondAudioRef = useRef<HTMLAudioElement>(null);
+  const bindFirstAudio = useCallback((audio: HTMLAudioElement | null) => {
+    firstAudioRef.current = audio;
+    if (audio && !audioRef.current) audioRef.current = audio;
+  }, []);
   // キュー・順番・位置は、曲の終わり（onEnded）など古い描画のままの関数からも最新を読めるよう ref に持つ
   const queueRef = useRef<QueueItem[]>([]);
   const orderRef = useRef<number[]>([]); // 流す順番（キューの添字の並び）
   const posRef = useRef(-1); // 順番の中の今の位置（何も読み込んでいなければ -1）
   const idleRef = useRef<QueueItem[]>([]);
-  const blobRef = useRef<string | null>(null); // デモ用に作った URL（次の曲に移るときに捨てる）
   const attemptRef = useRef<{ listen: Listen; heard: number; sample?: { pos: number; at: number } } | null>(null);
   // 明示した再生順は、そのキューの間だけ使う。
   const queueShuffleRef = useRef<boolean | null>(null);
   const [queueShuffle, setQueueShuffle] = useState<boolean | null>(null);
 
   const [current, setCurrent] = useState<QueueItem | null>(null);
+  const [currentSrc, setCurrentSrc] = useState("");
   const [pos, setPos] = useState(-1);
   const [queueLength, setQueueLength] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -110,9 +118,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   modeRef.current = mode;
   const [error, setError] = useState<string | null>(null);
 
-  // 音量は音声要素に反映し、次に開いたときのために覚えておく
+  const nextPosition = mode.repeat === "one" ? null : stepOrder(pos, queueLength, 1, mode.repeat === "all");
+  const nextItem = nextPosition === null ? null : queueRef.current[orderRef.current[nextPosition]] ?? null;
+  const { startCrossfade, resetMix, setTrackVolume } = useAudioEffects({
+    active: audioRef, first: firstAudioRef, second: secondAudioRef, current, currentSrc, next: nextItem, preferences, volume,
+  });
+
+  // 次に開いたときのために選んだ音量を覚えておく。
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
     try {
       window.localStorage.setItem(VOLUME_KEY, String(volume));
     } catch {
@@ -129,29 +142,66 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [mode]);
 
+  const selectTrack = useCallback((p: number, item: QueueItem, src: string, position: number, duration: number) => {
+    attemptRef.current = null;
+    posRef.current = p;
+    setPos(p);
+    setCurrent(item);
+    setCurrentSrc(src);
+    setElapsed(position);
+    setMediaDuration(duration);
+    setError(null);
+  }, []);
+
   // 順番の p 番目の曲を読み込んで、頭から流す
   const loadAt = useCallback((p: number) => {
     const audio = audioRef.current;
     const item = queueRef.current[orderRef.current[p]];
     if (!audio || !item) return;
-    attemptRef.current = null;
-    posRef.current = p;
-    setPos(p);
-    setCurrent(item);
-    setElapsed(0);
-    setMediaDuration(0);
-    setError(null);
+    resetMix();
     const src = item.src();
-    if (blobRef.current && blobRef.current !== src) URL.revokeObjectURL(blobRef.current);
-    blobRef.current = src.startsWith("blob:") ? src : null;
+    selectTrack(p, item, src, 0, 0);
+    const previous = audio.getAttribute("src");
+    if (previous?.startsWith("blob:") && previous !== src) URL.revokeObjectURL(previous);
+    setTrackVolume(audio, src);
     audio.src = src;
     audio.play().catch((e: unknown) => {
       // 続けて曲を送ったときの「前の読み込みを取り消した」は失敗ではない
       if (e instanceof DOMException && e.name === "AbortError") return;
+      if (audioRef.current !== audio || audio.getAttribute("src") !== src) return;
       setIsPlaying(false);
       setError("再生できませんでした。接続先と曲の状態を確かめてください。");
     });
+  }, [resetMix, selectTrack, setTrackVolume]);
+
+  const onPlaying = useCallback((audio: HTMLAudioElement) => {
+    if (audio.currentSrc !== audio.src) return;
+    const entry = queueRef.current[orderRef.current[posRef.current]]?.listening;
+    if (!entry) return;
+    if (!attemptRef.current) {
+      const listen = { ...entry, id: listeningId(), startedAt: Date.now(), counted: false };
+      attemptRef.current = { listen, heard: 0 };
+      void saveListen(listen);
+    }
+    attemptRef.current.sample = { pos: audio.currentTime, at: performance.now() };
   }, []);
+
+  const crossfadeAt = useCallback((p: number, automatic: boolean): boolean => {
+    const item = queueRef.current[orderRef.current[p]];
+    if (!item) return false;
+    const oldPosition = posRef.current;
+    const fallback = automatic ? undefined : () => {
+      if (posRef.current === oldPosition && queueRef.current[orderRef.current[p]] === item) loadAt(p);
+    };
+    return startCrossfade(item, automatic, (audio, src) => {
+      if (posRef.current !== oldPosition || queueRef.current[orderRef.current[p]] !== item) return false;
+      audioRef.current = audio;
+      selectTrack(p, item, src, audio.currentTime, audio.duration);
+      onPlaying(audio);
+      setIsPlaying(true);
+      return true;
+    }, fallback);
+  }, [loadAt, onPlaying, selectTrack, startCrossfade]);
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
   const playQueue = useCallback(
@@ -184,23 +234,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audio.paused) {
       audio.play().catch(() => setError("再生できませんでした。"));
     } else {
+      resetMix();
       audio.pause();
     }
-  }, [playQueue]);
+  }, [playQueue, resetMix]);
 
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
     if (!audio || posRef.current < 0) return;
+    resetMix();
     if (attemptRef.current) attemptRef.current.sample = undefined;
     audio.currentTime = clampSeek(sec, audio.duration);
     setElapsed(audio.currentTime);
-  }, []);
+  }, [resetMix]);
 
   // 次の曲（すべてリピートなら、最後の次は最初へ）
   const next = useCallback(() => {
     const target = stepOrder(posRef.current, orderRef.current.length, 1, modeRef.current.repeat === "all");
-    if (target !== null) loadAt(target);
-  }, [loadAt]);
+    if (target !== null && !crossfadeAt(target, false)) loadAt(target);
+  }, [crossfadeAt, loadAt]);
 
   // 前の曲。少しでも聴き進めていれば、まずその曲の頭に戻す（一般的な音楽プレーヤーと同じ動き）
   const prev = useCallback(() => {
@@ -290,15 +342,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     // 流れていた曲そのものを外したときは、止める
     attemptRef.current = null;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
+    resetMix();
+    releaseAudio(audio);
     posRef.current = -1;
     setPos(-1);
     setCurrent(null);
+    setCurrentSrc("");
     setIsPlaying(false);
     setElapsed(0);
-  }, []);
+  }, [resetMix]);
 
   // 曲の終わり：1 曲リピートならもう一度。そうでなければ次へ。最後の曲なら、頭に戻して止まる
   function onEnded() {
@@ -322,20 +374,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (attemptRef.current) attemptRef.current.sample = undefined;
   }
 
-  function onPlaying(audio: HTMLAudioElement) {
-    if (audio.currentSrc !== audio.src) return;
-    const entry = queueRef.current[orderRef.current[posRef.current]]?.listening;
-    if (!entry) return;
-    if (!attemptRef.current) {
-      const listen = { ...entry, id: listeningId(), startedAt: Date.now(), counted: false };
-      attemptRef.current = { listen, heard: 0 };
-      void saveListen(listen);
-    }
-    attemptRef.current.sample = { pos: audio.currentTime, at: performance.now() };
-  }
-
   function onTimeUpdate(audio: HTMLAudioElement) {
     setElapsed(audio.currentTime);
+    if (preferences.transition && modeRef.current.repeat !== "one" && !audio.ended && Number.isFinite(audio.duration)) {
+      const target = stepOrder(posRef.current, orderRef.current.length, 1, modeRef.current.repeat === "all");
+      if (target !== null) crossfadeAt(target, true);
+    }
     const attempt = attemptRef.current;
     if (!attempt || attempt.listen.counted || audio.seeking || (audio.paused && !audio.ended)) return;
     const sample = { pos: audio.currentTime, at: performance.now() };
@@ -395,7 +439,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       play: () => {
         if (posRef.current >= 0) audioRef.current?.play().catch(() => setError("再生できませんでした。"));
       },
-      pause: () => audioRef.current?.pause(),
+      pause: () => {
+        resetMix();
+        audioRef.current?.pause();
+      },
       stop: () => {
         audioRef.current?.pause();
         seek(0);
@@ -439,35 +486,39 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 
+  // 先読み中やフェードアウト中の音声は、曲名・再生位置・履歴の表示には使わない。
+  const audioEvents: AudioHTMLAttributes<HTMLAudioElement> = {
+    onPlay: (e) => { if (e.currentTarget === audioRef.current) setIsPlaying(true); },
+    onPlaying: (e) => { if (e.currentTarget === audioRef.current) onPlaying(e.currentTarget); },
+    onPause: (e) => {
+      if (e.currentTarget !== audioRef.current || !e.currentTarget.paused) return;
+      resetMix();
+      setIsPlaying(false);
+      stopSampling();
+    },
+    onSeeking: (e) => { if (e.currentTarget === audioRef.current) stopSampling(); },
+    onWaiting: (e) => { if (e.currentTarget === audioRef.current) stopSampling(); },
+    onEnded: (e) => { if (e.currentTarget === audioRef.current && e.currentTarget.ended) onEnded(); },
+    onTimeUpdate: (e) => { if (e.currentTarget === audioRef.current) onTimeUpdate(e.currentTarget); },
+    onLoadedMetadata: (e) => {
+      const audio = e.currentTarget;
+      if (audio === audioRef.current && Number.isFinite(audio.duration)) setMediaDuration(audio.duration);
+    },
+    onError: (e) => {
+      if (e.currentTarget !== audioRef.current || posRef.current < 0) return;
+      resetMix();
+      stopSampling();
+      setIsPlaying(false);
+      setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
+    },
+  };
+
   return (
     <PlayerContext.Provider value={value}>
       <PlayerLiveContext.Provider value={live}>{children}</PlayerLiveContext.Provider>
-      {/* 音声の再生は、この要素が受け持つ（画面には出さない） */}
-      <audio
-        ref={audioRef}
-        preload="none"
-        onPlay={() => setIsPlaying(true)}
-        onPlaying={(e) => onPlaying(e.currentTarget)}
-        onPause={() => {
-          setIsPlaying(false);
-          stopSampling();
-        }}
-        onSeeking={stopSampling}
-        onWaiting={stopSampling}
-        onEnded={onEnded}
-        onTimeUpdate={(e) => onTimeUpdate(e.currentTarget)}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d)) setMediaDuration(d);
-        }}
-        onError={() => {
-          // src を外したとき（曲を止めたとき）にも呼ばれるので、そのときは知らせない
-          if (posRef.current < 0) return;
-          stopSampling();
-          setIsPlaying(false);
-          setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
-        }}
-      />
+      {/* 普段は片方だけ、設定で有効にした曲間だけは両方を使う。 */}
+      <audio ref={bindFirstAudio} preload="none" {...audioEvents} />
+      <audio ref={secondAudioRef} preload="none" {...audioEvents} />
     </PlayerContext.Provider>
   );
 }

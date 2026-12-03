@@ -372,7 +372,7 @@
   background: var(--bg);
   flex: none;
 }
-/* ページ名の大きな見出し（内容の先頭。スクロールすると、一覧と一緒に上へ流れる） */
+/* ページ名の大きな見出し。ライブラリでは見出しを包むヘッダー側で固定する。 */
 .page-title {
   margin: 0;
   font-size: var(--text-2xl);
@@ -1040,13 +1040,11 @@
   font-size: var(--text-sm);
 }
 
-/* 設定（サイドバーの一番下）。つながらないときは歯車に赤い点 */
+/* 下端の設定も、ライブラリと同じ高さ・角丸・文字サイズでそろえる */
 .nav-settings {
-  flex: none;
   margin-top: var(--space-2);
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   height: 40px;
+  font-size: var(--text-base);
 }
 .nav-ic-wrap {
   position: relative;
@@ -1055,10 +1053,10 @@
 }
 .nav-alert {
   position: absolute;
-  top: -2px;
-  right: -3px;
-  width: 9px;
-  height: 9px;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-pill);
   background: var(--danger);
   box-shadow: 0 0 0 2px var(--surface);
@@ -1098,7 +1096,15 @@
   color: var(--text-muted);
   font: inherit;
   font-size: var(--text-base);
+  white-space: nowrap;
   cursor: pointer;
+}
+.app.mobile .set-tabs {
+  flex-wrap: wrap;
+}
+.app.mobile .set-tab {
+  padding-inline: 6px;
+  font-size: var(--text-xs);
 }
 .set-tab:hover {
   color: var(--text);
@@ -1349,16 +1355,4 @@
 }
 .swipe-hint svg.flip {
   transform: scaleX(-1);
-}
-/* プレーヤーの中では小さく */
-.swipe-hint.compact {
-  width: 30px;
-  height: 30px;
-}
-.swipe-hint.compact svg {
-  width: 16px;
-  height: 16px;
-}
-.player {
-  position: relative; /* スワイプの矢印を、この中に出す */
 }

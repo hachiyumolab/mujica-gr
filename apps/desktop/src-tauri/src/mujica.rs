@@ -337,6 +337,28 @@ pub fn offline_files(dir: &std::path::Path) -> Result<serde_json::Map<String, Va
 
 /// ダウンロードを中止したときのエラー文（画面は、この文で「失敗」と「中止」を見分ける）
 pub const DOWNLOAD_CANCELLED: &str = "ダウンロードを中止しました";
+pub const AUDIO_ANALYSIS_MAX_BYTES: usize = 48 * 1024 * 1024;
+
+/// 波形の計測に使う音源をメモリーに読み込む。端末へのダウンロードとしては保存しない。
+pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String> {
+    let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(format!("計測用の音声を取得できません（HTTP {}）", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > AUDIO_ANALYSIS_MAX_BYTES as u64) {
+        return Err("計測用の音声が大きすぎます".into());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+        if chunk.len() > AUDIO_ANALYSIS_MAX_BYTES - data.len() {
+            return Err("計測用の音声が大きすぎます".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
 
 /// 曲の音声を端末に保存する（`GET .../audio` の中身を、`dir` に `<曲ID>.<拡張子>` として書く）。
 /// 途中で失敗しても中途半端なファイルは残らない（`.part` に書いてから名前を変える）。

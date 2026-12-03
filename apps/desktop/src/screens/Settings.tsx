@@ -1,12 +1,14 @@
 // 設定画面。音楽を聴くこと以外の管理は、すべてここにまとめる（サイドバーは音楽だけにするため）。
 // タブ：
-// ・一般：サーバーの接続先（接続を確認してから保存。つながっているかも見せる）・表示・キーボード操作・バージョン
+// ・一般：接続先・表示・キーボード操作・バージョン
+// ・再生：曲間トランジションと音量ノーマライズ
 // ・曲を追加：Qi Drive のフォルダを見て、曲を登録・アップロード・フォルダごと取り込む
 // ・取り込み状況：フォルダの取り込みの進み具合と、停止・再開・失敗分の再試行
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import type { ThemePref } from "../App";
+import type { PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -38,10 +40,11 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 ];
 
 // 設定のタブ
-export type SettingsTab = "general" | "add" | "jobs" | "sync";
+export type SettingsTab = "general" | "playback" | "add" | "jobs" | "sync";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "general", label: "一般" },
+  { key: "playback", label: "再生" },
   { key: "add", label: "曲を追加" },
   { key: "jobs", label: "取り込み状況" },
   { key: "sync", label: "この端末と同期" },
@@ -52,12 +55,19 @@ type Props = {
   onTab: (tab: SettingsTab) => void;
   themePref: ThemePref;
   onChooseTheme: (pref: ThemePref) => void;
+  artworkBackground: boolean;
+  onChooseArtworkBackground: (enabled: boolean) => void;
+  playbackPreferences: PlaybackPreferences;
+  onChoosePlaybackPreferences: (next: PlaybackPreferences) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
   onBaseUrl: (value: string) => void;
   onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
 };
 
-export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted, onBaseUrl }: Props) {
+export function Settings({
+  tab, onTab, themePref, onChooseTheme, artworkBackground, onChooseArtworkBackground,
+  playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
+}: Props) {
   return (
     <div className="settings-wrap">
       <nav className="set-tabs" role="tablist" aria-label="設定の種類">
@@ -74,7 +84,31 @@ export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobSt
           </button>
         ))}
       </nav>
-      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} onBaseUrl={onBaseUrl} />}
+      {tab === "general" && (
+        <GeneralSettings
+          themePref={themePref} onChooseTheme={onChooseTheme}
+          artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
+          health={health} onBaseUrl={onBaseUrl}
+        />
+      )}
+      {tab === "playback" && (
+        <section className="screen settings" aria-label="再生設定">
+          <div className="card set-card set-playback">
+            <SettingSwitch
+              label="曲間トランジション"
+              description="音量を計測できた曲は、終わりと次の曲の始まりに合わせてなめらかにつなぎます。"
+              enabled={playbackPreferences.transition}
+              onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
+            />
+            <SettingSwitch
+              label="音量ノーマライズ"
+              description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
+              enabled={playbackPreferences.normalize}
+              onChange={(normalize) => onChoosePlaybackPreferences({ ...playbackPreferences, normalize })}
+            />
+          </div>
+        </section>
+      )}
       {tab === "add" && (
         <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
       )}
@@ -84,13 +118,38 @@ export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobSt
   );
 }
 
+function SettingSwitch({ label, description, enabled, onChange }: {
+  label: string;
+  description: string;
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  const id = useId();
+  const descriptionId = `${id}-description`;
+  return (
+    <label className="set-switch">
+      <span className="set-switch-copy">
+        <span className="set-label" id={id}>{label}</span>
+        <span className="set-switch-description" id={descriptionId}>{description}</span>
+      </span>
+      <span className="set-switch-control">
+        <input type="checkbox" role="switch" checked={enabled} aria-labelledby={id} aria-describedby={descriptionId}
+          onChange={(e) => onChange(e.currentTarget.checked)} />
+        <span aria-hidden="true" className="set-switch-track" />
+      </span>
+    </label>
+  );
+}
+
 // 「一般」のタブ
 function GeneralSettings({
   themePref,
   onChooseTheme,
+  artworkBackground,
+  onChooseArtworkBackground,
   health,
   onBaseUrl,
-}: Pick<Props, "themePref" | "onChooseTheme" | "health" | "onBaseUrl">) {
+}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "health" | "onBaseUrl">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
@@ -252,6 +311,14 @@ function GeneralSettings({
           <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
             元に戻す
           </button>
+        </div>
+        <div className="set-divider">
+          <SettingSwitch
+            label="ジャケット色の背景"
+            description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
+            enabled={artworkBackground}
+            onChange={onChooseArtworkBackground}
+          />
         </div>
       </div>
 
