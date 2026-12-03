@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -141,13 +141,15 @@ type Props = {
   detail: { album: string | null; artist: string | null; genre: string | null; reflectionTab?: ReflectionTab };
   onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
+  headSlot: HTMLElement | null; // 一覧の見出しを置く場所（上部のバーのすぐ下。スクロールする本文の外）
+  footSlot: HTMLElement | null; // ステータスバーを置く場所（本文の下。スクロールする本文の外）
   reveal: { id: string; n: number } | null; // この曲の場所を見せてほしい（プレーヤーの曲名を押したとき）
   onOpenSettings: () => void;
   onOpenQiDrive: () => void;
   onOpenDeviceSync: () => void;
 };
 
-export function Library({ active, baseUrl, view, detail, onView, searchSlot, reveal, onOpenSettings, onOpenQiDrive, onOpenDeviceSync }: Props) {
+export function Library({ active, baseUrl, view, detail, onView, searchSlot, headSlot, footSlot, reveal, onOpenSettings, onOpenQiDrive, onOpenDeviceSync }: Props) {
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
     addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory } = useLibrary();
@@ -252,11 +254,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [tableWidth, setTableWidth] = useState(0);
   useEffect(() => {
     if (!tableFrame) return;
-    const observer = new ResizeObserver(() => setTableWidth(Math.round(tableFrame.clientWidth)));
+    // 丸めずに持つ。外に描く列見出しの枠に同じ幅を渡し、列の位置を小数までそろえる
+    const observer = new ResizeObserver(() => setTableWidth(tableFrame.getBoundingClientRect().width));
     observer.observe(tableFrame);
     return () => observer.disconnect();
   }, [tableFrame]);
-  const browseHeadRef = useRef<HTMLElement>(null);
+  // 表の列見出しの置き場所（一覧の見出しの下。スクロールする本文の外）
+  const [colHead, setColHead] = useState<HTMLDivElement | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
   // 表の下端の目印（見えてきたら続きを描く）。ref ではなく state に持つ：
@@ -417,22 +421,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const showGrid = gridKind !== null;
   const browseTitle = source === "songs" ? BROWSE_TITLES.songs
     : gridKind && gridKind !== "home" ? BROWSE_TITLES[gridKind] : null;
-
-  // 操作ボタンが折り返しても、表の列見出しをページ見出しのすぐ下に合わせる。
-  useLayoutEffect(() => {
-    const head = browseHeadRef.current;
-    const root = rootRef.current;
-    if (!active || !head || !root) return;
-    // 表示倍率で生じる小数の高さも残し、列見出しとの境目に隙間を作らない。
-    const update = () => root.style.setProperty("--browse-head-height", `${head.getBoundingClientRect().height}px`);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(head, { box: "border-box" });
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--browse-head-height");
-    };
-  }, [active, browseTitle]);
 
   const matchingPlaylists = useMemo(() => playlistIndex ? playlists.filter((p) =>
     p.name.normalize("NFKC").toLocaleLowerCase().includes(playlistSearch)) : [], [playlistIndex, playlistSearch, playlists]);
@@ -1549,6 +1537,23 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
   // 曲の表で出す補助列（表の実際の幅から決める。曲名はいつも出す）
   const cols = trackColumns(tableWidth);
+  // 曲の表の見た目の設定と、列見出し（一覧のページでは、スクロールする本文の外に描くので、関数にして使い回す。
+  // 中で使う値の一部はこの後ろで決まるので、描くときに呼ぶ）
+  const trackTableStyle = source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined;
+  const trackHead = () => (
+    <thead>
+      <tr>
+        {cols.num && <th className="c-num">#</th>}
+        {headCell("title", "曲名", "c-title")}
+        {cols.artist && headCell("artist", "アーティスト", "c-artist")}
+        {album === null && cols.album && headCell("album", "アルバム", "c-album")}
+        {cols.genre && headCell("genre", "ジャンル", "c-genre")}
+        {cols.time && headCell("time", "時間", "c-time")}
+        <th className="c-more" aria-label="操作" />
+        {showDownloadColumn && <th className="c-download" scope="col" aria-label="端末への保存">{downloadAllCell()}</th>}
+      </tr>
+    </thead>
+  );
 
   function playlistDownloadControl() {
     if (!showDownloadColumn || !playlist?.track_ids.length) return null;
@@ -1746,7 +1751,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }
 
   return (
-    <div className={browseTitle ? "lib has-statusbar" : "lib"} ref={rootRef}>
+    <div className="lib" ref={rootRef}>
       {/* ドラッグでの範囲選択の四角 */}
       {marquee.band && (
         <div
@@ -1789,11 +1794,16 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           searchSlot,
         )}
 
-      {browseTitle && (
-        <header ref={browseHeadRef} className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
-          <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{sortControl}</div>
-          {!playlistIndex && collectionPlayback}
-        </header>
+      {/* 一覧の見出しと、表の列見出しの置き場所。スクロールする本文の外（上部のバーのすぐ下）に描く */}
+      {active && browseTitle && headSlot && createPortal(
+        <>
+          <header className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
+            <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{sortControl}</div>
+            {!playlistIndex && collectionPlayback}
+          </header>
+          <div className="lib-col-head" ref={setColHead} />
+        </>,
+        headSlot,
       )}
       {demo && <div className="banner" role="status">デモの曲を表示しています</div>}
       {/* 控え（キャッシュ）も無く、表示するものが何も無いときは、小さなバナーではなく、大きな案内（下の ServerUnreachable）を出す */}
@@ -2101,6 +2111,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             {...model}
             columns={model.columns.filter((c) => groupColumnVisible(c.id, tableWidth))}
             thumbSize={thumbSize[kind]}
+            headInto={colHead}
+            headWidth={tableWidth}
             titleSortKey="name"
             sort={groupSort[kind]}
             onSort={(key: GroupSortKey) => {
@@ -2312,19 +2324,18 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         shown.length > 0 && (
           // 枠（.lib-table-frame）が表の実際の幅を測る。狭いときは補助の列から順に省き、曲名の幅を先に確保する
           <div className="lib-table-frame" ref={setTableFrame}>
-          <table className="lib-table lib-track-table" style={source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined}>
-            <thead>
-              <tr>
-                {cols.num && <th className="c-num">#</th>}
-                {headCell("title", "曲名", "c-title")}
-                {cols.artist && headCell("artist", "アーティスト", "c-artist")}
-                {album === null && cols.album && headCell("album", "アルバム", "c-album")}
-                {cols.genre && headCell("genre", "ジャンル", "c-genre")}
-                {cols.time && headCell("time", "時間", "c-time")}
-                <th className="c-more" aria-label="操作" />
-                {showDownloadColumn && <th className="c-download" scope="col" aria-label="端末への保存">{downloadAllCell()}</th>}
-              </tr>
-            </thead>
+          <table className="lib-table lib-track-table" style={trackTableStyle}>
+            {browseTitle && colHead
+              // 一覧のページ：列見出しは、スクロールする本文の外に、同じ幅の枠で描く（列の幅がそろう）
+              ? createPortal(
+                <div className="lib-table-frame lib-table-head" style={{ width: tableWidth }}>
+                  <table className="lib-table lib-track-table" style={trackTableStyle}>
+                    {trackHead()}
+                  </table>
+                </div>,
+                colHead,
+              )
+              : trackHead()}
             <tbody>
               {shown.slice(0, rowLimit).map((t, i) => {
                 const playing = player.current?.id === t.id;
@@ -2578,8 +2589,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         />
       )}
 
-      {/* 一覧の下端のステータスバー：件数と、表／タイル・タイルの大きさ */}
-      {browseTitle && (
+      {/* 一覧の下端のステータスバー：件数と、表／タイル・タイルの大きさ。スクロールする本文の外（下）に描く */}
+      {active && browseTitle && footSlot && createPortal(
         <LibraryStatusBar
           count={(groupKind === "albums" ? `${sortedAlbums.length.toLocaleString()} 枚のアルバム`
             : groupKind === "artists" ? `${sortedArtists.length.toLocaleString()} 組のアーティスト`
@@ -2597,7 +2608,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           max={zoom?.max ?? TILE_MAX}
           onSize={(size) => zoom?.set(size)}
           label={zoom?.label ?? ""}
-        />
+        />,
+        footSlot,
       )}
 
       {/* スマートダウンロード（F26）。設定でオンのときだけ働く */}

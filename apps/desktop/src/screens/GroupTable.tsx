@@ -4,6 +4,7 @@
 // ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
 // 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronRightIcon, PlayIcon } from "../icons";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 
@@ -38,10 +39,15 @@ type Props = {
   onPlay: (row: GroupRow) => void;
   onMenu: (e: MouseEvent, row: GroupRow) => void;
   onDragRow: (e: DragEvent, row: GroupRow) => void;
+  // 列見出しを、スクロールする本文の外に描くときの置き場所と、表の幅（px）。
+  // 本文の表と同じ幅の枠に入れるので、列の幅がそろう
+  headInto?: HTMLElement | null;
+  headWidth?: number;
 };
 
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
+  headInto, headWidth,
 }: Props) {
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
@@ -60,15 +66,27 @@ export function GroupTable({
     );
   };
 
+  const style = { "--thumb": `${thumbSize}px` } as CSSProperties;
+  const thead = (
+    <thead>
+      <tr>
+        <th className="c-thumb" aria-label="ジャケット" />
+        {head(titleLabel, "c-name", titleSortKey)}
+        {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
+      </tr>
+    </thead>
+  );
+
   return (
-    <table className="lib-table lib-group-table" style={{ "--thumb": `${thumbSize}px` } as CSSProperties}>
-      <thead>
-        <tr>
-          <th className="c-thumb" aria-label="ジャケット" />
-          {head(titleLabel, "c-name", titleSortKey)}
-          {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
-        </tr>
-      </thead>
+    <table className="lib-table lib-group-table" style={style}>
+      {headInto
+        ? createPortal(
+          <div className="lib-table-frame lib-table-head" style={{ width: headWidth }}>
+            <table className="lib-table lib-group-table" style={style}>{thead}</table>
+          </div>,
+          headInto,
+        )
+        : thead}
       <tbody>
         {rows.map((row) => (
           <tr

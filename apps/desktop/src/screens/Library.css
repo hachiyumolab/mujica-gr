@@ -9,31 +9,33 @@
   min-height: 100%;
 }
 
-/* 一覧全体を行の高さに合わせ、見出しが途中で固定位置から押し出されないようにする。 */
-.lib.has-statusbar {
-  flex: none;
-}
-
 /* 一覧名、表示範囲、再生操作を同じヘッダーに置く。 */
+/* スクロールする本文の外（上部のバーのすぐ下）に置く。App.css の .content-head を参照 */
 .lib-browse-head {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  /* 上余白も見出しの内側に置き、スクロール中に下を通る行を背景で覆う。 */
-  margin: 0 calc(-1 * var(--content-pad-x)) var(--space-2);
   padding: var(--content-pad-top) var(--content-pad-x) var(--space-2);
   background: var(--bg);
 }
 /* タイルの一覧（アーティスト・アルバム・ジャンル）は、さらに 8px 広げる（全体で 40px）。
    「曲」の表は見出しの行の上に余白（8px）があり、目に見えるあきは約 43px。タイルは画像の縁がすぐ始まり、
    色も重いので、同じ 32px だと詰まって見える。数値ではなく、目に見えるあき（視覚的な余白）をそろえる */
-.lib-browse-head.over-grid {
-  margin-bottom: var(--space-4);
+/* 表の列見出しの置き場所（一覧の見出しのすぐ下）。中の枠の幅は、本文の表の枠と同じ値を JS で渡す */
+.lib-col-head {
+  padding: var(--space-2) 0 0 var(--content-pad-x);
+}
+.lib-browse-head.over-grid + .lib-col-head {
+  padding-top: var(--space-4);
+}
+.lib-col-head:empty {
+  display: none;
+}
+/* 外に描く列見出しは、もうスクロールしないので、固定しない */
+.lib-table-head th {
+  position: static;
 }
 /* 狭い幅でも再生操作が余計に折り返さないよう、ボタンの横余白を詰める。 */
 .app.mobile .lib-browse-head .lib-collection-playback {
@@ -379,9 +381,6 @@
   text-align: left;
   padding: var(--space-2) var(--table-cell-inset);
   border-bottom: 1px solid var(--border);
-}
-.lib.has-statusbar .lib-table th {
-  top: var(--browse-head-height, 0px);
 }
 .lib-table td {
   padding: 0 var(--table-cell-inset);
@@ -1079,18 +1078,14 @@
 }
 
 /* ===== 一覧の下端のステータスバー（左：件数、右：表／タイルとタイルの大きさ）=====
-   内容パネルの下端に貼り付ける。.content の左右・下の余白を打ち消して、パネルの幅いっぱいに出す */
+   スクロールする本文の外（下）に置く。App.css の .content-foot を参照 */
 .lib-statusbar {
-  position: sticky;
-  bottom: calc(-1 * var(--content-pad-bottom));
-  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex: none;
   height: var(--statusbar-h);
-  margin: auto calc(-1 * var(--content-pad-x)) calc(-1 * var(--content-pad-bottom));
   padding: 0 var(--space-4) 0 var(--content-pad-x);
   border-top: 1px solid var(--border);
   background: var(--bg);
@@ -1209,10 +1204,6 @@
 /* 狭い画面では、タイルの大きさは自動にする（スライダーを置く幅が無いため） */
 .app.mobile .lib-tile-size {
   display: none;
-}
-/* ステータスバーがあるときは、選択中の帯をその上に浮かせる */
-.lib.has-statusbar .selbar {
-  bottom: calc(var(--statusbar-h) + var(--space-3));
 }
 
 /* ===== 並び順（ページ名のすぐ右）===== */

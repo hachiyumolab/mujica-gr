@@ -98,7 +98,7 @@
 .app.mobile .topbar {
   padding: 12px 16px;
 }
-.app.mobile .content {
+.app.mobile .main {
   --content-pad-top: 18px;
   --content-pad-x: 16px;
   --content-pad-bottom: 40px;
@@ -356,6 +356,10 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  /* 本文の余白。スクロールする本文（.content）と、その外の見出し・ステータスバーの置き場所で共有する */
+  --content-pad-top: 24px; /* 画面の上余白。一覧の見出しがある場合は、見出しの内側に置く */
+  --content-pad-x: 28px; /* 左右の余白 */
+  --content-pad-bottom: 32px; /* 下余白 */
   grid-area: main;
   position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
@@ -404,9 +408,6 @@
 }
 
 .content {
-  --content-pad-top: 24px; /* 画面の上余白。固定した一覧見出しがある場合は、その内側に置く。 */
-  --content-pad-x: 28px; /* 左右の余白（下端のステータスバーを、パネルの幅いっぱいに広げる計算でも使う） */
-  --content-pad-bottom: 32px; /* 下余白（同上） */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -416,8 +417,26 @@
   gap: 22px;
 }
 
-/* 固定見出しの上端をスクロール領域の上端にそろえる。拡大時も負の位置補正に頼らない。 */
-.content:has(> .screen-keep:not([hidden]) > .lib > .lib-browse-head) {
+/* 一覧の見出し（上）とステータスバー（下）の置き場所。スクロールする本文の外にあり、動かない。
+   見出しの下を中身が通らないので、境目にすき間が生じない（Finder や Apple のミュージックの表の見出しと同じ作り） */
+.content-head,
+.content-foot {
+  flex: none;
+  min-width: 0;
+}
+.content-head:empty,
+.content-foot:empty {
+  display: none;
+}
+/* 見出しがあるときの、本文の上余白。見出しとのあきは本文の側に置き、スクロールした中身がそこを通って見出しの下端で消える。
+   表は列見出しまでを外に置いているので、行はそのすぐ下から始める */
+.main:has(> .content-head > .lib-browse-head) > .content {
+  padding-top: var(--space-2);
+}
+.main:has(> .content-head > .lib-browse-head.over-grid) > .content {
+  padding-top: var(--space-4);
+}
+.main:has(> .content-head > .lib-col-head:not(:empty)) > .content {
   padding-top: 0;
 }
 

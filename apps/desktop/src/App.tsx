@@ -102,6 +102,12 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const screen = place.screen; // 表示中の画面
   const settingsTab = place.tab; // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
+  // 一覧の見出し（ページ名・並び順・再生操作・表の列見出し）と、下端のステータスバーの置き場所。
+  // どちらもスクロールする本文（.content）の外に置く。本文の中に貼り付けて（sticky）止めると、
+  // Mac の WebView（WebKit）では、スクロール領域の端と見出しの位置を別々に丸めることがあり、
+  // 境目に 1 点ぶんのすき間ができて、下を通る中身が線のように透けて見えた。外に置けば、見出しの下を中身が通らない
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
+  const [footSlot, setFootSlot] = useState<HTMLElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 全体の通知（取り込みの完了など）
   // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
@@ -430,6 +436,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             </button>
           </div>
 
+          <div className="content-head" ref={setHeadSlot} />
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
             {(screen === "home" || screen === "reflection" || screen === "settings") &&
@@ -444,6 +451,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 detail={place}
                 onView={onView}
                 searchSlot={searchSlot}
+                headSlot={headSlot}
+                footSlot={footSlot}
                 reveal={reveal}
                 onOpenSettings={() => go("settings", "general")}
                 onOpenQiDrive={() => go("settings", "add")}
@@ -468,6 +477,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
               />
             )}
           </div>
+          <div className="content-foot" ref={setFootSlot} />
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
           {nowOpen && <NowPlaying onClose={closeNow} />}
