@@ -14,7 +14,7 @@ import { ConfirmDialog } from "./screens/ConfirmDialog";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
-import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -347,23 +347,27 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           }}
           onDrop={dropToNew}
         >
-          <div className="side-playlist-head">
-            <button
-              type="button"
-              className={screen === "playlists" ? "nav active" : "nav"}
-              data-label="プレイリスト"
-              aria-label="プレイリスト"
-              aria-current={screen === "playlists" ? "page" : undefined}
-              onClick={() => onView("playlists")}
-            >
-              <PlaylistIcon className="ic" />
-              <span className="lbl">プレイリスト</span>
-            </button>
+          {/* 「ライブラリ」と同じ形の見出し（押せない文字）。その下の項目が、プレイリストの子だとわかるように。
+              右の「＋」で新しいプレイリストを作る（Apple のミュージックと同じ） */}
+          <div className="side-head side-head-pl">
+            <span className="side-head-text">プレイリスト</span>
             <button type="button" className="side-add" disabled={loading} onClick={() => { setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
               <PlusIcon />
             </button>
           </div>
-          {playlists.map((p) => {
+          {/* プレイリストの一覧のページ（子の 1 つめ）。アイコンは、プレイリスト 1 つ 1 つ（線と音符）と見分けられる四角の並び */}
+          <button
+            type="button"
+            className={screen === "playlists" ? "nav active" : "nav"}
+            data-label="すべてのプレイリスト"
+            aria-label="すべてのプレイリスト"
+            aria-current={screen === "playlists" ? "page" : undefined}
+            onClick={() => onView("playlists")}
+          >
+            <GridIcon className="ic" />
+            <span className="lbl">すべてのプレイリスト</span>
+          </button>
+          {playlists.map((p, i) => {
             const view: View = `pl:${p.id}`;
             const Icon = p.id === "personal-current" ? CurrentFavoritesIcon
               : p.id === "personal-favorites" ? LongtimeFavoritesIcon : PlaylistIcon;
@@ -397,7 +401,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               );
             }
             const canOrder = orderable(p);
+            // 最初からあるプレイリスト（マイブーム・マイベスト）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
+            const firstMade = p.scope !== "personal" && i > 0 && playlists[i - 1].scope === "personal";
             const rowClass = [
+              firstMade && "first-made",
               "pl-row",
               menu?.id === p.id && "menu-open",
               dropOn === p.id && "drop-target",

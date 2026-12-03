@@ -873,15 +873,18 @@
   color: var(--text-faint);
   flex: none;
 }
-.side-playlist-head {
-  display: flex;
-  align-items: center;
+/* プレイリストの見出し：「ライブラリ」と同じ見出しの右端に「＋」を置く */
+.side-head-pl {
+  justify-content: space-between;
   gap: var(--space-1);
-  margin-top: var(--space-2);
+  /* 「＋」は、下の項目の右端の「…」と縦の位置をそろえる */
+  padding-right: 4px;
 }
-.side-playlist-head .nav {
-  flex: 1;
+.side-head-text {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side-add {
   display: inline-flex;
@@ -944,6 +947,27 @@
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .app.collapsed .nav-pl {
+  display: none;
+}
+/* 最初からあるプレイリスト（マイブーム・マイベスト）と、作ったプレイリストの区切り。
+   行どうしのあき（4px）に、上の余白（9px）を足し、その真ん中に線を引く */
+.pl-row.first-made {
+  margin-top: 9px;
+}
+.pl-row.first-made::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--border);
+}
+/* レール（アイコンだけの列）では、プレイリスト 1 つ 1 つを出さないので、区切りも出さない */
+.app.collapsed .pl-row.first-made {
+  margin-top: 0;
+}
+.app.collapsed .pl-row.first-made::before {
   display: none;
 }
 /* 新しいプレイリストの名前の欄 */

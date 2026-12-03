@@ -119,6 +119,8 @@ import {
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
 const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
+// プレイリストのページの、下の段（自分で作ったプレイリスト）の見出し
+const MADE_PLAYLISTS = "作ったプレイリスト";
 const BROWSE_TITLES = { songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル", playlists: "プレイリスト" } as const;
 
 // 表示する一覧（サイドバーで選ぶ）。`pl:` の後ろはプレイリストの ID。
@@ -663,6 +665,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const sortedPlaylists = useMemo(() => sortGroups(matchingPlaylists, groupSort.playlists, {
     name: (p) => p.name, added: (p) => p.created_at, count: (p) => p.track_ids.length,
   }), [matchingPlaylists, groupSort.playlists]);
+  // プレイリストのページは 2 段に分ける。上：最初からあるもの（マイブーム・マイベスト）。いつも先頭で、並び順の影響を受けない。
+  // 下：自分で作ったもの。並び順はこちらだけに効く（検索は両方に効く）
+  const pinnedPlaylists = useMemo(() => matchingPlaylists.filter((p) => p.scope === "personal"), [matchingPlaylists]);
+  const madePlaylists = useMemo(() => sortedPlaylists.filter((p) => p.scope !== "personal"), [sortedPlaylists]);
 
   // タイルのキー → そのまとまりの曲（タイルを選ぶと、その曲をまとめて選ぶ）
   const tileTracks = useMemo(() => new Map<string, string[]>(
@@ -1153,7 +1159,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }
 
   // まとまりの表に出す行と列
-  function groupTableModel(kind: GridKind): { rows: GroupRow[]; titleLabel: string; columns: GroupColumn[]; thumbShape: "square" | "round" } {
+  function groupTableModel(kind: GridKind): { rows: GroupRow[]; titleLabel: string; columns: GroupColumn[]; thumbShape: "square" | "round"; dividerBefore?: { key: string; label: string } } {
     const secOf = (ids: string[]) => ids.reduce((sum, id) => sum + (trackById.get(id)?.durationSec ?? 0), 0);
     // 追加日は日付だけ（「2026/11/26」）
     const dateOf = (ids: string[]) => addedOf(ids).slice(0, 10).replace(/-/g, "/");
@@ -1176,7 +1182,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         titleLabel: "プレイリスト",
         thumbShape: "square",
         columns: [cols.count, cols.time, { ...cols.added, label: "作成日" }],
-        rows: sortedPlaylists.map((p) => {
+        // 作ったプレイリストの 1 つめの上に、区切りの行を入れる（最初からあるものが 1 つも無いとき＝検索で外れたときは入れない）
+        dividerBefore: pinnedPlaylists.length && madePlaylists.length ? { key: madePlaylists[0].id, label: MADE_PLAYLISTS } : undefined,
+        rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
             thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
@@ -1537,6 +1545,27 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
   // 曲の表で出す補助列（表の実際の幅から決める。曲名はいつも出す）
   const cols = trackColumns(tableWidth);
+  // プレイリストのタイル 1 枚（プレイリストのページの、上の段と下の段で使う）
+  function playlistTile(p: LibraryPlaylist) {
+    const art = playlistArt(p.track_ids);
+    return (
+      <div key={p.id} data-tile-key={p.id} className={selectedTiles.has(p.id) ? "lib-album selected" : "lib-album"}
+        onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => openCardMenu(e, p.track_ids, p.name)}>
+        <div className="lib-album-art" draggable={p.track_ids.length > 0}
+          onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
+          <button type="button" className="lib-album-cover" aria-label={`「${p.name}」を開く`} onClick={() => openPlaylist(p.id)}>
+            {art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />}
+          </button>
+          {p.track_ids.length > 0 && cardActions(p.track_ids, p.name)}
+        </div>
+        <button type="button" className="lib-album-text" tabIndex={-1} title={p.name} onClick={() => openPlaylist(p.id)}>
+          <span className="lib-album-title">{p.name}</span>
+          <span className="lib-album-sub">{p.track_ids.length.toLocaleString()} 曲</span>
+        </button>
+      </div>
+    );
+  }
+
   // 曲の表の見た目の設定と、列見出し（一覧のページでは、スクロールする本文の外に描くので、関数にして使い回す。
   // 中で使う値の一部はこの後ろで決まるので、描くときに呼ぶ）
   const trackTableStyle = source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined;
@@ -2135,28 +2164,19 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         );
       })()}
 
-      {playlistIndex && groupTiles && sortedPlaylists.length > 0 && (
-        <div className="lib-albums" style={tileStyle}>
-          {sortedPlaylists.map((p) => {
-            const art = playlistArt(p.track_ids);
-            return (
-              <div key={p.id} data-tile-key={p.id} className={selectedTiles.has(p.id) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => openCardMenu(e, p.track_ids, p.name)}>
-                <div className="lib-album-art" draggable={p.track_ids.length > 0}
-                  onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
-                  <button type="button" className="lib-album-cover" aria-label={`「${p.name}」を開く`} onClick={() => openPlaylist(p.id)}>
-                    {art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />}
-                  </button>
-                  {p.track_ids.length > 0 && cardActions(p.track_ids, p.name)}
-                </div>
-                <button type="button" className="lib-album-text" tabIndex={-1} title={p.name} onClick={() => openPlaylist(p.id)}>
-                  <span className="lib-album-title">{p.name}</span>
-                  <span className="lib-album-sub">{p.track_ids.length.toLocaleString()} 曲</span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
+      {playlistIndex && groupTiles && gridCount > 0 && (
+        <>
+          {pinnedPlaylists.length > 0 && (
+            <div className="lib-albums" style={tileStyle}>{pinnedPlaylists.map(playlistTile)}</div>
+          )}
+          {madePlaylists.length > 0 && (
+            // 作ったプレイリストの段。上の段とのあいだに線を引き、見出しを付ける
+            <section className={pinnedPlaylists.length ? "lib-pl-made divided" : "lib-pl-made"} aria-label={MADE_PLAYLISTS}>
+              {pinnedPlaylists.length > 0 && <h2 className="lib-pl-made-title">{MADE_PLAYLISTS}</h2>}
+              <div className="lib-albums" style={tileStyle}>{madePlaylists.map(playlistTile)}</div>
+            </section>
+          )}
+        </>
       )}
 
       {/* ===== 一覧：アーティストのタイル ===== */}

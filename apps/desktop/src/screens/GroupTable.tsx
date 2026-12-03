@@ -4,6 +4,7 @@
 // ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
 // 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
+import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRightIcon, PlayIcon } from "../icons";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
@@ -43,11 +44,13 @@ type Props = {
   // 本文の表と同じ幅の枠に入れるので、列の幅がそろう
   headInto?: HTMLElement | null;
   headWidth?: number;
+  // この行の上に、区切りの見出しの行を入れる（プレイリストの、最初からあるものと作ったもののあいだ）
+  dividerBefore?: { key: string; label: string };
 };
 
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
-  headInto, headWidth,
+  headInto, headWidth, dividerBefore,
 }: Props) {
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
@@ -89,8 +92,13 @@ export function GroupTable({
         : thead}
       <tbody>
         {rows.map((row) => (
+          <Fragment key={row.key}>
+          {dividerBefore?.key === row.key && (
+            <tr className="group-divider">
+              <th colSpan={columns.length + 2} scope="colgroup">{dividerBefore.label}</th>
+            </tr>
+          )}
           <tr
-            key={row.key}
             tabIndex={0}
             draggable
             className={selected.has(row.key) ? "selected" : undefined}
@@ -127,6 +135,7 @@ export function GroupTable({
               <td key={c.id} className={c.className}>{row.cells[c.id]}</td>
             ))}
           </tr>
+          </Fragment>
         ))}
       </tbody>
     </table>
