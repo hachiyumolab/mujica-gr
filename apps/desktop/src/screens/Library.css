@@ -17,6 +17,12 @@
      行間より狭いと、ページ名が 1 行目だけの見出しのように見え、ページ全体の見出しとして読めない */
   margin-bottom: var(--space-4);
 }
+/* タイルの一覧（アーティスト・アルバム・ジャンル）は、さらに 8px 広げる（全体で 40px）。
+   「曲」の表は見出しの行の上に余白（8px）があり、目に見えるあきは約 43px。タイルは画像の縁がすぐ始まり、
+   色も重いので、同じ 32px だと詰まって見える。数値ではなく、目に見えるあき（視覚的な余白）をそろえる */
+.lib-browse-head.over-grid {
+  margin-bottom: var(--space-6);
+}
 .lib-browse-title,
 .lib-detail-title {
   display: flex;

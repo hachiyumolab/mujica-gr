@@ -1230,7 +1230,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         )}
 
       {browseTitle && (
-        <header className="lib-browse-head">
+        <header className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
           <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1></div>
           {collectionPlayback}
         </header>
