@@ -1,6 +1,7 @@
 // Mujica API を Rust 側のコマンド経由で呼ぶ窓口。
 // webview から直接 fetch すると CORS で弾かれるため、通信は src-tauri/src/lib.rs のコマンドに任せる。
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 // Qi Drive のフォルダの中の1項目（Qi Drive の FileEntry と同じ形）。
 export type Entry = {
@@ -183,6 +184,27 @@ export function importJobAction(
 // 曲を端末に保存する（オフラインで聴くため）。保存したファイルのパスを返す。
 export function downloadTrack(baseUrl: string, id: string): Promise<string> {
   return invoke<string>("mujica_download_track", { baseUrl, id });
+}
+
+// ダウンロードを中止したときのエラー文（Rust の DOWNLOAD_CANCELLED と同じ。失敗と中止を見分けるのに使う）
+export const DOWNLOAD_CANCELLED = "ダウンロードを中止しました";
+
+// 一括ダウンロードを中止する（今の曲は途中でやめ、書きかけは消える）
+export function cancelDownloads(): Promise<void> {
+  return invoke<void>("mujica_cancel_downloads");
+}
+
+// 中止の合図を下ろす（新しい一括ダウンロードを始める前に呼ぶ）
+export function resetDownloadCancel(): Promise<void> {
+  return invoke<void>("mujica_reset_download_cancel");
+}
+
+// ダウンロードの進み具合（id はサーバーの曲 ID。total は、サーバーが大きさを教えないときは null）
+export type DownloadProgress = { id: string; received: number; total: number | null };
+
+// 進み具合の知らせを受け取る。戻り値の関数を呼ぶと、受け取るのをやめる
+export function onDownloadProgress(handler: (progress: DownloadProgress) => void): Promise<() => void> {
+  return listen<DownloadProgress>("mujica-download-progress", (event) => handler(event.payload));
 }
 
 // 端末に保存済みの曲（曲 ID → ファイルのパス）。

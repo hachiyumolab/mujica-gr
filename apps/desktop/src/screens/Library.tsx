@@ -10,6 +10,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   deleteOffline,
   downloadTrack,
+  cancelDownloads,
+  resetDownloadCancel,
+  onDownloadProgress,
+  DOWNLOAD_CANCELLED,
   offlineFiles,
   type RelinkCandidates,
   uploadFile,
@@ -52,6 +56,8 @@ import type { ViewOptions } from "../App";
 import { albumKeyOf, loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { DownloadPanel } from "./DownloadPanel";
+import { cancelRest, finishItem, newBatch, progressItem, startItem, type DownloadBatch } from "./downloadBatch";
 import { Reflection, type ReflectionTab } from "./Reflection";
 import { discoveryTracks, homeDiscovery, mixDiscovery, outsidePlaylist, type TrackMemory } from "../listening/listeningData";
 import {
@@ -134,6 +140,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [offline, setOffline] = useState<Record<string, string>>({}); // 端末に保存済みの曲（曲 ID → パス）
   const offlineRead = useRef(0);
   const offlineLock = useRef(false);
+  const cancelRequested = useRef(false); // 一括保存の「中止」を押したか
+  const [batch, setBatch] = useState<DownloadBatch | null>(null); // 一括保存の進み具合（右下のパネル。終わっても、閉じるまで残す）
+  const [batchOpen, setBatchOpen] = useState(false); // パネルの曲の一覧を開いているか
   const [offlineWork, setOfflineWork] = useState<{ ids: ReadonlySet<string>; completed: number; total: number; downloading: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 操作の結果（少しすると消える）
   const [flashId, setFlashId] = useState<string | null>(null); // 場所を見せた曲（少しのあいだ光らせる）
@@ -750,38 +759,59 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }
 
   // 一括保存は１曲ずつ行い、途中で失敗しても保存済みの曲を使えるようにする。
+  // 進み具合は、画面右下のパネル（DownloadPanel）に、曲ごとに出す。「中止」で、今の曲は途中でやめ、残りは始めない
   async function saveOffline(ids: string[]) {
     if (offlineLock.current || !baseUrl) return;
     const pending = [...new Set(ids)].flatMap((id) => {
       const remoteId = downloadSources.get(id);
-      return remoteId ? [{ id, remoteId }] : [];
+      const track = byId.get(id)?.track;
+      return remoteId ? [{ id, remoteId, title: track?.title?.trim() || "（タイトル未設定）", artist: track?.artist?.trim() || "" }] : [];
     });
     if (!pending.length) return;
     offlineLock.current = true;
+    cancelRequested.current = false;
     const work = { ids: new Set(pending.map(({ id }) => id)), completed: 0, total: pending.length, downloading: true };
     setOfflineWork(work);
+    setBatch(newBatch(pending));
     let completed = 0;
-    let succeeded = 0;
-    let firstError = "";
+    // 前の「中止」の合図が残っていると、すぐ止まってしまうので、始める前に下ろす
+    await resetDownloadCancel().catch(() => {});
+    // 曲ごとの進み具合（届いたバイト数）を受け取る
+    const unlisten = await onDownloadProgress((p) => setBatch((b) => b && progressItem(b, p.id, p.received, p.total))).catch(() => null);
     try {
-      for (const { remoteId } of pending) {
+      for (const item of pending) {
+        if (cancelRequested.current) break;
+        setBatch((b) => b && startItem(b, item.id));
         try {
-          await downloadTrack(baseUrl, remoteId);
-          succeeded += 1;
+          await downloadTrack(baseUrl, item.remoteId);
+          setBatch((b) => b && finishItem(b, item.id, "done"));
         } catch (error) {
-          if (!firstError) firstError = String(error);
+          const message = String(error);
+          if (message.includes(DOWNLOAD_CANCELLED)) {
+            setBatch((b) => b && finishItem(b, item.id, "cancelled"));
+            break;
+          }
+          setBatch((b) => b && finishItem(b, item.id, "failed", message));
         }
         completed += 1;
         setOfflineWork({ ...work, completed });
       }
+      // 中止したら、まだ始めていない曲を「中止」にする
+      setBatch((b) => b && cancelRest(b));
       await refreshOffline();
-      const failed = pending.length - succeeded;
-      setNotice(failed ? `${succeeded}曲を保存、${failed}曲を保存できませんでした。${firstError}`
-        : pending.length === 1 ? "この端末に保存しました" : `${succeeded}曲をこの端末に保存しました`);
     } finally {
+      unlisten?.();
+      setBatch((b) => b && { ...b, cancelling: false, finished: true });
       offlineLock.current = false;
       setOfflineWork(null);
     }
+  }
+
+  // 一括保存を中止する（今の曲は途中でやめ、書きかけは消える。保存済みの曲は残る）
+  async function cancelOffline() {
+    cancelRequested.current = true;
+    setBatch((b) => b && { ...b, cancelling: true });
+    await cancelDownloads().catch(() => {});
   }
 
   // 曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
@@ -1822,10 +1852,21 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       )}
 
       {/* 操作の結果（少しすると消える） */}
-      {(notice || offlineWork?.downloading) && (
+      {notice && (
         <div className="toast" role="status">
-          {offlineWork?.downloading ? `ダウンロード中　${offlineWork.completed} / ${offlineWork.total}曲` : notice}
+          {notice}
         </div>
+      )}
+
+      {/* 一括ダウンロードの進み具合（画面右下。^ / ⌄ で曲の一覧を開閉） */}
+      {batch && (
+        <DownloadPanel
+          batch={batch}
+          open={batchOpen}
+          onToggle={() => setBatchOpen((v) => !v)}
+          onCancel={() => void cancelOffline()}
+          onClose={() => setBatch(null)}
+        />
       )}
 
       {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}

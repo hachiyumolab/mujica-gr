@@ -335,12 +335,33 @@ pub fn offline_files(dir: &std::path::Path) -> Result<serde_json::Map<String, Va
     Ok(found)
 }
 
+/// ダウンロードを中止したときのエラー文（画面は、この文で「失敗」と「中止」を見分ける）
+pub const DOWNLOAD_CANCELLED: &str = "ダウンロードを中止しました";
+
 /// 曲の音声を端末に保存する（`GET .../audio` の中身を、`dir` に `<曲ID>.<拡張子>` として書く）。
 /// 途中で失敗しても中途半端なファイルは残らない（`.part` に書いてから名前を変える）。
 pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let never = std::sync::atomic::AtomicBool::new(false);
+    download_track_with(base, id, dir, &never, |_, _| {}).await
+}
+
+/// 曲の音声を、少しずつ読みながら端末に保存する。
+///   - `progress(届いたバイト数, 全体のバイト数)` を、読むたびに呼ぶ（全体が分からないときは None）
+///   - `cancel` が立ったら、次のかたまりを読む前にやめ、書きかけの `.part` を消して `DOWNLOAD_CANCELLED` を返す
+/// 前の保存（同じ曲の別の形式など）は、全部読み終わってから消すので、途中でやめても前の保存は残る。
+pub async fn download_track_with(
+    base: &str,
+    id: &str,
+    dir: &std::path::Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    use std::sync::atomic::Ordering;
+
     let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
     let url = build_url(base, &route, &[])?;
-    let response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    let mut response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
     let status = response.status();
     if !status.is_success() {
         let body: Value = response.json().await.unwrap_or(Value::Null);
@@ -352,18 +373,60 @@ pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Resu
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let ext = extension_for(content_type.as_deref());
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| format!("音声の読み込みに失敗しました: {e}"))?;
+    let total = response.content_length();
 
     std::fs::create_dir_all(dir).map_err(|e| format!("保存先を作れません: {e}"))?;
-    remove_offline_files(dir, id)?;
     let part = dir.join(format!("{id}.{ext}.part"));
     let path = dir.join(format!("{id}.{ext}"));
-    std::fs::write(&part, &bytes).map_err(|e| format!("保存できません: {e}"))?;
+    let mut file = std::fs::File::create(&part).map_err(|e| format!("保存できません: {e}"))?;
+    // 途中でやめる・失敗するときは、書きかけを消してからエラーを返す
+    let abandon = |file: std::fs::File, message: String| {
+        drop(file);
+        let _ = std::fs::remove_file(&part);
+        Err(message)
+    };
+
+    let mut received: u64 = 0;
+    progress(received, total);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return abandon(file, DOWNLOAD_CANCELLED.to_owned());
+        }
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break, // 全部読み終わった
+            Err(e) => return abandon(file, format!("音声の読み込みに失敗しました: {e}")),
+        };
+        if let Err(e) = file.write_all(&chunk) {
+            return abandon(file, format!("保存できません: {e}"));
+        }
+        received += chunk.len() as u64;
+        progress(received, total);
+    }
+    if let Err(e) = file.flush() {
+        return abandon(file, format!("保存できません: {e}"));
+    }
+    drop(file);
+
+    // 全部そろってから、前の保存（書きかけの自分以外）を消し、名前を変えて完成させる
+    remove_offline_files_except(dir, id, &part)?;
     std::fs::rename(&part, &path).map_err(|e| format!("保存を完了できません: {e}"))?;
     Ok(path)
+}
+
+/// `remove_offline_files` と同じだが、`keep` のファイルだけは残す（保存中の `.part` を消さないため）
+fn remove_offline_files_except(dir: &std::path::Path, id: &str, keep: &std::path::Path) -> Result<(), String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.split('.').next() == Some(id) && entry.path() != keep {
+            std::fs::remove_file(entry.path()).map_err(|e| format!("保存を消せません: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// 端末の音声を Mujica に送り、Qi Drive の `folder` に保存して登録する（`PUT /api/v1/library/upload`）。
@@ -531,5 +594,67 @@ mod tests {
     fn error_message_falls_back_to_status_when_body_is_unknown() {
         let message = error_message(StatusCode::BAD_GATEWAY, &Value::Null);
         assert!(message.contains("502"), "{message}");
+    }
+
+    // ===== ダウンロード（少しずつ読む・進み具合・中止）=====
+
+    // 1 回だけ応答する、テスト用の小さな HTTP サーバー。音声の代わりに body を、16KB ずつ少し間をあけて送る
+    fn serve_once(body: Vec<u8>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            for chunk in body.chunks(16 * 1024) {
+                if stream.write_all(chunk).is_err() {
+                    return; // 受け手が途中でやめた（中止のテスト）
+                }
+                let _ = stream.flush();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        format!("http://{address}")
+    }
+
+    #[test]
+    fn download_writes_the_whole_file_reports_progress_and_replaces_the_old_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("t1.flac"), b"old").unwrap(); // 前の保存（別の形式）
+        let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let base = serve_once(body.clone());
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut reports: Vec<(u64, Option<u64>)> = Vec::new();
+        let path = tauri::async_runtime::block_on(download_track_with(&base, "t1", dir.path(), &cancel, |r, t| reports.push((r, t)))).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), body);
+        assert_eq!(path.file_name().unwrap(), "t1.mp3");
+        assert!(!dir.path().join("t1.flac").exists(), "前の保存は消える");
+        assert!(!dir.path().join("t1.mp3.part").exists(), "書きかけは残らない");
+        assert_eq!(reports.last().copied(), Some((200_000, Some(200_000))));
+        assert!(reports.len() > 2, "少しずつ進み具合が届く: {}", reports.len());
+    }
+
+    #[test]
+    fn cancelled_download_removes_the_partial_file_and_keeps_the_old_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("t2.flac"), b"old").unwrap();
+        let base = serve_once(vec![7u8; 400_000]);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // 最初のかたまりが届いたところで「中止」を押す
+        let result = tauri::async_runtime::block_on(download_track_with(&base, "t2", dir.path(), &cancel, |received, _| {
+            if received > 0 {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }));
+        assert_eq!(result.unwrap_err(), DOWNLOAD_CANCELLED);
+        assert!(!dir.path().join("t2.mp3").exists(), "途中の曲は保存されない");
+        assert!(!dir.path().join("t2.mp3.part").exists(), "書きかけは消える");
+        assert_eq!(std::fs::read(dir.path().join("t2.flac")).unwrap(), b"old", "前の保存は残る");
     }
 }

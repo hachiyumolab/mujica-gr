@@ -1,0 +1,179 @@
+/* 一括ダウンロードのパネル（画面右下）。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
+
+.dl-panel {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--player-h) + var(--space-4));
+  z-index: 70;
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.dl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+.dl-head-ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--accent);
+}
+.dl-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.dl-headline {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dl-now {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-cancel {
+  height: 28px;
+  padding: 0 var(--space-3);
+  flex: none;
+}
+.dl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.dl-icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.dl-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+/* ^（開く）と ⌄（閉じる）。右向きの矢印を回して使う */
+.dl-chevron.up {
+  transform: rotate(-90deg);
+}
+.dl-chevron.down {
+  transform: rotate(90deg);
+}
+
+/* 進み具合のバー */
+.dl-bar {
+  height: 3px;
+  background: var(--field);
+  overflow: hidden;
+}
+.dl-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.dl-bar.thin {
+  height: 4px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+}
+.dl-bar.thin > i {
+  border-radius: var(--radius-pill);
+}
+/* 大きさが分からない曲は、バーを左右に動かして「保存中」を示す */
+.dl-bar.busy > i {
+  animation: dl-busy 1.2s ease-in-out infinite alternate;
+}
+@keyframes dl-busy {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-bar.busy > i {
+    animation: none;
+  }
+}
+
+/* 曲の一覧 */
+.dl-list {
+  max-height: min(320px, 45vh);
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.dl-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.dl-item.s-active {
+  background: var(--accent-soft);
+}
+.dl-state-ic {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: none;
+}
+.dl-state-ic svg {
+  width: 16px;
+  height: 16px;
+}
+.dl-item.s-done .dl-state-ic {
+  color: var(--success);
+}
+.dl-item.s-failed .dl-state-ic {
+  color: var(--danger);
+}
+.dl-item-body {
+  flex: 1;
+  min-width: 0;
+}
+.dl-item-title {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-item.s-waiting .dl-item-title,
+.dl-item.s-cancelled .dl-item-title {
+  color: var(--text-muted);
+}
+.dl-item-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-item.s-failed .dl-item-meta {
+  color: var(--danger);
+}

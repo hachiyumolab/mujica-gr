@@ -7,7 +7,25 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+
+// 一括ダウンロードの中止の合図。画面の「中止」で立て、次の一括ダウンロードを始めるときに下ろす
+// （一括ダウンロードは、同時に 1 つしか動かさないので、合図は 1 つで足りる）
+#[derive(Default)]
+struct DownloadCancel(AtomicBool);
+
+// ダウンロードの進み具合（画面へ送る知らせ。total は、サーバーが大きさを教えないときは None）
+#[derive(Clone, serde::Serialize)]
+struct DownloadProgress {
+    id: String,
+    received: u64,
+    total: Option<u64>,
+}
+
+// 進み具合の知らせを送る間隔（細かく送りすぎると、画面の描き直しが重くなる）
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(120);
 
 // 端末のライブラリの DB（アプリのデータフォルダの中の library.sqlite）
 fn library_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -187,16 +205,39 @@ fn offline_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
         .map_err(|e| format!("保存先を決められません: {e}"))
 }
 
-// 曲を端末に保存する（保存したファイルのパスを返す）
+// 曲を端末に保存する（保存したファイルのパスを返す）。
+// 読んでいる途中の進み具合を "mujica-download-progress" の知らせで画面へ送り、中止の合図が立ったら途中でやめる
 #[tauri::command]
 async fn mujica_download_track(
     app: tauri::AppHandle,
+    cancel: tauri::State<'_, DownloadCancel>,
     base_url: String,
     id: String,
 ) -> Result<String, String> {
     let dir = offline_dir(&app)?;
-    let path = mujica::download_track(&base_url, &id, &dir).await?;
+    let mut last_sent: Option<Instant> = None;
+    let path = mujica::download_track_with(&base_url, &id, &dir, &cancel.0, |received, total| {
+        let finished = total.is_some_and(|total| received >= total);
+        let due = last_sent.map_or(true, |at| at.elapsed() >= PROGRESS_INTERVAL);
+        if finished || due {
+            last_sent = Some(Instant::now());
+            let _ = app.emit("mujica-download-progress", DownloadProgress { id: id.clone(), received, total });
+        }
+    })
+    .await?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+// 一括ダウンロードを中止する（今の曲は途中でやめ、残りの曲は始めない）
+#[tauri::command]
+fn mujica_cancel_downloads(cancel: tauri::State<'_, DownloadCancel>) {
+    cancel.0.store(true, Ordering::SeqCst);
+}
+
+// 中止の合図を下ろす（新しい一括ダウンロードを始める前に呼ぶ）
+#[tauri::command]
+fn mujica_reset_download_cancel(cancel: tauri::State<'_, DownloadCancel>) {
+    cancel.0.store(false, Ordering::SeqCst);
 }
 
 // 端末に保存済みの曲（曲 ID → ファイルのパス）
@@ -370,6 +411,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // ファイル選択（端末のファイルをアップロードするため）
         .plugin(tauri_plugin_dialog::init())
+        // 一括ダウンロードの中止の合図（コマンドから State として受け取る）
+        .manage(DownloadCancel::default())
         // コマンドを追加したら、ここの配列に登録する
         .invoke_handler(tauri::generate_handler![
             mujica_health,
@@ -390,6 +433,8 @@ pub fn run() {
             mujica_list_import_jobs,
             mujica_import_job_action,
             mujica_download_track,
+            mujica_cancel_downloads,
+            mujica_reset_download_cancel,
             mujica_offline_files,
             mujica_delete_offline,
             local_import_files,

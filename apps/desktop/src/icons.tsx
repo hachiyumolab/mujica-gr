@@ -198,6 +198,13 @@ export const ChevronRightIcon = (p: IconProps) => (
   </Line>
 );
 
+// 閉じる（×）
+export const CloseIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Line>
+);
+
 export const CheckIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />
