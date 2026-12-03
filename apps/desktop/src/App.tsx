@@ -222,6 +222,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const scrollPos = useRef<Partial<Record<string, number>>>({}); // 画面ごとのスクロール位置
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
   const scrollKey = screen === "settings" ? `settings:${settingsTab}` : [screen, place.album, place.artist, place.genre].join("|");
+  // ページ名の見出しを出すか（詳細のページでは、ジャケットと名前の見出しがあるので出さない）
+  const showPageTitle = !(place.album || place.artist || place.genre || screen.startsWith("pl:"));
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
 
@@ -367,7 +369,6 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 <BackIcon className="flip" />
               </button>
             </div>
-            <h1>{titleOf(screen)}</h1>
             <span className="grow" />
             {/* 検索欄の置き場所（ライブラリが自分の検索欄をここに描く） */}
             <div className="topbar-slot" ref={setSearchSlot} />
@@ -391,6 +392,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           </div>
 
           <div className="content" ref={contentRef}>
+            {/* ページ名は、上のバーではなく、内容の側に大きな見出しとして置く（一覧と左端がそろう。Apple Music・Spotify と同じ形）。
+                アルバム・アーティスト・ジャンル・プレイリストの中では、その見出し（ジャケットと名前）があるので出さない */}
+            {showPageTitle && <h1 className="page-title">{titleOf(screen)}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
             <div className="screen-keep" hidden={screen === "settings"}>

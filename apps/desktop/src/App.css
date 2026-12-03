@@ -346,10 +346,12 @@
   background: var(--bg);
   flex: none;
 }
-.topbar h1 {
-  font-size: 25px;
+/* ページ名の大きな見出し（内容の先頭。スクロールすると、一覧と一緒に上へ流れる） */
+.page-title {
   margin: 0;
+  font-size: var(--text-2xl);
   font-weight: 700;
+  line-height: 1.2;
 }
 .topbar .grow {
   flex: 1;
