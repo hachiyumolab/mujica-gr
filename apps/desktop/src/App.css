@@ -26,7 +26,11 @@
 .app {
   display: grid;
   grid-template-columns: var(--side-w) 1fr;
-  grid-template-rows: minmax(0, 1fr) auto; /* 上：サイドバーと内容、下：プレーヤー（全幅） */
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* サイドバーは下端まで伸ばし、プレーヤーは内容の下に置く */
+  grid-template-areas:
+    "sidebar main"
+    "sidebar player";
   height: 100vh;
   overflow: hidden;
   transition: grid-template-columns 0.18s ease;
@@ -66,6 +70,9 @@
 }
 .app.mobile {
   grid-template-columns: 1fr;
+  grid-template-areas:
+    "main"
+    "player";
 }
 .app.mobile .side {
   position: fixed;
@@ -130,19 +137,17 @@
 .app.medium.drawer-open .side {
   position: fixed;
   top: 0;
+  /* 展開したドロワーの下端を、プレーヤーの手前にそろえる */
+  bottom: calc(var(--player-h) + var(--space-2) * 2);
   left: 0;
-  height: 100vh;
+  height: auto;
   width: var(--side-w);
   z-index: 60;
   box-shadow: var(--shadow-md);
 }
-/* side が浮いてもコンテンツを2列目に固定（潰れ防止） */
-.app.medium.drawer-open .main {
-  grid-column: 2;
-}
-
 /* ===== サイドバー ===== */
 .side {
+  grid-area: sidebar;
   background: var(--surface);
   border-right: var(--side-border-w) solid var(--border);
   position: sticky;
@@ -332,6 +337,7 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  grid-area: main;
   position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
   flex-direction: column;
@@ -1232,10 +1238,9 @@
   border-bottom: 0;
 }
 
-/* プレーヤーは、サイドバーと内容のパネルの外、アプリの一番下を全幅で使う（下の行）。
-   パネル状のときは、土台（--canvas）の上に、面も線も無しで置く（Spotify と同じ形） */
+/* プレーヤーは本文の下にそろえ、土台（--canvas）の上に置く */
 .app > .player {
-  grid-column: 1 / -1;
+  grid-area: player;
 }
 .app:not(.mobile) > .player {
   background: transparent;

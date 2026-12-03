@@ -269,9 +269,17 @@
   opacity: 1;
 }
 
-/* ===== 中間の幅：音量のスライダーを短く ===== */
+/* ===== 中間の幅：サイドバーの右に収まるよう、曲情報と音量の幅を調整する ===== */
+.app.medium .player {
+  grid-template-columns: minmax(0, 1fr) minmax(224px, 1.6fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
 .app.medium .pl-vol .pl-range {
   width: 80px;
+  min-width: 0;
+}
+.app.medium .pl-vol .pl-btn {
+  flex: none;
 }
 
 /* ===== 狭い幅：曲名と操作ボタンだけの 1 行にし、再生位置は上端の細い線で見せる ===== */

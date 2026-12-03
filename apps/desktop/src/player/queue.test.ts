@@ -56,11 +56,11 @@ test("リピートの切り替え：オフ → すべて → 1 曲 → オフ", 
 });
 
 test("次に再生：今の位置のすぐ後ろに差し込む", () => {
-  assert.deepEqual(insertAfter([2, 0, 1], 0, 3), [2, 3, 0, 1]);
-  assert.deepEqual(insertAfter([0, 1, 2], 2, 3), [0, 1, 2, 3]);
+  assert.deepEqual(insertAfter([2, 0, 1], 0, [3, 4]), [2, 3, 4, 0, 1]);
+  assert.deepEqual(insertAfter([0, 1, 2], 2, [3]), [0, 1, 2, 3]);
 });
 
 test("次に再生：何も流れていなければ先頭に置く", () => {
-  assert.deepEqual(insertAfter([0, 1], -1, 2), [2, 0, 1]);
-  assert.deepEqual(insertAfter([], -1, 0), [0]);
+  assert.deepEqual(insertAfter([0, 1], -1, [2]), [2, 0, 1]);
+  assert.deepEqual(insertAfter([], -1, [0]), [0]);
 });

@@ -1,0 +1,123 @@
+/* 履歴・集計・過去の選曲には共通の行と余白を使う。 */
+.reflection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.reflection-tabs,
+.reflection-filters,
+.reflection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.reflection-card,
+.listening-home-card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.reflection-card header,
+.listening-home-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.reflection-card h2,
+.listening-home-card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.reflection-empty,
+.listening-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.listening-note {
+  margin-top: var(--space-2);
+}
+
+.reflection-rows {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.reflection-card :is(header, .reflection-actions) {
+  margin-bottom: var(--space-3);
+}
+
+.reflection-rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+}
+
+.reflection-rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.reflection-track {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reflection-track > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflection-track span,
+.reflection-rows time,
+.reflection-count,
+.reflection-rank,
+.reflection-past summary span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.reflection-past summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.reflection-past summary span {
+  margin-inline-start: var(--space-2);
+}
+
+.reflection-past .reflection-actions {
+  margin-top: var(--space-3);
+}
+
+.listening-home-card .reflection-rows {
+  margin-top: var(--space-2);
+}
+
+.lib-head.personal-list-head {
+  flex-wrap: wrap;
+}
+
+.listening-switch {
+  display: grid;
+  gap: var(--space-2);
+  flex-basis: 100%;
+}

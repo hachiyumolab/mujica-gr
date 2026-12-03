@@ -5,6 +5,7 @@ import type { ApiTrack } from "../qiDrive/client";
 // 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
 export type Track = {
   id: string;
+  contentHash?: string;
   title: string;
   artist: string;
   albumArtist: string; // アルバムアーティスト（無ければアーティスト）
@@ -29,6 +30,7 @@ const UNSET = {
 export function toTrack(raw: ApiTrack): Track {
   return {
     id: raw.id,
+    ...(raw.content_hash ? { contentHash: raw.content_hash } : {}),
     title: raw.title?.trim() || UNSET.title,
     artist: raw.artist?.trim() || UNSET.artist,
     albumArtist: raw.album_artist?.trim() || raw.artist?.trim() || UNSET.artist,

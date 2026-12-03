@@ -53,6 +53,7 @@ export function QueuePanel({ onClose }: Props) {
             <span className="queue-meta">
               <span className="queue-title">{p.current.title}</span>
               <span className="queue-sub">{p.current.artist}</span>
+              {p.current.discoveryReason && <span className="queue-sub" title={p.current.discoveryReason}>{p.current.discoveryReason}</span>}
             </span>
             <EqIcon playing={p.isPlaying} className="queue-eq" />
           </div>
@@ -78,6 +79,7 @@ export function QueuePanel({ onClose }: Props) {
                   <span className="queue-meta">
                     <span className="queue-title">{item.title}</span>
                     <span className="queue-sub">{item.artist}</span>
+                    {item.discoveryReason && <span className="queue-sub">{item.discoveryReason}</span>}
                   </span>
                   <span className="queue-time">{formatTime(item.durationSec)}</span>
                 </button>

@@ -13,7 +13,7 @@ import { TrackMenu, type MenuEntry } from "./screens/TrackMenu";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
-import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -39,8 +39,9 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
   const { api, playlists, addToPlaylist, loading } = useLibrary();
   // 並べ替えの対象：サーバーのプレイリスト（端末だけのものは、作った順のまま下に並ぶ）
-  const orderable = (p: LibraryPlaylist) => p.scope !== "device" && p.writable && !loading;
-  const orderIds = playlists.filter((p) => p.scope !== "device").map((p) => p.id);
+  const sharesOrder = (p: LibraryPlaylist) => p.scope === "server" || p.scope === "demo";
+  const orderable = (p: LibraryPlaylist) => sharesOrder(p) && p.writable && !loading;
+  const orderIds = playlists.filter(sharesOrder).map((p) => p.id);
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -309,6 +310,17 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           <span className="lbl">ホーム</span>
         </button>
 
+        <button
+          type="button"
+          className={screen === "reflection" ? "nav active" : "nav"}
+          data-label="振り返り"
+          aria-current={screen === "reflection" ? "page" : undefined}
+          onClick={() => onView("reflection")}
+        >
+          <HistoryIcon className="ic" />
+          <span className="lbl">振り返り</span>
+        </button>
+
         <div className="side-head">ライブラリ</div>
         {LIBRARY.map((item) => (
           <button
@@ -343,6 +355,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           </div>
           {playlists.map((p) => {
             const view: View = `pl:${p.id}`;
+            const Icon = p.id === "personal-current" ? CurrentFavoritesIcon
+              : p.id === "personal-favorites" ? LongtimeFavoritesIcon : PlaylistIcon;
             if (renameId === p.id) {
               // 名前の書き換え中：その場に入力欄を出す（Enter で保存、Esc でやめる。ほかへ移っても保存する）
               return (
@@ -406,7 +420,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   setInsertAt((cur) => (cur?.id === p.id ? null : cur));
                 }}
                 onDrop={(e) => void drop(e, p.id)}
-                onContextMenu={(e) => openMenu(e, p)}
+                onContextMenu={p.scope === "personal" ? undefined : (e) => openMenu(e, p)}
               >
                 <button
                   type="button"
@@ -416,14 +430,14 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   onClick={() => onView(view)}
                   title={`${p.name}（${p.track_ids.length} 曲）`}
                 >
-                  <PlaylistIcon className="ic" />
+                  <Icon className="ic" />
                   <span className="lbl">{p.name}</span>
                   {p.pending && <span className="playlist-device" title="サーバーに送っていない変更があります">未送信</span>}
                   {p.scope === "device" && <span className="playlist-device">
                     {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
                   </span>}
                 </button>
-                <button
+                {p.scope !== "personal" && <button
                   type="button"
                   className="pl-more"
                   aria-label={`「${p.name}」のメニュー`}
@@ -432,7 +446,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   onClick={(e) => openMenu(e, p)}
                 >
                   <MoreIcon />
-                </button>
+                </button>}
               </div>
             );
           })}

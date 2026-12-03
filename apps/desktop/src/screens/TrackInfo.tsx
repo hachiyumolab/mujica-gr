@@ -49,14 +49,15 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
     ["長さ", formatTime(track.durationSec)],
     ["形式", track.format || "—"],
   ];
-  const state = track.missing
+  const unavailable = track.missing && !offline;
+  const state = unavailable
     ? "Qi Drive にファイルが見つかりません（「移動先を探す」で直せます）"
     : where === "device"
       ? "この端末のライブラリの曲"
       : where === "demo"
         ? "デモの曲（実際の音声はなく、無音を流します）"
         : offline
-          ? "端末に保存済み（通信がなくても聴けます）"
+          ? "この端末に保存済み"
           : "サーバーから再生";
 
   return (
@@ -90,7 +91,7 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
           </div>
           <div className="info-row">
             <dt>状態</dt>
-            <dd className={track.missing ? "info-warn" : ""}>{state}</dd>
+            <dd className={unavailable ? "info-warn" : ""}>{state}</dd>
           </div>
         </dl>
         <div className="modal-actions">

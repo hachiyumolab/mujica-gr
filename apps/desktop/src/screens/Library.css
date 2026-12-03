@@ -7,13 +7,34 @@
   min-width: 0;
 }
 
-/* ===== 端末のライブラリの操作 ===== */
-.lib-filter {
-  margin-block: 0 var(--space-3);
+/* 一覧名、表示範囲、再生操作を同じヘッダーに置く。 */
+.lib-browse-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
-
-.lib-filter [aria-pressed="true"] {
+.lib-browse-title,
+.lib-detail-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.lib-browse-title {
+  margin-inline-end: auto;
+}
+.lib-scope-toggle.btn {
+  flex: none;
+  width: 34px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.lib-scope-toggle.btn[aria-pressed="true"] {
+  border-color: var(--focus);
   background: var(--accent-soft);
+  color: var(--link-hover);
 }
 
 
@@ -39,6 +60,25 @@
   width: 16px;
   height: 16px;
   flex: none;
+}
+.lib-search-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  margin-inline: -3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.lib-search-submit:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.lib-search-submit:disabled {
+  cursor: default;
 }
 .lib-search input {
   flex: 1;
@@ -150,6 +190,32 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   align-self: flex-end;
+}
+.lib-collection-playback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.lib-collection-playback .lib-queue-chevron {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+.lib-collection-playback [aria-expanded="true"] .lib-queue-chevron {
+  transform: rotate(-90deg);
+}
+.lib-head-with-playback {
+  flex-wrap: wrap;
+  row-gap: var(--space-3);
+}
+.lib-head-with-playback .lib-head-info {
+  flex-basis: 9rem;
+}
+.lib-head-with-playback .lib-head-actions {
+  min-width: 0;
+  align-items: center;
+  align-self: center;
 }
 .lib-rename {
   display: flex;
@@ -299,7 +365,8 @@
 .lib-table .c-genre {
   width: 14%;
 }
-.lib-table .c-more {
+.lib-table .c-more,
+.lib-table .c-download {
   width: 44px;
   padding: 0 var(--space-1);
   text-align: center;
@@ -391,9 +458,6 @@
   width: 15px;
   height: 15px;
 }
-.badge.ok {
-  color: var(--success);
-}
 .badge.warn {
   color: var(--warning);
 }
@@ -431,6 +495,48 @@
 .row-more:hover {
   background: var(--field);
   color: var(--text);
+}
+
+.lib-track-download,
+.lib-track-storage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+}
+.lib-track-download {
+  cursor: pointer;
+}
+.lib-track-download:disabled {
+  cursor: default;
+}
+.lib-track-download:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--field);
+  color: var(--text);
+}
+.lib-track-download.saved {
+  color: var(--success);
+}
+.lib-track-download.saved:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--danger);
+}
+.lib-track-download svg,
+.lib-track-storage svg {
+  width: 18px;
+  height: 18px;
+}
+.lib-track-download .lib-download-trash,
+.lib-track-download.saved:not(:disabled):is(:hover, :focus-visible) .lib-download-check {
+  display: none;
+}
+.lib-track-download.saved:not(:disabled):is(:hover, :focus-visible) .lib-download-trash {
+  display: block;
 }
 
 /* ===== ジャケットの一覧 ===== */
@@ -533,6 +639,81 @@
 }
 .lib-album-play:hover {
   background: var(--accent-hover);
+}
+
+/* カード上の操作。再生は主ボタンのまま、ダウンロードはその隣に置く。 */
+.lib-card-actions {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.lib-album:hover .lib-card-actions,
+.lib-album:focus-within .lib-card-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-2px);
+}
+.lib-album .lib-card-actions .lib-album-play {
+  position: static;
+  opacity: 1;
+  transform: none;
+}
+.lib-card-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+button.lib-card-download:not(:disabled) {
+  cursor: pointer;
+}
+button.lib-card-download:not(:disabled):hover {
+  background: var(--field);
+}
+.lib-card-download[role="img"] {
+  color: var(--success);
+}
+.lib-card-download svg {
+  width: 18px;
+  height: 18px;
+}
+.lib-download-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: lib-download-spin 0.7s linear infinite;
+}
+@keyframes lib-download-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-download-spinner {
+    animation: none;
+  }
+}
+@media (hover: none) {
+  .lib-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
 }
 
 /* ===== 下：件数と読み込み中 ===== */

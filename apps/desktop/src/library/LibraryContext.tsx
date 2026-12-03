@@ -1,11 +1,15 @@
 // 音楽の一覧と、サイドバーから使うプレイリスト操作を共有する。
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
-import { appendTrackIds } from "../screens/libraryData";
+import { appendTrackIds, toTrack } from "../screens/libraryData";
 import { useCatalog } from "./useCatalog";
+import type { LibraryPlaylist } from "./catalog";
+import { isPersonalList, PERSONAL_LISTS, rotateCurrent, trackKey, type PersonalListId, type TrackMemory } from "../listening/listeningData";
+import { listeningId, updateProfile } from "../listening/listeningStore";
+import { useListening } from "../listening/useListening";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
-export type View = "home" | "songs" | "albums" | "artists" | "genres" | `pl:${string}`;
+export type View = "home" | "reflection" | "songs" | "albums" | "artists" | "genres" | `pl:${string}`;
 
 // ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
 export const TRACKS_MIME = "application/x-mujica-tracks";
@@ -41,6 +45,10 @@ export function readTrackDrag(data: Pick<DataTransfer, "getData">): { ids: strin
 type Library = ReturnType<typeof useCatalog> & {
   reload: () => void;
   addToPlaylist: (id: string, trackIds: string[]) => Promise<string>;
+  listening: ReturnType<typeof useListening>;
+  listeningScope: string;
+  rotatePersonalList: () => Promise<void>;
+  resolveMemory: (track: TrackMemory) => string | undefined;
 };
 
 const LibraryContext = createContext<Library | null>(null);
@@ -49,17 +57,105 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((n) => n + 1), []);
   const library = useCatalog(baseUrl, revision, reload);
+  const listeningScope = baseUrl ? `server:${baseUrl.replace(/\/+$/, "")}` : library.demo ? "demo" : "device";
+  const listening = useListening(listeningScope);
+  const { byId, tracks } = library;
+  const byHash = useMemo(() => new Map(tracks.flatMap(({ track }) =>
+    track.content_hash ? [[track.content_hash, track.id] as const] : [],
+  )), [tracks]);
+  const resolveMemory = useCallback((track: TrackMemory) =>
+    (track.contentHash ? byHash.get(track.contentHash) : undefined) ?? byId.get(track.id)?.track.id,
+  [byHash, byId]);
+  const memoryOf = useCallback((id: string): TrackMemory | undefined => {
+    const raw = byId.get(id)?.track;
+    if (!raw) return undefined;
+    const { title, artist, album, albumArtist, genre } = toTrack(raw);
+    return { id: raw.id, contentHash: raw.content_hash ?? undefined, title, artist, album, albumArtist, genre };
+  }, [byId]);
+
+  const { profile, ready } = listening;
+  const playlists = useMemo(() => {
+    const personal = (Object.keys(PERSONAL_LISTS) as PersonalListId[]).map((id): LibraryPlaylist => {
+      const list = {
+        id,
+        name: PERSONAL_LISTS[id],
+        track_ids: [...new Set(profile.lists[id].map((track) => resolveMemory(track) ?? track.id))],
+        created_at: "",
+        updated_at: String(profile.revision),
+      };
+      return { ...list, original: list, scope: "personal", writable: ready, connected: false, pending: false };
+    });
+    return [...personal, ...library.playlists];
+  }, [library.playlists, profile, ready, resolveMemory]);
+
+  // 個人リストは既存の編集入口を通し、保存先だけをローカルに切り替える。
+  const api: typeof library.api = {
+    ...library.api,
+    async setPlaylistTracks(target, ids) {
+      if (target.scope !== "personal" || !isPersonalList(target.id)) return library.api.setPlaylistTracks(target, ids);
+      const id = target.id;
+      await updateProfile(listeningScope, (current) => {
+        if (String(current.revision) !== target.updated_at) throw new Error("リストが更新されたため、もう一度操作してください");
+        const previous = new Map(current.lists[id].map((track) => [resolveMemory(track) ?? track.id, track]));
+        const next = ids.flatMap((trackId) => {
+          const memory = memoryOf(trackId) ?? previous.get(trackId);
+          return memory ? [memory] : [];
+        });
+        return {
+          ...current,
+          currentSince: id === "personal-current" && next.length ? current.currentSince ?? Date.now() : current.currentSince,
+          lists: { ...current.lists, [id]: next },
+        };
+      });
+    },
+  };
 
   async function addToPlaylist(id: string, trackIds: string[]) {
-    const target = library.playlists.find((p) => p.id === id);
+    const target = playlists.find((p) => p.id === id);
     if (!target) throw new Error("プレイリストが見つかりません");
+    if (isPersonalList(id)) {
+      if (!target.writable) throw new Error("端末のリストを読み込めませんでした");
+      const memories = trackIds.flatMap((trackId) => {
+        const track = memoryOf(trackId);
+        return track ? [track] : [];
+      });
+      let added = 0;
+      await updateProfile(listeningScope, (current) => {
+        const existing = current.lists[id];
+        const keys = new Set(existing.flatMap((track) => [trackKey(track), resolveMemory(track) ?? track.id]));
+        const distinct = memories.filter((track) => {
+          const key = trackKey(track);
+          if (keys.has(key) || keys.has(track.id)) return false;
+          keys.add(key);
+          keys.add(track.id);
+          return true;
+        });
+        added = distinct.length;
+        if (!added) return current;
+        return {
+          ...current,
+          currentSince: id === "personal-current" ? current.currentSince ?? Date.now() : current.currentSince,
+          lists: { ...current.lists, [id]: [...existing, ...distinct] },
+        };
+      });
+      return added ? `「${target.name}」に ${added} 曲を追加しました` : `選んだ曲は「${target.name}」にすでにあります`;
+    }
     const next = appendTrackIds(target.track_ids, trackIds);
     if (!next) return `選んだ曲は「${target.name}」にすでにあります`;
     await library.api.setPlaylistTracks(target, next);
     return `「${target.name}」に ${next.length - target.track_ids.length} 曲を追加しました`;
   }
 
-  return <LibraryContext.Provider value={{ ...library, reload, addToPlaylist }}>{children}</LibraryContext.Provider>;
+  const rotatePersonalList = () => updateProfile(listeningScope, (current) => {
+    if (current.revision !== profile.revision) throw new Error("リストが更新されたため、内容を確認してから切り替えてください");
+    return rotateCurrent(current, Date.now(), listeningId());
+  });
+
+  return (
+    <LibraryContext.Provider value={{ ...library, reload, api, playlists, addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory }}>
+      {children}
+    </LibraryContext.Provider>
+  );
 }
 
 export function useLibrary(): Library {

@@ -15,18 +15,12 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
+import type { ReflectionTab } from "./screens/Reflection";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
 
-// 上部のバーに出す画面の名前
-function titleOf(screen: Screen): string {
-  if (screen === "settings") return "設定";
-  if (screen.startsWith("pl:")) return "プレイリスト";
-  return { home: "ホーム", songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル" }[
-    screen as "home" | "songs" | "albums" | "artists" | "genres"
-  ];
-}
+const SHELL_TITLES = { home: "ホーム", reflection: "振り返り", settings: "設定" } as const;
 
 // 見ているページ。画面に加えて、設定のタブと、開いているアルバム・アーティスト・ジャンルまでを含める
 // （戻る・進むで、開いていたアルバムまで元どおりになるように）
@@ -36,6 +30,7 @@ type Place = {
   album: string | null;
   artist: string | null;
   genre: string | null;
+  reflectionTab?: ReflectionTab;
 };
 const START: Place = { screen: "home", tab: "general", album: null, artist: null, genre: null }; // 最初はホーム
 
@@ -44,6 +39,7 @@ function samePlace(a: Place, b: Place): boolean {
   return (
     a.screen === b.screen &&
     (a.screen !== "settings" || a.tab === b.tab) &&
+    (a.screen !== "reflection" || (a.reflectionTab ?? "history") === (b.reflectionTab ?? "history")) &&
     a.album === b.album &&
     a.artist === b.artist &&
     a.genre === b.genre
@@ -52,7 +48,7 @@ function samePlace(a: Place, b: Place): boolean {
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "genre">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
 };
 
@@ -224,9 +220,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
   const scrollPos = useRef<Partial<Record<string, number>>>({}); // 画面ごとのスクロール位置
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
-  const scrollKey = screen === "settings" ? `settings:${settingsTab}` : [screen, place.album, place.artist, place.genre].join("|");
-  // ページ名の見出しを出すか（詳細のページでは、ジャケットと名前の見出しがあるので出さない）
-  const showPageTitle = !(place.album || place.artist || place.genre || screen.startsWith("pl:"));
+  const scrollKey = screen === "settings" ? `settings:${settingsTab}`
+    : screen === "reflection" ? `reflection:${place.reflectionTab ?? "history"}`
+    : [screen, place.album, place.artist, place.genre].join("|");
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
 
@@ -401,9 +397,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           </div>
 
           <div className="content" ref={contentRef}>
-            {/* ページ名は、上のバーではなく、内容の側に大きな見出しとして置く（一覧と左端がそろう。Apple Music・Spotify と同じ形）。
-                アルバム・アーティスト・ジャンル・プレイリストの中では、その見出し（ジャケットと名前）があるので出さない */}
-            {showPageTitle && <h1 className="page-title">{titleOf(screen)}</h1>}
+            {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
+            {(screen === "home" || screen === "reflection" || screen === "settings") &&
+              <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
             <div className="screen-keep" hidden={screen === "settings"}>
@@ -437,7 +433,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           {nowOpen && <NowPlaying onClose={closeNow} />}
         </div>
 
-        {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（アプリの一番下、全幅）に置く。サイドバーと内容のパネルには入れない */}
+        {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}
         <PlayerBar
           nowOpen={nowOpen}
           onToggleNow={() => setNowOpen((v) => !v)}

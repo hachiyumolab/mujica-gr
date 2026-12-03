@@ -92,6 +92,12 @@ export const PlusIcon = (p: IconProps) => (
   </Line>
 );
 
+export const HistoryIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 12a9 9 0 1 0 2.2-5.9L3 9m0-5v5h5m4-2v5l3 2" />
+  </Line>
+);
+
 export const BackIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M15 6l-6 6 6 6" />
@@ -118,6 +124,26 @@ export const DownloadedIcon = (p: IconProps) => (
   <Line {...p}>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7.5v8M8.5 12.5l3.5 3.5 3.5-3.5" />
+  </Line>
+);
+
+export const SavedOnDeviceIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 2.5 2.5L16 9" />
+  </Line>
+);
+
+export const TrashIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4.5 7h15M9 7V4.5h6V7m3 0-.8 12.5H6.8L6 7m4 3.5V16m4-5.5V16" />
+  </Line>
+);
+
+export const StorageIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+    <path d="M3.5 13h17m-13 2.75h.25" />
   </Line>
 );
 
@@ -247,6 +273,25 @@ export const PlaylistIcon = (p: IconProps) => (
     <path d="M4 6h12M4 11h12M4 16h6" />
     <path d="M17 19.5V13l4-1" />
     <circle cx="15.5" cy="19.5" r="1.5" />
+  </Line>
+);
+
+export const CurrentFavoritesIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 5v14m5-11v8m5-6v4m5-7v10" />
+  </Line>
+);
+
+export const LongtimeFavoritesIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M20.5 9c0 4.4-8.5 9.5-8.5 9.5S3.5 13.4 3.5 9a4.2 4.2 0 0 1 8.5-.7 4.2 4.2 0 0 1 8.5.7Z" />
+  </Line>
+);
+
+export const CalendarIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
   </Line>
 );
 

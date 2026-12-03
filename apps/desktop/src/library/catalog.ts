@@ -7,7 +7,7 @@ export type CatalogTrack = {
 };
 
 export type LibraryPlaylist = Playlist & {
-  scope: "server" | "device" | "demo";
+  scope: "server" | "device" | "demo" | "personal";
   original: Playlist | LocalPlaylist;
   // 曲の追加・取り外し・順番の変更ができるか。サーバーにつながっていなくても、できる
   // （つながっていない間の変更は「未送信の変更」として溜め、つながったら送る）

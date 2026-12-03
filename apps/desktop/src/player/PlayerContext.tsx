@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
 import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
+import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
+import { listeningId, saveListen } from "../listening/listeningStore";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -17,6 +19,8 @@ export type QueueItem = {
   durationSec: number;
   art: string | null; // ジャケットの URL（無ければ null）
   src: () => string;
+  listening?: { scope: string; track: TrackMemory };
+  discoveryReason?: string;
 };
 
 // すぐ変わる値（再生位置は 1 秒に何度も、音量はスライダーを動かすたびに変わる）。
@@ -35,7 +39,7 @@ type Player = {
   hasNext: boolean;
   shuffle: boolean;
   repeat: Repeat;
-  playQueue: (items: QueueItem[], start: number) => void; // 並びを差し替えて、start 番目から流す
+  playQueue: (items: QueueItem[], start: number, order?: "straight" | "shuffle") => void;
   setIdleQueue: (items: QueueItem[]) => void; // 何も流れていないとき、再生ボタンで流す並び
   toggle: () => void;
   next: () => void;
@@ -89,6 +93,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const posRef = useRef(-1); // 順番の中の今の位置（何も読み込んでいなければ -1）
   const idleRef = useRef<QueueItem[]>([]);
   const blobRef = useRef<string | null>(null); // デモ用に作った URL（次の曲に移るときに捨てる）
+  const attemptRef = useRef<{ listen: Listen; heard: number; sample?: { pos: number; at: number } } | null>(null);
+  // 明示した再生順は、そのキューの間だけ使う。
+  const queueShuffleRef = useRef<boolean | null>(null);
+  const [queueShuffle, setQueueShuffle] = useState<boolean | null>(null);
 
   const [current, setCurrent] = useState<QueueItem | null>(null);
   const [pos, setPos] = useState(-1);
@@ -126,6 +134,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = audioRef.current;
     const item = queueRef.current[orderRef.current[p]];
     if (!audio || !item) return;
+    attemptRef.current = null;
     posRef.current = p;
     setPos(p);
     setCurrent(item);
@@ -146,9 +155,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
   const playQueue = useCallback(
-    (items: QueueItem[], start: number) => {
+    (items: QueueItem[], start: number, order?: "straight" | "shuffle") => {
+      const shuffle = order === undefined ? null : order === "shuffle";
+      queueShuffleRef.current = shuffle;
+      setQueueShuffle(shuffle);
       queueRef.current = items;
-      orderRef.current = modeRef.current.shuffle ? shuffledOrder(items.length, start) : straightOrder(items.length);
+      orderRef.current = (shuffle ?? modeRef.current.shuffle) ? shuffledOrder(items.length, start) : straightOrder(items.length);
       setQueueLength(items.length);
       loadAt(orderRef.current.indexOf(start));
     },
@@ -179,6 +191,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
     if (!audio || posRef.current < 0) return;
+    if (attemptRef.current) attemptRef.current.sample = undefined;
     audio.currentTime = clampSeek(sec, audio.duration);
     setElapsed(audio.currentTime);
   }, []);
@@ -203,7 +216,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // シャッフルの切り替え。今の曲はそのまま流し、そのあとの順番だけを作り直す
   const toggleShuffle = useCallback(() => {
-    const on = !modeRef.current.shuffle;
+    const on = !(queueShuffleRef.current ?? modeRef.current.shuffle);
+    queueShuffleRef.current = null;
+    modeRef.current = { ...modeRef.current, shuffle: on };
+    setQueueShuffle(null);
     setMode((m) => ({ ...m, shuffle: on }));
     const length = queueRef.current.length;
     if (length === 0) return;
@@ -241,12 +257,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       queueRef.current = [...queueRef.current, ...items];
       const added = items.map((_, k) => base + k);
       if (next) {
-        // 今の位置のすぐ後ろから順に差し込むと、並べた順のまま入る
-        let order = orderRef.current;
-        added.forEach((index, k) => {
-          order = insertAfter(order, posRef.current + k, index);
-        });
-        orderRef.current = order;
+        orderRef.current = insertAfter(orderRef.current, posRef.current, added);
       } else {
         orderRef.current = [...orderRef.current, ...added];
       }
@@ -278,6 +289,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
     // 流れていた曲そのものを外したときは、止める
+    attemptRef.current = null;
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
@@ -290,6 +302,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // 曲の終わり：1 曲リピートならもう一度。そうでなければ次へ。最後の曲なら、頭に戻して止まる
   function onEnded() {
+    attemptRef.current = null;
     const { repeat } = modeRef.current;
     if (repeat === "one") {
       seek(0);
@@ -305,16 +318,47 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  function stopSampling() {
+    if (attemptRef.current) attemptRef.current.sample = undefined;
+  }
+
+  function onPlaying(audio: HTMLAudioElement) {
+    if (audio.currentSrc !== audio.src) return;
+    const entry = queueRef.current[orderRef.current[posRef.current]]?.listening;
+    if (!entry) return;
+    if (!attemptRef.current) {
+      const listen = { ...entry, id: listeningId(), startedAt: Date.now(), counted: false };
+      attemptRef.current = { listen, heard: 0 };
+      void saveListen(listen);
+    }
+    attemptRef.current.sample = { pos: audio.currentTime, at: performance.now() };
+  }
+
+  function onTimeUpdate(audio: HTMLAudioElement) {
+    setElapsed(audio.currentTime);
+    const attempt = attemptRef.current;
+    if (!attempt || attempt.listen.counted || audio.seeking || (audio.paused && !audio.ended)) return;
+    const sample = { pos: audio.currentTime, at: performance.now() };
+    const last = attempt.sample;
+    attempt.sample = sample;
+    if (!last) return;
+    attempt.heard += heardDelta(last.pos, sample.pos, (sample.at - last.at) / 1000, audio.playbackRate);
+    if (attempt.heard < listenThreshold(audio.duration)) return;
+    attempt.listen = { ...attempt.listen, counted: true };
+    void saveListen(attempt.listen);
+  }
+
   // キーボード操作（入力欄やボタンを操作中のときは、そちらを優先する）
   //   スペース：再生／一時停止　← →：5 秒戻る／進む　⌘← ⌘→（Windows は Ctrl）：前の曲／次の曲
   const keysRef = useRef({ toggle, next, prev, seek });
   keysRef.current = { toggle, next, prev, seek };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.repeat && e.code === "Space") return;
       if (e.altKey) return; // Alt＋← → は、ページの戻る・進むに使う
       const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu']"))) return;
+      if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu'], [role='combobox']"))) return;
       // 小さな窓（曲の情報など）が開いているあいだは、裏の操作をしない
       if (document.querySelector("[aria-modal='true']")) return;
       const k = keysRef.current;
@@ -372,7 +416,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       error,
       hasPrev: pos >= 0,
       hasNext,
-      shuffle: mode.shuffle,
+      shuffle: queueShuffle ?? mode.shuffle,
       repeat: mode.repeat,
       playQueue,
       setIdleQueue,
@@ -391,7 +435,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       clearError,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 
@@ -403,9 +447,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         ref={audioRef}
         preload="none"
         onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPlaying={(e) => onPlaying(e.currentTarget)}
+        onPause={() => {
+          setIsPlaying(false);
+          stopSampling();
+        }}
+        onSeeking={stopSampling}
+        onWaiting={stopSampling}
         onEnded={onEnded}
-        onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => onTimeUpdate(e.currentTarget)}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d)) setMediaDuration(d);
@@ -413,6 +463,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onError={() => {
           // src を外したとき（曲を止めたとき）にも呼ばれるので、そのときは知らせない
           if (posRef.current < 0) return;
+          stopSampling();
           setIsPlaying(false);
           setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
         }}

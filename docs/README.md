@@ -1,6 +1,7 @@
 # ドキュメント案内
 
 - [要件定義](requirements.md) — 何を作るか、対応 OS、MVP と後続機能。
+- [再生の振り返りと発見の仕様](listening-spec.md) — 再生履歴、時期ごとのプレイリスト、おすすめ再生の画面と保存。
 - [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / Qi Drive の役割、DB、API。
 - [Backend 実装リファレンス](backend.md) — 実装済み API、DB、タグ読み取り、エラー、設定。
 - [デザインシステム](design.md) — Desktop UI の見た目とデザイントークン。
