@@ -24,17 +24,15 @@
 .lib-browse-title {
   margin-inline-end: auto;
 }
-.lib-scope-toggle.btn {
-  flex: none;
-  width: 34px;
-  padding: 0;
-  background: transparent;
-  color: var(--text-muted);
+/* 上のバーの右側（「すべて｜この端末」の切り替えと、検索欄） */
+.lib-topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
-.lib-scope-toggle.btn[aria-pressed="true"] {
-  border-color: var(--focus);
-  background: var(--accent-soft);
-  color: var(--link-hover);
+.lib-scope {
+  flex: none;
 }
 
 
@@ -641,7 +639,7 @@
   background: var(--accent-hover);
 }
 
-/* カード上の操作。再生は主ボタンのまま、ダウンロードはその隣に置く。 */
+/* カード上の操作。ホバーで出すのは「再生」だけ（ダウンロードは右クリックのメニューと、開いたページの見出しで行う）。 */
 .lib-card-actions {
   position: absolute;
   right: var(--space-2);
@@ -666,31 +664,45 @@
   opacity: 1;
   transform: none;
 }
-.lib-card-download {
+/* 全曲を端末に保存済み（または保存中）の印。ジャケットの右上に、ホバーしなくても常に出す（状態なので、隠さない） */
+.lib-card-saved {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid var(--border);
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
-  color: var(--text);
-  box-shadow: var(--shadow-md);
-}
-button.lib-card-download:not(:disabled) {
-  cursor: pointer;
-}
-button.lib-card-download:not(:disabled):hover {
-  background: var(--field);
-}
-.lib-card-download[role="img"] {
   color: var(--success);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
 }
-.lib-card-download svg {
-  width: 18px;
-  height: 18px;
+.lib-card-saved svg {
+  width: 14px;
+  height: 14px;
+}
+.lib-card-saved .lib-download-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+/* 開いたアルバム・アーティスト・ジャンルの見出しの「ダウンロード（○ 曲）」と「保存済み」 */
+.lib-detail-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 34px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.lib-detail-saved svg {
+  width: 16px;
+  height: 16px;
+  color: var(--success);
 }
 .lib-download-spinner {
   width: 15px;

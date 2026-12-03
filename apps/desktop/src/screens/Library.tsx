@@ -134,6 +134,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [busy, setBusy] = useState(false); // サーバーとのやりとり中（同時に操作させない）
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている曲のメニュー
+  const [cardMenu, setCardMenu] = useState<{ x: number; y: number; trackIds: string[]; label: string } | null>(null); // タイルの右クリックのメニュー
   const [confirmRemove, setConfirmRemove] = useState(false); // ライブラリから外す確認（二度押しで実行）
   const [relink, setRelink] = useState<{ track: Track; result: RelinkCandidates } | null>(null); // 移動先の候補
   const [manualPath, setManualPath] = useState(""); // 移動先のパスを手で入力する欄
@@ -368,8 +369,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
   const playableCount = useMemo(() => shown.filter(playable).length, [shown, playable]);
 
-  function playCollection(action: CollectionAction) {
-    const items = toQueue(shown);
+  // 表示中の曲（list を渡したときは、その曲）を、再生・シャッフル・次に再生・キューに追加する
+  function playCollection(action: CollectionAction, list: Track[] = shown) {
+    const items = toQueue(list);
     if (items.length === 0) return;
     if (action === "shuffle") {
       player.playQueue(items, Math.floor(Math.random() * items.length), "shuffle");
@@ -1108,43 +1110,89 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const browseTitle = source === "songs" ? BROWSE_TITLES.songs
     : gridKind && gridKind !== "home" ? BROWSE_TITLES[gridKind] : null;
   const emptyLibrary = emptyText();
+  // 「すべて｜この端末」の切り替え。ライブラリ全体に効く設定なので、ページごとではなく、上のバー（検索の隣）に 1 つだけ置く。
+  // （以前の、ダウンロードと同じ矢印のアイコンだけのボタンは、押すとダウンロードされそうに見えて紛らわしかった）
   const scopeControl = scopeAvailable && (
-    <button
-      type="button"
-      className="btn lib-scope-toggle"
-      aria-label="この端末の曲だけ表示"
-      aria-pressed={deviceOnly}
-      title={deviceOnly ? "すべての曲を表示" : "この端末の曲だけ表示"}
-      onClick={() => setLibraryScope(deviceOnly ? "all" : "device")}
-    >
-      <DownloadedIcon />
-    </button>
+    <div className="seg lib-scope" role="group" aria-label="表示する曲">
+      <button type="button" className={deviceOnly ? "" : "on"} aria-pressed={!deviceOnly} onClick={() => setLibraryScope("all")}>
+        すべて
+      </button>
+      <button
+        type="button"
+        className={deviceOnly ? "on" : ""}
+        aria-pressed={deviceOnly}
+        title="この端末に保存・取り込み済みの曲だけを表示（オフラインで聴ける曲）"
+        onClick={() => setLibraryScope("device")}
+      >
+        この端末
+      </button>
+    </div>
   );
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
 
+  // まとまり（アルバム・アーティスト・ジャンル）の曲を、ID から集める
+  const tracksOf = (trackIds: string[]) => trackIds.flatMap((id) => {
+    const track = trackById.get(id);
+    return track ? [track] : [];
+  });
+
+  // タイルのホバーには「再生」だけを出す（押し間違いを防ぎ、いちばん大事な操作を目立たせる）。
+  // ダウンロードは、右クリックのメニューと、開いたページの見出しで行う。全曲を保存済みなら、角に印を常に出す
   function cardActions(trackIds: string[], label: string) {
-    const count = trackIds.filter((id) => downloadSources.has(id)).length;
-    const working = offlineWork?.downloading && trackIds.some((id) => offlineWork.ids.has(id));
     const saved = !!baseUrl && trackIds.length > 0 && trackIds.every((id) => localPaths.has(id));
+    const working = offlineWork?.downloading && trackIds.some((id) => offlineWork.ids.has(id));
     return (
-      <div className="lib-card-actions">
-        {count > 0 ? (
-          <button type="button" className="lib-card-download" disabled={!!offlineWork}
-            aria-label={`「${label}」の${count}曲をダウンロード`} title={`${count}曲をダウンロード`}
-            onClick={() => void saveOffline(trackIds)}>
-            {working ? <span className="lib-download-spinner" aria-hidden="true" /> : <DownloadedIcon />}
-          </button>
-        ) : saved && (
-          <span className="lib-card-download" role="img" aria-label="この端末に保存済み" title="この端末に保存済み"><SavedOnDeviceIcon /></span>
+      <>
+        {(saved || working) && (
+          <span className="lib-card-saved" role="img" aria-label={working ? "保存中" : "この端末に保存済み"} title={working ? "保存中" : "この端末に保存済み"}>
+            {working ? <span className="lib-download-spinner" aria-hidden="true" /> : <SavedOnDeviceIcon />}
+          </span>
         )}
-        <button type="button" className="lib-album-play" aria-label={`「${label}」を再生`} title="再生"
-          onClick={() => playFirst(trackIds.flatMap((id) => {
-            const track = trackById.get(id);
-            return track ? [track] : [];
-          }))}><PlayIcon /></button>
-      </div>
+        <div className="lib-card-actions">
+          <button type="button" className="lib-album-play" aria-label={`「${label}」を再生`} title="再生"
+            onClick={() => playFirst(tracksOf(trackIds))}><PlayIcon /></button>
+        </div>
+      </>
     );
   }
+
+  // タイルの右クリックのメニュー（再生のしかたと、端末への保存）
+  function openCardMenu(event: MouseEvent, trackIds: string[], label: string) {
+    event.preventDefault();
+    setCardMenu({ x: event.clientX, y: event.clientY, trackIds, label });
+  }
+  function cardMenuEntries(trackIds: string[], label: string): MenuEntry[] {
+    const list = tracksOf(trackIds);
+    const count = trackIds.filter((id) => downloadSources.has(id)).length;
+    const saved = !!baseUrl && trackIds.length > 0 && trackIds.every((id) => localPaths.has(id));
+    const entries: MenuEntry[] = [
+      { kind: "heading", label },
+      { kind: "item", label: "再生", onSelect: () => playCollection("play", list) },
+      { kind: "item", label: "シャッフルして再生", disabled: list.length < 2, onSelect: () => playCollection("shuffle", list) },
+      { kind: "item", label: "次に再生", onSelect: () => playCollection("next", list) },
+      { kind: "item", label: "キューの最後に追加", onSelect: () => playCollection("append", list) },
+    ];
+    if (showDownloadColumn && (count > 0 || saved)) {
+      entries.push({ kind: "divider" });
+      entries.push(count > 0
+        ? { kind: "item", label: `端末に保存（${count} 曲）`, disabled: !!offlineWork, onSelect: () => void saveOffline(trackIds) }
+        : { kind: "item", label: "すべて端末に保存済み", disabled: true, onSelect: () => {} });
+    }
+    return entries;
+  }
+
+  // 開いているアルバム・アーティスト・ジャンルの見出しの「ダウンロード」（そのまとまりの曲だけが対象）
+  const detailIds = shown.map((t) => t.id);
+  const detailCount = detailIds.filter((id) => downloadSources.has(id)).length;
+  const detailSaved = !!baseUrl && detailIds.length > 0 && detailIds.every((id) => localPaths.has(id));
+  const detailDownload = showDownloadColumn && (detailCount > 0 ? (
+    <button type="button" className="btn lib-detail-download" disabled={!!offlineWork} onClick={() => void saveOffline(detailIds)}
+      title={`この ${detailCount} 曲を端末に保存して、オフラインでも聴けるようにする`}>
+      <DownloadedIcon />ダウンロード（{detailCount} 曲）
+    </button>
+  ) : detailSaved ? (
+    <span className="lib-detail-saved"><SavedOnDeviceIcon />この端末に保存済み</span>
+  ) : null);
 
   function trackDownload(track: Track) {
     const downloaded = downloadedIds.has(track.id);
@@ -1181,6 +1229,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       {active &&
         searchSlot &&
         createPortal(
+          <div className="lib-topbar-tools">
+          {scopeControl}
           <form className="lib-search" role="search" onSubmit={(event) => {
             event.preventDefault();
             const term = query.trim();
@@ -1199,13 +1249,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-          </form>,
+          </form>
+          </div>,
           searchSlot,
         )}
 
       {browseTitle && (
         <header className="lib-browse-head">
-          <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{scopeControl}</div>
+          <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1></div>
           {collectionPlayback}
         </header>
       )}
@@ -1345,13 +1396,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">アルバム</div>
-            <div className="lib-detail-title"><h2 className="lib-head-title">{album.title}</h2>{deviceOnly && scopeControl}</div>
+            <div className="lib-detail-title"><h2 className="lib-head-title">{album.title}</h2></div>
             <div className="lib-head-sub">
               {album.artist} ・ {shown.length} 曲 ・ {formatTotal(shownSec)}
             </div>
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
+            {detailDownload}
             {baseUrl && online && (
               <button
                 type="button"
@@ -1388,13 +1440,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">アーティスト</div>
-            <div className="lib-detail-title"><h2 className="lib-head-title">{artistKey}</h2>{deviceOnly && scopeControl}</div>
+            <div className="lib-detail-title"><h2 className="lib-head-title">{artistKey}</h2></div>
             <div className="lib-head-sub">
               {groupAlbums(shown).length} 枚のアルバム ・ {shown.length} 曲 ・ {formatTotal(shownSec)}
             </div>
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
+            {detailDownload}
           </div>
         </header>
       )}
@@ -1416,13 +1469,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">ジャンル</div>
-            <div className="lib-detail-title"><h2 className="lib-head-title">{genreKey || NO_GENRE}</h2>{deviceOnly && scopeControl}</div>
+            <div className="lib-detail-title"><h2 className="lib-head-title">{genreKey || NO_GENRE}</h2></div>
             <div className="lib-head-sub">
               {shown.length} 曲 ・ {formatTotal(shownSec)}
             </div>
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
+            {detailDownload}
           </div>
         </header>
       )}
@@ -1536,7 +1590,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           {artists.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             return (
-              <div key={a.name} className="lib-album">
+              <div key={a.name} className="lib-album" onContextMenu={(e) => openCardMenu(e, a.trackIds, a.name)}>
                 <div
                   className="lib-album-art"
                   draggable
@@ -1571,7 +1625,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
             const hue = genreHue(g.genre);
             return (
-              <div key={g.genre} className="lib-album">
+              <div key={g.genre} className="lib-album" onContextMenu={(e) => openCardMenu(e, g.trackIds, g.genre || NO_GENRE)}>
                 <div
                   className="lib-album-art"
                   draggable
@@ -1603,7 +1657,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           {albums.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             return (
-              <div key={a.key} className="lib-album">
+              <div key={a.key} className="lib-album" onContextMenu={(e) => openCardMenu(e, a.trackIds, a.title)}>
                 {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
                 <div
                   className="lib-album-art"
@@ -1870,6 +1924,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       )}
 
       {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}
+      {cardMenu && (
+        <TrackMenu x={cardMenu.x} y={cardMenu.y} entries={cardMenuEntries(cardMenu.trackIds, cardMenu.label)} onClose={() => setCardMenu(null)} />
+      )}
       {info && (
         <TrackInfo
           track={info}

@@ -880,6 +880,17 @@
 .app.collapsed .nav-pl {
   display: none;
 }
+/* レール（閉じたサイドバー）では文字が無く、アイコンだけを押すので、項目を正方形（44×44）にして、間も少しあける。
+   横長（44×36）のままだと、アイコンが上下に詰まって見え、押す的も小さくなる */
+.app.collapsed .navscroll {
+  gap: var(--space-1);
+}
+.app.collapsed .navscroll .nav {
+  height: 44px;
+}
+.app.collapsed .navscroll .side-head {
+  margin: var(--space-3) 10px;
+}
 /* 新しいプレイリストの名前の欄 */
 .side-new {
   padding: 2px 4px;
