@@ -238,12 +238,14 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.lib-collection-playback .lib-queue-chevron {
+.lib-collection-playback .lib-queue-chevron,
+.selbar .lib-queue-chevron {
   width: 12px;
   height: 12px;
   transform: rotate(90deg);
 }
-.lib-collection-playback [aria-expanded="true"] .lib-queue-chevron {
+.lib-collection-playback [aria-expanded="true"] .lib-queue-chevron,
+.selbar [aria-expanded="true"] .lib-queue-chevron {
   transform: rotate(-90deg);
 }
 .lib-head-with-playback {
@@ -878,27 +880,67 @@
   align-items: center;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-4);
   max-width: 100%;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   box-shadow: var(--shadow-md);
   animation: toast-in 0.16s ease;
 }
+/* 左：×と件数。右の操作とは、区切りの線で分ける */
+.selbar-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--border);
+}
 .selbar-count {
-  margin-right: var(--space-2);
   font-size: var(--text-sm);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.selbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 .selbar .btn {
   height: 30px;
   border-radius: var(--radius-pill);
 }
+.selbar .btn svg {
+  width: 16px;
+  height: 16px;
+}
+.selbar-more.btn {
+  width: 30px;
+  padding: 0;
+}
 .selbar-clear {
-  margin: 0 var(--space-2);
-  font-size: var(--text-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.selbar-clear:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.selbar-clear svg {
+  width: 16px;
+  height: 16px;
 }
 .app.mobile .selbar {
   border-radius: var(--radius-lg);

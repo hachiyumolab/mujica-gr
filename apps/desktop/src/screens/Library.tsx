@@ -60,6 +60,7 @@ import { discoveryTracks, homeDiscovery, mixDiscovery, outsidePlaylist, type Tra
 import {
   BackIcon,
   ChevronRightIcon,
+  CloseIcon,
   DownloadedIcon,
   EqIcon,
   MoreIcon,
@@ -67,6 +68,7 @@ import {
   PauseIcon,
   PlayIcon,
   PlusIcon,
+  QueueIcon,
   SearchIcon,
   SavedOnDeviceIcon,
   StorageIcon,
@@ -153,6 +155,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const anchorRef = useRef<string | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null); // 選んだ曲を足すプレイリストの選択肢
+  const [selMenu, setSelMenu] = useState<{ kind: "queue" | "more"; x: number; y: number } | null>(null); // 選択中の帯の「キュー」「…」のメニュー
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
   // 表の下端の目印（見えてきたら続きを描く）。ref ではなく state に持つ：
@@ -814,14 +817,16 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }
 
   // 曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
-  async function dropOffline(trackId: string) {
-    const copies = downloadedIds.get(trackId);
-    if (offlineLock.current || !copies?.length) return;
+  async function dropOffline(trackIds: string[]) {
+    const targets = trackIds.filter((id) => downloadedIds.get(id)?.length);
+    if (offlineLock.current || !targets.length) return;
     offlineLock.current = true;
-    setOfflineWork({ ids: new Set([trackId]), completed: 0, total: 1, downloading: false });
+    setOfflineWork({ ids: new Set(targets), completed: 0, total: targets.length, downloading: false });
     try {
-      for (const id of copies) await deleteOffline(id);
-      setNotice("ダウンロードを削除しました");
+      for (const trackId of targets) {
+        for (const id of downloadedIds.get(trackId) ?? []) await deleteOffline(id);
+      }
+      setNotice(targets.length === 1 ? "ダウンロードを削除しました" : `${targets.length} 曲のダウンロードを削除しました`);
     } catch (e) {
       setNotice(`消せませんでした：${String(e)}`);
     } finally {
@@ -984,7 +989,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     if (!demo && !server) return done();
     add({ kind: "divider" });
     if (downloadedIds.has(track.id)) {
-      add({ kind: "item", label: "ダウンロードを削除", disabled: !!offlineWork, onSelect: () => void dropOffline(track.id) });
+      add({ kind: "item", label: "ダウンロードを削除", disabled: !!offlineWork, onSelect: () => void dropOffline([track.id]) });
     } else if (downloadSources.has(track.id)) {
       add({ kind: "item", label: "端末に保存", disabled: !!offlineWork, onSelect: () => void saveOffline([track.id]) });
     }
@@ -1189,7 +1194,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           event.stopPropagation();
           if (!downloaded) void saveOffline([track.id]);
           else if (event.detail > 0 && window.matchMedia("(hover: none)").matches) openMenu(event, track.id);
-          else void dropOffline(track.id);
+          else void dropOffline([track.id]);
         }}>
         {working ? <span className="lib-download-spinner" aria-hidden="true" /> : downloaded ? (
           <><SavedOnDeviceIcon className="lib-download-check" /><TrashIcon className="lib-download-trash" /></>
@@ -1807,39 +1812,86 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
       {/* 選んだ曲をまとめて操作する帯（一覧の下端に、スクロールしても見えるように置く）。
           1 曲を選んだだけ（クリックしただけ）のときは出さない。1 曲の操作は行の「…」メニューでできる */}
-      {selectedIds.length > 1 && !showGrid && (
-        <div className="selbar" role="toolbar" aria-label="選んだ曲の操作">
-          <span className="selbar-count">{selectedIds.length} 曲を選択中</span>
-          {playlists.some((p) => p.id !== playlist?.id) && (
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setPicker((cur) => (cur ? null : { x: r.left, y: r.top - 6 }));
-              }}
-            >
-              <PlusIcon />
-              プレイリストに追加
-            </button>
-          )}
-          <button type="button" className="btn" onClick={() => queueSelected(true)}>
-            次に再生
-          </button>
-          <button type="button" className="btn" onClick={() => queueSelected(false)}>
-            キューの最後に追加
-          </button>
-          {playlist?.writable && (
-            <button type="button" className="btn" disabled={busy} onClick={removeSelectedFromPlaylist}>
-              このプレイリストから外す
-            </button>
-          )}
-          <button type="button" className="link selbar-clear" onClick={clearSelection}>
-            選択を解除
-          </button>
-        </div>
-      )}
+      {/* 並びは「左：×と件数（いま何を選んでいるか）」「右：操作」。
+          操作は、よく使う順に キュー・プレイリストに追加・ダウンロード の 3 つだけを見せ、
+          消す系の操作（プレイリストから外す・ダウンロードを削除）は「…」にしまう（足す操作と並べると押し間違えるため）。
+          「キュー」は、ページの見出しの「キュー ⌄」と同じ形にそろえる */}
+      {selectedIds.length > 1 && !showGrid && (() => {
+        const toDownload = selectedIds.filter((id) => downloadSources.has(id)).length;
+        const downloaded = selectedIds.filter((id) => downloadedIds.get(id)?.length).length;
+        const moreEntries: MenuEntry[] = [];
+        if (showDownloadColumn && downloaded > 0) {
+          moreEntries.push({ kind: "item", label: `ダウンロードを削除（${downloaded} 曲）`, disabled: !!offlineWork,
+            onSelect: () => { const ids = selectedIds; clearSelection(); void dropOffline(ids); } });
+        }
+        if (playlist?.writable) {
+          moreEntries.push({ kind: "item", label: "このプレイリストから外す", danger: true, disabled: busy, onSelect: removeSelectedFromPlaylist });
+        }
+        // ボタンの上にメニューを開く（帯は画面の下にあるため）
+        const openAbove = (kind: "queue" | "more") => (e: MouseEvent<HTMLButtonElement>) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setSelMenu((cur) => (cur?.kind === kind ? null : { kind, x: r.left, y: r.top - 6 }));
+        };
+        return (
+          <div className="selbar" role="toolbar" aria-label="選んだ曲の操作">
+            <div className="selbar-status">
+              <button type="button" className="selbar-clear" onClick={clearSelection} aria-label="選択を解除" title="選択を解除（Esc）">
+                <CloseIcon />
+              </button>
+              <span className="selbar-count">{selectedIds.length} 曲を選択中</span>
+            </div>
+            <div className="selbar-actions">
+              <button type="button" className="btn" aria-haspopup="menu" aria-expanded={selMenu?.kind === "queue"} onClick={openAbove("queue")}>
+                <QueueIcon />キュー<ChevronRightIcon className="lib-queue-chevron" />
+              </button>
+              {playlists.some((p) => p.id !== playlist?.id) && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setPicker((cur) => (cur ? null : { x: r.left, y: r.top - 6 }));
+                  }}
+                >
+                  <PlusIcon />
+                  プレイリストに追加
+                </button>
+              )}
+              {showDownloadColumn && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!!offlineWork || toDownload === 0}
+                  title={toDownload === 0 ? "選んだ曲は、すべて端末にあります" : `まだ保存していない ${toDownload} 曲をダウンロード`}
+                  onClick={() => { const ids = selectedIds; clearSelection(); void saveOffline(ids); }}
+                >
+                  <DownloadedIcon />
+                  ダウンロード
+                </button>
+              )}
+              {moreEntries.length > 0 && (
+                <button type="button" className="btn selbar-more" aria-haspopup="menu" aria-expanded={selMenu?.kind === "more"}
+                  aria-label="そのほかの操作" title="そのほかの操作" onClick={openAbove("more")}>
+                  <MoreIcon />
+                </button>
+              )}
+            </div>
+            {selMenu && (
+              <TrackMenu
+                x={selMenu.x}
+                y={selMenu.y}
+                above
+                onClose={() => setSelMenu(null)}
+                entries={selMenu.kind === "queue" ? [
+                  { kind: "item", label: "次に再生", onSelect: () => queueSelected(true) },
+                  { kind: "item", label: "キューの最後に追加", onSelect: () => queueSelected(false) },
+                ] : moreEntries}
+              />
+            )}
+          </div>
+        );
+      })()}
       {picker && (
         <TrackMenu
           x={picker.x}
