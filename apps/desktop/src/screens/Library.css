@@ -9,31 +9,33 @@
   min-height: 100%;
 }
 
-/* 一覧全体を行の高さに合わせ、見出しが途中で固定位置から押し出されないようにする。 */
-.lib.has-statusbar {
-  flex: none;
-}
-
 /* 一覧名、表示範囲、再生操作を同じヘッダーに置く。 */
+/* スクロールする本文の外（上部のバーのすぐ下）に置く。App.css の .content-head を参照 */
 .lib-browse-head {
-  position: sticky;
-  top: calc(-1 * var(--content-pad-top));
-  z-index: 5;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  /* 本文と同じ余白を見出し側に持たせ、スクロール中も下を通る行を覆う。 */
-  margin: calc(-1 * var(--content-pad-top)) calc(-1 * var(--content-pad-x)) var(--space-2);
   padding: var(--content-pad-top) var(--content-pad-x) var(--space-2);
   background: var(--bg);
 }
 /* タイルの一覧（アーティスト・アルバム・ジャンル）は、さらに 8px 広げる（全体で 40px）。
    「曲」の表は見出しの行の上に余白（8px）があり、目に見えるあきは約 43px。タイルは画像の縁がすぐ始まり、
    色も重いので、同じ 32px だと詰まって見える。数値ではなく、目に見えるあき（視覚的な余白）をそろえる */
-.lib-browse-head.over-grid {
-  margin-bottom: var(--space-4);
+/* 表の列見出しの置き場所（一覧の見出しのすぐ下）。中の枠の幅は、本文の表の枠と同じ値を JS で渡す */
+.lib-col-head {
+  padding: var(--space-2) 0 0 var(--content-pad-x);
+}
+.lib-browse-head.over-grid + .lib-col-head {
+  padding-top: var(--space-4);
+}
+.lib-col-head:empty {
+  display: none;
+}
+/* 外に描く列見出しは、もうスクロールしないので、固定しない */
+.lib-table-head th {
+  position: static;
 }
 /* 狭い幅でも再生操作が余計に折り返さないよう、ボタンの横余白を詰める。 */
 .app.mobile .lib-browse-head .lib-collection-playback {
@@ -380,9 +382,6 @@
   padding: var(--space-2) var(--table-cell-inset);
   border-bottom: 1px solid var(--border);
 }
-.lib.has-statusbar .lib-table th {
-  top: calc(var(--browse-head-height, 0px) - var(--content-pad-top));
-}
 .lib-table td {
   padding: 0 var(--table-cell-inset);
   /* 行の高さは、ジャケットが大きくなったら、それに合わせて高くする */
@@ -435,9 +434,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* 補助列は決まった幅にし、残りの幅はすべて曲名・アルバム名などの主列（幅を書かない列）に渡す。
-   幅を表に合わせて変える書き方（clamp や % を使う calc）は、table-layout: fixed の列では効かず、
-   どの列も同じ幅に割られてしまうため使わない。狭いときは、下の @container で補助列から順に省く */
+/* 曲の表は補助列に決まった幅を使い、残りを曲名に渡す。狭いときに出す列は gridView.ts で決める。 */
 .lib-table .c-artist {
   width: 160px;
 }
@@ -1081,18 +1078,14 @@
 }
 
 /* ===== 一覧の下端のステータスバー（左：件数、右：表／タイルとタイルの大きさ）=====
-   内容パネルの下端に貼り付ける。.content の左右・下の余白を打ち消して、パネルの幅いっぱいに出す */
+   スクロールする本文の外（下）に置く。App.css の .content-foot を参照 */
 .lib-statusbar {
-  position: sticky;
-  bottom: calc(-1 * var(--content-pad-bottom));
-  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex: none;
   height: var(--statusbar-h);
-  margin: auto calc(-1 * var(--content-pad-x)) calc(-1 * var(--content-pad-bottom));
   padding: 0 var(--space-4) 0 var(--content-pad-x);
   border-top: 1px solid var(--border);
   background: var(--bg);
@@ -1211,10 +1204,6 @@
 /* 狭い画面では、タイルの大きさは自動にする（スライダーを置く幅が無いため） */
 .app.mobile .lib-tile-size {
   display: none;
-}
-/* ステータスバーがあるときは、選択中の帯をその上に浮かせる */
-.lib.has-statusbar .selbar {
-  bottom: calc(var(--statusbar-h) + var(--space-3));
 }
 
 /* ===== 並び順（ページ名のすぐ右）===== */
@@ -1397,22 +1386,38 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lib-group-table .title-sub {
+  display: block;
+}
 .lib-group-table .c-small {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* 最小幅は値と左右の余白に合わせ、広い表では補助列にも余裕を配る。
+   cqw は表の外枠の幅を基準にした長さなので、固定レイアウトの列幅に使える。 */
+.lib-group-table .c-artist {
+  width: max(142px, 17cqw);
 }
 .lib-group-table .c-count {
-  width: 68px;
+  width: max(72px, 9cqw);
 }
-.lib-group-table .c-total-time,
+.lib-group-table .c-total-time {
+  width: max(120px, 15cqw);
+}
+/* 特に長い合計時間も省略せず、列幅に収まるところで折り返す。 */
+.lib-group-table td.c-total-time {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .lib-group-table .c-albums-count {
-  width: 80px;
+  width: max(82px, 12cqw);
 }
 .lib-group-table .c-plays {
-  width: 92px;
+  width: max(92px, 11cqw);
 }
 .lib-group-table .c-date {
-  width: 104px;
+  width: max(104px, 12cqw);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1432,5 +1437,66 @@
   color: var(--success);
 }
 .lib-track-download.saved.auto:not(:disabled):is(:hover, :focus-visible) .lib-download-check {
+  display: block;
+}
+
+/* ===== プレイリストのページ：最初からあるもの（上）と、作ったもの（下）の区切り ===== */
+/* タイル：上の段とのあいだに線を引き、見出しを付ける（見出しの形はホームの段の見出しと同じ） */
+.lib-pl-made.divided {
+  margin-top: var(--space-2);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.lib-pl-made-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+/* 表：作ったプレイリストの 1 つめの上に入る、見出しの行。スクロールで固定しない */
+.lib-table .group-divider th {
+  position: static;
+  /* タイルの段と同じく、線は見出しの上に引く（最初からある 2 つとの区切り） */
+  padding: var(--space-6) var(--table-cell-inset) var(--space-2);
+  border-top: 1px solid var(--border);
+  border-bottom: 0; /* 列見出しの下線は受け継がない */
+  background: none;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+/* 作ったプレイリストの見出しと、その横の並び順（並び順は、効く範囲のすぐ上に置く） */
+.lib-pl-made-head,
+.group-divider-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.lib-pl-made-head {
+  margin-bottom: var(--space-3);
+}
+.lib-pl-made-head .lib-pl-made-title {
+  margin: 0;
+}
+/* 表の見出しの行の中では、ボタンの文字の大きさを、ページ名の横と同じにする */
+.group-divider-head .lib-sort {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+/* 表の一番上が見出しの行のとき（検索で、最初からある 2 つが外れたとき）は、上の線と余白を付けない */
+.lib-table .group-divider:first-child th {
+  padding-top: var(--space-2);
+  border-top: 0;
+}
+
+/* 表のセルの文字（アーティスト・アルバム・ジャンル）。切れたら「…」、乗せたセルだけ横に流す（MarqueeLabel） */
+.cell-marquee {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 名前の下の小さな文字も、流すときに 1 つのかたまりとして扱えるよう、ブロックにする（出すかどうかは、上の決まりのまま） */
+.lib-group-table .group-name,
+.lib-group-table .title-sub.marquee {
   display: block;
 }

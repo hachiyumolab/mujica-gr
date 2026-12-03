@@ -98,7 +98,7 @@
 .app.mobile .topbar {
   padding: 12px 16px;
 }
-.app.mobile .content {
+.app.mobile .main {
   --content-pad-top: 18px;
   --content-pad-x: 16px;
   --content-pad-bottom: 40px;
@@ -134,19 +134,27 @@
   overflow: visible;
 }
 
-/* 中間幅：レールから暗幕付きオーバーレイで全開（コンテンツはそのまま・暗幕で暗くなる） */
+/* 中間幅：レールのまま、内容の上に重ねて横に広げる（内容は動かさず、暗幕で暗くする）。
+   サイドバーは、レールと同じグリッドの枠に置いたまま、幅だけを伸ばして右の内容の上へはみ出させる。
+   上端・左端・下端・角丸は、作りの上でレールと同じになる（macOS の、狭い窓でサイドバーを出すときと同じ）。
+   別の場所（窓の角）に別の形で出し直すと、開くたびに大きく飛んで見える */
 .app.medium {
   grid-template-columns: var(--rail-w) 1fr;
 }
-.app.medium.drawer-open .side {
-  position: fixed;
-  top: 0;
-  /* 展開したドロワーの下端を、プレーヤーの手前にそろえる */
-  bottom: calc(var(--player-h) + var(--space-2) * 2);
-  left: 0;
-  height: auto;
+/* 後ろにある .app:not(.mobile) .side（パネルの形）より優先させるため、:not(.mobile) を付ける（中間幅はモバイルにはならない） */
+.app.medium:not(.mobile) .side {
+  justify-self: start; /* 枠の幅に引き伸ばさず、下の width で決める */
+  width: var(--rail-w);
+  overflow: hidden; /* 伸び縮みの途中で、文字が枠の外に出ないように */
+  transition: width 0.18s ease, box-shadow 0.18s ease;
+}
+/* レールのときは、ツールチップを右に出すので、はみ出しを許す */
+.app.medium.collapsed:not(.mobile) .side {
+  overflow: visible;
+}
+.app.medium.drawer-open:not(.mobile) .side {
   width: var(--side-w);
-  z-index: 60;
+  z-index: 60; /* 暗幕（55）より前 */
   box-shadow: var(--shadow-md);
 }
 /* ===== サイドバー ===== */
@@ -356,6 +364,10 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  /* 本文の余白。スクロールする本文（.content）と、その外の見出し・ステータスバーの置き場所で共有する */
+  --content-pad-top: 24px; /* 画面の上余白。一覧の見出しがある場合は、見出しの内側に置く */
+  --content-pad-x: 28px; /* 左右の余白 */
+  --content-pad-bottom: 32px; /* 下余白 */
   grid-area: main;
   position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
@@ -404,9 +416,6 @@
 }
 
 .content {
-  --content-pad-top: 24px; /* 上余白（表の見出しを本文の一番上に止める計算でも使う） */
-  --content-pad-x: 28px; /* 左右の余白（下端のステータスバーを、パネルの幅いっぱいに広げる計算でも使う） */
-  --content-pad-bottom: 32px; /* 下余白（同上） */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -414,6 +423,29 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
+}
+
+/* 一覧の見出し（上）とステータスバー（下）の置き場所。スクロールする本文の外にあり、動かない。
+   見出しの下を中身が通らないので、境目にすき間が生じない（Finder や Apple のミュージックの表の見出しと同じ作り） */
+.content-head,
+.content-foot {
+  flex: none;
+  min-width: 0;
+}
+.content-head:empty,
+.content-foot:empty {
+  display: none;
+}
+/* 見出しがあるときの、本文の上余白。見出しとのあきは本文の側に置き、スクロールした中身がそこを通って見出しの下端で消える。
+   表は列見出しまでを外に置いているので、行はそのすぐ下から始める */
+.main:has(> .content-head > .lib-browse-head) > .content {
+  padding-top: var(--space-2);
+}
+.main:has(> .content-head > .lib-browse-head.over-grid) > .content {
+  padding-top: var(--space-4);
+}
+.main:has(> .content-head > .lib-col-head:not(:empty)) > .content {
+  padding-top: 0;
 }
 
 /* ===== 画面共通 ===== */
@@ -837,7 +869,7 @@
 .app.collapsed .playlist-device {
   display: none;
 }
-/* 見出し（ライブラリ・プレイリスト） */
+/* ライブラリの見出し */
 .side-head {
   display: flex;
   align-items: center;
@@ -849,8 +881,18 @@
   color: var(--text-faint);
   flex: none;
 }
-.side-head-row span {
-  flex: 1;
+/* プレイリストの見出し：「ライブラリ」と同じ見出しの右端に「＋」を置く */
+.side-head-pl {
+  justify-content: space-between;
+  gap: var(--space-1);
+  /* 「＋」は、下の項目の右端の「…」と縦の位置をそろえる */
+  padding-right: 4px;
+}
+.side-head-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side-add {
   display: inline-flex;
@@ -858,6 +900,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
+  flex: none;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -905,6 +948,35 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 長い名前を横に流す（MarqueeLabel）。ふだんは「…」で切り、乗せて切れているときだけ、文字を左へ動かす。
+   動かす長さと時間は、測った値を --marquee-shift・--marquee-dur で受け取る */
+.marquee.on {
+  text-overflow: clip; /* 流しているあいだは「…」を出さない */
+}
+.marquee.on .marquee-text {
+  display: inline-block; /* 動かせるように、1 つのかたまりにする */
+  animation: marquee var(--marquee-dur) linear 0.6s infinite alternate;
+}
+@keyframes marquee {
+  0%,
+  20% {
+    transform: translateX(0);
+  }
+  80%,
+  100% {
+    transform: translateX(var(--marquee-shift));
+  }
+}
+/* 「視差効果を減らす」がオンのときは流さない（名前の全体は、乗せたときの説明で読める） */
+@media (prefers-reduced-motion: reduce) {
+  .marquee.on {
+    text-overflow: ellipsis;
+  }
+  .marquee.on .marquee-text {
+    display: inline;
+    animation: none;
+  }
+}
 /* 曲をドラッグして、このプレイリストに落とせるとき */
 .nav.drop-target {
   background: var(--accent-soft);
@@ -912,6 +984,27 @@
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .app.collapsed .nav-pl {
+  display: none;
+}
+/* 最初からあるプレイリスト（マイブーム・マイベスト）と、作ったプレイリストの区切り。
+   行どうしのあき（4px）に、上の余白（9px）を足し、その真ん中に線を引く */
+.pl-row.first-made {
+  margin-top: 9px;
+}
+.pl-row.first-made::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--border);
+}
+/* レール（アイコンだけの列）では、プレイリスト 1 つ 1 つを出さないので、区切りも出さない */
+.app.collapsed .pl-row.first-made {
+  margin-top: 0;
+}
+.app.collapsed .pl-row.first-made::before {
   display: none;
 }
 /* 新しいプレイリストの名前の欄 */
@@ -1283,8 +1376,6 @@
   grid-area: player;
 }
 .app:not(.mobile) > .player {
-  background: transparent;
-  border-top: 0;
   padding: 0 var(--space-4);
 }
 

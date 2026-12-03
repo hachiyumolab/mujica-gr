@@ -42,7 +42,8 @@ export function DataSettings() {
 
   const total = (list: OfflineEntry[]) => list.reduce((sum, e) => sum + e.bytes, 0);
   const smart = entries?.filter((e) => e.origin === "smart") ?? [];
-  const otherQuality = entries?.filter((e) => e.quality !== prefs.quality) ?? [];
+  // 「ほかの品質」は、頼んだ品質で見る（小さくならないので元の音質で保存した曲を、入れ直しの対象にし続けないように）
+  const otherQuality = entries?.filter((e) => e.requested !== prefs.quality) ?? [];
 
   async function remove(list: OfflineEntry[], done: string) {
     setBusy(true);

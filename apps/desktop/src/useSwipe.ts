@@ -1,14 +1,17 @@
 // トラックパッドの 2 本指の横スワイプを、1 回の操作として受け取る（Safari や Finder の「戻る」と同じ感覚）。
-//   ・横に一定の量だけ動いたら、1 回だけ実行する（指を離したあとの慣性の動きでは、もう一度実行しない）
+//   ・プレーヤーは指を離した時点、ページ移動は横に一定の量だけ動いた時点で実行する
 //   ・横にスクロールできる場所（ホームの横に流れる列など）の上では、その場所のスクロールを優先する
 //   ・縦のスクロールの途中では、実行しない
 //   ・横の動きは既定の動き（画面全体がゴムのように伸びる）に渡さない
 // 進み具合（0〜1）を返すので、画面上のフィードバックを指の動きに合わせられる。
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { playerSwipeAxis, swipeDirection, PLAYER_SWIPE_TRIGGER_PX, SWIPE_TRIGGER_PX, type SwipeDir, type SwipeProgress } from "./swipe";
+import { isTauri } from "@tauri-apps/api/core";
+import { clampPlayerSwipe, playerSwipeAtRelease, playerSwipeAxis, swipeDirection, PLAYER_SWIPE_TRIGGER_PX, SWIPE_TRIGGER_PX, type SwipeDir, type SwipeProgress } from "./swipe";
 
 const IDLE_MS = 180; // この間 wheel が来なければ、ひとつのスワイプ（慣性の動きを含む）が終わったとみなす
+const MAC_TRACKPAD_EVENT = "mujica-mac-trackpad";
+type TrackpadInput = { phase: "begin" | "move" | "end" | "cancel"; x: number; y: number; dx: number; dy: number };
 
 // 横にスクロールできる場所や、手前の再生キューでは、その操作を優先する。
 function keepsWheelInput(target: EventTarget | null, root: HTMLElement): boolean {
@@ -22,7 +25,7 @@ function keepsWheelInput(target: EventTarget | null, root: HTMLElement): boolean
 
 type Options = {
   enabled: boolean;
-  player?: boolean; // 曲送りでは短い横移動を受け付け、方向が決まるまで斜め入力を待つ
+  player?: boolean; // 曲送りは離した時点で確定し、方向が決まるまで斜め入力を待つ
   canSwipe: (dir: SwipeDir) => boolean; // その向きに実行できるか（戻る先が無い、など）
   onSwipe: (dir: SwipeDir, before: SwipeProgress | null) => void;
 };
@@ -36,6 +39,7 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
   useEffect(() => {
     const el = ref.current;
     if (!el || !enabled) return;
+    const nativeTrackpad = player && isTauri() && /Mac/i.test(navigator.platform);
     const triggerPx = player ? PLAYER_SWIPE_TRIGGER_PX : SWIPE_TRIGGER_PX;
     // ひとつのスワイプの間の状態
     let active = false;
@@ -44,6 +48,7 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
     let dx = 0;
     let dy = 0;
     let horizontal = false;
+    let armedDirection: SwipeDir | null = null;
     let before: SwipeProgress | null = null;
     let timer = 0;
     let hintTimer = 0;
@@ -55,23 +60,26 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
       dx = 0;
       dy = 0;
       horizontal = false;
+      armedDirection = null;
       before = null;
       setProgress(null);
     };
 
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) return; // ピンチ（タイルの大きさ）は別の操作
-      window.clearTimeout(timer);
-      timer = window.setTimeout(reset, IDLE_MS);
+    const finishPlayerSwipe = () => {
+      const dir = horizontal && !blocked ? playerSwipeAtRelease(dx) : null;
+      const lastProgress = before;
+      reset();
+      if (dir && latest.current.canSwipe(dir)) latest.current.onSwipe(dir, lastProgress);
+    };
+
+    const move = (deltaX: number, deltaY: number, target: EventTarget | null, preventDefault?: () => void) => {
       if (!active) {
         active = true;
-        blocked = keepsWheelInput(e.target, el);
+        blocked = keepsWheelInput(target, el);
       }
       if (blocked) return;
-      // 入力機器によって wheel の単位は行やページになる。曲送りの距離はピクセルにそろえる。
-      const unit = player ? e.deltaMode : 0;
-      dx += e.deltaX * (unit === 2 ? el.clientWidth : unit === 1 ? 16 : 1);
-      dy += e.deltaY * (unit === 2 ? el.clientHeight : unit === 1 ? 16 : 1);
+      dx += deltaX;
+      dy += deltaY;
       const axis = player && !horizontal ? playerSwipeAxis(dx, dy) : null;
       const vertical = player ? axis === "vertical" : Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 4;
       if (vertical) {
@@ -82,9 +90,10 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
       if (player) {
         horizontal ||= axis === "horizontal";
         if (!horizontal) return;
+        dx = clampPlayerSwipe(dx, armedDirection);
       }
-      if (e.deltaX === 0) return;
-      e.preventDefault(); // 横の動きで、画面全体がゴムのように伸びないように
+      if (deltaX === 0) return;
+      preventDefault?.();
       if (fired) return;
       const dir = swipeDirection(dx);
       if (!latest.current.canSwipe(dir)) {
@@ -93,8 +102,9 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
         return;
       }
       const ratio = Math.min(1, Math.abs(dx) / triggerPx);
+      if (player && ratio === 1) armedDirection ??= dir;
       setProgress({ dir, ratio });
-      if (ratio >= 1) {
+      if (!player && ratio >= 1) {
         fired = true;
         latest.current.onSwipe(dir, before);
         // 実行したときのフィードバックは、少しだけ見せてから消す
@@ -104,9 +114,49 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
       }
     };
 
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // ピンチ（タイルの大きさ）は別の操作
+      if (nativeTrackpad && e.isTrusted) {
+        // macOSではネイティブ入力で数える。WebView側は横方向の既定動作だけを止める。
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !keepsWheelInput(e.target, el)) e.preventDefault();
+        return;
+      }
+      if (player && (e as WheelEvent & { momentum?: boolean }).momentum) {
+        window.clearTimeout(timer);
+        finishPlayerSwipe();
+        return;
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(player ? finishPlayerSwipe : reset, IDLE_MS);
+      const unit = player ? e.deltaMode : 0;
+      move(e.deltaX * (unit === 2 ? el.clientWidth : unit === 1 ? 16 : 1),
+        e.deltaY * (unit === 2 ? el.clientHeight : unit === 1 ? 16 : 1), e.target, () => e.preventDefault());
+    };
+
+    const onTrackpad = (event: Event) => {
+      const { phase, x, y, dx, dy } = (event as CustomEvent<TrackpadInput>).detail;
+      if (phase === "cancel") {
+        reset();
+        return;
+      }
+      if (phase === "begin") {
+        reset();
+        const target = document.elementFromPoint(x * window.innerWidth, y * window.innerHeight);
+        if (el.contains(target)) move(dx, dy, target);
+        return;
+      }
+      if (!active) return;
+      move(dx, dy, null);
+      if (phase === "end") finishPlayerSwipe();
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
+    if (nativeTrackpad) window.addEventListener(MAC_TRACKPAD_EVENT, onTrackpad);
+    window.addEventListener("blur", reset);
     return () => {
       el.removeEventListener("wheel", onWheel);
+      window.removeEventListener(MAC_TRACKPAD_EVENT, onTrackpad);
+      window.removeEventListener("blur", reset);
       window.clearTimeout(timer);
       window.clearTimeout(hintTimer);
     };

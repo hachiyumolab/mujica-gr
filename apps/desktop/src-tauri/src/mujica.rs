@@ -367,6 +367,16 @@ pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Resu
     Ok(download_track_with(base, id, dir, QUALITY_ORIGINAL, &never, |_, _| {}).await?.path)
 }
 
+/// 書きかけのファイル名に付ける、保存ごとに違う文字（時刻と、この中での通し番号）
+fn unique_suffix() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{nanos}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst))
+}
+
 /// 元の音質（サーバーに品質を頼まない）
 pub const QUALITY_ORIGINAL: &str = "original";
 
@@ -431,7 +441,9 @@ pub async fn download_track_with(
         .to_owned();
 
     std::fs::create_dir_all(dir).map_err(|e| format!("保存先を作れません: {e}"))?;
-    let part = dir.join(format!("{id}.{ext}.part"));
+    // 書きかけの名前は、保存ごとに変える。同じ曲を同時に 2 つ保存しても（自動の保存と、自分で押した保存が重なったなど）、
+    // 同じファイルに書き合って壊れないように
+    let part = dir.join(format!("{id}.{ext}.{}.part", unique_suffix()));
     let path = dir.join(format!("{id}.{ext}"));
     let mut file = std::fs::File::create(&part).map_err(|e| format!("保存できません: {e}"))?;
     // 途中でやめる・失敗するときは、書きかけを消してからエラーを返す
@@ -481,7 +493,11 @@ pub const OFFLINE_INDEX: &str = "offline-index.json";
 pub struct OfflineMeta {
     /// manual（自分で保存）・smart（スマートダウンロードが保存）
     pub origin: String,
+    /// 実際に保存した品質（小さくならない曲は、頼んでも元の音質になる）
     pub quality: String,
+    /// 頼んだ品質（「この品質で入れ直す」の対象を決めるのに使う。記録を始める前の保存には無い）
+    #[serde(default)]
+    pub requested: Option<String>,
     /// 保存した時刻（UNIX 秒）
     pub saved_at: u64,
 }
@@ -493,6 +509,8 @@ pub struct OfflineEntry {
     pub path: String,
     pub origin: String,
     pub quality: String,
+    /// 頼んだ品質（記録の無い古い保存は、実際の品質と同じとみなす）
+    pub requested: String,
     pub saved_at: u64,
     pub bytes: u64,
 }
@@ -550,6 +568,7 @@ pub fn set_offline_origin(dir: &std::path::Path, id: &str, origin: &str) -> Resu
     let meta = index.entry(id.to_owned()).or_insert_with(|| OfflineMeta {
         origin: "manual".to_owned(),
         quality: QUALITY_ORIGINAL.to_owned(),
+        requested: None,
         saved_at: 0,
     });
     meta.origin = origin.to_owned();
@@ -577,9 +596,11 @@ pub fn offline_entries(dir: &std::path::Path) -> Result<Vec<OfflineEntry>, Strin
             let known = index.get(&id).cloned().unwrap_or(OfflineMeta {
                 origin: "manual".to_owned(),
                 quality: QUALITY_ORIGINAL.to_owned(),
+                requested: None,
                 saved_at: modified,
             });
-            OfflineEntry { id, path, origin: known.origin, quality: known.quality, saved_at: known.saved_at, bytes }
+            let requested = known.requested.clone().unwrap_or_else(|| known.quality.clone());
+            OfflineEntry { id, path, origin: known.origin, quality: known.quality, requested, saved_at: known.saved_at, bytes }
         })
         .collect();
     entries.sort_by(|a, b| a.id.cmp(&b.id));
@@ -587,6 +608,7 @@ pub fn offline_entries(dir: &std::path::Path) -> Result<Vec<OfflineEntry>, Strin
 }
 
 /// `remove_offline_files` と同じだが、`keep` のファイルだけは残す（保存中の `.part` を消さないため）
+// ほかの保存が書いている途中のファイル（.part）は消さない（同時に保存しているとき、相手の書きかけを消さないように）
 fn remove_offline_files_except(dir: &std::path::Path, id: &str, keep: &std::path::Path) -> Result<(), String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -594,7 +616,7 @@ fn remove_offline_files_except(dir: &std::path::Path, id: &str, keep: &std::path
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.split('.').next() == Some(id) && entry.path() != keep {
+        if name.split('.').next() == Some(id) && entry.path() != keep && !name.ends_with(".part") {
             std::fs::remove_file(entry.path()).map_err(|e| format!("保存を消せません: {e}"))?;
         }
     }
@@ -835,13 +857,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("old.mp3"), b"12345").unwrap(); // 記録を始める前に保存した曲
         std::fs::write(dir.path().join("new.m4a"), b"123").unwrap();
-        record_offline(dir.path(), "new", OfflineMeta { origin: "smart".into(), quality: "standard".into(), saved_at: 1_700_000_000 }).unwrap();
+        record_offline(dir.path(), "new", OfflineMeta { origin: "smart".into(), quality: "standard".into(), requested: Some("standard".into()), saved_at: 1_700_000_000 }).unwrap();
+        // 小さくならないので元の音質で保存した曲：頼んだ品質（標準）も残す
+        std::fs::write(dir.path().join("low.mp3"), b"1").unwrap();
+        record_offline(dir.path(), "low", OfflineMeta { origin: "manual".into(), quality: "original".into(), requested: Some("standard".into()), saved_at: 1 }).unwrap();
         let entries = offline_entries(dir.path()).unwrap();
-        assert_eq!(entries.len(), 2, "記録のファイルは曲として数えない: {entries:?}");
+        assert_eq!(entries.len(), 3, "記録のファイルは曲として数えない: {entries:?}");
+        let low = entries.iter().find(|e| e.id == "low").unwrap();
+        assert_eq!((low.quality.as_str(), low.requested.as_str()), ("original", "standard"));
         let new = entries.iter().find(|e| e.id == "new").unwrap();
         assert_eq!((new.origin.as_str(), new.quality.as_str(), new.saved_at, new.bytes), ("smart", "standard", 1_700_000_000, 3));
         let old = entries.iter().find(|e| e.id == "old").unwrap();
-        assert_eq!((old.origin.as_str(), old.quality.as_str(), old.bytes), ("manual", "original", 5));
+        assert_eq!((old.origin.as_str(), old.quality.as_str(), old.requested.as_str(), old.bytes), ("manual", "original", "original", 5));
         // 自動で保存した曲を、自分のものにする
         set_offline_origin(dir.path(), "new", "manual").unwrap();
         assert_eq!(offline_entries(dir.path()).unwrap().iter().find(|e| e.id == "new").unwrap().origin, "manual");
@@ -856,5 +883,31 @@ mod tests {
         assert!(checked_quality("standard").is_ok());
         assert!(checked_quality("saver").is_ok());
         assert!(checked_quality("lossless").is_err());
+    }
+
+    #[test]
+    fn saving_the_same_track_twice_at_once_leaves_one_whole_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let first: Vec<u8> = (0..200_000u32).map(|i| (i % 7) as u8).collect();
+        let second: Vec<u8> = (0..200_000u32).map(|i| (i % 11) as u8).collect();
+        let (a, b) = (serve_once(first.clone()), serve_once(second.clone()));
+        let never = std::sync::atomic::AtomicBool::new(false);
+        // 2 つの保存を、同時に走らせる
+        let results: Vec<Result<Downloaded, String>> = std::thread::scope(|scope| {
+            let handles = [a, b].map(|base| {
+                let (dir, never) = (dir.path(), &never);
+                scope.spawn(move || tauri::async_runtime::block_on(download_track_with(&base, "same", dir, QUALITY_ORIGINAL, never, |_, _| {})))
+            });
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert!(results.iter().any(|r| r.is_ok()), "少なくとも 1 つは保存できる: {results:?}");
+        let files: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files, vec!["same.mp3".to_string()], "完成したファイルが 1 つだけ。書きかけは残らない");
+        let saved = std::fs::read(dir.path().join("same.mp3")).unwrap();
+        assert!(saved == first || saved == second, "どちらか一方の、壊れていない中身");
     }
 }

@@ -35,7 +35,8 @@ export function useMarquee(options: Options) {
     const root = rootRef.current;
     const scroller = root?.closest<HTMLElement>(".content");
     if (!root || !scroller) return;
-    e.preventDefault(); // 文字の選択を始めない
+    // ここで既定の動き（preventDefault）は止めない。止めると、続く mousedown が起きず、
+    // 開いているメニューが「外を押したら閉じる」で閉じなくなる（文字の選択は、画面全体の user-select: none で起きない）
     const head = root.querySelector(".lib-browse-head");
     const listTop = (top: number) => Math.max(top, head?.getBoundingClientRect().bottom ?? top);
 
@@ -110,6 +111,9 @@ export function useMarquee(options: Options) {
       window.removeEventListener("pointercancel", end);
       scroller.removeEventListener("scroll", scrolled);
       cancelAnimationFrame(frame);
+      // すばやく払うと、次の描き直し（1/60 秒ほど先）が来る前にボタンが離される。
+      // そのままだと選択が一度も当たらないので、離したときに最後の位置で一度だけ当てる
+      if (moved && dirty) update();
       setBand(null);
       if (!moved && !additive) latest.current.onClear();
     };

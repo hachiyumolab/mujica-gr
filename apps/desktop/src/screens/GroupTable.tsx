@@ -4,7 +4,10 @@
 // ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
 // 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
+import { Fragment } from "react";
+import { createPortal } from "react-dom";
 import { ChevronRightIcon, PlayIcon } from "../icons";
+import { MarqueeLabel } from "../MarqueeLabel";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 
 export type GroupRow = {
@@ -38,14 +41,24 @@ type Props = {
   onPlay: (row: GroupRow) => void;
   onMenu: (e: MouseEvent, row: GroupRow) => void;
   onDragRow: (e: DragEvent, row: GroupRow) => void;
+  // 列見出しを、スクロールする本文の外に描くときの置き場所と、表の幅（px）。
+  // 本文の表と同じ幅の枠に入れるので、列の幅がそろう
+  headInto?: HTMLElement | null;
+  headWidth?: number;
+  // この行の上に、区切りの見出しの行を入れる（プレイリストの、最初からあるものと作ったもののあいだ）
+  dividerBefore?: { key: string; label: string; extra?: ReactNode }; // extra：見出しの横に置くもの（並び順など）
+  sortable?: boolean; // 列見出しを押して並べ替えられるか（はじめは できる）
+  showHead?: boolean; // 列見出しを出すか（はじめは 出す）
 };
 
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
+  headInto, headWidth, dividerBefore, sortable = true, showHead = true,
 }: Props) {
+  const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
-    if (!sortKey) return <th key={label} className={className}>{label}</th>;
+    if (!sortKey || !sortable) return <th key={label} className={className}>{label}</th>;
     const on = sort.key === sortKey;
     return (
       <th key={label} className={className} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -59,19 +72,48 @@ export function GroupTable({
     );
   };
 
+  const style = { "--thumb": `${thumbSize}px` } as CSSProperties;
+  // 列の幅は <col> で決める。固定レイアウトの表は、ふつう 1 行目のセルで列の幅を決めるが、
+  // 列見出しが無く、1 行目が見出しの行（全部の列をまたぐ 1 つのセル）だと、列が等分になってしまうため
+  const colgroup = (
+    <colgroup>
+      <col className="c-thumb" />
+      <col className="c-name" />
+      {columns.map((c) => <col key={c.id} className={c.className} />)}
+    </colgroup>
+  );
+  const thead = (
+    <thead>
+      <tr>
+        <th className="c-thumb" aria-label="ジャケット" />
+        {head(titleLabel, "c-name", titleSortKey)}
+        {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
+      </tr>
+    </thead>
+  );
+
   return (
-    <table className="lib-table lib-group-table" style={{ "--thumb": `${thumbSize}px` } as CSSProperties}>
-      <thead>
-        <tr>
-          <th className="c-thumb" aria-label="ジャケット" />
-          {head(titleLabel, "c-name", titleSortKey)}
-          {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
-        </tr>
-      </thead>
+    <table className="lib-table lib-group-table" style={style}>
+      {colgroup}
+      {!showHead ? null : headInto
+        ? createPortal(
+          <div className="lib-table-frame lib-table-head" style={{ width: headWidth }}>
+            <table className="lib-table lib-group-table" style={style}>{colgroup}{thead}</table>
+          </div>,
+          headInto,
+        )
+        : thead}
       <tbody>
         {rows.map((row) => (
+          <Fragment key={row.key}>
+          {dividerBefore?.key === row.key && (
+            <tr className="group-divider">
+              <th colSpan={columns.length + 2} scope="colgroup">
+                <div className="group-divider-head">{dividerBefore.label}{dividerBefore.extra}</div>
+              </th>
+            </tr>
+          )}
           <tr
-            key={row.key}
             tabIndex={0}
             draggable
             className={selected.has(row.key) ? "selected" : undefined}
@@ -101,13 +143,20 @@ export function GroupTable({
               </span>
             </td>
             <td className="c-name">
-              <div className="group-name" title={row.title}>{row.title}</div>
-              {row.sub && <div className="title-sub">{row.sub}</div>}
+              {/* 切れている文字は、乗せたセルだけ横に流す */}
+              <MarqueeLabel text={row.title} className="group-name" title={row.title} />
+              {showSubtitle && row.sub && <MarqueeLabel text={row.sub} className="title-sub" />}
             </td>
             {columns.map((c) => (
-              <td key={c.id} className={c.className}>{row.cells[c.id]}</td>
+              <td key={c.id} className={c.className}>
+                {/* 文字の列（アーティスト）は、切れたら乗せたときに流す。数の列は切れないので、そのまま */}
+                {c.id === "artist" && typeof row.cells[c.id] === "string"
+                  ? <MarqueeLabel text={row.cells[c.id] as string} className="cell-marquee" title={row.cells[c.id] as string} />
+                  : row.cells[c.id]}
+              </td>
             ))}
           </tr>
+          </Fragment>
         ))}
       </tbody>
     </table>

@@ -98,6 +98,7 @@
 .now-info {
   min-width: 0;
   max-width: 460px;
+  max-height: 100%; /* 次に再生が長くても、画面の高さに収める（はみ出す分は、次に再生の一覧の中でスクロールする） */
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -125,6 +126,10 @@
 /* 次に再生（数曲だけ） */
 .now-next {
   margin-top: var(--space-8);
+  /* 残りの高さに収め、中の一覧だけをスクロールさせる */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .now-next-label {
   margin-bottom: var(--space-2);
@@ -136,6 +141,9 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* 端まで来ても、後ろの画面に続けてスクロールを渡さない */
 }
 .now-next button {
   display: grid;

@@ -148,8 +148,9 @@ where
         .await
         .map_err(TranscodeError::Failed)?;
 
-    // 書きかけは .part に書き、できあがってから名前を変える（途中で止まっても、壊れたファイルを返さない）
-    let part = cache_dir.join(format!("{name}.part"));
+    // 書きかけは .part に書き、できあがってから名前を変える（途中で止まっても、壊れたファイルを返さない）。
+    // 書きかけの名前は変換ごとに変える。2 台の端末が同じ曲を同時に頼んでも、同じファイルに書き合って壊れないように
+    let part = cache_dir.join(format!("{name}.{}.part", uuid::Uuid::new_v4()));
     let first = run_ffmpeg(source.path(), &part, kbps, true).await;
     let result = match first {
         Err(TranscodeError::Failed(_)) => run_ffmpeg(source.path(), &part, kbps, false).await, // ジャケットを付けられない形式なら、音だけで
@@ -206,10 +207,21 @@ async fn run_ffmpeg(input: &Path, output: &Path, kbps: u32, with_cover: bool) ->
 }
 
 /// 置き場所の合計が上限を超えていたら、古く使ったものから消す。
+/// 変換の途中でサーバーが止まって残った書きかけ（.part・.source-）も、1 時間より古ければ消す
 fn prune(cache_dir: &Path, cap: u64) {
     let Ok(entries) = std::fs::read_dir(cache_dir) else { return };
+    let entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+    let hour_ago = SystemTime::now() - std::time::Duration::from_secs(60 * 60);
+    for entry in &entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let leftover = name.ends_with(".part") || name.starts_with(".source-");
+        let old = entry.metadata().and_then(|m| m.modified()).map(|t| t < hour_ago).unwrap_or(false);
+        if leftover && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     let files: Vec<(PathBuf, u64, SystemTime)> = entries
-        .flatten()
+        .iter()
         .filter(|entry| entry.file_name().to_string_lossy().ends_with(".m4a"))
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
@@ -302,7 +314,9 @@ mod tests {
         let path = transcoded(&cache, "song-96k.m4a", 96, fetch).await.unwrap();
         let size = std::fs::metadata(&path).unwrap().len();
         assert!(size < original / 2, "96kbps は元の半分より小さい: {size} / {original}");
-        assert!(!cache.join("song-96k.m4a.part").exists(), "書きかけは残らない");
+        let leftovers: Vec<_> = std::fs::read_dir(&cache).unwrap().flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
+        assert!(leftovers.is_empty(), "書きかけは残らない");
         // 2 回目は変換し直さず、置いてあるものを使う
         let again = transcoded(&cache, "song-96k.m4a", 96, |to: PathBuf| {
             fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -312,5 +326,42 @@ mod tests {
         .unwrap();
         assert_eq!(again, path);
         assert_eq!(fetches.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    // 同じ曲を同時に 2 つ変換しても（2 台の端末が同時に頼んだなど）、壊れたファイルや書きかけが残らない
+    #[tokio::test]
+    async fn converting_the_same_track_twice_at_once_leaves_one_whole_file() {
+        if std::process::Command::new(ffmpeg_command()).arg("-version").output().map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("ffmpeg が無いので、このテストは飛ばします");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.mp3");
+        let made = std::process::Command::new(ffmpeg_command())
+            .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=8", "-c:a", "libmp3lame", "-b:a", "320k"])
+            .arg(&source)
+            .status()
+            .unwrap();
+        if !made.success() {
+            return;
+        }
+        let cache = dir.path().join("transcode");
+        let fetch = |to: PathBuf| {
+            let from = source.clone();
+            async move { std::fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string()) }
+        };
+        let (a, b) = tokio::join!(transcoded(&cache, "same-96k.m4a", 96, fetch), transcoded(&cache, "same-96k.m4a", 96, fetch));
+        let path = a.unwrap();
+        assert_eq!(path, b.unwrap());
+        let names: Vec<String> = std::fs::read_dir(&cache).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["same-96k.m4a".to_string()], "完成したファイルが 1 つだけ: {names:?}");
+        // できたファイルが、壊れていない音声として読める
+        let probe = std::process::Command::new(ffmpeg_command())
+            .args(["-nostdin", "-v", "error", "-i"])
+            .arg(&path)
+            .args(["-f", "null", "-"])
+            .output()
+            .unwrap();
+        assert!(probe.status.success() && probe.stderr.is_empty(), "壊れていない: {}", String::from_utf8_lossy(&probe.stderr));
     }
 }

@@ -21,15 +21,18 @@ type Props = {
   onBrowse: () => void; // 曲の一覧へ（空のとき）
 };
 
-// ジャケットの絵に使う曲（同じアルバムは 1 枚だけ。最大 4 枚）
-function collageOf(tracks: Track[]): Track[] {
+// ジャケットの絵に使う画像の場所（同じアルバムは 1 枚だけ。最大 4 枚）。
+// 画像の場所を取れる曲だけを使う（つながる前・オフラインでは取れない。空の場所の画像を出すと、
+// ブラウザがページそのものを読み直そうとし、絵も「壊れた画像」になるため）
+function collageOf(tracks: Track[], artOf: Props["artOf"]): { id: string; src: string }[] {
   const seen = new Set<string>();
-  const picked: Track[] = [];
+  const picked: { id: string; src: string }[] = [];
   for (const t of tracks) {
     const album = `${t.albumArtist}\u0000${t.album}`;
-    if (!t.hasCover || seen.has(album)) continue;
+    const src = t.hasCover && !seen.has(album) ? artOf(t.id, true) : null;
+    if (!src) continue;
     seen.add(album);
-    picked.push(t);
+    picked.push({ id: t.id, src });
     if (picked.length === 4) break;
   }
   return picked;
@@ -38,7 +41,7 @@ function collageOf(tracks: Track[]): Track[] {
 export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay, onShuffle, onMix, onPlayFrom, onOpen, onBrowse }: Props) {
   const empty = tracks.length === 0;
   const canPlay = tracks.some(playable);
-  const covers = collageOf(tracks);
+  const covers = collageOf(tracks, artOf);
   // 最近入れた曲（リストの後ろのほうが新しい）
   const recent = tracks.map((t, index) => ({ t, index })).slice(-4).reverse();
 
@@ -49,9 +52,9 @@ export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay
           <CurrentFavoritesIcon className="myboom-mark" />
         ) : covers.length < 4 ? (
           // 4 枚そろわないときは、1 枚を大きく見せる（欠けた 2×2 にしない）
-          <img src={artOf(covers[0].id, true) ?? ""} alt="" />
+          <img src={covers[0].src} alt="" />
         ) : (
-          covers.map((t) => <img key={t.id} src={artOf(t.id, true) ?? ""} alt="" loading="lazy" />)
+          covers.map((c) => <img key={c.id} src={c.src} alt="" loading="lazy" />)
         )}
       </button>
 
