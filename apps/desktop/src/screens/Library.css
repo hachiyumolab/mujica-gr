@@ -13,6 +13,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  /* ページ名と 1 行目のあいだは、タイルの行と行のあいだ（24px）より広くする（全体で 32px）。
+     行間より狭いと、ページ名が 1 行目だけの見出しのように見え、ページ全体の見出しとして読めない */
+  margin-bottom: var(--space-4);
 }
 .lib-browse-title,
 .lib-detail-title {
@@ -31,8 +34,42 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.lib-scope {
+/* 「ダウンロード済み」のフィルターのチップ。切のときは控えめな枠、入のときは色を付ける */
+.lib-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: none;
+  height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.lib-filter-chip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.lib-filter-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--link-hover);
+  font-weight: 600;
+}
+.lib-filter-chip svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+/* 狭い画面では文字を省き、アイコンだけにする（説明は title と aria-pressed で伝わる） */
+.app.mobile .lib-filter-label {
+  display: none;
 }
 
 
@@ -518,7 +555,8 @@
   background: var(--field);
   color: var(--text);
 }
-.lib-track-download.saved {
+.lib-track-download.saved,
+.lib-track-storage.saved {
   color: var(--success);
 }
 .lib-track-download.saved:not(:disabled):is(:hover, :focus-visible) {
@@ -688,21 +726,6 @@
 .lib-card-saved .lib-download-spinner {
   width: 12px;
   height: 12px;
-}
-
-/* 開いたアルバム・アーティスト・ジャンルの見出しの「ダウンロード（○ 曲）」と「保存済み」 */
-.lib-detail-saved {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: 34px;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-.lib-detail-saved svg {
-  width: 16px;
-  height: 16px;
-  color: var(--success);
 }
 .lib-download-spinner {
   width: 15px;

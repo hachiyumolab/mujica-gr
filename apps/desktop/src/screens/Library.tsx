@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, MouseEvent } from "react";
 import "./Library.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
 import {
   deleteOffline,
   downloadTrack,
@@ -16,9 +15,8 @@ import {
   DOWNLOAD_CANCELLED,
   offlineFiles,
   type RelinkCandidates,
-  uploadFile,
 } from "../qiDrive/client";
-import { AUDIO_EXTENSIONS, formatSize } from "../qiDrive/paths";
+import { formatSize } from "../qiDrive/paths";
 import type { LibraryPlaylist } from "../library/catalog";
 import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View } from "../library/LibraryContext";
 import { createPortal } from "react-dom";
@@ -28,7 +26,6 @@ import {
   appendTrackIds,
   audioUrl,
   coverUrl,
-  suggestFolder,
   groupAlbums,
   groupArtists,
   groupGenres,
@@ -894,32 +891,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     }
   }
 
-  // 開いているアルバムに、端末の音声を追加する。送り先はアルバムの曲が多く置かれているフォルダ
-  async function uploadToAlbum() {
-    if (!baseUrl || busy || album === null) return;
-    const folder = albumFolder;
-    const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
-    if (picked === null) return;
-    const files = Array.isArray(picked) ? picked : [picked];
-    setBusy(true);
-    let failed = 0;
-    for (const [i, file] of files.entries()) {
-      setNotice(`追加中（${i + 1} / ${files.length}）…`);
-      try {
-        await uploadFile(baseUrl, folder, file);
-      } catch {
-        failed += 1;
-      }
-    }
-    setNotice(
-      failed === 0
-        ? `${files.length} 件をアルバムに追加しました（保存先：${folder || "ルート"}）`
-        : `${files.length - failed} 件を追加しました。${failed} 件は失敗しました`,
-    );
-    setBusy(false);
-    reload(); // 追加した曲を一覧に出す
-  }
-
   // ===== 曲のメニュー =====
 
   const closeMenu = useCallback(() => {
@@ -1044,10 +1015,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }
 
   const menuTrack = menu ? (tracks.find((t) => t.id === menu.id) ?? null) : null;
-  const albumFolder = suggestFolder(shown.flatMap((t) => {
-    const server = byId.get(t.id)?.server;
-    return server ? [server.source_path] : [];
-  }));
   const shownSec = shown.reduce((sum, t) => sum + t.durationSec, 0);
 
   // 表の見出しのセル。「曲」の一覧では押すと並べ替える（昇順 → 降順 → 元の並び）
@@ -1110,23 +1077,20 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const browseTitle = source === "songs" ? BROWSE_TITLES.songs
     : gridKind && gridKind !== "home" ? BROWSE_TITLES[gridKind] : null;
   const emptyLibrary = emptyText();
-  // 「すべて｜この端末」の切り替え。ライブラリ全体に効く設定なので、ページごとではなく、上のバー（検索の隣）に 1 つだけ置く。
-  // （以前の、ダウンロードと同じ矢印のアイコンだけのボタンは、押すとダウンロードされそうに見えて紛らわしかった）
+  // 「ダウンロード済みだけ表示」のフィルター。押すと入・切が替わるチップ（アイコン＋文字）にする。
+  // ライブラリ全体に効く設定なので、ページごとではなく、上のバー（検索の隣）に 1 つだけ置く。
+  // 入っているときは色が付く（もう一度押すと切れる。×は「チップを消す」合図なので付けない）
   const scopeControl = scopeAvailable && (
-    <div className="seg lib-scope" role="group" aria-label="表示する曲">
-      <button type="button" className={deviceOnly ? "" : "on"} aria-pressed={!deviceOnly} onClick={() => setLibraryScope("all")}>
-        すべて
-      </button>
-      <button
-        type="button"
-        className={deviceOnly ? "on" : ""}
-        aria-pressed={deviceOnly}
-        title="この端末に保存・取り込み済みの曲だけを表示（オフラインで聴ける曲）"
-        onClick={() => setLibraryScope("device")}
-      >
-        この端末
-      </button>
-    </div>
+    <button
+      type="button"
+      className={deviceOnly ? "lib-filter-chip on" : "lib-filter-chip"}
+      aria-pressed={deviceOnly}
+      title={deviceOnly ? "すべての曲を表示する" : "この端末に保存した曲（取り込んだ曲を含む）だけを表示する"}
+      onClick={() => setLibraryScope(deviceOnly ? "all" : "device")}
+    >
+      <DownloadedIcon />
+      <span className="lib-filter-label">ダウンロード済み</span>
+    </button>
   );
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
 
@@ -1181,18 +1145,29 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     return entries;
   }
 
-  // 開いているアルバム・アーティスト・ジャンルの見出しの「ダウンロード」（そのまとまりの曲だけが対象）
-  const detailIds = shown.map((t) => t.id);
-  const detailCount = detailIds.filter((id) => downloadSources.has(id)).length;
-  const detailSaved = !!baseUrl && detailIds.length > 0 && detailIds.every((id) => localPaths.has(id));
-  const detailDownload = showDownloadColumn && (detailCount > 0 ? (
-    <button type="button" className="btn lib-detail-download" disabled={!!offlineWork} onClick={() => void saveOffline(detailIds)}
-      title={`この ${detailCount} 曲を端末に保存して、オフラインでも聴けるようにする`}>
-      <DownloadedIcon />ダウンロード（{detailCount} 曲）
-    </button>
-  ) : detailSaved ? (
-    <span className="lib-detail-saved"><SavedOnDeviceIcon />この端末に保存済み</span>
-  ) : null);
+  // 曲の表の「保存」の列の見出し＝この列の曲をまとめてダウンロードするボタン（メールの「全部選ぶ」と同じ考え方）。
+  // 曲ごとのダウンロードのボタンの真上に置くので、何がまとめて保存されるのかが位置で分かる。
+  // 開いたアルバム・アーティスト・ジャンル・プレイリストだけ（「曲」の一覧で全曲を一度に落とすのは重すぎるので出さない）
+  const bulkDownloadable = album !== null || (source === "artists" && artistKey !== null)
+    || (source === "genres" && genreKey !== null) || playlist !== null;
+  function downloadAllCell() {
+    if (!bulkDownloadable) return null;
+    const ids = shown.map((t) => t.id);
+    const count = ids.filter((id) => downloadSources.has(id)).length;
+    const working = offlineWork?.downloading && ids.some((id) => offlineWork.ids.has(id));
+    if (working) return <span className="lib-track-storage" role="img" aria-label="保存中" title="保存中"><span className="lib-download-spinner" aria-hidden="true" /></span>;
+    if (count > 0) {
+      const label = count === ids.length ? `${count} 曲をすべてダウンロード` : `まだ保存していない ${count} 曲をダウンロード`;
+      return (
+        <button type="button" className="lib-track-download" disabled={!!offlineWork} aria-label={label} title={label}
+          onClick={() => void saveOffline(ids)}>
+          <DownloadedIcon />
+        </button>
+      );
+    }
+    const saved = ids.length > 0 && ids.every((id) => localPaths.has(id));
+    return saved ? <span className="lib-track-storage saved" role="img" aria-label="すべて端末に保存済み" title="すべて端末に保存済み"><SavedOnDeviceIcon /></span> : null;
+  }
 
   function trackDownload(track: Track) {
     const downloaded = downloadedIds.has(track.id);
@@ -1403,19 +1378,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
-            {detailDownload}
-            {baseUrl && online && (
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={uploadToAlbum}
-                title={`保存先：${albumFolder || "ルート"}`}
-              >
-                <PlusIcon />
-                音声を追加
-              </button>
-            )}
           </div>
         </header>
       )}
@@ -1447,7 +1409,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
-            {detailDownload}
           </div>
         </header>
       )}
@@ -1476,7 +1437,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           </div>
           <div className="lib-head-actions">
             {collectionPlayback}
-            {detailDownload}
           </div>
         </header>
       )}
@@ -1700,7 +1660,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                 {headCell("genre", "ジャンル", "c-genre")}
                 {headCell("time", "時間", "c-time")}
                 <th className="c-more" aria-label="操作" />
-                {showDownloadColumn && <th className="c-download" scope="col" aria-label="端末への保存" />}
+                {showDownloadColumn && <th className="c-download" scope="col" aria-label="端末への保存">{downloadAllCell()}</th>}
               </tr>
             </thead>
             <tbody>

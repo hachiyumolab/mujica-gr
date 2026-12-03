@@ -310,6 +310,21 @@
 .app.collapsed .lbl {
   display: none;
 }
+/* サイドバーを開いたとき、項目の文字を左からふわっと出す（アイコンは動かさず、変わる部分だけを動かす） */
+.nav .lbl {
+  animation: nav-label-in 0.22s ease-out both;
+}
+@keyframes nav-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav .lbl {
+    animation: none;
+  }
+}
 
 .conn-dot {
   width: var(--icon-conn);
@@ -842,17 +857,19 @@
   height: 16px;
 }
 .app.collapsed .side-head {
-  /* レールでは見出しの文字を出さず、区切りの線だけにする */
-  height: 1px;
-  margin: var(--space-2) 10px;
+  /* レールでは見出しの文字を出さず、区切りの線だけにする。
+     ただし高さ（28px）と上の余白は開いたときと同じに保ち、線はその真ん中に引く（開け閉めで下の項目がずれないように） */
+  margin-inline: 10px;
   padding: 0;
   overflow: hidden;
-  background: var(--border);
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
   color: transparent;
 }
-/* ライブラリの項目は、前より少し低くして並びを詰める */
+/* ライブラリの項目。高さは、開いたときも閉じたとき（レール）も同じ 40px にする。
+   高さが変わると、開け閉めのたびにアイコンが上下にずれて、位置の記憶が崩れるため。
+   レールでは 44×40 のほぼ正方形になり、アイコンだけでも詰まって見えない */
 .navscroll .nav {
-  height: 36px;
+  height: 40px;
   font-size: var(--text-base);
 }
 /* プレイリストの項目：小さめ。名前が長ければ「…」で切る */
@@ -879,17 +896,6 @@
 }
 .app.collapsed .nav-pl {
   display: none;
-}
-/* レール（閉じたサイドバー）では文字が無く、アイコンだけを押すので、項目を正方形（44×44）にして、間も少しあける。
-   横長（44×36）のままだと、アイコンが上下に詰まって見え、押す的も小さくなる */
-.app.collapsed .navscroll {
-  gap: var(--space-1);
-}
-.app.collapsed .navscroll .nav {
-  height: 44px;
-}
-.app.collapsed .navscroll .side-head {
-  margin: var(--space-3) 10px;
 }
 /* 新しいプレイリストの名前の欄 */
 .side-new {
