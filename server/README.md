@@ -16,6 +16,8 @@ cargo run --manifest-path server/Cargo.toml
 
 `MUJICA_BIND` には Linux ホスト自身の Tailscale IP を指定する。`QI_DRIVE_URL` にはバックエンドから到達できる Qi Drive Server の URL を指定する。
 
+Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウンロード品質の変換にホストの ffmpeg を使う。無くても動き、そのときは「標準」「省容量」を頼まれても元の音質を返す。常設は下の Docker で行う（ffmpeg も入っている）。
+
 ## 設定
 
 | 環境変数 | 既定値 | 用途 |
@@ -58,6 +60,8 @@ MUJICA_TAILSCALE_IP=100.x.y.z \
 QI_DRIVE_URL=http://100.x.y.z:9191 \
 docker compose -p mujica -f server/compose.yaml up -d --build
 ```
+
+ダウンロード品質（標準・省容量）の変換に使う ffmpeg は、イメージの中に自動で入る（`server/Dockerfile`）。ホストに追加で入れるものは無い。
 
 起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Mujica と Qi Drive の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存する。Qi Drive の音声フォルダはマウントしない。
 
