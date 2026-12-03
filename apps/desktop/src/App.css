@@ -1198,3 +1198,31 @@
 .app.collapsed .pl-row {
   display: none;
 }
+
+/* ===== パネル状のレイアウト（広い・中間の幅。モバイルは今までどおり全面） =====
+   画面の背景（--canvas）を、パネルより一段暗くして、サイドバーと内容を、角丸の「パネル」として浮かせる。
+   面ごとの区切りが、線ではなく、面そのものと、すき間で表せる（Spotify・Arc・macOS の新しい見た目と同じ形） */
+.app:not(.mobile) {
+  --side-border-w: 0px; /* 線で区切らないので、境界線の幅は 0 */
+  box-sizing: border-box;
+  padding: var(--space-2);
+  gap: var(--space-2);
+  background: var(--canvas);
+  grid-template-rows: minmax(0, 1fr);
+}
+.app:not(.mobile) .side {
+  position: relative;
+  height: 100%;
+  border-right: 0;
+  border-radius: var(--radius-lg);
+}
+.app:not(.mobile) .main {
+  height: 100%;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden; /* 角丸の外へ、中身がはみ出さないように */
+}
+/* パネルの中では、上のバーの下線は要らない（面で区切れているので、線を引かない） */
+.app:not(.mobile) .topbar {
+  border-bottom: 0;
+}
