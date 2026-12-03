@@ -3,19 +3,19 @@
 //   ・⌘ / Ctrl / Shift を押しながらドラッグすると、今の選択に足す
 //   ・ドラッグせずに何も無いところを押すと、選択を外す
 //   ・一覧の上端・下端の近くまでドラッグすると、自動でスクロールする
-import { useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { boxFrom, overlaps, type Box } from "./gridView";
 
 const DRAG_START_PX = 4; // これより動いたら、クリックではなくドラッグとみなす
 const EDGE_PX = 48; // スクロールする範囲の上下の端から、この距離に入ったら自動でスクロールする
 
-// ここから押し始めたときは、範囲選択を始めない（タイル・ボタン・入力欄・メニューなど、それぞれの操作を優先する）
-const IGNORE = "[data-tile-key], button, a, input, select, textarea, label, [role='menu'], .selbar, [draggable='true']";
+// ここから押し始めたときは、範囲選択を始めない（タイル・ボタン・入力欄・メニュー・表など、それぞれの操作を優先する）
+const IGNORE = "[data-tile-key], button, a, input, select, textarea, label, [role='menu'], .selbar, .lib-statusbar, table, [draggable='true']";
 
 type Options = {
   enabled: boolean;
-  rootRef: RefObject<HTMLElement | null>; // タイルを探す範囲（ここで押し始めたときだけ動く）
+  rootRef: RefObject<HTMLElement | null>; // タイルを探す範囲。押し始めは、これを囲むスクロールの範囲（左右の余白も含む）のどこからでもよい
   getSelected: () => string[]; // 今選んでいるキー（足すときの元）
   onSelect: (keys: string[]) => void; // 選んだキーが変わったとき
   onClear: () => void; // 何も無いところをクリックしたとき
@@ -28,7 +28,7 @@ export function useMarquee(options: Options) {
   const latest = useRef(options);
   latest.current = options;
 
-  function onPointerDown(e: ReactPointerEvent) {
+  function onPointerDown(e: PointerEvent) {
     const { enabled, rootRef } = latest.current;
     if (!enabled || e.button !== 0) return;
     if ((e.target as HTMLElement).closest(IGNORE)) return;
@@ -115,5 +115,15 @@ export function useMarquee(options: Options) {
     scroller.addEventListener("scroll", scrolled, { passive: true });
   }
 
-  return { band, onPointerDown };
+  // 押し始めは、一覧を囲むスクロールの範囲（.content）全体で受ける。
+  // 一覧（.lib）だけで受けると、左右の余白から引いたときに始まらない（Finder は、アイコン以外ならどこからでも始められる）
+  useEffect(() => {
+    const scroller = options.rootRef.current?.closest<HTMLElement>(".content");
+    if (!options.enabled || !scroller) return;
+    scroller.addEventListener("pointerdown", onPointerDown);
+    return () => scroller.removeEventListener("pointerdown", onPointerDown);
+    // onPointerDown は、そのときの値を latest から読むので、付け直さなくてよい
+  }, [options.enabled, options.rootRef]);
+
+  return { band };
 }

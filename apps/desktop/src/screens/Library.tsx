@@ -55,6 +55,7 @@ import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LibraryStatusBar } from "./LibraryStatusBar";
+import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
 import {
   GROUP_SORTS,
@@ -77,6 +78,7 @@ import {
   writePref,
   type GridKind,
   type GroupSort,
+  type GroupSortKey,
   type TileKind,
 } from "./gridView";
 import { DownloadPanel } from "./DownloadPanel";
@@ -187,8 +189,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null); // 並び順のメニュー
   const [playlistMenu, setPlaylistMenu] = useState<{ x: number; y: number } | null>(null); // プレイリストの見出しの「…」のメニュー
   // 一覧の見せ方（端末に覚えておく）：「曲」を表で見るかタイルで見るか、まとまりの並び順、ページごとのタイルの大きさ
-  const [songsView, setSongsView] = useState<"table" | "tiles">(() =>
-    readPref("songsView", "table", (v): v is "table" | "tiles" => v === "table" || v === "tiles"));
+  // 表で見るかタイルで見るか（ページごと。「曲」ははじめは表、アルバム・アーティスト・ジャンルはタイル）
+  const [viewMode, setViewMode] = useState<Record<TileKind, "table" | "tiles">>(() => {
+    const isMode = (v: unknown): v is "table" | "tiles" => v === "table" || v === "tiles";
+    return {
+      songs: readPref("songsView", "table", isMode),
+      albums: readPref("mode.albums", "tiles", isMode),
+      artists: readPref("mode.artists", "tiles", isMode),
+      genres: readPref("mode.genres", "tiles", isMode),
+    };
+  });
+  const anchorTileRef = useRef<string | null>(null); // 表で Shift を押しながら選ぶときの起点
   const [groupSort, setGroupSort] = useState<Record<GridKind, GroupSort>>(() => ({
     albums: readPref("sort.albums", firstGroupSort("albums"), isGroupSortFor("albums")),
     artists: readPref("sort.artists", firstGroupSort("artists"), isGroupSortFor("artists")),
@@ -546,9 +557,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }, [reveal, shown, showGrid, rowLimit, source]);
 
   // タイルで見せている一覧の種類（アルバム・アーティスト・ジャンルのタイル、または「曲」のタイル表示）
-  const tileGridKind: GridKind | null = gridKind === "albums" || gridKind === "artists" || gridKind === "genres" ? gridKind : null;
-  const songTiles = source === "songs" && songsView === "tiles";
-  const tileKind: TileKind | null = tileGridKind ?? (songTiles ? "songs" : null);
+  const groupKind: GridKind | null = gridKind === "albums" || gridKind === "artists" || gridKind === "genres" ? gridKind : null;
+  const songTiles = source === "songs" && viewMode.songs === "tiles";
+  const groupTiles = groupKind !== null && viewMode[groupKind] === "tiles";
+  const tileKind: TileKind | null = groupTiles ? groupKind : songTiles ? "songs" : null;
+  // 表／タイルを切り替えられるページ
+  const viewKind: TileKind | null = groupKind ?? (source === "songs" ? "songs" : null);
 
   // まとまりの並べ替え（追加日は、まとまりの中でいちばん新しく追加された曲の日時）
   const addedOf = useCallback((ids: string[]) => ids.reduce((max, id) => {
@@ -572,10 +586,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
   // タイルのキー → そのまとまりの曲（タイルを選ぶと、その曲をまとめて選ぶ）
   const tileTracks = useMemo(() => new Map<string, string[]>(
-    tileGridKind === "artists" ? artists.map((a) => [a.name, a.trackIds])
-      : tileGridKind === "genres" ? genres.map((g) => [g.genre, g.trackIds])
-        : tileGridKind === "albums" ? albums.map((a) => [a.key, a.trackIds]) : [],
-  ), [tileGridKind, albums, artists, genres]);
+    groupKind === "artists" ? artists.map((a) => [a.name, a.trackIds])
+      : groupKind === "genres" ? genres.map((g) => [g.genre, g.trackIds])
+        : groupKind === "albums" ? albums.map((a) => [a.key, a.trackIds]) : [],
+  ), [groupKind, albums, artists, genres]);
 
   function selectTiles(keys: string[]) {
     setSelectedTiles(new Set(keys));
@@ -605,7 +619,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   useEffect(() => {
     setSelectedTiles(new Set());
     setSelected((cur) => (cur.size === 0 ? cur : new Set()));
-  }, [gridKind, songsView]);
+  }, [gridKind, viewMode]);
 
   // タイルの大きさを、⌘ / Ctrl＋ホイールと、トラックパッドのピンチでも変える（写真アプリや Finder と同じ）。
   // Mac の WebView（WebKit）はピンチを gesture のイベントで、ほかは Ctrl 付きのホイールで知らせるので、両方を受ける
@@ -991,6 +1005,90 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     return entries;
   }
 
+  // まとまりの並び順を変えて、覚えておく
+  function setGroupSortFor(kind: GridKind, next: GroupSort) {
+    setGroupSort((all) => ({ ...all, [kind]: next }));
+    writePref(`sort.${kind}`, next);
+  }
+
+  // 表の行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまで、何も押していなければその 1 つだけ（曲の表と同じ）
+  function clickGroupRow(e: MouseEvent, key: string, order: string[]) {
+    if (e.metaKey || e.ctrlKey) {
+      const next = new Set(selectedTiles);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      selectTiles([...next]);
+      anchorTileRef.current = key;
+      return;
+    }
+    if (e.shiftKey && anchorTileRef.current) {
+      selectTiles(rangeIds(order, anchorTileRef.current, key));
+      return;
+    }
+    selectTiles([key]);
+    anchorTileRef.current = key;
+  }
+
+  // アルバム・アーティスト・ジャンルの表に出す行と列
+  function groupTableModel(kind: GridKind): { rows: GroupRow[]; titleLabel: string; columns: GroupColumn[]; thumbShape: "square" | "round" } {
+    const secOf = (ids: string[]) => ids.reduce((sum, id) => sum + (trackById.get(id)?.durationSec ?? 0), 0);
+    // 追加日は日付だけ（「2026/11/26」）
+    const dateOf = (ids: string[]) => addedOf(ids).slice(0, 10).replace(/-/g, "/");
+    const common = (ids: string[]) => ({
+      count: `${ids.length.toLocaleString()} 曲`,
+      time: formatTotal(secOf(ids)),
+      added: dateOf(ids),
+      plays: playsSum(ids) > 0 ? `${playsSum(ids).toLocaleString()} 回` : "—",
+    });
+    const cols: Record<string, GroupColumn> = {
+      artist: { id: "artist", label: "アーティスト", className: "c-artist", sortKey: "artist" },
+      albums: { id: "albums", label: "アルバム", className: "c-small" },
+      count: { id: "count", label: "曲数", className: "c-small", sortKey: "count" },
+      time: { id: "time", label: "時間", className: "c-small" },
+      added: { id: "added", label: "追加日", className: "c-date", sortKey: "added" },
+      plays: { id: "plays", label: "再生回数", className: "c-small", sortKey: "plays" },
+    };
+    if (kind === "albums") {
+      return {
+        titleLabel: "アルバム",
+        thumbShape: "square",
+        columns: [cols.artist, cols.count, cols.time, cols.added, cols.plays],
+        rows: sortedAlbums.map((a) => {
+          const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
+          return { key: a.key, title: a.title, sub: a.artist, trackIds: a.trackIds,
+            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <NoteIcon />,
+            cells: { artist: a.artist, ...common(a.trackIds) } };
+        }),
+      };
+    }
+    if (kind === "artists") {
+      return {
+        titleLabel: "アーティスト",
+        thumbShape: "round",
+        columns: [cols.albums, cols.count, cols.time, cols.added, cols.plays],
+        rows: sortedArtists.map((a) => {
+          const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
+          return { key: a.name, title: a.name, trackIds: a.trackIds,
+            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <span className="group-initial">{[...a.name][0]}</span>,
+            cells: { albums: `${a.albumCount.toLocaleString()} 枚`, ...common(a.trackIds) } };
+        }),
+      };
+    }
+    return {
+      titleLabel: "ジャンル",
+      thumbShape: "square",
+      columns: [cols.count, cols.time, cols.added, cols.plays],
+      rows: sortedGenres.map((g) => {
+        const hue = genreHue(g.genre);
+        return { key: g.genre, title: g.genre || NO_GENRE, trackIds: g.trackIds,
+          // ジャンルは、タイルと同じ色の小さな四角
+          thumb: <span className={hue === null ? "group-genre none" : "group-genre"}
+            style={hue === null ? undefined : ({ "--genre-hue": hue } as CSSProperties)}><NoteIcon /></span>,
+          cells: common(g.trackIds) };
+      }),
+    };
+  }
+
   // 一括保存を中止する（今の曲は途中でやめ、書きかけは消える。保存済みの曲は残る）
   async function cancelOffline() {
     cancelRequested.current = true;
@@ -1280,13 +1378,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   // メニューは「何で並べるか」と「向き」の 2 段（Finder や Apple Music と同じ）
   type Choice = { label: string; checked: boolean; pick: () => void };
   const sortModel: { button: string; keys: Choice[]; dirs: Choice[] } | null = (() => {
-    if (tileGridKind) {
-      const kind = tileGridKind;
+    if (groupKind) {
+      const kind = groupKind;
       const cur = groupSort[kind];
-      const set = (next: GroupSort) => {
-        setGroupSort((all) => ({ ...all, [kind]: next }));
-        writePref(`sort.${kind}`, next);
-      };
+      const set = (next: GroupSort) => setGroupSortFor(kind, next);
       const words = dirLabels(cur.key);
       return {
         button: `${GROUP_SORTS[kind].find((o) => o.key === cur.key)?.label ?? ""}・${words[cur.dir].replace(/（.*）$/, "")}`,
@@ -1433,7 +1528,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   }
 
   return (
-    <div className={browseTitle ? "lib has-statusbar" : "lib"} ref={rootRef} onPointerDown={marquee.onPointerDown}>
+    <div className={browseTitle ? "lib has-statusbar" : "lib"} ref={rootRef}>
       {/* ドラッグでの範囲選択の四角 */}
       {marquee.band && (
         <div
@@ -1774,8 +1869,37 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         </section>
       )}
 
+      {/* ===== 一覧：アルバム・アーティスト・ジャンルの表 ===== */}
+      {groupKind !== null && !groupTiles && (() => {
+        const kind = groupKind;
+        const model = groupTableModel(kind);
+        const order = model.rows.map((r) => r.key);
+        return (
+          <GroupTable
+            {...model}
+            titleSortKey="name"
+            sort={groupSort[kind]}
+            onSort={(key: GroupSortKey) => {
+              const cur = groupSort[kind];
+              // 同じ列なら向きを逆に、別の列ならその列のはじめの向きで
+              setGroupSortFor(kind, cur.key === key ? { key, dir: cur.dir === "asc" ? "desc" : "asc" } : { key, dir: defaultDir(key) });
+            }}
+            selected={selectedTiles}
+            onRowClick={(e, key) => clickGroupRow(e, key, order)}
+            onOpen={(key) => (kind === "albums" ? setAlbumKey(key) : kind === "artists" ? setArtistKey(key) : setGenreKey(key))}
+            onPlay={(row) => playFirst(tracksOf(row.trackIds))}
+            onMenu={(e, row) => openCardMenu(e, row.trackIds, row.title)}
+            onDragRow={(e, row) => {
+              // 選んだ行をつかんだら、選んだものの曲をまとめて運ぶ
+              const ids = selectedTiles.has(row.key) && selectedTiles.size > 1 ? selectedIds : row.trackIds;
+              startTrackDrag(e, ids, row.title);
+            }}
+          />
+        );
+      })()}
+
       {/* ===== 一覧：アーティストのタイル ===== */}
-      {gridKind === "artists" && (
+      {gridKind === "artists" && groupTiles && (
         <div className="lib-albums" style={tileStyle}>
           {sortedArtists.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
@@ -1810,7 +1934,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       )}
 
       {/* ===== 一覧：ジャンルのタイル（ジャケットを 4 枚並べる） ===== */}
-      {gridKind === "genres" && (
+      {gridKind === "genres" && groupTiles && (
         <div className="lib-albums" style={tileStyle}>
           {sortedGenres.map((g) => {
             const arts = g.coverTrackIds.map((id) => artOf(id, true)).filter((a): a is string => a !== null);
@@ -1844,7 +1968,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       )}
 
       {/* ===== 一覧：ジャケットの並び、または曲の表 ===== */}
-      {gridKind === "home" || gridKind === "artists" || gridKind === "genres" ? null : showGrid ? (
+      {gridKind === "home" || gridKind === "artists" || gridKind === "genres" || (gridKind === "albums" && !groupTiles) ? null : showGrid ? (
         <div className="lib-albums" style={tileStyle}>
           {sortedAlbums.map((a) => {
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
@@ -2098,7 +2222,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           操作は、よく使う順に キュー・プレイリストに追加・ダウンロード の 3 つだけを見せ、
           消す系の操作（プレイリストから外す・ダウンロードを削除）は「…」にしまう（足す操作と並べると押し間違えるため）。
           「キュー」は、ページの見出しの「キュー ⌄」と同じ形にそろえる */}
-      {((tileGridKind !== null && selectedTiles.size > 0) || (selectedIds.length > 1 && !showGrid)) && (() => {
+      {((groupKind !== null && selectedTiles.size > (groupTiles ? 0 : 1)) || (selectedIds.length > 1 && !showGrid)) && (() => {
         const toDownload = selectedIds.filter((id) => downloadSources.has(id)).length;
         const downloaded = selectedIds.filter((id) => downloadedIds.get(id)?.length).length;
         const moreEntries: MenuEntry[] = [];
@@ -2121,7 +2245,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                 <CloseIcon />
               </button>
               <span className="selbar-count" title={`${selectedIds.length} 曲`}>
-                {tileGridKind !== null ? `${selectedTiles.size} ${TILE_UNITS[tileGridKind]}を選択中` : `${selectedIds.length} 曲を選択中`}
+                {groupKind !== null ? `${selectedTiles.size} ${TILE_UNITS[groupKind]}を選択中` : `${selectedIds.length} 曲を選択中`}
               </span>
             </div>
             <div className="selbar-actions">
@@ -2204,14 +2328,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       {/* 一覧の下端のステータスバー：件数と、表／タイル・タイルの大きさ */}
       {browseTitle && (
         <LibraryStatusBar
-          count={(tileGridKind === "albums" ? `${sortedAlbums.length.toLocaleString()} 枚のアルバム`
-            : tileGridKind === "artists" ? `${sortedArtists.length.toLocaleString()} 組のアーティスト`
-              : tileGridKind === "genres" ? `${sortedGenres.length.toLocaleString()} ジャンル`
+          count={(groupKind === "albums" ? `${sortedAlbums.length.toLocaleString()} 枚のアルバム`
+            : groupKind === "artists" ? `${sortedArtists.length.toLocaleString()} 組のアーティスト`
+              : groupKind === "genres" ? `${sortedGenres.length.toLocaleString()} ジャンル`
                 : `${shown.length.toLocaleString()} 曲・${formatTotal(shownSec)}`) + (loading ? " ・ 読み込み中…" : "")}
-          mode={source === "songs" ? songsView : null}
+          mode={viewKind === null ? null : viewMode[viewKind]}
           onMode={(mode) => {
-            setSongsView(mode);
-            writePref("songsView", mode);
+            if (viewKind === null) return;
+            setViewMode((cur) => ({ ...cur, [viewKind]: mode }));
+            writePref(viewKind === "songs" ? "songsView" : `mode.${viewKind}`, mode);
           }}
           size={tileKind === null ? null : tileSize[tileKind]}
           min={TILE_MIN}

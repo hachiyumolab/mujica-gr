@@ -1264,3 +1264,103 @@
   grid-column: 1 / -1;
   height: 1px;
 }
+
+/* ===== アルバム・アーティスト・ジャンルの表（左に小さなジャケット）===== */
+.lib-group-table .c-thumb {
+  width: 64px;
+  padding-right: 0;
+}
+.group-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.group-thumb.round {
+  border-radius: var(--radius-pill);
+}
+.group-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.group-thumb > svg:not(.art-play) {
+  width: 20px;
+  height: 20px;
+}
+/* ホバーで暗くして、上に再生の印を重ねる（曲の表の行頭と同じ） */
+.group-thumb .art-play {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  box-sizing: border-box;
+  display: none;
+  background: var(--scrim);
+  color: var(--text-on-accent);
+}
+.lib-group-table tbody tr:hover .group-thumb .art-play {
+  display: block;
+}
+/* ジャケットの無いアーティストは、頭文字 */
+.group-initial {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+/* ジャンルは、タイルと同じ色の小さな四角 */
+.group-genre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    135deg,
+    oklch(var(--genre-l1) var(--genre-c1) var(--genre-hue)),
+    oklch(var(--genre-l2) var(--genre-c2) calc(var(--genre-hue) + 25))
+  );
+  color: var(--text-on-accent);
+}
+.group-genre.none {
+  background: linear-gradient(135deg, oklch(var(--genre-l1) 0.02 260), oklch(var(--genre-l2) 0.02 260));
+}
+.group-genre svg {
+  width: 20px;
+  height: 20px;
+}
+.lib-group-table .group-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 名前の下のアーティスト（広い幅ではアーティストの列があるので出さない） */
+.lib-group-table .c-name .title-sub {
+  display: none;
+}
+.lib-group-table .c-small {
+  width: 96px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lib-group-table .c-date {
+  width: 112px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lib-group-table tbody td {
+  height: 64px;
+}
+/* ホバーで ▶ を重ねるときは、ジャンルの ♪ を隠す（2 つの印が重なって見えないように） */
+.lib-group-table tbody tr:hover .group-genre svg {
+  visibility: hidden;
+}
