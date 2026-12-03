@@ -14,6 +14,7 @@ import { ConfirmDialog } from "./screens/ConfirmDialog";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
+import { MarqueeLabel } from "./MarqueeLabel";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
@@ -448,7 +449,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   title={`${p.name}（${p.track_ids.length} 曲）`}
                 >
                   <Icon className="ic" />
-                  <span className="lbl">{p.name}</span>
+                  {/* 長くて切れる名前は、乗せたときに横に流して、最後まで読めるようにする */}
+                  <MarqueeLabel text={p.name} />
                   {p.pending && <span className="playlist-device" title="サーバーに送っていない変更があります">未送信</span>}
                   {p.scope === "device" && <span className="playlist-device">
                     {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}

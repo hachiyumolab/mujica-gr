@@ -948,6 +948,35 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 長い名前を横に流す（MarqueeLabel）。ふだんは「…」で切り、乗せて切れているときだけ、文字を左へ動かす。
+   動かす長さと時間は、測った値を --marquee-shift・--marquee-dur で受け取る */
+.marquee.on {
+  text-overflow: clip; /* 流しているあいだは「…」を出さない */
+}
+.marquee.on .marquee-text {
+  display: inline-block; /* 動かせるように、1 つのかたまりにする */
+  animation: marquee var(--marquee-dur) linear 0.6s infinite alternate;
+}
+@keyframes marquee {
+  0%,
+  20% {
+    transform: translateX(0);
+  }
+  80%,
+  100% {
+    transform: translateX(var(--marquee-shift));
+  }
+}
+/* 「視差効果を減らす」がオンのときは流さない（名前の全体は、乗せたときの説明で読める） */
+@media (prefers-reduced-motion: reduce) {
+  .marquee.on {
+    text-overflow: ellipsis;
+  }
+  .marquee.on .marquee-text {
+    display: inline;
+    animation: none;
+  }
+}
 /* 曲をドラッグして、このプレイリストに落とせるとき */
 .nav.drop-target {
   background: var(--accent-soft);

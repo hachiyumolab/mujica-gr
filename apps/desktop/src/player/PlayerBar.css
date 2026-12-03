@@ -159,6 +159,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 曲名・アーティストとアルバム名の中身。切れるときは、自動で横に流す（MarqueeLabel。動きは App.css の .marquee） */
+.pl-marquee {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pl-title {
   font-size: var(--text-base);
   font-weight: 600;

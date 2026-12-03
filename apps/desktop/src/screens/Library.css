@@ -1487,3 +1487,16 @@
   padding-top: var(--space-2);
   border-top: 0;
 }
+
+/* 表のセルの文字（アーティスト・アルバム・ジャンル）。切れたら「…」、乗せたセルだけ横に流す（MarqueeLabel） */
+.cell-marquee {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 名前の下の小さな文字も、流すときに 1 つのかたまりとして扱えるよう、ブロックにする（出すかどうかは、上の決まりのまま） */
+.lib-group-table .group-name,
+.lib-group-table .title-sub.marquee {
+  display: block;
+}

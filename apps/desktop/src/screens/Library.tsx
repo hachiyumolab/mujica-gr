@@ -55,6 +55,7 @@ import type { ViewOptions } from "../App";
 import { albumKeyOf, loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
+import { MarqueeLabel } from "../MarqueeLabel";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MyBoomCard } from "./MyBoomCard";
 import { SmartDownloader } from "../library/SmartDownloader";
@@ -2450,7 +2451,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                         </span>
                         <div className="title-body">
                           <div className="title-line">
-                            <span className="title-text" title={t.title}>{t.title}</span>
+                            {/* 切れている文字は、乗せたセルだけ横に流して読めるようにする（表では、いつも流すと探すのをじゃまするため） */}
+                            <MarqueeLabel text={t.title} className="title-text" title={t.title} />
                             {t.missing && !localPaths.has(t.id) && (
                               <span className="badge warn" title="Qi Drive にファイルが見つかりません（「…」→「移動先を探す」で直せます）">
                                 <WarningIcon />
@@ -2463,13 +2465,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                             )}
                           </div>
                           {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
-                          <div className="title-sub">{t.artist}</div>
+                          <MarqueeLabel text={t.artist} className="title-sub" />
                         </div>
                       </div>
                     </td>
-                    {cols.artist && <td className="c-artist" title={t.artist}>{t.artist}</td>}
-                    {album === null && cols.album && <td className="c-album" title={t.album}>{t.album}</td>}
-                    {cols.genre && <td className="c-genre" title={t.genre}>{t.genre}</td>}
+                    {cols.artist && <td className="c-artist"><MarqueeLabel text={t.artist} className="cell-marquee" title={t.artist} /></td>}
+                    {album === null && cols.album && <td className="c-album"><MarqueeLabel text={t.album} className="cell-marquee" title={t.album} /></td>}
+                    {cols.genre && <td className="c-genre"><MarqueeLabel text={t.genre} className="cell-marquee" title={t.genre} /></td>}
                     {cols.time && <td className="c-time">{formatTime(t.durationSec)}</td>}
                     <td className="c-more">
                       <button

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { CSSProperties } from "react";
+import { MarqueeLabel } from "../MarqueeLabel";
 import { NoteIcon } from "../icons";
 import type { SwipeDir, SwipeProgress } from "../swipe";
 import type { QueueItem } from "./PlayerContext";
@@ -60,14 +61,15 @@ function TrackDetails({ track, error, controls }: {
             title="ライブラリでこの曲を表示"
             onClick={() => controls.onReveal(track.id)}
           >
-            {track.title}
+            {/* 長くて切れるときは、自動で横に流して最後まで読めるようにする */}
+            <MarqueeLabel text={track.title} className="pl-marquee" auto />
           </button>
-        ) : <div className="pl-title">{track?.title ?? "再生していません"}</div>}
+        ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? "再生していません"} className="pl-marquee" auto /></div>}
         {error ? (
           <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
         ) : (
           <div className="pl-sub" title={track ? `${track.artist} — ${track.album}` : undefined}>
-            {track ? `${track.artist} — ${track.album}` : "曲を選ぶと再生します"}
+            <MarqueeLabel text={track ? `${track.artist} — ${track.album}` : "曲を選ぶと再生します"} className="pl-marquee" auto />
           </div>
         )}
       </div>

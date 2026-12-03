@@ -7,6 +7,7 @@ import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRightIcon, PlayIcon } from "../icons";
+import { MarqueeLabel } from "../MarqueeLabel";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 
 export type GroupRow = {
@@ -142,11 +143,17 @@ export function GroupTable({
               </span>
             </td>
             <td className="c-name">
-              <div className="group-name" title={row.title}>{row.title}</div>
-              {showSubtitle && row.sub && <div className="title-sub">{row.sub}</div>}
+              {/* 切れている文字は、乗せたセルだけ横に流す */}
+              <MarqueeLabel text={row.title} className="group-name" title={row.title} />
+              {showSubtitle && row.sub && <MarqueeLabel text={row.sub} className="title-sub" />}
             </td>
             {columns.map((c) => (
-              <td key={c.id} className={c.className}>{row.cells[c.id]}</td>
+              <td key={c.id} className={c.className}>
+                {/* 文字の列（アーティスト）は、切れたら乗せたときに流す。数の列は切れないので、そのまま */}
+                {c.id === "artist" && typeof row.cells[c.id] === "string"
+                  ? <MarqueeLabel text={row.cells[c.id] as string} className="cell-marquee" title={row.cells[c.id] as string} />
+                  : row.cells[c.id]}
+              </td>
             ))}
           </tr>
           </Fragment>
