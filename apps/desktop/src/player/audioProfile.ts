@@ -9,13 +9,28 @@ const MAX_PROFILES = 24;
 const TARGET_LEVEL_DB = -20;
 const HEADROOM_DB = -1;
 
+// ===== オートミックス（曲間のつなぎ）の数字 =====
+// 無音とみなす大きさ：その曲の代表音量より 40 dB 小さい（響きが長く残る曲の、余韻の終わりまでを「音」に数える）
+const SILENCE_BELOW_LEVEL_DB = 40;
+// 「しっかり鳴っている」とみなす大きさ：代表音量から 6 dB 以内（1 秒の平均で見る）
+const FULL_BELOW_LEVEL_DB = 6;
+const SMOOTH_SECONDS = 1;
+// 重ねる長さ：前の曲がだんだん小さくなって終わるときは、その長さだけ（1.5〜10 秒）。
+// 急に切れて終わるときは、次の曲の始まり方に合わせて 1.5〜3 秒（長く重ねると濁るため）
+export const OVERLAP_MIN = 1.5;
+export const OVERLAP_MAX = 10;
+const HARD_END_MAX = 3;
+
 export type AudioProfile = {
-  levelDb: number;
+  levelDb: number; // 曲の代表音量（無音と小さい部分を除いた RMS）
   peak: number;
-  headDb: number;
-  tailDb: number;
-  headSilence: number;
-  tailSilence: number;
+  headDb: number; // 鳴り始めの 0.75 秒の大きさ
+  tailDb: number; // 鳴り終わりの 0.75 秒の大きさ
+  headSilence: number; // 始まりの無音（秒。上限なし）
+  tailSilence: number; // 終わりの無音（秒。上限なし）
+  introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
+  outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
+  audibleSec: number; // 音が鳴っている長さ（秒）
 };
 
 const gain = (db: number) => 10 ** (db / 20);
@@ -47,17 +62,31 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   // 音が出ている部分の平均からさらに 10 dB 小さい部分は代表音量に数えない。
   const gate = mean(audible) / 10;
   const active = audible.filter((power) => power >= gate);
-  const first = powers.findIndex((power) => level(power) >= SILENCE_DB);
+  const levelDb = level(mean(active));
+  // 鳴り始め・鳴り終わり：その曲の代表音量から 40 dB 小さいところまでを「音」とする（決まった秒数で切らない）
+  const silence = Math.max(SILENCE_DB, levelDb - SILENCE_BELOW_LEVEL_DB);
+  const first = powers.findIndex((power) => level(power) >= silence);
   let last = powers.length - 1;
-  while (level(powers[last]) < SILENCE_DB) last -= 1;
+  while (level(powers[last]) < silence) last -= 1;
   const edge = Math.round(0.75 / BLOCK_SECONDS);
+  // 1 秒の平均の大きさ（瞬間の山や谷に振り回されないように）
+  const half = Math.max(1, Math.round(SMOOTH_SECONDS / BLOCK_SECONDS / 2));
+  const smooth = (i: number) => level(mean(powers.slice(Math.max(first, i - half), Math.min(last + 1, i + half))));
+  const full = levelDb - FULL_BELOW_LEVEL_DB;
+  let firstFull = first;
+  while (firstFull < last && smooth(firstFull) < full) firstFull += 1;
+  let lastFull = last;
+  while (lastFull > first && smooth(lastFull) < full) lastFull -= 1;
   return {
-    levelDb: level(mean(active)),
+    levelDb,
     peak,
     headDb: level(mean(powers.slice(first, Math.min(first + edge, last + 1)))),
     tailDb: level(mean(powers.slice(Math.max(first, last - edge + 1), last + 1))),
-    headSilence: Math.min(3, first * BLOCK_SECONDS),
-    tailSilence: Math.min(3, Math.max(0, (length - (last + 1) * block) / sampleRate)),
+    headSilence: first * BLOCK_SECONDS,
+    tailSilence: Math.max(0, (length - (last + 1) * block) / sampleRate),
+    introSec: (firstFull - first) * BLOCK_SECONDS,
+    outroSec: (last - lastFull) * BLOCK_SECONDS,
+    audibleSec: (last + 1 - first) * BLOCK_SECONDS,
   };
 }
 
@@ -68,24 +97,36 @@ export function normalizedVolume(volume: number, profile: AudioProfile | null): 
   return Math.min(1, volume * gain(adjustment), gain(HEADROOM_DB) / profile.peak);
 }
 
+// 2 曲のつなぎ方を、波形から決める（決まった秒数ではない）。
+//   ・前の曲の終わりの無音と、次の曲の始まりの無音は、長さに関係なく飛ばす（無音どうしを重ねない）
+//   ・前の曲がだんだん小さくなって終わるなら、その長さだけ重ねる。前の曲は自分の音で小さくなっていくので、音量はぎりぎりまで下げない
+//   ・前の曲が急に切れて終わるなら、短く（次の曲の始まり方に合わせて 1.5〜3 秒）重ね、前の曲を下げながら次の曲を上げる
+//   ・どちらの曲の、鳴っている長さの半分より長くは重ねない（とても短い曲を、まるごと重ねてしまわないように）
 export function planCrossfade(from: AudioProfile, to: AudioProfile, fromVolume: number, toVolume: number) {
-  const combinedEdgeDb = level(gain(from.tailDb) ** 2 + gain(to.headDb) ** 2);
-  // 無音に近い曲間は短くする。はっきり音が重なる曲間は少し長くする。
-  const fadeSeconds = Math.min(1.65, Math.max(0.65, 0.65 + (combinedEdgeDb + 42) / 29));
+  const fadesOut = from.outroSec >= OVERLAP_MIN;
+  const wanted = fadesOut
+    ? Math.min(OVERLAP_MAX, from.outroSec)
+    : Math.min(HARD_END_MAX, Math.max(OVERLAP_MIN, to.introSec));
+  const fadeSeconds = Math.max(0, Math.min(wanted, from.audibleSec / 2, to.audibleSec / 2));
   // 次の曲が大きいときはゆっくり立ち上げ、小さいときは早めに聞こえるようにする。
   const balanceDb = to.headDb - from.tailDb + 20 * Math.log10((toVolume || 1) / (fromVolume || 1));
+  let shape = Math.min(1.65, Math.max(0.62, 2 ** (balanceDb / 32)));
+  // 次の曲がだんだん大きくなって始まるなら、もともと小さい始まりなので、早めに上げる
+  if (to.introSec >= 2) shape = Math.min(shape, 0.8);
   return {
     fadeSeconds,
-    shape: Math.min(1.65, Math.max(0.62, 2 ** (balanceDb / 32))),
-    skipHead: Math.max(0, to.headSilence - 0.15),
-    skipTail: Math.max(0, from.tailSilence - 0.15),
+    shape,
+    // 前の曲の下げ方：自分でだんだん小さくなる曲は、終わり近くまで音量を保つ（二重に下げると、つなぎが弱く聞こえる）
+    fromShape: fadesOut ? 2.5 : 1,
+    skipHead: Math.max(0, to.headSilence - 0.05),
+    skipTail: Math.max(0, from.tailSilence - 0.05),
   };
 }
 
-export function crossfadeVolumes(progress: number, shape: number, fromLevel: number, toLevel: number, fromPeak: number, toPeak: number) {
-  const angle = progress ** shape * Math.PI / 2;
-  const from = fromLevel * Math.cos(angle);
-  const to = toLevel * Math.sin(angle);
+// 重ねている途中の 2 曲の音量。progress は 0〜1。shape は次の曲の上げ方、fromShape は前の曲の下げ方（大きいほど、終わり近くまで保つ）
+export function crossfadeVolumes(progress: number, shape: number, fromLevel: number, toLevel: number, fromPeak: number, toPeak: number, fromShape = 1) {
+  const from = fromLevel * Math.cos(progress ** fromShape * Math.PI / 2);
+  const to = toLevel * Math.sin(progress ** shape * Math.PI / 2);
   // 2つの波形が同時に最も大きくなったときも、重ねた音が振り切れないようにする。
   const headroom = Math.max(1, from * fromPeak + to * toPeak);
   return { from: from / headroom, to: to / headroom };

@@ -183,7 +183,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
       job.timer = window.setInterval(() => {
         const progress = Math.min(1, (performance.now() - begin) / (seconds * 1000));
         const loudness = crossfadeVolumes(progress, plan.shape, volumeFor(fromSrc, fromProfile),
-          volumeFor(candidate.src, toProfile), fromProfile.peak, toProfile.peak);
+          volumeFor(candidate.src, toProfile), fromProfile.peak, toProfile.peak, plan.fromShape);
         from.volume = loudness.from;
         to.volume = loudness.to;
         if (progress === 1) {
