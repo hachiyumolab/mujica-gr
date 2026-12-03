@@ -1,13 +1,16 @@
 // 再生画面（プレーヤーのジャケットを押すと開く）。
 // 今の曲を大きなジャケットで見せる。操作は画面下部のプレーヤーをそのまま使う（同じボタンを二重に置かない）。
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import "./NowPlaying.css";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { BackIcon, NoteIcon } from "../icons";
 
-const NEXT_ROWS = 5; // 「次に再生」に出す曲の数
+// 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
+// はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
+const NEXT_PAGE = 50;
+const NEXT_MORE_PX = 240; // 下の端からこの距離まで来たら、続きを描く
 
 type Props = {
   onClose: () => void;
@@ -15,7 +18,9 @@ type Props = {
 
 export function NowPlaying({ onClose }: Props) {
   const p = usePlayer();
-  const upcoming = p.upcoming().slice(0, NEXT_ROWS);
+  const [nextLimit, setNextLimit] = useState(NEXT_PAGE);
+  const allUpcoming = p.upcoming();
+  const upcoming = allUpcoming.slice(0, nextLimit);
 
   // Esc で閉じる
   useEffect(() => {
@@ -58,7 +63,15 @@ export function NowPlaying({ onClose }: Props) {
           {upcoming.length > 0 && (
             <div className="now-next">
               <div className="now-next-label">次に再生</div>
-              <ol>
+              {/* この一覧だけがスクロールする（「次に再生」の見出しは動かない） */}
+              <ol
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  if (nextLimit < allUpcoming.length && el.scrollHeight - el.scrollTop - el.clientHeight < NEXT_MORE_PX) {
+                    setNextLimit((n) => n + NEXT_PAGE);
+                  }
+                }}
+              >
                 {upcoming.map(({ item, pos }) => (
                   <li key={pos}>
                     <button type="button" onClick={() => p.playAt(pos)} title="この曲へ飛ぶ">
