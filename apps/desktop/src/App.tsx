@@ -420,23 +420,24 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             )}
           </div>
 
-          {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
+          {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
           {nowOpen && <NowPlaying onClose={closeNow} />}
-
-          <PlayerBar
-            nowOpen={nowOpen}
-            onToggleNow={() => setNowOpen((v) => !v)}
-            onReveal={(id) => {
-              // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
-              if (screen === "settings") go("songs");
-              else {
-                setNowOpen(false);
-                setDrawerOpen(false);
-              }
-              setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-            }}
-          />
         </div>
+
+        {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（アプリの一番下、全幅）に置く。サイドバーと内容のパネルには入れない */}
+        <PlayerBar
+          nowOpen={nowOpen}
+          onToggleNow={() => setNowOpen((v) => !v)}
+          onReveal={(id) => {
+            // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
+            if (screen === "settings") go("songs");
+            else {
+              setNowOpen(false);
+              setDrawerOpen(false);
+            }
+            setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+          }}
+        />
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
         {notice && (
