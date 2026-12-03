@@ -183,6 +183,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const [renaming, setRenaming] = useState(false); // 表示中のプレイリストの名前を変更中か
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // プレイリストの削除の確認の窓を開いているか
+  const [confirmDeleteMany, setConfirmDeleteMany] = useState<LibraryPlaylist[] | null>(null); // 選んだプレイリストをまとめて削除する前の、確認の窓に出すもの
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [busy, setBusy] = useState(false); // サーバーとのやりとり中（同時に操作させない）
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている曲のメニュー
@@ -278,6 +279,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 別の一覧に移ったら、途中の確認や入力を取り消す
   useEffect(() => {
     setConfirmDelete(false);
+    setConfirmDeleteMany(null);
     setConfirmSwitch(false);
     setRenaming(false);
   }, [source, listeningScope]);
@@ -1033,6 +1035,32 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       setNotice(`プレイリスト「${playlist.name}」を削除しました`);
     } catch (e) {
       setNotice(`削除できませんでした：${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 選んだプレイリストを、まとめて削除する（確認の窓で「削除」を押したとき。曲そのものは消えない）
+  async function deleteMany(list: LibraryPlaylist[]) {
+    setConfirmDeleteMany(null);
+    if (busy) return;
+    setBusy(true);
+    let done = 0;
+    let firstError: unknown = null;
+    try {
+      // 1 つずつ消す（プレイリストの書き換えは、同時に 1 つだけにしている）
+      for (const p of list) {
+        try {
+          await api.deletePlaylist(p);
+          done += 1;
+        } catch (e) {
+          firstError ??= e;
+        }
+      }
+      clearSelection();
+      setNotice(firstError
+        ? `${done} 件を削除しました。${list.length - done} 件は削除できませんでした：${String(firstError)}`
+        : `${done} 件のプレイリストを削除しました`);
     } finally {
       setBusy(false);
     }
@@ -2528,6 +2556,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         if (playlist?.writable) {
           moreEntries.push({ kind: "item", label: "このプレイリストから外す", danger: true, disabled: busy, onSelect: removeSelectedFromPlaylist });
         }
+        // プレイリストのページで選んだときは、まとめて削除できる（最初からあるマイブーム・マイベストは消せないので、数えない）
+        if (groupKind === "playlists") {
+          const deletable = playlists.filter((p) => selectedTiles.has(p.id) && p.scope !== "personal");
+          if (deletable.length > 0) {
+            moreEntries.push({ kind: "item", label: `プレイリストを削除…（${deletable.length} 件）`, danger: true, disabled: busy,
+              onSelect: () => setConfirmDeleteMany(deletable) });
+          }
+        }
         // ボタンの上にメニューを開く（帯は画面の下にあるため）
         const openAbove = (kind: "queue" | "more") => (e: MouseEvent<HTMLButtonElement>) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -2689,6 +2725,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           confirmLabel="削除"
           onConfirm={() => void deleteCurrent()}
           onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+      {confirmDeleteMany && (
+        <ConfirmDialog
+          title={confirmDeleteMany.length === 1 ? `「${confirmDeleteMany[0].name}」を削除しますか？` : `${confirmDeleteMany.length} 件のプレイリストを削除しますか？`}
+          message="プレイリストだけが消え、曲はライブラリに残ります。この操作は取り消せません。"
+          confirmLabel="削除"
+          onConfirm={() => void deleteMany(confirmDeleteMany)}
+          onCancel={() => setConfirmDeleteMany(null)}
         />
       )}
       {confirmRemove && (
