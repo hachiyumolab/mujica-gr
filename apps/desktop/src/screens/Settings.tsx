@@ -222,7 +222,7 @@ function GeneralSettings({
       <div className="card set-card">
         <div className="set-head">
           <h2>表示</h2>
-          <p>画面の明るさを選べます。上部の ☀／🌙 のボタンでも切り替えられます。</p>
+          <p>画面の明るさを選べます。上のバーの右端のボタンでも切り替えられます。</p>
         </div>
         <div className="seg" role="radiogroup" aria-label="テーマ">
           {THEMES.map((t) => (

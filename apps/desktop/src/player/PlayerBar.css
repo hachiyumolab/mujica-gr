@@ -378,7 +378,7 @@
 button.queue-row:hover {
   background: var(--hover);
 }
-.queue-row.now {
+.queue-row.is-current {
   background: var(--accent-soft);
   cursor: default;
 }
@@ -420,7 +420,7 @@ button.queue-row:hover {
   font-size: var(--text-sm);
   font-weight: 500;
 }
-.queue-row.now .queue-title {
+.queue-row.is-current .queue-title {
   color: var(--accent);
 }
 .queue-sub {

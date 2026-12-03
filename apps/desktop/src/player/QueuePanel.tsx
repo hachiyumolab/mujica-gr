@@ -46,7 +46,7 @@ export function QueuePanel({ onClose }: Props) {
       <div className="queue-body">
         <div className="queue-label">再生中</div>
         {p.current ? (
-          <div className="queue-row now">
+          <div className="queue-row is-current">
             <span className="queue-art" aria-hidden="true">
               {p.current.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
             </span>

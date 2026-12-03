@@ -82,7 +82,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
               {p.error}
             </div>
           ) : (
-            <div className="pl-sub">
+            <div className="pl-sub" title={p.current ? `${p.current.artist} — ${p.current.album}` : undefined}>
               {p.current ? `${p.current.artist} — ${p.current.album}` : "曲を選ぶと再生します"}
             </div>
           )}

@@ -555,6 +555,9 @@
 
 /* 文字だけのボタン（リンクと同じ見た目） */
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px; /* 押せる領域を、最低 24px 確保する（文字だけのリンクでも、押し外さないように） */
   padding: 0;
   border: 0;
   background: none;
@@ -597,7 +600,7 @@
   z-index: 90;
   min-width: 220px;
   max-width: 320px;
-  max-height: min(420px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px); /* 画面に収まる限り、全項目を見せる（プレイリストが増えても、無駄にスクロールさせない） */
   overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--border);

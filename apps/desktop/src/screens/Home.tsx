@@ -52,7 +52,8 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
         {resume && (
           <article className="home-card">
             <div className="home-card-art" aria-hidden="true">
-              {resume.track.hasCover ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
+              {/* ジャケットが取れないとき（オフラインなど）は、壊れた画像ではなく ♪ の枠にする */}
+              {resume.track.hasCover && artOf(resume.track.id, true) ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
             </div>
             <div className="home-card-body">
               <div className="home-card-kind">続きから</div>
@@ -142,7 +143,7 @@ function AlbumRow({
                 <PlayIcon />
               </button>
             </div>
-            <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => onOpen(a.key)}>
+            <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => onOpen(a.key)}>
               <span className="lib-album-title">{a.title}</span>
               <span className="lib-album-sub">
                 {a.artist} ・ {a.trackIds.length} 曲

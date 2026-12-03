@@ -15,8 +15,8 @@
   --hover: rgba(40, 24, 64, 0.04);
   --scrim: rgba(29, 26, 38, 0.4);
   --text: #1d1a26;
-  --text-muted: #6c667c;
-  --text-faint: #9b95aa;
+  --text-muted: #605a70; /* 全面（背景・カード・土台）の上で、コントラスト比 5.3 以上 */
+  --text-faint: #716b82; /* 補助の文字。背景・カードの上で 4.6 以上（以前は 2.6〜2.8 で読みにくかった） */
   --text-on-accent: #ffffff;
   --text-on-accent-button: #101010;
 
@@ -26,8 +26,8 @@
   --accent-active: #1c70ca;
   --accent-soft: rgba(84, 161, 232, 0.1);
   --focus: rgba(84, 161, 232, 0.5);
-  --link: #2881e2;
-  --link-hover: #1c70ca;
+  --link: #1c70ca; /* 小さい文字でも読める濃さ（背景の上で 4.8 以上）。以前の #2881E2 は 3.8 で足りなかった */
+  --link-hover: #155faa;
   --brand-purple: #a154e8;
   --brand-pink: #e8549c;
   --brand-gradient: linear-gradient(135deg, #54a1e8, #a154e8, #e8549c);
@@ -53,10 +53,10 @@
   --chart-down: #b40000;
 
   /* --- ステータス --- */
-  --success: #07a96e;
-  --warning: #c77f0e;
+  --success: #047a50; /* 文字にも使うので、ライトの背景の上でコントラスト比 5.2（以前の #07A96E は 2.95） */
+  --warning: #9a5f00; /* 同上（以前の #C77F0E は 3.2） */
   --warning-soft: #fff3d6;
-  --danger: #d83a3f;
+  --danger: #bd2b30; /* 同上（以前の #D83A3F は 4.4 で、小さい文字には足りなかった） */
   --info: #54a1e8;
 
   /* --- タイポグラフィ --- */
@@ -144,22 +144,22 @@
   --hover: rgba(40, 24, 64, 0.04);
   --scrim: rgba(29, 26, 38, 0.4);
   --text: #1d1a26;
-  --text-muted: #6c667c;
-  --text-faint: #9b95aa;
+  --text-muted: #605a70; /* 全面（背景・カード・土台）の上で、コントラスト比 5.3 以上 */
+  --text-faint: #716b82; /* 補助の文字。背景・カードの上で 4.6 以上（以前は 2.6〜2.8 で読みにくかった） */
   --accent-hover: #2881e2;
   --accent-active: #1c70ca;
   --accent-soft: rgba(84, 161, 232, 0.1);
   --focus: rgba(84, 161, 232, 0.5);
-  --link: #2881e2;
-  --link-hover: #1c70ca;
+  --link: #1c70ca; /* 小さい文字でも読める濃さ（背景の上で 4.8 以上）。以前の #2881E2 は 3.8 で足りなかった */
+  --link-hover: #155faa;
   --gold-strong: #b9820f;
   --gold-soft: rgba(255, 194, 75, 0.14);
   --pos: #07a96e;
   --neg: #d83a3f;
-  --success: #07a96e;
-  --warning: #c77f0e;
+  --success: #047a50; /* 文字にも使うので、ライトの背景の上でコントラスト比 5.2（以前の #07A96E は 2.95） */
+  --warning: #9a5f00; /* 同上（以前の #C77F0E は 3.2） */
   --warning-soft: #fff3d6;
-  --danger: #d83a3f;
+  --danger: #bd2b30; /* 同上（以前の #D83A3F は 4.4 で、小さい文字には足りなかった） */
   --info: #54a1e8;
   --shadow-sm: 0 1px 2px rgba(40, 24, 64, 0.06), 0 1px 3px rgba(40, 24, 64, 0.04);
   --shadow-md: 0 6px 20px rgba(40, 24, 64, 0.1);

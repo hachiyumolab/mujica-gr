@@ -50,6 +50,7 @@ import { genreHue } from "./genreStyle";
 import type { ViewOptions } from "../App";
 import { loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
+import { ServerUnreachable } from "./ServerUnreachable";
 import {
   BackIcon,
   ChevronRightIcon,
@@ -255,6 +256,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           : null;
   const showGrid = gridKind !== null;
   const gridCount = gridKind === "artists" ? artists.length : gridKind === "genres" ? genres.length : albums.length;
+  // サーバーから読めず、端末にも控えが無くて、見せるものが何も無い状態（初めて開いたときにつながらない、など）
+  const noServerAndNothing = !!serverError && !loading && !search && (showGrid ? gridCount === 0 : shown.length === 0);
   // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
 
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
@@ -895,7 +898,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   function emptyText(): { title: string; body: string } {
     if (search) return { title: "見つかりませんでした", body: `「${search}」に当てはまる曲はありません。` };
     if (!playlist && source.startsWith("pl:")) return { title: "プレイリストが見つかりません", body: "サイドバーから別のプレイリストを選んでください。" };
-    if (playlist) return { title: "まだ曲がありません", body: "曲の「…」メニューから、このプレイリストに追加できます。" };
+    if (playlist) return { title: "まだ曲がありません", body: "曲やアルバムを、サイドバーのこのプレイリストへドラッグするか、曲の「…」メニューから追加できます。" };
     if (filterAvailable && offlineOnly)
       return { title: "オフラインで聴ける曲がありません", body: "曲のメニューから端末に保存すると、ここに表示されます。" };
     if (!baseUrl && !demo)
@@ -923,7 +926,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
           searchSlot,
         )}
 
-      {filterAvailable && (
+      {/* オフラインの絞り込み：一覧のページだけに出す（アルバムなどの中では、ノイズなので出さない）。ただし、オンのままなら、解除できるよう出し続ける */}
+      {filterAvailable && (offlineOnly || (album === null && artistKey === null && genreKey === null)) && (
         <div className="lib-filter">
           <button type="button" className="btn" aria-pressed={offlineOnly} onClick={() => setOfflineOnly(!offlineOnly)}>
             <DownloadedIcon />
@@ -932,7 +936,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         </div>
       )}
       {demo && <div className="banner" role="status">デモの曲を表示しています</div>}
-      {serverError && (
+      {/* 控え（キャッシュ）も無く、表示するものが何も無いときは、小さなバナーではなく、大きな案内（下の ServerUnreachable）を出す */}
+      {serverError && !noServerAndNothing && (
         <div className="banner" role="status">
           <span>サーバーから読み込めません。端末にある曲は聴けます。</span>
           <button type="button" className="link" disabled={loading} onClick={reload}>もう一度読み込む</button>
@@ -1237,7 +1242,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                     <PlayIcon />
                   </button>
                 </div>
-                <button type="button" className="lib-album-text center" tabIndex={-1} onClick={() => setArtistKey(a.name)}>
+                <button type="button" className="lib-album-text center" tabIndex={-1} title={`${a.name}（${a.albumCount} 枚・${a.trackIds.length} 曲）`} onClick={() => setArtistKey(a.name)}>
                   <span className="lib-album-title">{a.name}</span>
                   <span className="lib-album-sub">
                     {a.albumCount} 枚 ・ {a.trackIds.length} 曲
@@ -1325,7 +1330,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                   </button>
                 </div>
                 {/* 名前の部分も押せるようにする（キーボードではジャケットのボタンで足りるので、移動先からは外す） */}
-                <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => setAlbumKey(a.key)}>
+                <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => setAlbumKey(a.key)}>
                   <span className="lib-album-title">{a.title}</span>
                   <span className="lib-album-sub">
                     {a.artist} ・ {a.trackIds.length} 曲
@@ -1407,7 +1412,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                         </span>
                         <div className="title-body">
                           <div className="title-line">
-                            <span className="title-text">{t.title}</span>
+                            <span className="title-text" title={t.title}>{t.title}</span>
                             {localPaths.has(t.id) && (
                               <span className="badge ok" title="端末に保存済み（オフラインで聴けます）">
                                 <DownloadedIcon />
@@ -1429,9 +1434,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                         </div>
                       </div>
                     </td>
-                    <td className="c-artist">{t.artist}</td>
-                    {album === null && <td className="c-album">{t.album}</td>}
-                    <td className="c-genre">{t.genre}</td>
+                    <td className="c-artist" title={t.artist}>{t.artist}</td>
+                    {album === null && <td className="c-album" title={t.album}>{t.album}</td>}
+                    <td className="c-genre" title={t.genre}>{t.genre}</td>
                     <td className="c-time">{formatTime(t.durationSec)}</td>
                     <td className="c-more">
                       <button
@@ -1459,6 +1464,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       )}
 
       {/* 一覧が空のとき */}
+
+      {noServerAndNothing && serverError && (
+        <ServerUnreachable baseUrl={baseUrl} error={serverError} busy={loading} onRetry={reload} onOpenSettings={onOpenSettings} />
+      )}
 
       {/* 読み込みに失敗したときは「空」と誤解させないよう、出さない */}
       {!loading && !error && (showGrid ? gridCount === 0 : shown.length === 0) && (

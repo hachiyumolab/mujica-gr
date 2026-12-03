@@ -11,7 +11,7 @@
    カードが 1 枚だけでも、横いっぱいには伸ばさない（auto-fill で、並ぶ数のぶんの幅を保つ） */
 .home-hero {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); /* 「再生」と「アルバムを開く」が、横に並べる幅 */
   gap: var(--space-5);
 }
 .home-card {
@@ -61,7 +61,7 @@ button.home-card-art {
 .home-card-kind {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--link-hover); /* 小さい文字なので、ライトでも読める濃さの青（--accent は薄くて、コントラスト比 2.5） */
 }
 .home-card-title {
   font-size: var(--text-lg);
