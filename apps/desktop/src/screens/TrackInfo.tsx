@@ -9,10 +9,11 @@ type Props = {
   track: Track;
   where: "server" | "device" | "demo"; // サーバー（Qi Drive）の曲か、この端末の曲か、デモの曲か
   offline: boolean; // 端末に保存済みか（サーバーの曲のとき）
+  savedQuality?: string; // 端末に保存した品質（「標準（AAC 160kbps）・自動で保存」など。保存していなければ無い）
   onClose: () => void;
 };
 
-export function TrackInfo({ track, where, offline, onClose }: Props) {
+export function TrackInfo({ track, where, offline, savedQuality, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -48,15 +49,17 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
     ["ジャンル", track.genre || "—"],
     ["長さ", formatTime(track.durationSec)],
     ["形式", track.format || "—"],
+    ...(savedQuality ? [["端末の保存", savedQuality] as [string, string]] : []),
   ];
-  const state = track.missing
+  const unavailable = track.missing && !offline;
+  const state = unavailable
     ? "Qi Drive にファイルが見つかりません（「移動先を探す」で直せます）"
     : where === "device"
       ? "この端末のライブラリの曲"
       : where === "demo"
         ? "デモの曲（実際の音声はなく、無音を流します）"
         : offline
-          ? "端末に保存済み（通信がなくても聴けます）"
+          ? "この端末に保存済み"
           : "サーバーから再生";
 
   return (
@@ -90,7 +93,7 @@ export function TrackInfo({ track, where, offline, onClose }: Props) {
           </div>
           <div className="info-row">
             <dt>状態</dt>
-            <dd className={track.missing ? "info-warn" : ""}>{state}</dd>
+            <dd className={unavailable ? "info-warn" : ""}>{state}</dd>
           </div>
         </dl>
         <div className="modal-actions">

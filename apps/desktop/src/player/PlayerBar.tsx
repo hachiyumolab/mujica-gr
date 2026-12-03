@@ -1,12 +1,15 @@
 // 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
 // 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
-import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
 import { QueuePanel } from "./QueuePanel";
+import { PlayerArtworkBackground } from "./PlayerArtworkBackground";
+import { useSwipe } from "../useSwipe";
+import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -18,11 +21,30 @@ const REPEAT_LABEL = {
 type Props = {
   onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
   nowOpen: boolean; // 再生画面を開いているか
+  artworkBackground: boolean;
   onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
 };
 
-export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
+export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground }: Props) {
   const p = usePlayer();
+  // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲。ミュージックのミニプレーヤーと同じ）
+  const barRef = useRef<HTMLElement>(null);
+  const [slide, setSlide] = useState<TrackSlide | null>(null);
+  const finishSlide = useCallback((finished: TrackSlide) => {
+    setSlide((current) => current === finished ? null : current);
+  }, []);
+  const swipe = useSwipe(barRef, {
+    enabled: true,
+    player: true,
+    canSwipe: (dir) => (dir === "left" ? p.hasNext : p.hasPrev),
+    onSwipe: (dir, before) => {
+      if (p.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setSlide({ dir, previous: p.current, previousError: p.error, before });
+      }
+      if (dir === "left") p.next();
+      else p.prev();
+    },
+  });
   const { elapsed, duration, volume } = usePlayerLive();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -49,45 +71,19 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   }
 
   return (
-    <footer className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+    <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+      {artworkBackground && p.current?.art && <PlayerArtworkBackground key={p.current.art} art={p.current.art} />}
       {/* ===== 左：今の曲 ===== */}
-      <div className="pl-now">
-        {/* ジャケット：曲があるときは押すと再生画面を開く */}
-        <button
-          type="button"
-          className={nowOpen ? "pl-art on" : "pl-art"}
-          disabled={!p.current}
-          onClick={onToggleNow}
-          aria-pressed={nowOpen}
-          aria-label={nowOpen ? "再生画面を閉じる" : "再生画面を開く"}
-          title={nowOpen ? "再生画面を閉じる" : "再生画面を開く"}
-        >
-          {p.current?.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
-        </button>
-        <div className="pl-meta">
-          {p.current ? (
-            <button
-              type="button"
-              className="pl-title pl-reveal"
-              title="ライブラリでこの曲を表示"
-              onClick={() => p.current && onReveal(p.current.id)}
-            >
-              {p.current.title}
-            </button>
-          ) : (
-            <div className="pl-title">再生していません</div>
-          )}
-          {p.error ? (
-            <div className="pl-sub pl-error" role="alert" title={p.error}>
-              {p.error}
-            </div>
-          ) : (
-            <div className="pl-sub">
-              {p.current ? `${p.current.artist} — ${p.current.album}` : "曲を選ぶと再生します"}
-            </div>
-          )}
-        </div>
-      </div>
+      <PlayerTrackInfo
+        track={p.current}
+        error={p.error}
+        swipe={swipe}
+        slide={slide}
+        onSlideEnd={finishSlide}
+        nowOpen={nowOpen}
+        onReveal={onReveal}
+        onToggleNow={onToggleNow}
+      />
 
       {/* ===== 中央：操作ボタンと再生位置 ===== */}
       <div className="pl-center">

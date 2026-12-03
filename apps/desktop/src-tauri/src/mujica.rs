@@ -325,7 +325,7 @@ pub fn offline_files(dir: &std::path::Path) -> Result<serde_json::Map<String, Va
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".part") {
+        if name.ends_with(".part") || name == OFFLINE_INDEX {
             continue;
         }
         if let Some(id) = name.split('.').next().filter(|s| !s.is_empty()) {
@@ -335,12 +335,80 @@ pub fn offline_files(dir: &std::path::Path) -> Result<serde_json::Map<String, Va
     Ok(found)
 }
 
+/// ダウンロードを中止したときのエラー文（画面は、この文で「失敗」と「中止」を見分ける）
+pub const DOWNLOAD_CANCELLED: &str = "ダウンロードを中止しました";
+pub const AUDIO_ANALYSIS_MAX_BYTES: usize = 48 * 1024 * 1024;
+
+/// 波形の計測に使う音源をメモリーに読み込む。端末へのダウンロードとしては保存しない。
+pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String> {
+    let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(format!("計測用の音声を取得できません（HTTP {}）", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > AUDIO_ANALYSIS_MAX_BYTES as u64) {
+        return Err("計測用の音声が大きすぎます".into());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+        if chunk.len() > AUDIO_ANALYSIS_MAX_BYTES - data.len() {
+            return Err("計測用の音声が大きすぎます".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
 /// 曲の音声を端末に保存する（`GET .../audio` の中身を、`dir` に `<曲ID>.<拡張子>` として書く）。
 /// 途中で失敗しても中途半端なファイルは残らない（`.part` に書いてから名前を変える）。
 pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let never = std::sync::atomic::AtomicBool::new(false);
+    Ok(download_track_with(base, id, dir, QUALITY_ORIGINAL, &never, |_, _| {}).await?.path)
+}
+
+/// 元の音質（サーバーに品質を頼まない）
+pub const QUALITY_ORIGINAL: &str = "original";
+
+/// ダウンロードの品質の名前を確かめる（F25：original・standard・saver）
+pub fn checked_quality(quality: &str) -> Result<&str, String> {
+    match quality {
+        "original" | "standard" | "saver" => Ok(quality),
+        other => Err(format!("品質の指定が正しくありません: {other}")),
+    }
+}
+
+/// 保存できた曲（ファイルの場所と、実際に保存した品質）
+#[derive(Debug)]
+pub struct Downloaded {
+    pub path: std::path::PathBuf,
+    /// サーバーが返した品質（変換しない曲や、変換できなかったときは original）
+    pub quality: String,
+}
+
+/// 曲の音声を、少しずつ読みながら端末に保存する。
+///   - `progress(届いたバイト数, 全体のバイト数)` を、読むたびに呼ぶ（全体が分からないときは None）
+///   - `cancel` が立ったら、次のかたまりを読む前にやめ、書きかけの `.part` を消して `DOWNLOAD_CANCELLED` を返す
+/// 前の保存（同じ曲の別の形式など）は、全部読み終わってから消すので、途中でやめても前の保存は残る。
+pub async fn download_track_with(
+    base: &str,
+    id: &str,
+    dir: &std::path::Path,
+    quality: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut progress: impl FnMut(u64, Option<u64>),
+) -> Result<Downloaded, String> {
+    use std::io::Write;
+    use std::sync::atomic::Ordering;
+
     let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
-    let url = build_url(base, &route, &[])?;
-    let response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    // 元の音質のときは何も付けない（品質に対応していない古いサーバーでも、そのまま動く）
+    let query: Vec<(&str, &str)> = match checked_quality(quality)? {
+        QUALITY_ORIGINAL => vec![],
+        other => vec![("quality", other)],
+    };
+    let url = build_url(base, &route, &query)?;
+    let mut response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
     let status = response.status();
     if !status.is_success() {
         let body: Value = response.json().await.unwrap_or(Value::Null);
@@ -352,18 +420,185 @@ pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Resu
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let ext = extension_for(content_type.as_deref());
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| format!("音声の読み込みに失敗しました: {e}"))?;
+    let total = response.content_length();
+    // 実際に返ってきた品質（古いサーバーは何も付けないので、元の音質とみなす）
+    let actual = response
+        .headers()
+        .get("x-mujica-quality")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| checked_quality(v).ok())
+        .unwrap_or(QUALITY_ORIGINAL)
+        .to_owned();
 
     std::fs::create_dir_all(dir).map_err(|e| format!("保存先を作れません: {e}"))?;
-    remove_offline_files(dir, id)?;
     let part = dir.join(format!("{id}.{ext}.part"));
     let path = dir.join(format!("{id}.{ext}"));
-    std::fs::write(&part, &bytes).map_err(|e| format!("保存できません: {e}"))?;
+    let mut file = std::fs::File::create(&part).map_err(|e| format!("保存できません: {e}"))?;
+    // 途中でやめる・失敗するときは、書きかけを消してからエラーを返す
+    let abandon = |file: std::fs::File, message: String| {
+        drop(file);
+        let _ = std::fs::remove_file(&part);
+        Err(message)
+    };
+
+    let mut received: u64 = 0;
+    progress(received, total);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return abandon(file, DOWNLOAD_CANCELLED.to_owned());
+        }
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break, // 全部読み終わった
+            Err(e) => return abandon(file, format!("音声の読み込みに失敗しました: {e}")),
+        };
+        if let Err(e) = file.write_all(&chunk) {
+            return abandon(file, format!("保存できません: {e}"));
+        }
+        received += chunk.len() as u64;
+        progress(received, total);
+    }
+    if let Err(e) = file.flush() {
+        return abandon(file, format!("保存できません: {e}"));
+    }
+    drop(file);
+
+    // 全部そろってから、前の保存（書きかけの自分以外）を消し、名前を変えて完成させる
+    remove_offline_files_except(dir, id, &part)?;
     std::fs::rename(&part, &path).map_err(|e| format!("保存を完了できません: {e}"))?;
-    Ok(path)
+    Ok(Downloaded { path, quality: actual })
+}
+
+// ===== 保存の記録（F25・F26）=====
+// 曲ごとに「自分で保存したか、自動か（スマートダウンロード）」「品質」「保存した時刻」を、保存先の offline-index.json に残す。
+// 記録の無い曲（記録を始める前に保存した曲）は、自分で保存した元の音質の曲とみなす。
+
+/// 保存の記録のファイル名（保存先の中に置く。曲の一覧には出さない）
+pub const OFFLINE_INDEX: &str = "offline-index.json";
+
+/// 曲ごとの記録
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct OfflineMeta {
+    /// manual（自分で保存）・smart（スマートダウンロードが保存）
+    pub origin: String,
+    pub quality: String,
+    /// 保存した時刻（UNIX 秒）
+    pub saved_at: u64,
+}
+
+/// 画面に渡す、保存した曲の一覧の 1 件
+#[derive(Clone, Debug, serde::Serialize, PartialEq)]
+pub struct OfflineEntry {
+    pub id: String,
+    pub path: String,
+    pub origin: String,
+    pub quality: String,
+    pub saved_at: u64,
+    pub bytes: u64,
+}
+
+/// 記録の読み書きを、同時に 1 つだけにする（自分で押した保存と自動の保存が、同時に終わることがあるため）
+static INDEX_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 「自分で保存」か「自動」かを確かめる
+pub fn checked_origin(origin: &str) -> Result<&str, String> {
+    match origin {
+        "manual" | "smart" => Ok(origin),
+        other => Err(format!("保存のしかたの指定が正しくありません: {other}")),
+    }
+}
+
+fn read_index(dir: &std::path::Path) -> std::collections::BTreeMap<String, OfflineMeta> {
+    std::fs::read_to_string(dir.join(OFFLINE_INDEX))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_index(dir: &std::path::Path, index: &std::collections::BTreeMap<String, OfflineMeta>) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("保存先を作れません: {e}"))?;
+    let text = serde_json::to_string(index).map_err(|e| format!("保存の記録を作れません: {e}"))?;
+    // 書きかけで止まっても記録が壊れないよう、別の名前に書いてから置き換える
+    let part = dir.join(format!("{OFFLINE_INDEX}.part"));
+    std::fs::write(&part, text).map_err(|e| format!("保存の記録を書けません: {e}"))?;
+    std::fs::rename(&part, dir.join(OFFLINE_INDEX)).map_err(|e| format!("保存の記録を書けません: {e}"))
+}
+
+/// 保存した曲の記録を残す（同じ曲の前の記録は置き換える）
+pub fn record_offline(dir: &std::path::Path, id: &str, meta: OfflineMeta) -> Result<(), String> {
+    let _guard = INDEX_LOCK.lock().map_err(|_| "保存の記録を開けません".to_owned())?;
+    let mut index = read_index(dir);
+    index.insert(id.to_owned(), meta);
+    write_index(dir, &index)
+}
+
+/// 曲の記録を消す（保存を消したとき）
+pub fn forget_offline(dir: &std::path::Path, id: &str) -> Result<(), String> {
+    let _guard = INDEX_LOCK.lock().map_err(|_| "保存の記録を開けません".to_owned())?;
+    let mut index = read_index(dir);
+    if index.remove(id).is_some() {
+        write_index(dir, &index)?;
+    }
+    Ok(())
+}
+
+/// 「自分で保存」と「自動」を切り替える（自動で保存した曲を、自分のものにするとき）
+pub fn set_offline_origin(dir: &std::path::Path, id: &str, origin: &str) -> Result<(), String> {
+    let origin = checked_origin(origin)?;
+    let _guard = INDEX_LOCK.lock().map_err(|_| "保存の記録を開けません".to_owned())?;
+    let mut index = read_index(dir);
+    let meta = index.entry(id.to_owned()).or_insert_with(|| OfflineMeta {
+        origin: "manual".to_owned(),
+        quality: QUALITY_ORIGINAL.to_owned(),
+        saved_at: 0,
+    });
+    meta.origin = origin.to_owned();
+    write_index(dir, &index)
+}
+
+/// 保存した曲の一覧（ファイルと記録を合わせる。記録の無い曲は、自分で保存した元の音質の曲として扱う）
+pub fn offline_entries(dir: &std::path::Path) -> Result<Vec<OfflineEntry>, String> {
+    let files = offline_files(dir)?;
+    let index = {
+        let _guard = INDEX_LOCK.lock().map_err(|_| "保存の記録を開けません".to_owned())?;
+        read_index(dir)
+    };
+    let mut entries: Vec<OfflineEntry> = files
+        .into_iter()
+        .map(|(id, path)| {
+            let path = path.as_str().unwrap_or_default().to_owned();
+            let meta = std::fs::metadata(&path).ok();
+            let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let modified = meta
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let known = index.get(&id).cloned().unwrap_or(OfflineMeta {
+                origin: "manual".to_owned(),
+                quality: QUALITY_ORIGINAL.to_owned(),
+                saved_at: modified,
+            });
+            OfflineEntry { id, path, origin: known.origin, quality: known.quality, saved_at: known.saved_at, bytes }
+        })
+        .collect();
+    entries.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(entries)
+}
+
+/// `remove_offline_files` と同じだが、`keep` のファイルだけは残す（保存中の `.part` を消さないため）
+fn remove_offline_files_except(dir: &std::path::Path, id: &str, keep: &std::path::Path) -> Result<(), String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.split('.').next() == Some(id) && entry.path() != keep {
+            std::fs::remove_file(entry.path()).map_err(|e| format!("保存を消せません: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// 端末の音声を Mujica に送り、Qi Drive の `folder` に保存して登録する（`PUT /api/v1/library/upload`）。
@@ -531,5 +766,95 @@ mod tests {
     fn error_message_falls_back_to_status_when_body_is_unknown() {
         let message = error_message(StatusCode::BAD_GATEWAY, &Value::Null);
         assert!(message.contains("502"), "{message}");
+    }
+
+    // ===== ダウンロード（少しずつ読む・進み具合・中止）=====
+
+    // 1 回だけ応答する、テスト用の小さな HTTP サーバー。音声の代わりに body を、16KB ずつ少し間をあけて送る
+    fn serve_once(body: Vec<u8>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            for chunk in body.chunks(16 * 1024) {
+                if stream.write_all(chunk).is_err() {
+                    return; // 受け手が途中でやめた（中止のテスト）
+                }
+                let _ = stream.flush();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        format!("http://{address}")
+    }
+
+    #[test]
+    fn download_writes_the_whole_file_reports_progress_and_replaces_the_old_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("t1.flac"), b"old").unwrap(); // 前の保存（別の形式）
+        let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let base = serve_once(body.clone());
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut reports: Vec<(u64, Option<u64>)> = Vec::new();
+        let path = tauri::async_runtime::block_on(download_track_with(&base, "t1", dir.path(), QUALITY_ORIGINAL, &cancel, |r, t| reports.push((r, t)))).unwrap().path;
+        assert_eq!(std::fs::read(&path).unwrap(), body);
+        assert_eq!(path.file_name().unwrap(), "t1.mp3");
+        assert!(!dir.path().join("t1.flac").exists(), "前の保存は消える");
+        assert!(!dir.path().join("t1.mp3.part").exists(), "書きかけは残らない");
+        assert_eq!(reports.last().copied(), Some((200_000, Some(200_000))));
+        assert!(reports.len() > 2, "少しずつ進み具合が届く: {}", reports.len());
+    }
+
+    #[test]
+    fn cancelled_download_removes_the_partial_file_and_keeps_the_old_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("t2.flac"), b"old").unwrap();
+        let base = serve_once(vec![7u8; 400_000]);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // 最初のかたまりが届いたところで「中止」を押す
+        let result = tauri::async_runtime::block_on(download_track_with(&base, "t2", dir.path(), QUALITY_ORIGINAL, &cancel, |received, _| {
+            if received > 0 {
+                cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }));
+        assert_eq!(result.unwrap_err(), DOWNLOAD_CANCELLED);
+        assert!(!dir.path().join("t2.mp3").exists(), "途中の曲は保存されない");
+        assert!(!dir.path().join("t2.mp3.part").exists(), "書きかけは消える");
+        assert_eq!(std::fs::read(dir.path().join("t2.flac")).unwrap(), b"old", "前の保存は残る");
+    }
+
+    #[test]
+    fn offline_index_records_origin_and_quality_and_old_files_count_as_manual() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("old.mp3"), b"12345").unwrap(); // 記録を始める前に保存した曲
+        std::fs::write(dir.path().join("new.m4a"), b"123").unwrap();
+        record_offline(dir.path(), "new", OfflineMeta { origin: "smart".into(), quality: "standard".into(), saved_at: 1_700_000_000 }).unwrap();
+        let entries = offline_entries(dir.path()).unwrap();
+        assert_eq!(entries.len(), 2, "記録のファイルは曲として数えない: {entries:?}");
+        let new = entries.iter().find(|e| e.id == "new").unwrap();
+        assert_eq!((new.origin.as_str(), new.quality.as_str(), new.saved_at, new.bytes), ("smart", "standard", 1_700_000_000, 3));
+        let old = entries.iter().find(|e| e.id == "old").unwrap();
+        assert_eq!((old.origin.as_str(), old.quality.as_str(), old.bytes), ("manual", "original", 5));
+        // 自動で保存した曲を、自分のものにする
+        set_offline_origin(dir.path(), "new", "manual").unwrap();
+        assert_eq!(offline_entries(dir.path()).unwrap().iter().find(|e| e.id == "new").unwrap().origin, "manual");
+        assert!(set_offline_origin(dir.path(), "new", "other").is_err());
+        // 保存を消したら、記録も消す
+        forget_offline(dir.path(), "new").unwrap();
+        assert!(!read_index(dir.path()).contains_key("new"));
+    }
+
+    #[test]
+    fn quality_names_are_checked() {
+        assert!(checked_quality("standard").is_ok());
+        assert!(checked_quality("saver").is_ok());
+        assert!(checked_quality("lossless").is_err());
     }
 }

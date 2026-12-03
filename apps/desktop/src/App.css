@@ -7,17 +7,20 @@
    数値をベタ書きせず、ここのトークンから calc() で導出する。 */
 :root {
   --side-w: 224px; /* 展開時のサイドバー幅 */
-  --rail-w: 72px; /* レール（折りたたみ）時のサイドバー幅 */
-  --side-pad-x: 14px; /* サイドバーの左右パディング */
+  /* レール（折りたたみ）時のサイドバー幅。アイコンだけのレールなので、アイコン（24px）＋左右 18px ほどの 60px にする。
+     （72px は、アイコンの下に文字を出すレールの幅。文字の無いレールでは間延びして見える） */
+  --rail-w: 60px;
+  --side-pad-x: 8px; /* サイドバーの左右パディング（押す的の幅 43px は変えず、パネルの余白だけを詰める） */
   --side-border-w: 1px; /* サイドバー右端の境界線（box-sizing: border-box なので幅を食う） */
   /* レール時に中身が使える幅（＝アイコンが中央寄せされる基準幅）
-     72 − 1(右ボーダー) − 14×2(左右パディング) = 43px */
+     60 − 1(右ボーダー) − 8×2(左右パディング) = 43px */
   --rail-content-w: calc(var(--rail-w) - var(--side-border-w) - var(--side-pad-x) * 2);
   /* サイドバー先頭に並ぶアイコン類のサイズ */
   --icon-nav: 24px; /* ナビ項目のアイコン */
   --icon-mark: 30px; /* ブランドロゴのマーク */
   --icon-conn: 10px; /* 接続先の状態を示す丸 */
   --player-h: 76px; /* 下端のプレーヤーの高さ */
+  --statusbar-h: 30px; /* 一覧の下端のステータスバー（件数・表示のしかた・タイルの大きさ）の高さ */
 }
 
 /* ===== レイアウト（アプリシェル） =====
@@ -26,6 +29,11 @@
 .app {
   display: grid;
   grid-template-columns: var(--side-w) 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* サイドバーは下端まで伸ばし、プレーヤーは内容の下に置く */
+  grid-template-areas:
+    "sidebar main"
+    "sidebar player";
   height: 100vh;
   overflow: hidden;
   transition: grid-template-columns 0.18s ease;
@@ -65,6 +73,9 @@
 }
 .app.mobile {
   grid-template-columns: 1fr;
+  grid-template-areas:
+    "main"
+    "player";
 }
 .app.mobile .side {
   position: fixed;
@@ -89,7 +100,8 @@
 }
 .app.mobile .content {
   --content-pad-top: 18px;
-  padding: var(--content-pad-top) 16px 40px;
+  --content-pad-x: 16px;
+  --content-pad-bottom: 40px;
 }
 
 /* アイコンレール（折りたたみ）時のツールチップ：ホバーで右にラベル表示 */
@@ -129,19 +141,17 @@
 .app.medium.drawer-open .side {
   position: fixed;
   top: 0;
+  /* 展開したドロワーの下端を、プレーヤーの手前にそろえる */
+  bottom: calc(var(--player-h) + var(--space-2) * 2);
   left: 0;
-  height: 100vh;
+  height: auto;
   width: var(--side-w);
   z-index: 60;
   box-shadow: var(--shadow-md);
 }
-/* side が浮いてもコンテンツを2列目に固定（潰れ防止） */
-.app.medium.drawer-open .main {
-  grid-column: 2;
-}
-
 /* ===== サイドバー ===== */
 .side {
+  grid-area: sidebar;
   background: var(--surface);
   border-right: var(--side-border-w) solid var(--border);
   position: sticky;
@@ -304,6 +314,21 @@
 .app.collapsed .lbl {
   display: none;
 }
+/* サイドバーを開いたとき、項目の文字を左からふわっと出す（アイコンは動かさず、変わる部分だけを動かす） */
+.nav .lbl {
+  animation: nav-label-in 0.22s ease-out both;
+}
+@keyframes nav-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav .lbl {
+    animation: none;
+  }
+}
 
 .conn-dot {
   width: var(--icon-conn);
@@ -331,11 +356,12 @@
 /* ===== メイン ===== */
 /* 上部のバー／スクロールする本文／下端のプレーヤー の縦 3 段 */
 .main {
+  grid-area: main;
   position: relative; /* 再生画面（NowPlaying）を、この中にかぶせる */
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100vh;
+  min-height: 0; /* 高さは、グリッドの上の行（プレーヤーの残り）いっぱい */
 }
 .topbar {
   display: flex;
@@ -346,10 +372,12 @@
   background: var(--bg);
   flex: none;
 }
-.topbar h1 {
-  font-size: 25px;
+/* ページ名の大きな見出し。ライブラリでは見出しを包むヘッダー側で固定する。 */
+.page-title {
   margin: 0;
+  font-size: var(--text-2xl);
   font-weight: 700;
+  line-height: 1.2;
 }
 .topbar .grow {
   flex: 1;
@@ -377,10 +405,12 @@
 
 .content {
   --content-pad-top: 24px; /* 上余白（表の見出しを本文の一番上に止める計算でも使う） */
+  --content-pad-x: 28px; /* 左右の余白（下端のステータスバーを、パネルの幅いっぱいに広げる計算でも使う） */
+  --content-pad-bottom: 32px; /* 下余白（同上） */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--content-pad-top) 28px 32px;
+  padding: var(--content-pad-top) var(--content-pad-x) var(--content-pad-bottom);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -552,6 +582,9 @@
 
 /* 文字だけのボタン（リンクと同じ見た目） */
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px; /* 押せる領域を、最低 24px 確保する（文字だけのリンクでも、押し外さないように） */
   padding: 0;
   border: 0;
   background: none;
@@ -594,7 +627,7 @@
   z-index: 90;
   min-width: 220px;
   max-width: 320px;
-  max-height: min(420px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px); /* 画面に収まる限り、全項目を見せる（プレイリストが増えても、無駄にスクロールさせない） */
   overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--border);
@@ -628,6 +661,17 @@
 .menu-item:focus-visible {
   background: var(--accent-soft);
   outline: none;
+}
+/* 選べる項目（並び順など）の ✓。付かない行も同じ幅をとって、文字の頭をそろえる */
+.menu-check {
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+  color: var(--accent);
+}
+.menu-check.off {
+  visibility: hidden;
 }
 .menu-item:disabled {
   color: var(--text-faint);
@@ -830,17 +874,19 @@
   height: 16px;
 }
 .app.collapsed .side-head {
-  /* レールでは見出しの文字を出さず、区切りの線だけにする */
-  height: 1px;
-  margin: var(--space-2) 10px;
+  /* レールでは見出しの文字を出さず、区切りの線だけにする。
+     ただし高さ（28px）と上の余白は開いたときと同じに保ち、線はその真ん中に引く（開け閉めで下の項目がずれないように） */
+  margin-inline: 10px;
   padding: 0;
   overflow: hidden;
-  background: var(--border);
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
   color: transparent;
 }
-/* ライブラリの項目は、前より少し低くして並びを詰める */
+/* ライブラリの項目。高さは、開いたときも閉じたとき（レール）も同じ 40px にする。
+   高さが変わると、開け閉めのたびにアイコンが上下にずれて、位置の記憶が崩れるため。
+   レールでは 44×40 のほぼ正方形になり、アイコンだけでも詰まって見えない */
 .navscroll .nav {
-  height: 36px;
+  height: 40px;
   font-size: var(--text-base);
 }
 /* プレイリストの項目：小さめ。名前が長ければ「…」で切る */
@@ -994,13 +1040,11 @@
   font-size: var(--text-sm);
 }
 
-/* 設定（サイドバーの一番下）。つながらないときは歯車に赤い点 */
+/* 下端の設定も、ライブラリと同じ高さ・角丸・文字サイズでそろえる */
 .nav-settings {
-  flex: none;
   margin-top: var(--space-2);
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   height: 40px;
+  font-size: var(--text-base);
 }
 .nav-ic-wrap {
   position: relative;
@@ -1009,10 +1053,10 @@
 }
 .nav-alert {
   position: absolute;
-  top: -2px;
-  right: -3px;
-  width: 9px;
-  height: 9px;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-pill);
   background: var(--danger);
   box-shadow: 0 0 0 2px var(--surface);
@@ -1052,7 +1096,15 @@
   color: var(--text-muted);
   font: inherit;
   font-size: var(--text-base);
+  white-space: nowrap;
   cursor: pointer;
+}
+.app.mobile .set-tabs {
+  flex-wrap: wrap;
+}
+.app.mobile .set-tab {
+  padding-inline: 6px;
+  font-size: var(--text-xs);
 }
 .set-tab:hover {
   color: var(--text);
@@ -1197,4 +1249,110 @@
 }
 .app.collapsed .pl-row {
   display: none;
+}
+
+/* ===== パネル状のレイアウト（広い・中間の幅。モバイルは今までどおり全面） =====
+   画面の背景（--canvas）を、パネルより一段暗くして、サイドバーと内容を、角丸の「パネル」として浮かせる。
+   面ごとの区切りが、線ではなく、面そのものと、すき間で表せる（Spotify・Arc・macOS の新しい見た目と同じ形） */
+.app:not(.mobile) {
+  --side-border-w: 0px; /* 線で区切らないので、境界線の幅は 0 */
+  box-sizing: border-box;
+  padding: var(--space-2);
+  gap: var(--space-2);
+  background: var(--canvas);
+}
+.app:not(.mobile) .side {
+  position: relative;
+  height: 100%;
+  border-right: 0;
+  border-radius: var(--radius-lg);
+}
+.app:not(.mobile) .main {
+  height: 100%;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  overflow: hidden; /* 角丸の外へ、中身がはみ出さないように */
+}
+/* パネルの中では、上のバーの下線は要らない（面で区切れているので、線を引かない） */
+.app:not(.mobile) .topbar {
+  border-bottom: 0;
+}
+
+/* プレーヤーは本文の下にそろえ、土台（--canvas）の上に置く */
+.app > .player {
+  grid-area: player;
+}
+.app:not(.mobile) > .player {
+  background: transparent;
+  border-top: 0;
+  padding: 0 var(--space-4);
+}
+
+/* ===== macOS：タイトルバーを透明にして、信号機のボタンを、土台（--canvas）の上に置く =====
+   上に 28px の帯をあけ、そこをつかんでウィンドウを動かせる（data-tauri-drag-region）。パネルは、その下から始まる */
+.app[data-titlebar="overlay"]:not(.mobile) {
+  padding-top: calc(var(--space-2) + 28px);
+}
+.titlebar-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 5;
+}
+
+/* 確認の小さな窓（ConfirmDialog）。問いかけと説明だけなので、ふつうの窓より狭くする */
+.modal.confirm-dialog {
+  width: min(400px, 100%);
+}
+.confirm-dialog .modal-title {
+  margin-bottom: var(--space-2);
+}
+.confirm-message {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* ===== 2 本指の横スワイプの矢印（SwipeHint）=====
+   指を動かすほど、画面の端から内側へ出てくる（--swipe は 0〜1）。実行される量に届くと、アクセントの色になる */
+.swipe-hint {
+  position: absolute;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-md);
+  opacity: calc(0.3 + var(--swipe) * 0.7);
+  pointer-events: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.swipe-hint.from-left {
+  left: 0;
+  transform: translate(calc(-100% + var(--swipe) * 56px), -50%);
+}
+.swipe-hint.from-right {
+  right: 0;
+  transform: translate(calc(100% - var(--swipe) * 56px), -50%);
+}
+.swipe-hint.ready {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--text-on-accent-button);
+}
+.swipe-hint svg {
+  width: 20px;
+  height: 20px;
+}
+.swipe-hint svg.flip {
+  transform: scaleX(-1);
 }

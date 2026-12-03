@@ -15,6 +15,7 @@ use tokio::io::AsyncWriteExt;
 use crate::database;
 use crate::error::ApiError;
 use crate::metadata;
+use crate::transcode::{self, Quality, TranscodeError};
 use crate::models::{
     BatchImportError, BatchImportItem, BatchImportRequest, BatchImportResponse, Health,
     ImportTrackRequest, SyncManifest, Track, TrackList,
@@ -590,12 +591,38 @@ async fn tracks_by_hash(
     Ok(Json(HashMatches { items }))
 }
 
+// 音声の頼み方。quality は端末へのダウンロードのときだけ付く（F25。無ければ元の音質）
+#[derive(Deserialize)]
+struct AudioQuery {
+    quality: Option<String>,
+}
+
+/// 応答に付ける、実際に返した品質の名前（端末は、これを保存の記録に残す）
+const QUALITY_HEADER: &str = "x-mujica-quality";
+
 async fn stream_track(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
+    Query(query): Query<AudioQuery>,
     request_headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    let quality = Quality::parse(query.quality.as_deref())
+        .map_err(|message| ApiError::bad_request("invalid_quality", message))?;
     let track = load_track(&state, id).await?;
+
+    // 品質を下げて、と頼まれたら変換したファイルを返す。変換しない曲（小さくならない曲）や、
+    // 変換できないとき（ffmpeg が無い・元のファイルを取れない）は、下の元のファイルを返す流れに進む
+    if let Some(kbps) = transcode::plan(quality, track.bitrate_kbps) {
+        match transcoded_audio(&state, &track, kbps).await {
+            Ok(path) => return transcoded_response(&path, quality).await,
+            Err(TranscodeError::Unavailable) => {
+                eprintln!("ffmpeg が無いので、元の音質で返します（曲 {}）", track.id);
+            }
+            Err(TranscodeError::Failed(message)) => {
+                eprintln!("変換できないので、元の音質で返します（曲 {}）: {message}", track.id);
+            }
+        }
+    }
 
     let content_url = format!(
         "{}/api/v1/content",
@@ -675,6 +702,7 @@ async fn stream_track(
     ] {
         copy_header(response.headers_mut(), &source_headers, name);
     }
+    response = response.header(QUALITY_HEADER, Quality::Original.as_str());
     if status == StatusCode::OK
         && source_headers.contains_key(header::CONTENT_LENGTH)
         && !source_headers.contains_key(header::CONTENT_ENCODING)
@@ -688,6 +716,54 @@ async fn stream_track(
     }
     response
         .body(body)
+        .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
+}
+
+// 変換したファイル（カタログの隣の transcode/ に置く）を用意する。元のファイルは Qi Drive から一時ファイルに取ってくる
+async fn transcoded_audio(state: &AppState, track: &Track, kbps: u32) -> Result<PathBuf, TranscodeError> {
+    let cache_dir = state
+        .database_path
+        .parent()
+        .map(|dir| dir.join("transcode"))
+        .unwrap_or_else(|| PathBuf::from("transcode"));
+    let name = transcode::cache_name(track.content_hash.as_deref(), &track.id, kbps);
+    let content_url = format!("{}/api/v1/content", state.qi_drive_url.trim_end_matches('/'));
+    let http = state.http.clone();
+    let source_path = track.source_path.clone();
+    transcode::transcoded(&cache_dir, &name, kbps, |to| async move {
+        let mut upstream = http
+            .get(content_url)
+            .header(header::ACCEPT_ENCODING, "identity")
+            .query(&[("path", source_path.as_str())])
+            .send()
+            .await
+            .map_err(|e| format!("Qi Drive に接続できません: {e}"))?;
+        if !upstream.status().is_success() {
+            return Err(format!("Qi Drive から音声を取得できません（HTTP {}）", upstream.status()));
+        }
+        let mut file = tokio::fs::File::create(&to)
+            .await
+            .map_err(|e| format!("一時ファイルに書けません: {e}"))?;
+        while let Some(chunk) = upstream.chunk().await.map_err(|e| format!("音声の受信に失敗しました: {e}"))? {
+            file.write_all(&chunk).await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
+        }
+        file.flush().await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
+        Ok(())
+    })
+    .await
+}
+
+// 変換したファイルを返す（大きさを先に伝え、端末のダウンロードの進み具合を出せるようにする）
+async fn transcoded_response(path: &Path, quality: Quality) -> Result<Response, ApiError> {
+    let data = tokio::fs::read(path)
+        .await
+        .map_err(|e| ApiError::internal(format!("変換したファイルを読めません: {e}")))?;
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "audio/mp4")
+        .header(header::CONTENT_LENGTH, data.len())
+        .header(QUALITY_HEADER, quality.as_str())
+        .body(Body::from(data))
         .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
 }
 
@@ -1036,13 +1112,94 @@ mod tests {
         // Range を付けると、上流が全量を返しても Mujica が 2〜5 バイト目だけを 206 で返す
         let mut headers = HeaderMap::new();
         headers.insert(header::RANGE, "bytes=2-5".parse().unwrap());
-        let response = stream_track(State(state), AxumPath("one".into()), headers)
+        let response = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), headers)
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         assert_eq!(&body[..], b"2345");
         upstream_task.abort();
+    }
+
+    // 品質を頼まれたら AAC に変換して返す。小さくならない曲・変換できない曲は、元のファイルを返す（F25）
+    #[tokio::test]
+    async fn stream_returns_converted_audio_only_when_it_helps() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let ffmpeg = std::process::Command::new("ffmpeg").arg("-version").output();
+        if ffmpeg.map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("ffmpeg が無いので、このテストは飛ばします");
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        // 5 秒の 320kbps の MP3 を作り、Qi Drive の代わりに返す
+        let mp3 = temp.path().join("song.mp3");
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-c:a", "libmp3lame", "-b:a", "320k"])
+            .arg(&mp3)
+            .status()
+            .unwrap();
+        if !made.success() {
+            eprintln!("MP3 を作れない ffmpeg なので、このテストは飛ばします");
+            return;
+        }
+        let bytes = std::fs::read(&mp3).unwrap();
+        let original_len = bytes.len();
+        let upstream = Router::new().route(
+            "/api/v1/content",
+            get(move |Query(query): Query<std::collections::HashMap<String, String>>| {
+                let bytes = bytes.clone();
+                async move {
+                    if query.get("path").map(String::as_str) == Some("broken.mp3") {
+                        return (StatusCode::OK, "not audio").into_response();
+                    }
+                    (StatusCode::OK, bytes).into_response()
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('hi', 'song.mp3', 5000, 'Mpeg', 1, 320);
+             INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('lo', 'song-128.mp3', 5000, 'Mpeg', 1, 128);
+             INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('bad', 'broken.mp3', 5000, 'Mpeg', 1, 320);",
+        )
+        .unwrap();
+        let url = format!("http://{address}");
+        let get_audio = |id: &str, quality: &str| {
+            let state = stream_state(url.clone(), &db);
+            let id = id.to_owned();
+            let quality = Some(quality.to_owned());
+            async move { stream_track(State(state), AxumPath(id), Query(AudioQuery { quality }), HeaderMap::new()).await.unwrap() }
+        };
+
+        // 320kbps の曲を「標準」で頼むと、AAC（audio/mp4）に変換して、小さくして返す
+        let converted = get_audio("hi", "standard").await;
+        assert_eq!(converted.headers()[header::CONTENT_TYPE], "audio/mp4");
+        assert_eq!(converted.headers()[QUALITY_HEADER], "standard");
+        let body = axum::body::to_bytes(converted.into_body(), usize::MAX).await.unwrap();
+        assert!(body.len() < original_len, "標準は元より小さい: {} / {original_len}", body.len());
+        assert!(temp.path().join("transcode").read_dir().unwrap().count() >= 1, "変換したファイルを置いて使い回す");
+
+        // 128kbps の曲は、変換しても小さくならないので、元のファイルのまま
+        let low = get_audio("lo", "standard").await;
+        assert_eq!(low.headers()[QUALITY_HEADER], "original");
+        assert_eq!(axum::body::to_bytes(low.into_body(), usize::MAX).await.unwrap().len(), original_len);
+
+        // 変換できない（音声ではない）ときも、保存はできるよう元のファイルを返す
+        let broken = get_audio("bad", "saver").await;
+        assert_eq!(broken.headers()[QUALITY_HEADER], "original");
+        assert_eq!(&axum::body::to_bytes(broken.into_body(), usize::MAX).await.unwrap()[..], b"not audio");
+
+        // 知らない品質はエラー
+        let state = stream_state(url.clone(), &db);
+        let error = stream_track(State(state), AxumPath("hi".into()), Query(AudioQuery { quality: Some("best".into()) }), HeaderMap::new()).await;
+        assert!(error.is_err());
+        task.abort();
     }
 
     #[tokio::test]
@@ -1060,7 +1217,7 @@ mod tests {
         .unwrap();
         let state = stream_state(url, &db);
 
-        let result = stream_track(State(state), AxumPath("gone".into()), HeaderMap::new()).await;
+        let result = stream_track(State(state), AxumPath("gone".into()), Query(AudioQuery { quality: None }), HeaderMap::new()).await;
         let error = result.err().expect("404 は音声を返さない");
         use axum::response::IntoResponse;
         assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
@@ -1101,7 +1258,7 @@ mod tests {
         .unwrap();
         let state = stream_state(url, &db);
 
-        let error = stream_track(State(state), AxumPath("one".into()), HeaderMap::new())
+        let error = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), HeaderMap::new())
             .await
             .err()
             .expect("上流が 500 なら音声は返さない");
@@ -1127,7 +1284,7 @@ mod tests {
         // 誰も待っていないポート（接続が拒否される）
         let state = stream_state("http://127.0.0.1:9".to_owned(), &db);
 
-        let error = stream_track(State(state), AxumPath("one".into()), HeaderMap::new())
+        let error = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), HeaderMap::new())
             .await
             .err()
             .expect("接続できなければ音声は返さない");

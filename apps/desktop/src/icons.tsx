@@ -92,6 +92,12 @@ export const PlusIcon = (p: IconProps) => (
   </Line>
 );
 
+export const HistoryIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 12a9 9 0 1 0 2.2-5.9L3 9m0-5v5h5m4-2v5l3 2" />
+  </Line>
+);
+
 export const BackIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M15 6l-6 6 6 6" />
@@ -118,6 +124,26 @@ export const DownloadedIcon = (p: IconProps) => (
   <Line {...p}>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7.5v8M8.5 12.5l3.5 3.5 3.5-3.5" />
+  </Line>
+);
+
+export const SavedOnDeviceIcon = (p: IconProps) => (
+  <Line {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 2.5 2.5L16 9" />
+  </Line>
+);
+
+export const TrashIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4.5 7h15M9 7V4.5h6V7m3 0-.8 12.5H6.8L6 7m4 3.5V16m4-5.5V16" />
+  </Line>
+);
+
+export const StorageIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+    <path d="M3.5 13h17m-13 2.75h.25" />
   </Line>
 );
 
@@ -172,6 +198,37 @@ export const ChevronRightIcon = (p: IconProps) => (
   </Line>
 );
 
+// 並び順（上下の矢印）
+export const SortIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />
+  </Line>
+);
+
+// 表で表示（横線の並び）
+export const ListIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+  </Line>
+);
+
+// タイルで表示（四角の並び）
+export const GridIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+  </Line>
+);
+
+// 閉じる（×）
+export const CloseIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Line>
+);
+
 export const CheckIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -181,6 +238,13 @@ export const CheckIcon = (p: IconProps) => (
 export const ShuffleIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M16 4h4v4M20 4l-6.5 6.5M4 20l6-6M16 20h4v-4M20 20L4 4" />
+  </Line>
+);
+
+// オートミックス（前の曲の音が下がり、次の曲の音が上がって入れ替わる 2 本の線）
+export const AutoMixIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 7c6 0 8 10 18 10M3 17c6 0 8-10 18-10" />
   </Line>
 );
 
@@ -250,10 +314,29 @@ export const PlaylistIcon = (p: IconProps) => (
   </Line>
 );
 
-// 設定（歯車）
+export const CurrentFavoritesIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M4 5v14m5-11v8m5-6v4m5-7v10" />
+  </Line>
+);
+
+export const LongtimeFavoritesIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M20.5 9c0 4.4-8.5 9.5-8.5 9.5S3.5 13.4 3.5 9a4.2 4.2 0 0 1 8.5-.7 4.2 4.2 0 0 1 8.5.7Z" />
+  </Line>
+);
+
+export const CalendarIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
+  </Line>
+);
+
+// 設定（6 つの歯をそろえ、小さく表示しても中心の穴が見えるようにする）
 export const GearIcon = (p: IconProps) => (
   <Line {...p}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    <path d="M9.6 5.75 10.44 3.14H13.56L14.4 5.75 16.22 6.79 18.89 6.21 20.46 8.92 18.62 10.95V13.05L20.46 15.08 18.89 17.79 16.22 17.21 14.4 18.25 13.56 20.86H10.44L9.6 18.25 7.78 17.21 5.11 17.79 3.54 15.08 5.38 13.05V10.95L3.54 8.92 5.11 6.21 7.78 6.79Z" />
+    <circle cx="12" cy="12" r="2.9" />
   </Line>
 );

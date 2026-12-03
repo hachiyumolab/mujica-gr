@@ -1,6 +1,7 @@
 /* 画面下部のプレーヤー。色・余白・文字は index.css のトークンを使う（生の hex は書かない）。 */
 
 .player {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.6fr) minmax(150px, 1fr);
   align-items: center;
@@ -12,12 +13,97 @@
   flex: none;
 }
 
+/* ジャケットの異なる部分を重ね、輪郭が残らない程度にぼかしてプレーヤー全体に敷く。 */
+.pl-artwork-backdrop {
+  --pl-artwork-base: var(--surface-raised);
+  --pl-artwork-strength: 0.23;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--pl-artwork-base);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+:root[data-theme="dark"] .pl-artwork-backdrop {
+  --pl-artwork-base: var(--canvas);
+  --pl-artwork-strength: 0.22;
+}
+.pl-artwork-backdrop[data-ready="true"] {
+  opacity: 1;
+}
+.pl-artwork-tints {
+  position: absolute;
+  inset: -42px;
+  filter: blur(38px) saturate(1.15);
+  opacity: var(--pl-artwork-strength);
+}
+.pl-artwork-tints img {
+  position: absolute;
+  left: 0;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+}
+.pl-artwork-tints img + img {
+  left: auto;
+  right: 0;
+  object-position: center 78%;
+  mask-image: linear-gradient(to right, transparent, var(--text) 58%);
+}
+.pl-artwork-backdrop::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(ellipse at 56% 138%, var(--pl-artwork-base), transparent 63%);
+}
+/* グリッドの操作部は背景の上に置く。キューの重なり順は既存の指定を使う。 */
+.player > :is(.pl-now, .pl-center, .pl-vol) {
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-artwork-backdrop {
+    transition: none;
+  }
+}
+
 /* ===== 左：今の曲 ===== */
 .pl-now {
+  position: relative;
+  min-width: 0;
+  /* 曲情報だけを切り抜き、操作ボタンに重ねない。余白はフォーカスの輪郭を見せる分。 */
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden;
+}
+.pl-now-content {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  transform: var(--pl-swipe-transform, none);
+  transition: transform 180ms cubic-bezier(.2,.75,.28,1);
+}
+.pl-now-content[data-sliding] {
+  transition: none;
+}
+.pl-now-current {
+  position: relative;
+  z-index: 1;
+}
+.pl-now-outgoing {
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-now-content {
+    transform: none;
+    transition: none;
+  }
 }
 .pl-art {
   width: 48px;
@@ -269,9 +355,17 @@
   opacity: 1;
 }
 
-/* ===== 中間の幅：音量のスライダーを短く ===== */
+/* ===== 中間の幅：サイドバーの右に収まるよう、曲情報と音量の幅を調整する ===== */
+.app.medium .player {
+  grid-template-columns: minmax(0, 1fr) minmax(224px, 1.6fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
 .app.medium .pl-vol .pl-range {
   width: 80px;
+  min-width: 0;
+}
+.app.medium .pl-vol .pl-btn {
+  flex: none;
 }
 
 /* ===== 狭い幅：曲名と操作ボタンだけの 1 行にし、再生位置は上端の細い線で見せる ===== */
@@ -378,7 +472,7 @@
 button.queue-row:hover {
   background: var(--hover);
 }
-.queue-row.now {
+.queue-row.is-current {
   background: var(--accent-soft);
   cursor: default;
 }
@@ -420,7 +514,7 @@ button.queue-row:hover {
   font-size: var(--text-sm);
   font-weight: 500;
 }
-.queue-row.now .queue-title {
+.queue-row.is-current .queue-title {
   color: var(--accent);
 }
 .queue-sub {
@@ -443,4 +537,35 @@ button.queue-row:hover {
   padding: var(--space-2);
   font-size: var(--text-sm);
   color: var(--text-faint);
+}
+/* オートミックスの切り替え（再生キューの上）。オフは控えめな枠、オンはアクセントの色 */
+.queue-automix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.queue-automix:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.queue-automix.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--link-hover);
+}
+.queue-automix svg {
+  width: 14px;
+  height: 14px;
 }

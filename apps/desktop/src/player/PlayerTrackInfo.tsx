@@ -1,0 +1,131 @@
+import { useLayoutEffect, useRef } from "react";
+import type { CSSProperties } from "react";
+import { NoteIcon } from "../icons";
+import type { SwipeDir, SwipeProgress } from "../swipe";
+import type { QueueItem } from "./PlayerContext";
+
+export type TrackSlide = {
+  dir: SwipeDir;
+  previous: QueueItem;
+  previousError: string | null;
+  before: SwipeProgress | null;
+};
+
+type TrackControls = {
+  nowOpen: boolean;
+  onReveal: (id: string) => void;
+  onToggleNow: () => void;
+};
+
+type Props = TrackControls & {
+  track: QueueItem | null;
+  error: string | null;
+  swipe: SwipeProgress | null;
+  slide: TrackSlide | null;
+  onSlideEnd: (slide: TrackSlide) => void;
+};
+
+function dragOffset(progress: SwipeProgress): number {
+  return progress.ratio * (progress.dir === "left" ? -32 : 32);
+}
+
+function TrackDetails({ track, error, controls }: {
+  track: QueueItem | null;
+  error: string | null;
+  controls?: TrackControls;
+}) {
+  const artwork = track?.art ? <img src={track.art} alt="" /> : <NoteIcon />;
+  const artLabel = controls?.nowOpen ? "再生画面を閉じる" : "再生画面を開く";
+
+  return (
+    <>
+      {controls ? (
+        <button
+          type="button"
+          className={controls.nowOpen ? "pl-art on" : "pl-art"}
+          disabled={!track}
+          onClick={controls.onToggleNow}
+          aria-pressed={controls.nowOpen}
+          aria-label={artLabel}
+          title={artLabel}
+        >
+          {artwork}
+        </button>
+      ) : <span className="pl-art">{artwork}</span>}
+      <div className="pl-meta">
+        {track && controls ? (
+          <button
+            type="button"
+            className="pl-title pl-reveal"
+            title="ライブラリでこの曲を表示"
+            onClick={() => controls.onReveal(track.id)}
+          >
+            {track.title}
+          </button>
+        ) : <div className="pl-title">{track?.title ?? "再生していません"}</div>}
+        {error ? (
+          <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
+        ) : (
+          <div className="pl-sub" title={track ? `${track.artist} — ${track.album}` : undefined}>
+            {track ? `${track.artist} — ${track.album}` : "曲を選ぶと再生します"}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function PlayerTrackInfo({ track, error, swipe, slide, onSlideEnd, ...controls }: Props) {
+  const currentRef = useRef<HTMLDivElement>(null);
+  const outgoingRef = useRef<HTMLDivElement>(null);
+  const dragging = !slide && swipe && swipe.ratio < 1 ? swipe : null;
+  const changedTrack = slide && slide.previous !== track;
+
+  useLayoutEffect(() => {
+    if (!slide || !currentRef.current) return;
+    if (!currentRef.current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onSlideEnd(slide);
+      return;
+    }
+
+    // 曲が変わったら古いジャケットと曲名を押した向きへ抜き、新しい情報を反対側から入れる。
+    // 「前の曲」が曲頭を指すときは、いまの情報をそのまま元の位置へ戻す。
+    const sign = slide.dir === "left" ? -1 : 1;
+    const offset = slide.before ? dragOffset(slide.before) : 0;
+    const incoming = currentRef.current.animate([
+      changedTrack
+        ? { transform: `translateX(${-sign * 48}px)`, opacity: 0 }
+        : { transform: `translateX(${offset || sign * 18}px)` },
+      { transform: "translateX(0)", opacity: 1 },
+    ], { duration: changedTrack ? 230 : 180, easing: "cubic-bezier(.2,.75,.28,1)" });
+    const outgoing = outgoingRef.current?.animate([
+      { transform: `translateX(${offset}px)`, opacity: 1 },
+      { transform: `translateX(${sign * 72}px)`, opacity: 0 },
+    ], { duration: 160, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" });
+    incoming.onfinish = () => onSlideEnd(slide);
+    return () => {
+      incoming.onfinish = null;
+      incoming.cancel();
+      outgoing?.cancel();
+    };
+  }, [changedTrack, onSlideEnd, slide]);
+
+  return (
+    <div className="pl-now">
+      <div
+        ref={currentRef}
+        className="pl-now-content pl-now-current"
+        data-sliding={dragging || slide ? "" : undefined}
+        style={dragging ? ({ "--pl-swipe-transform": `translateX(${dragOffset(dragging)}px)` } as CSSProperties) : undefined}
+      >
+        <TrackDetails track={track} error={error} controls={controls} />
+      </div>
+      {/* 退場する曲情報は表示専用にして、操作や読み上げが重複しないようにする。 */}
+      {changedTrack && (
+        <div ref={outgoingRef} className="pl-now-content pl-now-outgoing" aria-hidden="true">
+          <TrackDetails track={slide.previous} error={slide.previousError} />
+        </div>
+      )}
+    </div>
+  );
+}

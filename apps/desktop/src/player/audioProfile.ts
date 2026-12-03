@@ -1,0 +1,248 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+const BLOCK_SECONDS = 0.125;
+const SILENCE_DB = -62;
+const MIN_DB = -120;
+const MAX_BYTES = 48 * 1024 * 1024;
+const MAX_SECONDS = 15 * 60;
+const MAX_PROFILES = 24;
+const TARGET_LEVEL_DB = -20;
+const HEADROOM_DB = -1;
+
+// ===== オートミックス（曲間のつなぎ）の数字 =====
+// 無音とみなす大きさ：その曲の代表音量より 40 dB 小さい（響きが長く残る曲の、余韻の終わりまでを「音」に数える）
+const SILENCE_BELOW_LEVEL_DB = 40;
+// 「しっかり鳴っている」とみなす大きさ：代表音量から 6 dB 以内（1 秒の平均で見る）
+const FULL_BELOW_LEVEL_DB = 6;
+const SMOOTH_SECONDS = 1;
+// 始まりと終わりの「ほぼ一定の小さなノイズ」（テープのヒス・部屋の音など）は、無音と同じに飛ばす。
+// 代表音量より 30 dB 以上小さく、大きさがほとんど変わらない（1 秒平均で 3 dB 以内）状態が 2 秒以上続いたら、ノイズとみなす。
+// 本物のフェードアウトはどんどん小さくなっていく（20 秒かけて消える、ゆっくりのフェードでも 2 秒で約 6 dB）ので、ノイズとは見分けられる
+const NOISE_BELOW_LEVEL_DB = 30;
+const NOISE_FLAT_DB = 3;
+const NOISE_MIN_SECONDS = 2;
+// 終わり方は、最後の音のかたまりだけで見る。終わりの手前に 0.5 秒以上の無音（間）があれば、そこより後ろだけ
+// （「ジャン」と最後に一音鳴らす曲の手前の間を、消え際と取り違えないように）
+const GAP_SECONDS = 0.5;
+// 重ねる長さ：前の曲がだんだん小さくなって終わるときは、その長さだけ（1.5〜10 秒）。
+// 急に切れて終わるときは、次の曲の始まり方に合わせて 1.5〜3 秒（長く重ねると濁るため）
+export const OVERLAP_MIN = 1.5;
+export const OVERLAP_MAX = 10;
+const HARD_END_MAX = 3;
+
+export type AudioProfile = {
+  levelDb: number; // 曲の代表音量（無音と小さい部分を除いた RMS）
+  peak: number;
+  headDb: number; // 鳴り始めの 0.75 秒の大きさ
+  tailDb: number; // 鳴り終わりの 0.75 秒の大きさ
+  headSilence: number; // 始まりの無音（秒。上限なし）
+  tailSilence: number; // 終わりの無音（秒。上限なし）
+  introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
+  outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
+  audibleSec: number; // 音が鳴っている長さ（秒）
+};
+
+const gain = (db: number) => 10 ** (db / 20);
+const level = (power: number) => Math.max(MIN_DB, 10 * Math.log10(power));
+const mean = (powers: readonly number[]) => powers.reduce((sum, power) => sum + power, 0) / powers.length;
+
+// チャンネルごとに二乗してから平均する。左右が逆位相でも音を無音と取り違えない。
+// 無音と相対的に小さな区間を除いた RMS を使い、曲の中で音量を変え続けない。
+export function measureAudio(channels: Float32Array[], sampleRate: number): AudioProfile | null {
+  const length = channels[0]?.length ?? 0;
+  if (!length || sampleRate <= 0) return null;
+  const block = Math.max(1, Math.round(sampleRate * BLOCK_SECONDS));
+  const powers: number[] = [];
+  let peak = 0;
+  for (let start = 0; start < length; start += block) {
+    const end = Math.min(length, start + block);
+    let power = 0;
+    for (const samples of channels) {
+      for (let i = start; i < end; i += 1) {
+        const sample = samples[i];
+        power += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+      }
+    }
+    powers.push(power / ((end - start) * channels.length));
+  }
+  const audible = powers.filter((power) => level(power) >= SILENCE_DB);
+  if (!audible.length) return null;
+  // 音が出ている部分の平均からさらに 10 dB 小さい部分は代表音量に数えない。
+  const gate = mean(audible) / 10;
+  const active = audible.filter((power) => power >= gate);
+  const levelDb = level(mean(active));
+  // 鳴り始め・鳴り終わり：その曲の代表音量から 40 dB 小さいところまでを「音」とする（決まった秒数で切らない）
+  const silence = Math.max(SILENCE_DB, levelDb - SILENCE_BELOW_LEVEL_DB);
+  let first = powers.findIndex((power) => level(power) >= silence);
+  let last = powers.length - 1;
+  while (level(powers[last]) < silence) last -= 1;
+  const edge = Math.round(0.75 / BLOCK_SECONDS);
+  // 1 秒の平均の大きさ（瞬間の山や谷に振り回されないように）。from〜to の範囲の中だけで平均する
+  const half = Math.max(1, Math.round(SMOOTH_SECONDS / BLOCK_SECONDS / 2));
+  const smoothIn = (i: number, from: number, to: number) =>
+    level(mean(powers.slice(Math.max(from, i - half), Math.min(to + 1, i + half))));
+
+  // 始まりと終わりの、ほぼ一定の小さなノイズを飛ばす
+  const quiet = levelDb - NOISE_BELOW_LEVEL_DB;
+  const noiseBlocks = Math.round(NOISE_MIN_SECONDS / BLOCK_SECONDS);
+  {
+    const ref = smoothIn(last, first, last);
+    let j = last;
+    while (j > first && smoothIn(j - 1, first, last) < quiet && Math.abs(smoothIn(j - 1, first, last) - ref) <= NOISE_FLAT_DB) j -= 1;
+    if (ref < quiet && last - j + 1 >= noiseBlocks) {
+      // 1 秒平均では、曲とノイズの境目がぼやける。短い区間ごとに見直して、境目まで詰める
+      while (j > first && level(powers[j - 1]) < quiet && Math.abs(level(powers[j - 1]) - ref) <= NOISE_FLAT_DB * 2) j -= 1;
+      last = j - 1;
+    }
+  }
+  {
+    const ref = smoothIn(first, first, last);
+    let j = first;
+    while (j < last && smoothIn(j + 1, first, last) < quiet && Math.abs(smoothIn(j + 1, first, last) - ref) <= NOISE_FLAT_DB) j += 1;
+    if (ref < quiet && j - first + 1 >= noiseBlocks) {
+      while (j < last && level(powers[j + 1]) < quiet && Math.abs(level(powers[j + 1]) - ref) <= NOISE_FLAT_DB * 2) j += 1;
+      first = j + 1;
+    }
+  }
+  // ノイズを飛ばしたあと、本当に鳴っているところまで詰める
+  while (first < last && level(powers[first]) < silence) first += 1;
+  while (last > first && level(powers[last]) < silence) last -= 1;
+
+  // 終わり方を見るのは、最後の音のかたまりだけ（手前に 0.5 秒以上の間があれば、そこより後ろ）
+  const gapBlocks = Math.round(GAP_SECONDS / BLOCK_SECONDS);
+  let finalRun = last;
+  for (let i = last, gap = 0; i >= first; i -= 1) {
+    if (level(powers[i]) < silence) {
+      gap += 1;
+      if (gap >= gapBlocks) break;
+    } else {
+      gap = 0;
+      finalRun = i;
+    }
+  }
+  const smooth = (i: number) => smoothIn(i, first, last);
+  const full = levelDb - FULL_BELOW_LEVEL_DB;
+  let firstFull = first;
+  while (firstFull < last && smooth(firstFull) < full) firstFull += 1;
+  let lastFull = last;
+  while (lastFull > finalRun && smoothIn(lastFull, finalRun, last) < full) lastFull -= 1;
+  return {
+    levelDb,
+    peak,
+    headDb: level(mean(powers.slice(first, Math.min(first + edge, last + 1)))),
+    tailDb: level(mean(powers.slice(Math.max(first, last - edge + 1), last + 1))),
+    headSilence: first * BLOCK_SECONDS,
+    tailSilence: Math.max(0, (length - (last + 1) * block) / sampleRate),
+    introSec: (firstFull - first) * BLOCK_SECONDS,
+    outroSec: (last - lastFull) * BLOCK_SECONDS,
+    audibleSec: (last + 1 - first) * BLOCK_SECONDS,
+  };
+}
+
+// 大きい曲を下げ、小さい曲はヘッドルームと音量つまみの範囲内で上げる。
+export function normalizedVolume(volume: number, profile: AudioProfile | null): number {
+  if (!profile) return volume;
+  const adjustment = Math.min(6, TARGET_LEVEL_DB - profile.levelDb);
+  return Math.min(1, volume * gain(adjustment), gain(HEADROOM_DB) / profile.peak);
+}
+
+// 2 曲のつなぎ方を、波形から決める（決まった秒数ではない）。
+//   ・前の曲の終わりの無音と、次の曲の始まりの無音は、長さに関係なく飛ばす（無音どうしを重ねない）
+//   ・前の曲がだんだん小さくなって終わるなら、その長さだけ重ねる。前の曲は自分の音で小さくなっていくので、音量はぎりぎりまで下げない
+//   ・前の曲が急に切れて終わるなら、短く（次の曲の始まり方に合わせて 1.5〜3 秒）重ね、前の曲を下げながら次の曲を上げる
+//   ・どちらの曲の、鳴っている長さの半分より長くは重ねない（とても短い曲を、まるごと重ねてしまわないように）
+export function planCrossfade(from: AudioProfile, to: AudioProfile, fromVolume: number, toVolume: number) {
+  const fadesOut = from.outroSec >= OVERLAP_MIN;
+  const wanted = fadesOut
+    ? Math.min(OVERLAP_MAX, from.outroSec)
+    : Math.min(HARD_END_MAX, Math.max(OVERLAP_MIN, to.introSec));
+  const fadeSeconds = Math.max(0, Math.min(wanted, from.audibleSec / 2, to.audibleSec / 2));
+  // 次の曲が大きいときはゆっくり立ち上げ、小さいときは早めに聞こえるようにする。
+  const balanceDb = to.headDb - from.tailDb + 20 * Math.log10((toVolume || 1) / (fromVolume || 1));
+  let shape = Math.min(1.65, Math.max(0.62, 2 ** (balanceDb / 32)));
+  // 次の曲がだんだん大きくなって始まるなら、もともと小さい始まりなので、早めに上げる
+  if (to.introSec >= 2) shape = Math.min(shape, 0.8);
+  return {
+    fadeSeconds,
+    shape,
+    // 前の曲の下げ方：自分でだんだん小さくなる曲は、終わり近くまで音量を保つ（二重に下げると、つなぎが弱く聞こえる）
+    fromShape: fadesOut ? 2.5 : 1,
+    skipHead: Math.max(0, to.headSilence - 0.05),
+    skipTail: Math.max(0, from.tailSilence - 0.05),
+  };
+}
+
+// 重ねている途中の 2 曲の音量。progress は 0〜1。shape は次の曲の上げ方、fromShape は前の曲の下げ方（大きいほど、終わり近くまで保つ）
+export function crossfadeVolumes(progress: number, shape: number, fromLevel: number, toLevel: number, fromPeak: number, toPeak: number, fromShape = 1) {
+  const from = fromLevel * Math.cos(progress ** fromShape * Math.PI / 2);
+  const to = toLevel * Math.sin(progress ** shape * Math.PI / 2);
+  // 2つの波形が同時に最も大きくなったときも、重ねた音が振り切れないようにする。
+  const headroom = Math.max(1, from * fromPeak + to * toPeak);
+  return { from: from / headroom, to: to / headroom };
+}
+
+async function readAudio(src: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
+  if (isTauri()) {
+    const asset = /^(?:asset:\/\/localhost|https?:\/\/asset\.localhost)\/([^?#]+)$/.exec(src);
+    if (asset) return invoke<ArrayBuffer>("local_audio_for_analysis", { path: decodeURIComponent(asset[1]) });
+    const remote = /^(https?:\/\/[^?#]+)\/api\/v1\/library\/tracks\/([^/?#]+)\/audio$/.exec(src);
+    if (remote) return invoke<ArrayBuffer>("mujica_audio_for_analysis", { baseUrl: remote[1], id: decodeURIComponent(remote[2]) });
+  }
+  const response = await fetch(src, { signal });
+  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BYTES) return null;
+      chunks.push(value);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+  return new Blob(chunks).arrayBuffer();
+}
+
+// PCM を残さず、小さな計測結果だけを再生中のセッションに覚える。
+const profiles = new Map<string, AudioProfile | null>();
+let pending: Promise<unknown> = Promise.resolve();
+
+export function cachedProfile(src: string): AudioProfile | null {
+  return profiles.get(src) ?? null;
+}
+
+export function loadAudioProfile(src: string, duration: number, signal: AbortSignal): Promise<AudioProfile | null> {
+  if (!src || duration > MAX_SECONDS || typeof OfflineAudioContext === "undefined") return Promise.resolve(null);
+  if (profiles.has(src)) return Promise.resolve(cachedProfile(src));
+  // 先読みと選曲が重なっても、大きな音源を同時に何曲もデコードしない。
+  const job = pending.then(async () => {
+    if (signal.aborted) return null;
+    if (profiles.has(src)) return cachedProfile(src);
+    try {
+      const data = await readAudio(src, signal);
+      if (signal.aborted || !data || data.byteLength > MAX_BYTES) return null;
+      const audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
+      if (signal.aborted || audio.duration > MAX_SECONDS) return null;
+      const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
+      const profile = measureAudio(channels, audio.sampleRate);
+      if (!src.startsWith("blob:")) {
+        if (profiles.size >= MAX_PROFILES) {
+          const oldest = profiles.keys().next().value;
+          if (oldest !== undefined) profiles.delete(oldest);
+        }
+        profiles.set(src, profile);
+      }
+      return profile;
+    } catch {
+      // 壊れた音源・未対応の形式・切断時も、元のプレーヤーでは通常どおり再生を試す。
+      return null;
+    }
+  });
+  pending = job;
+  return job;
+}

@@ -3,7 +3,7 @@
 /* メイン（上部のバーと本文）の上にかぶせる。下部のプレーヤーは隠さない */
 .now {
   position: absolute;
-  inset: 0 0 var(--player-h) 0;
+  inset: 0; /* プレーヤーは内容のパネルの外にあるので、高さを引かない */
   z-index: 30;
   overflow: hidden;
   background: var(--bg);

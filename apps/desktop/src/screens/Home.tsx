@@ -37,7 +37,15 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
 
   const today = useMemo(() => albumOfTheDay(albums, todayKey()), [albums]);
   const newest = useMemo(() => newestAlbums(albums, tracks, ROW_MAX), [albums, tracks]);
-  const recent = useMemo(() => recentAlbums(albums, tracks, recentIds, ROW_MAX), [albums, tracks, recentIds]);
+  // 「続きから」のカードに出ているアルバム。同じアルバムを、きょうの 1 枚と、最近聴いた帯に、重ねて出さないために使う
+  const resumeKey = resume ? albumKeyOf(resume.track) : null;
+  // きょうの 1 枚を再生すると、「続きから」も同じアルバムになる。そのときは、カードを 1 枚にまとめる
+  // （きょうの 1 枚が、途中で別のアルバムに変わると、かえって混乱するので、変えない）
+  const sameAsToday = !!today && resumeKey === today.key;
+  const recent = useMemo(
+    () => recentAlbums(albums, tracks, recentIds, ROW_MAX + 1).filter((a) => a.key !== resumeKey).slice(0, ROW_MAX),
+    [albums, tracks, recentIds, resumeKey],
+  );
 
   // ジャケット（無ければ ♪ の枠）
   const cover = (album: Album) => {
@@ -52,10 +60,11 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
         {resume && (
           <article className="home-card">
             <div className="home-card-art" aria-hidden="true">
-              {resume.track.hasCover ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
+              {/* ジャケットが取れないとき（オフラインなど）は、壊れた画像ではなく ♪ の枠にする */}
+              {resume.track.hasCover && artOf(resume.track.id, true) ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
             </div>
             <div className="home-card-body">
-              <div className="home-card-kind">続きから</div>
+              <div className="home-card-kind">{sameAsToday ? "きょうの 1 枚 ・ 続きから" : "続きから"}</div>
               <div className="home-card-title">{resume.track.title}</div>
               <div className="home-card-sub">
                 {resume.track.artist} ・ {resume.track.album}
@@ -65,11 +74,16 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
                   <PlayIcon />
                   再生
                 </button>
+                {sameAsToday && (
+                  <button type="button" className="btn" onClick={() => onOpenAlbum(resumeKey as string)}>
+                    アルバムを開く
+                  </button>
+                )}
               </div>
             </div>
           </article>
         )}
-        {today && (
+        {today && !sameAsToday && (
           <article className="home-card">
             <button
               type="button"
@@ -142,7 +156,7 @@ function AlbumRow({
                 <PlayIcon />
               </button>
             </div>
-            <button type="button" className="lib-album-text" tabIndex={-1} onClick={() => onOpen(a.key)}>
+            <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => onOpen(a.key)}>
               <span className="lib-album-title">{a.title}</span>
               <span className="lib-album-sub">
                 {a.artist} ・ {a.trackIds.length} 曲

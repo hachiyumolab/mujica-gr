@@ -7,7 +7,56 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+
+// 一括ダウンロードの中止の合図。画面の「中止」で立て、次の一括ダウンロードを始めるときに下ろす
+// （一括ダウンロードは、同時に 1 つしか動かさないので、合図は 1 つで足りる）
+#[derive(Default)]
+struct DownloadCancel(AtomicBool);
+
+// WebView で音声を計測できるよう、音声の本文だけをバイナリで渡す。
+#[tauri::command]
+async fn mujica_audio_for_analysis(base_url: String, id: String) -> Result<tauri::ipc::Response, String> {
+    mujica::audio_for_analysis(&base_url, &id).await.map(tauri::ipc::Response::new)
+}
+
+// オフライン保存・取り込み済み音源は、プレーヤーが再生を許可された同じ範囲だけを読む。
+#[tauri::command]
+async fn local_audio_for_analysis(app: tauri::AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    use std::io::Read;
+
+    let path = std::path::PathBuf::from(path);
+    if !app.asset_protocol_scope().is_allowed(&path) {
+        return Err("計測を許可されていない音声です".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let limit = mujica::AUDIO_ANALYSIS_MAX_BYTES as u64;
+        let file = std::fs::File::open(&path).map_err(|error| format!("音声を開けません: {error}"))?;
+        let metadata = file.metadata().map_err(|error| format!("音声の大きさを調べられません: {error}"))?;
+        if !metadata.is_file() || metadata.len() > limit {
+            return Err("計測できない音声ファイルです".into());
+        }
+        let mut data = Vec::new();
+        file.take(limit + 1).read_to_end(&mut data).map_err(|error| format!("音声を読めません: {error}"))?;
+        if data.len() > mujica::AUDIO_ANALYSIS_MAX_BYTES {
+            return Err("計測用の音声が大きすぎます".into());
+        }
+        Ok(tauri::ipc::Response::new(data))
+    }).await.map_err(|error| format!("音声の読み込みが中断されました: {error}"))?
+}
+
+// ダウンロードの進み具合（画面へ送る知らせ。total は、サーバーが大きさを教えないときは None）
+#[derive(Clone, serde::Serialize)]
+struct DownloadProgress {
+    id: String,
+    received: u64,
+    total: Option<u64>,
+}
+
+// 進み具合の知らせを送る間隔（細かく送りすぎると、画面の描き直しが重くなる）
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(120);
 
 // 端末のライブラリの DB（アプリのデータフォルダの中の library.sqlite）
 fn library_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -187,16 +236,66 @@ fn offline_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
         .map_err(|e| format!("保存先を決められません: {e}"))
 }
 
-// 曲を端末に保存する（保存したファイルのパスを返す）
+// 曲を端末に保存する（保存したファイルのパスを返す）。
+// 読んでいる途中の進み具合を "mujica-download-progress" の知らせで画面へ送り、中止の合図が立ったら途中でやめる
 #[tauri::command]
 async fn mujica_download_track(
     app: tauri::AppHandle,
+    cancel: tauri::State<'_, DownloadCancel>,
     base_url: String,
     id: String,
+    quality: Option<String>, // F25：original・standard・saver（無ければ元の音質）
+    origin: Option<String>,  // manual（自分で保存）・smart（スマートダウンロード）。無ければ manual
 ) -> Result<String, String> {
     let dir = offline_dir(&app)?;
-    let path = mujica::download_track(&base_url, &id, &dir).await?;
-    Ok(path.to_string_lossy().into_owned())
+    let quality = quality.unwrap_or_else(|| mujica::QUALITY_ORIGINAL.to_owned());
+    let origin = mujica::checked_origin(origin.as_deref().unwrap_or("manual"))?.to_owned();
+    // 自動の保存は、一括ダウンロードの「中止」では止めない（中止の合図が残っていても、自動の保存は続けられるように）
+    let never = AtomicBool::new(false);
+    let cancel_flag = if origin == "smart" { &never } else { &cancel.0 };
+    let mut last_sent: Option<Instant> = None;
+    let saved = mujica::download_track_with(&base_url, &id, &dir, &quality, cancel_flag, |received, total| {
+        let finished = total.is_some_and(|total| received >= total);
+        let due = last_sent.map_or(true, |at| at.elapsed() >= PROGRESS_INTERVAL);
+        if finished || due {
+            last_sent = Some(Instant::now());
+            let _ = app.emit("mujica-download-progress", DownloadProgress { id: id.clone(), received, total });
+        }
+    })
+    .await?;
+    let saved_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    mujica::record_offline(&dir, &id, mujica::OfflineMeta { origin, quality: saved.quality, saved_at })?;
+    Ok(saved.path.to_string_lossy().into_owned())
+}
+
+// 保存した曲の一覧（品質・自分で保存したか自動か・保存した時刻・大きさ）
+#[tauri::command]
+fn mujica_offline_entries(app: tauri::AppHandle) -> Result<Vec<mujica::OfflineEntry>, String> {
+    let dir = offline_dir(&app)?;
+    mujica::offline_entries(&dir)
+}
+
+// 自動で保存した曲を、自分で保存した曲にする（自動では消されなくなる）。その逆も
+#[tauri::command]
+fn mujica_set_offline_origin(app: tauri::AppHandle, id: String, origin: String) -> Result<(), String> {
+    mujica::checked_id(&id)?;
+    let dir = offline_dir(&app)?;
+    mujica::set_offline_origin(&dir, &id, &origin)
+}
+
+// 一括ダウンロードを中止する（今の曲は途中でやめ、残りの曲は始めない）
+#[tauri::command]
+fn mujica_cancel_downloads(cancel: tauri::State<'_, DownloadCancel>) {
+    cancel.0.store(true, Ordering::SeqCst);
+}
+
+// 中止の合図を下ろす（新しい一括ダウンロードを始める前に呼ぶ）
+#[tauri::command]
+fn mujica_reset_download_cancel(cancel: tauri::State<'_, DownloadCancel>) {
+    cancel.0.store(false, Ordering::SeqCst);
 }
 
 // 端末に保存済みの曲（曲 ID → ファイルのパス）
@@ -211,7 +310,8 @@ fn mujica_offline_files(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
 fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String> {
     mujica::checked_id(&id)?;
     let dir = offline_dir(&app)?;
-    mujica::remove_offline_files(&dir, &id)
+    mujica::remove_offline_files(&dir, &id)?;
+    mujica::forget_offline(&dir, &id)
 }
 
 // 疎通確認：Mujica API のヘルスチェック
@@ -370,6 +470,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // ファイル選択（端末のファイルをアップロードするため）
         .plugin(tauri_plugin_dialog::init())
+        // 一括ダウンロードの中止の合図（コマンドから State として受け取る）
+        .manage(DownloadCancel::default())
         // コマンドを追加したら、ここの配列に登録する
         .invoke_handler(tauri::generate_handler![
             mujica_health,
@@ -390,7 +492,13 @@ pub fn run() {
             mujica_list_import_jobs,
             mujica_import_job_action,
             mujica_download_track,
+            mujica_audio_for_analysis,
+            local_audio_for_analysis,
+            mujica_cancel_downloads,
+            mujica_reset_download_cancel,
             mujica_offline_files,
+            mujica_offline_entries,
+            mujica_set_offline_origin,
             mujica_delete_offline,
             local_import_files,
             local_list_tracks,

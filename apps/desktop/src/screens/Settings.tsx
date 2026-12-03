@@ -1,16 +1,19 @@
 // 設定画面。音楽を聴くこと以外の管理は、すべてここにまとめる（サイドバーは音楽だけにするため）。
 // タブ：
-// ・一般：サーバーの接続先（接続を確認してから保存。つながっているかも見せる）・表示・キーボード操作・バージョン
+// ・一般：接続先・表示・キーボード操作・バージョン
+// ・再生：曲間トランジションと音量ノーマライズ
 // ・曲を追加：Qi Drive のフォルダを見て、曲を登録・アップロード・フォルダごと取り込む
 // ・取り込み状況：フォルダの取り込みの進み具合と、停止・再開・失敗分の再試行
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import type { ThemePref } from "../App";
+import type { PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
-import { checkHealth, deleteOffline, offlineFiles } from "../qiDrive/client";
+import { checkHealth } from "../qiDrive/client";
+import { DataSettings } from "./DataSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
@@ -38,10 +41,13 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 ];
 
 // 設定のタブ
-export type SettingsTab = "general" | "add" | "jobs" | "sync";
+export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "general", label: "一般" },
+  { key: "display", label: "表示" },
+  { key: "playback", label: "再生" },
+  { key: "data", label: "データ" },
   { key: "add", label: "曲を追加" },
   { key: "jobs", label: "取り込み状況" },
   { key: "sync", label: "この端末と同期" },
@@ -52,12 +58,19 @@ type Props = {
   onTab: (tab: SettingsTab) => void;
   themePref: ThemePref;
   onChooseTheme: (pref: ThemePref) => void;
+  artworkBackground: boolean;
+  onChooseArtworkBackground: (enabled: boolean) => void;
+  playbackPreferences: PlaybackPreferences;
+  onChoosePlaybackPreferences: (next: PlaybackPreferences) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
   onBaseUrl: (value: string) => void;
   onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
 };
 
-export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobStarted, onBaseUrl }: Props) {
+export function Settings({
+  tab, onTab, themePref, onChooseTheme, artworkBackground, onChooseArtworkBackground,
+  playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
+}: Props) {
   return (
     <div className="settings-wrap">
       <nav className="set-tabs" role="tablist" aria-label="設定の種類">
@@ -74,7 +87,34 @@ export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobSt
           </button>
         ))}
       </nav>
-      {tab === "general" && <GeneralSettings themePref={themePref} onChooseTheme={onChooseTheme} health={health} onBaseUrl={onBaseUrl} />}
+      {tab === "general" && (
+        <GeneralSettings health={health} onBaseUrl={onBaseUrl} />
+      )}
+      {tab === "display" && (
+        <DisplaySettings
+          themePref={themePref} onChooseTheme={onChooseTheme}
+          artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
+        />
+      )}
+      {tab === "playback" && (
+        <section className="screen settings" aria-label="再生設定">
+          <div className="card set-card set-playback">
+            <SettingSwitch
+              label="オートミックス"
+              description="曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。再生キューの上からも切り替えられます。"
+              enabled={playbackPreferences.transition}
+              onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
+            />
+            <SettingSwitch
+              label="音量ノーマライズ"
+              description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
+              enabled={playbackPreferences.normalize}
+              onChange={(normalize) => onChoosePlaybackPreferences({ ...playbackPreferences, normalize })}
+            />
+          </div>
+        </section>
+      )}
+      {tab === "data" && <DataSettings />}
       {tab === "add" && (
         <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
       )}
@@ -84,19 +124,98 @@ export function Settings({ tab, onTab, themePref, onChooseTheme, health, onJobSt
   );
 }
 
-// 「一般」のタブ
-function GeneralSettings({
+function SettingSwitch({ label, description, enabled, onChange }: {
+  label: string;
+  description: string;
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  const id = useId();
+  const descriptionId = `${id}-description`;
+  return (
+    <label className="set-switch">
+      <span className="set-switch-copy">
+        <span className="set-label" id={id}>{label}</span>
+        <span className="set-switch-description" id={descriptionId}>{description}</span>
+      </span>
+      <span className="set-switch-control">
+        <input type="checkbox" role="switch" checked={enabled} aria-labelledby={id} aria-describedby={descriptionId}
+          onChange={(e) => onChange(e.currentTarget.checked)} />
+        <span aria-hidden="true" className="set-switch-track" />
+      </span>
+    </label>
+  );
+}
+
+// 「表示」のタブ：テーマ・表示の大きさ・ジャケット色の背景
+function DisplaySettings({
   themePref,
   onChooseTheme,
-  health,
-  onBaseUrl,
-}: Pick<Props, "themePref" | "onChooseTheme" | "health" | "onBaseUrl">) {
+  artworkBackground,
+  onChooseArtworkBackground,
+}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground">) {
+  const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
+
+  // 表示の大きさを変える（保存して、アプリに反映する）
+  function changeZoom(next: number) {
+    setZoom(next);
+    saveZoom(next);
+    void applyZoom(next);
+  }
+
+  return (
+    <section className="screen settings" aria-label="表示設定">
+      <div className="card set-card">
+        <span className="set-label">テーマ</span>
+        <div className="seg" role="radiogroup" aria-label="テーマ">
+          {THEMES.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="radio"
+              aria-checked={themePref === t.key}
+              className={themePref === t.key ? "on" : ""}
+              onClick={() => onChooseTheme(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
+        <div className="set-zoom" role="group" aria-label="表示の大きさ">
+          <span className="set-label">大きさ</span>
+          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
+            小さく
+          </button>
+          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
+          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
+            大きく
+          </button>
+          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
+            元に戻す
+          </button>
+        </div>
+        <div className="set-divider">
+          <SettingSwitch
+            label="ジャケット色の背景"
+            description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
+            enabled={artworkBackground}
+            onChange={onChooseArtworkBackground}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// 「一般」のタブ
+function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUrl">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [version, setVersion] = useState<string | null>(null); // アプリのバージョン（Tauri の外では分からない）
-  const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
   const [copied, setCopied] = useState<string | null>(null); // 診断情報のコピーの結果
 
   // アプリのバージョンを読む
@@ -106,13 +225,6 @@ function GeneralSettings({
       .catch(() => setVersion(null));
   }, []);
 
-  // 表示の大きさを変える（保存して、アプリに反映する）
-  function changeZoom(next: number) {
-    setZoom(next);
-    saveZoom(next);
-    void applyZoom(next);
-  }
-
   // 診断情報を、クリップボードにコピーする（不具合の報告に貼れるように）
   async function copyDiagnostics() {
     const text = diagnosticsText({
@@ -120,7 +232,7 @@ function GeneralSettings({
       platform: navigator.platform,
       userAgent: navigator.userAgent,
       baseUrl: saved,
-      zoom,
+      zoom: loadZoom(),
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -218,46 +330,6 @@ function GeneralSettings({
         )}
       </div>
 
-      {/* ===== 表示 ===== */}
-      <div className="card set-card">
-        <div className="set-head">
-          <h2>表示</h2>
-          <p>画面の明るさを選べます。上部の ☀／🌙 のボタンでも切り替えられます。</p>
-        </div>
-        <div className="seg" role="radiogroup" aria-label="テーマ">
-          {THEMES.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="radio"
-              aria-checked={themePref === t.key}
-              className={themePref === t.key ? "on" : ""}
-              onClick={() => onChooseTheme(t.key)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
-        <div className="set-zoom" role="group" aria-label="表示の大きさ">
-          <span className="set-label">大きさ</span>
-          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
-            小さく
-          </button>
-          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
-            大きく
-          </button>
-          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
-            元に戻す
-          </button>
-        </div>
-      </div>
-
-      {/* ===== 端末に保存した曲 ===== */}
-      <OfflineSettings />
-
       {/* ===== キーボード操作 ===== */}
       <div className="card set-card">
         <div className="set-head">
@@ -290,75 +362,5 @@ function GeneralSettings({
         </div>
       </div>
     </section>
-  );
-}
-
-// 端末に保存した曲（通信なしで聴くための保存）の件数と、まとめて消す操作。
-// 消しても、Mujica の曲や Qi Drive のファイルは消えない。
-function OfflineSettings() {
-  const [count, setCount] = useState<number | null>(null); // 保存している曲の数（読めなければ null）
-  const [confirming, setConfirming] = useState(false); // 「すべて消す」の確認（二度押しで実行）
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  // 保存の件数を読む
-  useEffect(() => {
-    offlineFiles()
-      .then((files) => setCount(Object.keys(files).length))
-      .catch(() => setCount(null));
-  }, []);
-
-  // 保存した曲を、すべて端末から消す
-  async function clearAll() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const ids = Object.keys(await offlineFiles());
-      for (const id of ids) await deleteOffline(id);
-      setCount(0);
-      setConfirming(false);
-      setMessage(`${ids.length} 曲の保存を消しました。曲や Qi Drive のファイルは消えていません。`);
-    } catch (e) {
-      setMessage(`消せませんでした：${String(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="card set-card">
-      <div className="set-head">
-        <h2>端末に保存した曲</h2>
-        <p>通信がなくても聴けるように、端末に保存した曲です。消しても、Mujica の曲や Qi Drive のファイルは消えません。</p>
-      </div>
-      <div className="set-status">
-        <span>
-          {count === null ? "この環境では確認できません（アプリで開くと分かります）" : `${count} 曲を保存しています`}
-        </span>
-      </div>
-      {count !== null && count > 0 && (
-        <div className="set-foot">
-          {confirming ? (
-            <>
-              <button type="button" className="btn danger" disabled={busy} onClick={() => void clearAll()}>
-                {busy ? "消しています…" : "本当に消す"}
-              </button>
-              <button type="button" className="link" disabled={busy} onClick={() => setConfirming(false)}>
-                やめる
-              </button>
-            </>
-          ) : (
-            <button type="button" className="link" onClick={() => setConfirming(true)}>
-              すべて消す
-            </button>
-          )}
-        </div>
-      )}
-      {message && (
-        <p className="set-msg" role="status">
-          {message}
-        </p>
-      )}
-    </div>
   );
 }

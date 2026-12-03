@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
-import { EqIcon, NoteIcon } from "../icons";
+import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
 
@@ -36,23 +36,36 @@ export function QueuePanel({ onClose }: Props) {
   }, [onClose]);
 
   return (
-    <aside ref={ref} className="queue" aria-label="再生キュー">
+    <aside ref={ref} className="queue" aria-label="再生キュー" data-swipe-ignore="">
       <div className="queue-head">
         <h2>再生キュー</h2>
         {p.shuffle && <span className="queue-tag">シャッフル中</span>}
         {p.repeat !== "off" && <span className="queue-tag">{p.repeat === "one" ? "1 曲リピート" : "リピート"}</span>}
+        {/* オートミックス：これから流れる曲の「つなぎ方」なので、キューの一覧に置く（iPhone のミュージックの AutoMix と同じ場所）。
+            設定の「再生」のスイッチと同じもので、どちらで変えても両方に反映される */}
+        <button
+          type="button"
+          className={p.autoMix ? "queue-automix on" : "queue-automix"}
+          aria-pressed={p.autoMix}
+          title={p.autoMix ? "オートミックス：オン（曲の終わりと次の曲の始まりを測って、なめらかにつなぐ）" : "オートミックス：オフ（曲ごとに区切って流す）"}
+          onClick={() => p.setAutoMix(!p.autoMix)}
+        >
+          <AutoMixIcon />
+          オートミックス
+        </button>
       </div>
 
       <div className="queue-body">
         <div className="queue-label">再生中</div>
         {p.current ? (
-          <div className="queue-row now">
+          <div className="queue-row is-current">
             <span className="queue-art" aria-hidden="true">
               {p.current.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
             </span>
             <span className="queue-meta">
               <span className="queue-title">{p.current.title}</span>
               <span className="queue-sub">{p.current.artist}</span>
+              {p.current.discoveryReason && <span className="queue-sub" title={p.current.discoveryReason}>{p.current.discoveryReason}</span>}
             </span>
             <EqIcon playing={p.isPlaying} className="queue-eq" />
           </div>
@@ -78,6 +91,7 @@ export function QueuePanel({ onClose }: Props) {
                   <span className="queue-meta">
                     <span className="queue-title">{item.title}</span>
                     <span className="queue-sub">{item.artist}</span>
+                    {item.discoveryReason && <span className="queue-sub">{item.discoveryReason}</span>}
                   </span>
                   <span className="queue-time">{formatTime(item.durationSec)}</span>
                 </button>

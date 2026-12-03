@@ -1,0 +1,115 @@
+// アルバム・アーティスト・ジャンルの「表」の見せ方（Apple Music のアルバムのリスト表示と同じ考え方）。
+// 左に小さなジャケット（アーティストは丸、ジャンルは色の四角）、右に名前と数字の列を並べる。
+// 操作は「曲」の表とそろえる：クリックで選ぶ（⌘ で足す・Shift で範囲）、ダブルクリック・Enter で開く、
+// ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
+// 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
+import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
+import { ChevronRightIcon, PlayIcon } from "../icons";
+import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
+
+export type GroupRow = {
+  key: string;
+  title: string;
+  sub?: string; // 名前の下の小さな文字（狭い幅で、アーティストなどを出す）
+  thumb: ReactNode; // 左の小さなジャケット
+  trackIds: string[];
+  cells: Record<string, ReactNode>; // 列 id → 中身
+};
+
+export type GroupColumn = {
+  id: string;
+  label: string;
+  className?: string;
+  sortKey?: GroupSortKey; // 押すとこの値で並べ替える（無ければ押せない）
+};
+
+type Props = {
+  rows: GroupRow[];
+  titleLabel: string; // 名前の列の見出し（「アルバム」など）
+  titleSortKey: GroupSortKey;
+  columns: GroupColumn[];
+  thumbShape: "square" | "round";
+  thumbSize: number; // 左のジャケットの大きさ（px。下のスライダーで変える）
+  sort: GroupSort;
+  onSort: (key: GroupSortKey) => void;
+  selected: Set<string>;
+  onRowClick: (e: MouseEvent, key: string) => void;
+  onOpen: (key: string) => void;
+  onPlay: (row: GroupRow) => void;
+  onMenu: (e: MouseEvent, row: GroupRow) => void;
+  onDragRow: (e: DragEvent, row: GroupRow) => void;
+};
+
+export function GroupTable({
+  rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
+}: Props) {
+  // 見出しのセル。今の並びの列には、向きの矢印を付ける
+  const head = (label: string, className: string, sortKey?: GroupSortKey) => {
+    if (!sortKey) return <th key={label} className={className}>{label}</th>;
+    const on = sort.key === sortKey;
+    return (
+      <th key={label} className={className} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+        {/* 見た目は「曲」の表の見出しと同じ（th-sort と向きの矢印） */}
+        <button type="button" className={on ? "th-sort on" : "th-sort"} onClick={() => onSort(sortKey)}
+          title={on ? `${label}：${dirLabels(sortKey)[sort.dir]}（押すと逆に）` : `${label}で並べる`}>
+          {label}
+          {on && <ChevronRightIcon className={sort.dir === "asc" ? "sort-ind up" : "sort-ind down"} />}
+        </button>
+      </th>
+    );
+  };
+
+  return (
+    <table className="lib-table lib-group-table" style={{ "--thumb": `${thumbSize}px` } as CSSProperties}>
+      <thead>
+        <tr>
+          <th className="c-thumb" aria-label="ジャケット" />
+          {head(titleLabel, "c-name", titleSortKey)}
+          {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr
+            key={row.key}
+            tabIndex={0}
+            draggable
+            className={selected.has(row.key) ? "selected" : undefined}
+            onClick={(e) => onRowClick(e, row.key)}
+            onDoubleClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpen(row.key);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onOpen(row.key);
+            }}
+            onContextMenu={(e) => onMenu(e, row)}
+            onDragStart={(e) => onDragRow(e, row)}
+          >
+            <td className="c-thumb">
+              {/* 小さなジャケット。ホバーで ▶ が重なり、押すとそのまとまりを再生（曲の表の行頭と同じ） */}
+              <span
+                className={thumbShape === "round" ? "group-thumb round" : "group-thumb"}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) return; // 修飾キー付きは、行の選択として扱う
+                  e.stopPropagation();
+                  onPlay(row);
+                }}
+                title="再生"
+              >
+                {row.thumb}
+                <PlayIcon className="art-play" />
+              </span>
+            </td>
+            <td className="c-name">
+              <div className="group-name" title={row.title}>{row.title}</div>
+              {row.sub && <div className="title-sub">{row.sub}</div>}
+            </td>
+            {columns.map((c) => (
+              <td key={c.id} className={c.className}>{row.cells[c.id]}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

@@ -5,6 +5,7 @@ import type { ApiTrack } from "../qiDrive/client";
 // 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
 export type Track = {
   id: string;
+  contentHash?: string;
   title: string;
   artist: string;
   albumArtist: string; // アルバムアーティスト（無ければアーティスト）
@@ -29,6 +30,7 @@ const UNSET = {
 export function toTrack(raw: ApiTrack): Track {
   return {
     id: raw.id,
+    ...(raw.content_hash ? { contentHash: raw.content_hash } : {}),
     title: raw.title?.trim() || UNSET.title,
     artist: raw.artist?.trim() || UNSET.artist,
     albumArtist: raw.album_artist?.trim() || raw.artist?.trim() || UNSET.artist,
@@ -243,7 +245,8 @@ export function audioUrl(baseUrl: string, id: string): string {
 }
 
 // 曲の表の並べ替えに使える列。
-export type SortKey = "title" | "artist" | "album" | "genre" | "time";
+// added は「追加日」（「曲」のページの並び順の選択肢から使う。表の見出しには無い）
+export type SortKey = "title" | "artist" | "album" | "genre" | "time" | "added" | "plays";
 export type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
 
 // 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる：「曲2」は「曲10」より前）
@@ -251,7 +254,8 @@ const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" })
 
 // 曲を並べ替えた新しい配列を返す（元の配列は変えない）。sort が null なら元の並びのまま。
 // 同じ値どうしは、アーティスト → アルバム → 元の並び の順で決める（毎回同じ結果になるように）。
-export function sortTracks(tracks: Track[], sort: Sort): Track[] {
+// plays は曲の再生回数（「再生回数」で並べるときに使う。渡さなければ 0 回とみなす）
+export function sortTracks(tracks: Track[], sort: Sort, plays?: (t: Track) => number): Track[] {
   if (sort === null) return tracks;
   const sign = sort.dir === "asc" ? 1 : -1;
   const primary = (a: Track, b: Track): number => {
@@ -266,6 +270,11 @@ export function sortTracks(tracks: Track[], sort: Sort): Track[] {
         return collator.compare(a.genre, b.genre);
       case "time":
         return a.durationSec - b.durationSec;
+      case "added":
+        // 日時は「2026-11-26 15:52:13」の形なので、文字のまま比べられる
+        return a.addedAt.localeCompare(b.addedAt);
+      case "plays":
+        return (plays?.(a) ?? 0) - (plays?.(b) ?? 0);
     }
   };
   return tracks

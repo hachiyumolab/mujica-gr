@@ -3,9 +3,10 @@
 // 画面に常にボタンを並べると、どの曲に効くのか分かりにくく、押せないボタンばかりになるため。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { CheckIcon } from "../icons";
 
 export type MenuEntry =
-  | { kind: "item"; label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; keepOpen?: boolean }
+  | { kind: "item"; label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; keepOpen?: boolean; checked?: boolean }
   | { kind: "heading"; label: string }
   | { kind: "divider" };
 
@@ -91,7 +92,8 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
           <button
             key={i}
             type="button"
-            role="menuitem"
+            role={entry.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={entry.checked}
             className={entry.danger ? "menu-item danger" : "menu-item"}
             disabled={entry.disabled}
             onClick={() => {
@@ -99,6 +101,8 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
               if (!entry.keepOpen) onClose();
             }}
           >
+            {/* 選べる並び順などは、今の選択に ✓ を付ける（✓ の分の幅は、付かない行にもとっておいて文字の頭をそろえる） */}
+            {entry.checked !== undefined && <CheckIcon className={entry.checked ? "menu-check" : "menu-check off"} />}
             {entry.label}
           </button>
         );

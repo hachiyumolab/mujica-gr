@@ -4,6 +4,10 @@ import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
+import {
+  loadPlaybackPreferences, loadPlayerArtworkBackground, savePlaybackPreferences, savePlayerArtworkBackground,
+  type PlaybackPreferences,
+} from "./player/playbackPreferences";
 import { NowPlaying } from "./player/NowPlaying";
 import { Sidebar } from "./Sidebar";
 import { LibraryProvider, useLibrary, type View } from "./library/LibraryContext";
@@ -11,21 +15,18 @@ import { useImportMonitor } from "./library/useImportMonitor";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
+import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
+import { useSwipe } from "./useSwipe";
+import { SwipeHint } from "./SwipeHint";
+import type { ReflectionTab } from "./screens/Reflection";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
 
-// 上部のバーに出す画面の名前
-function titleOf(screen: Screen): string {
-  if (screen === "settings") return "設定";
-  if (screen.startsWith("pl:")) return "プレイリスト";
-  return { home: "ホーム", songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル" }[
-    screen as "home" | "songs" | "albums" | "artists" | "genres"
-  ];
-}
+const SHELL_TITLES = { home: "ホーム", reflection: "振り返り", settings: "設定" } as const;
 
 // 見ているページ。画面に加えて、設定のタブと、開いているアルバム・アーティスト・ジャンルまでを含める
 // （戻る・進むで、開いていたアルバムまで元どおりになるように）
@@ -35,6 +36,7 @@ type Place = {
   album: string | null;
   artist: string | null;
   genre: string | null;
+  reflectionTab?: ReflectionTab;
 };
 const START: Place = { screen: "home", tab: "general", album: null, artist: null, genre: null }; // 最初はホーム
 
@@ -43,6 +45,7 @@ function samePlace(a: Place, b: Place): boolean {
   return (
     a.screen === b.screen &&
     (a.screen !== "settings" || a.tab === b.tab) &&
+    (a.screen !== "reflection" || (a.reflectionTab ?? "history") === (b.reflectionTab ?? "history")) &&
     a.album === b.album &&
     a.artist === b.artist &&
     a.genre === b.genre
@@ -51,13 +54,15 @@ function samePlace(a: Place, b: Place): boolean {
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "genre">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
 };
 
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
 const IS_MAC = /Mac/i.test(navigator.platform); // ショートカットの表示を Mac／Windows で切り替える
+// macOS のアプリでは、タイトルバーを透明にして（tauri.conf.json の titleBarStyle: Overlay）、信号機のボタンを土台の上に置く
+const TITLEBAR_OVERLAY = IS_MAC && isTauri();
 const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
 
 // テーマの選び方：OS に合わせる／いつもライト／いつもダーク
@@ -89,7 +94,7 @@ function App() {
 }
 
 function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: string) => void }) {
-  const { reload } = useLibrary();
+  const { reload, synced } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
@@ -104,6 +109,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const closeNow = useCallback(() => setNowOpen(false), []);
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
+  const [artworkBackground, setArtworkBackground] = useState(loadPlayerArtworkBackground);
+  const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
   const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
   // サーバーにつながるか（つながらないときは、サイドバーの設定に赤い点を出す）
@@ -218,10 +225,22 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     chooseTheme(theme === "dark" ? "light" : "dark");
   }
 
+  function chooseArtworkBackground(enabled: boolean) {
+    setArtworkBackground(enabled);
+    savePlayerArtworkBackground(enabled);
+  }
+
+  function choosePlaybackPreferences(next: PlaybackPreferences) {
+    setPlaybackPreferences(next);
+    savePlaybackPreferences(next);
+  }
+
   const contentRef = useRef<HTMLDivElement>(null); // スクロールする本文
   const scrollPos = useRef<Partial<Record<string, number>>>({}); // 画面ごとのスクロール位置
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
-  const scrollKey = screen === "settings" ? `settings:${settingsTab}` : [screen, place.album, place.artist, place.genre].join("|");
+  const scrollKey = screen === "settings" ? `settings:${settingsTab}`
+    : screen === "reflection" ? `reflection:${place.reflectionTab ?? "history"}`
+    : [screen, place.album, place.artist, place.genre].join("|");
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
 
@@ -270,6 +289,14 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const backEnabled = canGoBack(nav);
   const forwardEnabled = canGoForward(nav);
 
+  // 内容のパネルで 2 本指を横に払うと、戻る・進む（Safari や Finder と同じ。指を右へ＝戻る）
+  const mainRef = useRef<HTMLDivElement>(null);
+  const mainSwipe = useSwipe(mainRef, {
+    enabled: true,
+    canSwipe: (dir) => (dir === "right" ? backEnabled : forwardEnabled),
+    onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
+  });
+
   // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -298,6 +325,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
   useZoom(notify); // ⌘＋ / ⌘− / ⌘0 で、アプリ全体の大きさを変える
+  // つながっていない間の変更を、サーバーに送った結果を知らせる
+  useEffect(() => {
+    if (synced) notify(synced.text);
+  }, [synced, notify]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
@@ -314,8 +345,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   });
 
   return (
-    <PlayerProvider>
-      <div className={appClass}>
+    <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
+      <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+        {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
+        {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}
         {/* ===== サイドバー（音楽だけ。管理は設定の中） ===== */}
         <Sidebar
           screen={screen}
@@ -353,7 +386,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         />
 
         {/* ===== メイン ===== */}
-        <div className="main">
+        <div className="main" ref={mainRef}>
+          <SwipeHint progress={mainSwipe} label={{ right: "前のページへ戻る", left: "次のページへ進む" }} />
           <div className="topbar">
             <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -367,7 +401,6 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 <BackIcon className="flip" />
               </button>
             </div>
-            <h1>{titleOf(screen)}</h1>
             <span className="grow" />
             {/* 検索欄の置き場所（ライブラリが自分の検索欄をここに描く） */}
             <div className="topbar-slot" ref={setSearchSlot} />
@@ -391,6 +424,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           </div>
 
           <div className="content" ref={contentRef}>
+            {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
+            {(screen === "home" || screen === "reflection" || screen === "settings") &&
+              <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
             <div className="screen-keep" hidden={screen === "settings"}>
@@ -413,6 +449,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 onTab={(t) => go("settings", t)}
                 themePref={themePref}
                 onChooseTheme={chooseTheme}
+                artworkBackground={artworkBackground}
+                onChooseArtworkBackground={chooseArtworkBackground}
+                playbackPreferences={playbackPreferences}
+                onChoosePlaybackPreferences={choosePlaybackPreferences}
                 health={baseUrl ? health : null}
                 onJobStarted={importing.refresh}
                 onBaseUrl={onBaseUrl}
@@ -420,23 +460,25 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             )}
           </div>
 
-          {/* 再生は画面をまたいで続くので、プレーヤーは画面の外（メインの下端）に置く */}
+          {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
           {nowOpen && <NowPlaying onClose={closeNow} />}
-
-          <PlayerBar
-            nowOpen={nowOpen}
-            onToggleNow={() => setNowOpen((v) => !v)}
-            onReveal={(id) => {
-              // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
-              if (screen === "settings") go("songs");
-              else {
-                setNowOpen(false);
-                setDrawerOpen(false);
-              }
-              setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-            }}
-          />
         </div>
+
+        {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}
+        <PlayerBar
+          nowOpen={nowOpen}
+          artworkBackground={artworkBackground}
+          onToggleNow={() => setNowOpen((v) => !v)}
+          onReveal={(id) => {
+            // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
+            if (screen === "settings") go("songs");
+            else {
+              setNowOpen(false);
+              setDrawerOpen(false);
+            }
+            setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+          }}
+        />
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
         {notice && (
