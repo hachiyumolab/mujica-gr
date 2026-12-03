@@ -1195,7 +1195,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
   redownloadRef.current = () => {
     const quality = getDownloadPreferences().quality;
     const ids = [...offlineMeta.values()]
-      .filter((e) => e.quality !== quality)
+      .filter((e) => e.requested !== quality) // 頼んだ品質で見る（小さくならない曲を入れ直し続けない）
       .flatMap((e) => {
         const trackId = byId.get(e.id)?.track.id;
         return trackId ? [trackId] : [];

@@ -267,7 +267,7 @@ async fn mujica_download_track(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    mujica::record_offline(&dir, &id, mujica::OfflineMeta { origin, quality: saved.quality, saved_at })?;
+    mujica::record_offline(&dir, &id, mujica::OfflineMeta { origin, quality: saved.quality, requested: Some(quality), saved_at })?;
     Ok(saved.path.to_string_lossy().into_owned())
 }
 

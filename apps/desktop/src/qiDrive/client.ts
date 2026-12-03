@@ -197,7 +197,8 @@ export type OfflineEntry = {
   id: string;
   path: string;
   origin: "manual" | "smart";
-  quality: "original" | "standard" | "saver";
+  quality: "original" | "standard" | "saver"; // 実際に保存した品質
+  requested: "original" | "standard" | "saver"; // 頼んだ品質（小さくならない曲は、頼んでも元の音質で保存される）
   saved_at: number;
   bytes: number;
 };
