@@ -120,6 +120,8 @@ import {
 const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待ち時間
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
 const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
+// Mac かどうか（キーの割り当てを、Mac と Windows で分ける）
+const IS_MAC = /Mac/i.test(navigator.platform);
 // プレイリストのページの、下の段（自分で作ったプレイリスト）の見出し
 const MADE_PLAYLISTS = "マイプレイリスト";
 const BROWSE_TITLES = { songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル", playlists: "プレイリスト" } as const;
@@ -816,6 +818,29 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, showGrid, shownIds, source]);
+
+  // 選んだプレイリストを、キーで削除する（確認の窓を出す。曲そのものは消えない）。
+  //   Mac：⌘⌫（Finder の「ゴミ箱に入れる」と同じ。⌫ だけでは、うっかり押したときにも反応するため ⌘ と組み合わせる）
+  //   Windows：Delete（エクスプローラーなどと同じ）
+  // 1 つだけ選んでいるときも効く。マイブーム・マイベストは消せないので、選んでいても数えない
+  useEffect(() => {
+    if (!active || groupKind !== "playlists" || selectedTiles.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      const pressed = IS_MAC
+        ? e.key === "Backspace" && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+        : e.key === "Delete" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+      if (!pressed) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select") || el?.isContentEditable) return; // 入力欄では、文字を消す操作のまま
+      if (document.querySelector("[aria-modal='true']")) return; // 小さな窓が開いているあいだは受け取らない
+      const deletable = playlists.filter((p) => selectedTiles.has(p.id) && p.scope !== "personal");
+      if (deletable.length === 0 || busy) return;
+      e.preventDefault();
+      setConfirmDeleteMany(deletable);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, groupKind, selectedTiles, playlists, busy]);
 
   // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
   useEffect(() => {

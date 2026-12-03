@@ -37,6 +37,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["⌘クリック"], label: "曲を選ぶ／選ぶのをやめる（まとめて操作できる）" },
   { keys: ["Shift クリック"], label: "前に選んだ曲から、ここまでをまとめて選ぶ" },
   { keys: ["Esc"], label: "メニューやキューの一覧を閉じる・選択を外す" },
+  { keys: ["⌘⌫"], label: "選んだプレイリストを削除する（確認の窓が出る。Windows は Delete キー）" },
   { keys: ["⌘＋", "⌘−", "⌘0"], label: "表示を大きく／小さく／元の大きさに" },
 ];
 
