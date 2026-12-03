@@ -122,6 +122,33 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (!demo && device.revision !== revision);
 
   // 同じ並びを元に二つの更新を送ると、後から送った方が先の更新を上書きする。
+  // サーバーのプレイリストの一覧を書き換えて、控え（オフラインでも一覧を出すための保存）にも書く
+  function putServerPlaylists(update: (list: ServerLibrary["playlists"]) => ServerLibrary["playlists"]) {
+    setRemote((r) => {
+      if (r.api !== remoteApi || !r.data) return r;
+      const data = { ...r.data, playlists: update(r.data.playlists) };
+      if (baseUrl) {
+        try {
+          localStorage.setItem(cacheKey(baseUrl), JSON.stringify(data));
+        } catch { /* 空き容量が無ければ、画面の一覧だけを更新する */ }
+      }
+      return { ...r, data };
+    });
+  }
+
+  // プレイリストだけを読み直す（数 KB）。プレイリストを変えたあとに、全曲（数千曲・数回の通信）まで読み直すと、
+  // 変更が画面に出るまで数秒かかり、そのあいだ次の操作もできなかった。読み直せなかったときだけ、全体を読み直す
+  function refreshPlaylists() {
+    if (remoteApi && (demo || online)) {
+      remoteApi.listPlaylists().then((list) => putServerPlaylists(() => list)).catch(() => reload());
+    }
+    if (!demo) {
+      listLocalPlaylists()
+        .then((list) => setDevice((d) => ({ ...d, data: { ...d.data, playlists: list } })))
+        .catch(() => reload());
+    }
+  }
+
   async function writePlaylist<T>(run: () => Promise<T>): Promise<T> {
     if (writing.current || loading) throw new Error("ライブラリの更新が終わってから、もう一度お試しください");
     writing.current = true;
@@ -184,6 +211,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         throw error;
       }
     }
+    reload(); // 曲を送った・取り込んだので、曲の一覧そのものが変わった。全体を読み直す
     return resolved.flatMap((id) => typeof id === "string" || Array.isArray(id) ? id : moved.get(id.id)!);
   }
 
@@ -207,15 +235,18 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         const scope = demo ? "demo" : online && baseUrl ? "server" : "device";
         const converted = await targetIds(scope, ids);
         try {
+          // 作れたら、読み直しを待たずに、すぐ一覧に足す（サイドバーに出て、そのページもすぐ開ける）
           if (scope === "device") {
             const created = await createLocalPlaylist(name, converted);
+            setDevice((d) => ({ ...d, data: { ...d.data, playlists: [...d.data.playlists, created] } }));
             return catalog.display(created, scope, `device:${created.id}`);
           }
           if (!remoteApi) throw new Error("サーバーが見つかりません");
           const created = await remoteApi.createPlaylist(name, converted);
+          putServerPlaylists((list) => [...list.filter((x) => x.id !== created.id), created]);
           return catalog.display(created, scope);
         } finally {
-          reload();
+          refreshPlaylists(); // サーバーが決めた並び・中身に合わせる（裏で行う）
         }
       });
     },
@@ -247,7 +278,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
             }
           }
         } finally {
-          reload();
+          refreshPlaylists();
         }
       });
     },
@@ -271,7 +302,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         }
         saveOrder(baseUrl, remember);
         setSavedOrder(remember);
-        reload();
+        refreshPlaylists();
       });
     },
     renamePlaylist(p: LibraryPlaylist, name: string) {
@@ -279,7 +310,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         checkConnected(p);
         if (p.scope === "device") await renameLocalPlaylist(p.original.id, name);
         else await remoteApi!.renamePlaylist(p.original.id, name);
-        reload();
+        refreshPlaylists();
       });
     },
     deletePlaylist(p: LibraryPlaylist) {
@@ -287,7 +318,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         checkConnected(p);
         if (p.scope === "device") await deleteLocalPlaylist(p.original.id);
         else await remoteApi!.deletePlaylist(p.original.id);
-        reload();
+        refreshPlaylists();
       });
     },
     async removeTrack(id: string) {
@@ -342,7 +373,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
       }
       // 1 件でも片づいたときだけ、記録を更新する（失敗だけが残ったときに更新すると、効果が再実行されて、無限に再試行してしまう）
       if (Object.keys(rest).length !== entries.length) commitPending(rest);
-      if (sent > 0) reload();
+      if (sent > 0) refreshPlaylists();
       if (sent > 0 || failed > 0) {
         setSynced({
           text: failed > 0 ? `未送信の変更のうち ${failed} 件を、サーバーに送れませんでした` : `つながっていない間の変更を、サーバーに送りました（${sent} 件）`,
