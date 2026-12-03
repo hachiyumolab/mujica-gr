@@ -72,6 +72,8 @@ import {
   clampSize,
   isThumbSize,
   TILE_UNITS,
+  groupColumnVisible,
+  trackColumns,
   wheelTileStep,
   isGroupSortFor,
   isTileSize,
@@ -224,6 +226,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     genres: readPref("thumb.genres", 48, isThumbSize),
   }));
   const rootRef = useRef<HTMLDivElement>(null); // 範囲選択でタイルを探す範囲
+  // 表の枠（.lib-table-frame）と、その実際の幅。サイドバーの開閉やウィンドウの幅で変わる
+  const [tableFrame, setTableFrame] = useState<HTMLDivElement | null>(null);
+  const [tableWidth, setTableWidth] = useState(0);
+  useEffect(() => {
+    if (!tableFrame) return;
+    const observer = new ResizeObserver(() => setTableWidth(Math.round(tableFrame.clientWidth)));
+    observer.observe(tableFrame);
+    return () => observer.disconnect();
+  }, [tableFrame]);
   const browseHeadRef = useRef<HTMLElement>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [info, setInfo] = useState<Track | null>(null); // 「曲の情報」で見ている曲
@@ -1105,11 +1116,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     });
     const cols: Record<string, GroupColumn> = {
       artist: { id: "artist", label: "アーティスト", className: "c-artist", sortKey: "artist" },
-      albums: { id: "albums", label: "アルバム", className: "c-small" },
-      count: { id: "count", label: "曲数", className: "c-small", sortKey: "count" },
-      time: { id: "time", label: "時間", className: "c-small" },
+      albums: { id: "albums", label: "アルバム", className: "c-small c-albums-count" },
+      count: { id: "count", label: "曲数", className: "c-small c-count", sortKey: "count" },
+      time: { id: "time", label: "時間", className: "c-small c-total-time" },
       added: { id: "added", label: "追加日", className: "c-date", sortKey: "added" },
-      plays: { id: "plays", label: "再生回数", className: "c-small", sortKey: "plays" },
+      plays: { id: "plays", label: "再生回数", className: "c-small c-plays", sortKey: "plays" },
     };
     if (kind === "albums") {
       return {
@@ -1431,6 +1442,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     </button>
   );
   const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
+  // 曲の表で出す補助列（表の実際の幅から決める。曲名はいつも出す）
+  const cols = trackColumns(tableWidth);
 
   function playlistDownloadControl() {
     if (!showDownloadColumn || !playlist?.track_ids.length) return null;
@@ -1970,8 +1983,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         const model = groupTableModel(kind);
         const order = model.rows.map((r) => r.key);
         return (
+          <div className="lib-table-frame" ref={setTableFrame}>
           <GroupTable
             {...model}
+            columns={model.columns.filter((c) => groupColumnVisible(c.id, tableWidth))}
             thumbSize={thumbSize[kind]}
             titleSortKey="name"
             sort={groupSort[kind]}
@@ -1991,6 +2006,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               startTrackDrag(e, ids, row.title);
             }}
           />
+          </div>
         );
       })()}
 
@@ -2157,15 +2173,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         )
       ) : (
         shown.length > 0 && (
-          <table className="lib-table" style={source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined}>
+          // 枠（.lib-table-frame）が表の実際の幅を測る。狭いときは補助の列から順に省き、曲名の幅を先に確保する
+          <div className="lib-table-frame" ref={setTableFrame}>
+          <table className="lib-table lib-track-table" style={source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined}>
             <thead>
               <tr>
-                <th className="c-num">#</th>
-                {headCell("title", "曲名", "")}
-                {headCell("artist", "アーティスト", "c-artist")}
-                {album === null && headCell("album", "アルバム", "c-album")}
-                {headCell("genre", "ジャンル", "c-genre")}
-                {headCell("time", "時間", "c-time")}
+                {cols.num && <th className="c-num">#</th>}
+                {headCell("title", "曲名", "c-title")}
+                {cols.artist && headCell("artist", "アーティスト", "c-artist")}
+                {album === null && cols.album && headCell("album", "アルバム", "c-album")}
+                {cols.genre && headCell("genre", "ジャンル", "c-genre")}
+                {cols.time && headCell("time", "時間", "c-time")}
                 <th className="c-more" aria-label="操作" />
                 {showDownloadColumn && <th className="c-download" scope="col" aria-label="端末への保存">{downloadAllCell()}</th>}
               </tr>
@@ -2212,9 +2230,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                     }}
                     onContextMenu={(e) => openMenu(e, t.id)}
                   >
-                    <td className="c-num">
+                    {cols.num && <td className="c-num">
                       {playing ? <EqIcon playing={player.isPlaying} className="lib-eq" /> : <span className="num">{i + 1}</span>}
-                    </td>
+                    </td>}
                     <td className="c-title">
                       <div className="title-cell">
                         {/* 小さなジャケット。無い曲・端末の曲は ♪ の枠で、高さと操作をそろえる。
@@ -2242,10 +2260,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                         </div>
                       </div>
                     </td>
-                    <td className="c-artist" title={t.artist}>{t.artist}</td>
-                    {album === null && <td className="c-album" title={t.album}>{t.album}</td>}
-                    <td className="c-genre" title={t.genre}>{t.genre}</td>
-                    <td className="c-time">{formatTime(t.durationSec)}</td>
+                    {cols.artist && <td className="c-artist" title={t.artist}>{t.artist}</td>}
+                    {album === null && cols.album && <td className="c-album" title={t.album}>{t.album}</td>}
+                    {cols.genre && <td className="c-genre" title={t.genre}>{t.genre}</td>}
+                    {cols.time && <td className="c-time">{formatTime(t.durationSec)}</td>}
                     <td className="c-more">
                       <button
                         type="button"
@@ -2264,11 +2282,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               {/* まだ描いていない行があるときの目印（見えてきたら続きを描く） */}
               {rowLimit < shown.length && (
                 <tr ref={setMoreEl} className="lib-more" aria-hidden="true">
-                  <td colSpan={(album === null ? 7 : 6) + Number(showDownloadColumn)} />
+                  {/* 列の数とちょうど同じにする（多いと見えない列ができて、余った幅をその列が取ってしまう）。曲名と「…」の 2 列はいつもある */}
+                  <td colSpan={2 + [cols.num, cols.artist, album === null && cols.album, cols.genre, cols.time, showDownloadColumn].filter(Boolean).length} />
                 </tr>
               )}
             </tbody>
           </table>
+          </div>
         )
       )}
 

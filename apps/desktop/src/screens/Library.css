@@ -435,15 +435,17 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* 補助列には上限を設け、幅が余るときは曲名・アルバム名などの主列に渡す。 */
+/* 補助列は決まった幅にし、残りの幅はすべて曲名・アルバム名などの主列（幅を書かない列）に渡す。
+   幅を表に合わせて変える書き方（clamp や % を使う calc）は、table-layout: fixed の列では効かず、
+   どの列も同じ幅に割られてしまうため使わない。狭いときは、下の @container で補助列から順に省く */
 .lib-table .c-artist {
-  width: clamp(112px, 16%, 184px);
+  width: 160px;
 }
 .lib-table .c-album {
-  width: clamp(104px, 15%, 168px);
+  width: 160px;
 }
 .lib-table .c-genre {
-  width: clamp(88px, 12%, 124px);
+  width: 112px;
 }
 .lib-table .c-more,
 .lib-table .c-download {
@@ -821,46 +823,20 @@
   padding: var(--space-10) 0;
 }
 
-/* ===== 曲名や名前の幅を保つため、表の幅に合わせて補助列を順に省く ===== */
-@container library-table (max-width: 810px) {
-  .lib-track-table .c-genre,
-  .lib-group-table .c-plays {
-    display: none;
-  }
-}
-@container library-table (max-width: 700px) {
+/* ===== 狭い表 =====
+   どの補助列を出すかは、表の実際の幅から画面のコード（gridView.ts の trackColumns）で決め、列そのものを描かない。
+   ここでは、狭いときの余白と、アーティストの列が無いときに曲名の下へアーティストを出すことだけを決める */
+@container library-table (max-width: 720px) {
   .lib-table {
     --table-cell-inset: var(--space-2);
   }
   .lib-track-table {
     --title-art-gap: var(--space-2);
   }
-  .lib-track-table .c-album,
-  .lib-group-table .c-date {
-    display: none;
-  }
 }
-@container library-table (max-width: 540px) {
-  .lib-table .c-artist,
-  .lib-group-table .c-total-time {
-    display: none;
-  }
+@container library-table (max-width: 539px) {
   .lib-table .title-sub {
     display: block;
-  }
-}
-@container library-table (max-width: 400px) {
-  .lib-track-table .c-num {
-    width: 28px;
-  }
-  .lib-track-table .c-time,
-  .lib-group-table .c-albums-count {
-    display: none;
-  }
-}
-@container library-table (max-width: 320px) {
-  .lib-track-table .c-num {
-    display: none;
   }
 }
 .app.mobile .lib-track-table td {

@@ -40,10 +40,11 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 ];
 
 // 設定のタブ
-export type SettingsTab = "general" | "playback" | "add" | "jobs" | "sync";
+export type SettingsTab = "general" | "display" | "playback" | "add" | "jobs" | "sync";
 
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: "general", label: "一般" },
+  { key: "display", label: "表示" },
   { key: "playback", label: "再生" },
   { key: "add", label: "曲を追加" },
   { key: "jobs", label: "取り込み状況" },
@@ -85,10 +86,12 @@ export function Settings({
         ))}
       </nav>
       {tab === "general" && (
-        <GeneralSettings
+        <GeneralSettings health={health} onBaseUrl={onBaseUrl} />
+      )}
+      {tab === "display" && (
+        <DisplaySettings
           themePref={themePref} onChooseTheme={onChooseTheme}
           artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
-          health={health} onBaseUrl={onBaseUrl}
         />
       )}
       {tab === "playback" && (
@@ -141,21 +144,75 @@ function SettingSwitch({ label, description, enabled, onChange }: {
   );
 }
 
-// 「一般」のタブ
-function GeneralSettings({
+// 「表示」のタブ：テーマ・表示の大きさ・ジャケット色の背景
+function DisplaySettings({
   themePref,
   onChooseTheme,
   artworkBackground,
   onChooseArtworkBackground,
-  health,
-  onBaseUrl,
-}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "health" | "onBaseUrl">) {
+}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground">) {
+  const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
+
+  // 表示の大きさを変える（保存して、アプリに反映する）
+  function changeZoom(next: number) {
+    setZoom(next);
+    saveZoom(next);
+    void applyZoom(next);
+  }
+
+  return (
+    <section className="screen settings" aria-label="表示設定">
+      <div className="card set-card">
+        <span className="set-label">テーマ</span>
+        <div className="seg" role="radiogroup" aria-label="テーマ">
+          {THEMES.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="radio"
+              aria-checked={themePref === t.key}
+              className={themePref === t.key ? "on" : ""}
+              onClick={() => onChooseTheme(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
+        <div className="set-zoom" role="group" aria-label="表示の大きさ">
+          <span className="set-label">大きさ</span>
+          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
+            小さく
+          </button>
+          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
+          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
+            大きく
+          </button>
+          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
+            元に戻す
+          </button>
+        </div>
+        <div className="set-divider">
+          <SettingSwitch
+            label="ジャケット色の背景"
+            description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
+            enabled={artworkBackground}
+            onChange={onChooseArtworkBackground}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// 「一般」のタブ
+function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUrl">) {
   const [saved, setSaved] = useState(loadBaseUrl()); // 今保存されている接続先
   const [draft, setDraft] = useState(saved); // 入力欄の値（保存前）
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [version, setVersion] = useState<string | null>(null); // アプリのバージョン（Tauri の外では分からない）
-  const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
   const [copied, setCopied] = useState<string | null>(null); // 診断情報のコピーの結果
 
   // アプリのバージョンを読む
@@ -165,13 +222,6 @@ function GeneralSettings({
       .catch(() => setVersion(null));
   }, []);
 
-  // 表示の大きさを変える（保存して、アプリに反映する）
-  function changeZoom(next: number) {
-    setZoom(next);
-    saveZoom(next);
-    void applyZoom(next);
-  }
-
   // 診断情報を、クリップボードにコピーする（不具合の報告に貼れるように）
   async function copyDiagnostics() {
     const text = diagnosticsText({
@@ -179,7 +229,7 @@ function GeneralSettings({
       platform: navigator.platform,
       userAgent: navigator.userAgent,
       baseUrl: saved,
-      zoom,
+      zoom: loadZoom(),
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -275,51 +325,6 @@ function GeneralSettings({
             </button>
           </div>
         )}
-      </div>
-
-      {/* ===== 表示 ===== */}
-      <div className="card set-card">
-        <div className="set-head">
-          <h2>表示</h2>
-          <p>画面の明るさを選べます。上のバーの右端のボタンでも切り替えられます。</p>
-        </div>
-        <div className="seg" role="radiogroup" aria-label="テーマ">
-          {THEMES.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="radio"
-              aria-checked={themePref === t.key}
-              className={themePref === t.key ? "on" : ""}
-              onClick={() => onChooseTheme(t.key)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
-        <div className="set-zoom" role="group" aria-label="表示の大きさ">
-          <span className="set-label">大きさ</span>
-          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
-            小さく
-          </button>
-          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
-            大きく
-          </button>
-          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
-            元に戻す
-          </button>
-        </div>
-        <div className="set-divider">
-          <SettingSwitch
-            label="ジャケット色の背景"
-            description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
-            enabled={artworkBackground}
-            onChange={onChooseArtworkBackground}
-          />
-        </div>
       </div>
 
       {/* ===== 端末に保存した曲 ===== */}

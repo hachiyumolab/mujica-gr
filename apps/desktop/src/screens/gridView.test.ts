@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { THUMB_MAX, THUMB_MIN, boxFrom, clampSize, clampTileSize, defaultDir, dirLabels, dirOrder, isGroupSortFor, overlaps, sortGroups, songSortLabel, wheelTileStep } from "./gridView";
+import { THUMB_MAX, THUMB_MIN, boxFrom, clampSize, clampTileSize, defaultDir, dirLabels, dirOrder, isGroupSortFor, overlaps, sortGroups, songSortLabel, trackColumns, groupColumnVisible, wheelTileStep } from "./gridView";
 
 type G = { name: string; artist: string; added: string; count: number };
 const get = { name: (g: G) => g.name, artist: (g: G) => g.artist, added: (g: G) => g.added, count: (g: G) => g.count };
@@ -98,4 +98,14 @@ test("表のジャケットの大きさ：32〜80px の 4px 刻みに丸める",
   assert.equal(clampSize(50, THUMB_MIN, THUMB_MAX), 52); // ちょうど真ん中は大きいほうへ
   assert.equal(clampSize(10, THUMB_MIN, THUMB_MAX), 32);
   assert.equal(clampSize(200, THUMB_MIN, THUMB_MAX), 80);
+});
+
+test("狭い表：補助列から省き、曲名はいつも残す（まだ測っていないときは全部出す）", () => {
+  assert.deepEqual(trackColumns(0), { genre: true, album: true, artist: true, time: true, num: true });
+  assert.deepEqual(trackColumns(900), { genre: true, album: true, artist: true, time: true, num: true });
+  assert.deepEqual(trackColumns(737), { genre: false, album: true, artist: true, time: true, num: true });
+  assert.deepEqual(trackColumns(600), { genre: false, album: false, artist: true, time: true, num: true });
+  assert.deepEqual(trackColumns(300), { genre: false, album: false, artist: false, time: false, num: false });
+  assert.equal(groupColumnVisible("plays", 800), false);
+  assert.equal(groupColumnVisible("count", 300), true); // 曲数はいつも出す
 });

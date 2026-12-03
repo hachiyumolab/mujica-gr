@@ -197,3 +197,17 @@ export function boxFrom(a: { x: number; y: number }, b: { x: number; y: number }
 export function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
+
+// ===== 狭い表で、どの補助列を出すか =====
+// 曲名（と、アルバムなどの名前）を最優先にし、表の実際の幅が足りなくなったら、読む頻度の低い補助列から省く。
+// CSS で隠す（display: none）だけでは、table-layout: fixed の表は隠した列の幅を取ったままになり、
+// 曲名が先に切れてしまう（WebKit・Chrome とも）。なので列そのものを描かない。width が 0（まだ測っていない）なら全部出す
+export function trackColumns(width: number) {
+  const fits = (min: number) => width === 0 || width >= min;
+  return { genre: fits(860), album: fits(720), artist: fits(540), time: fits(400), num: fits(320) };
+}
+
+export function groupColumnVisible(id: string, width: number): boolean {
+  const min: Record<string, number> = { plays: 810, added: 700, artist: 540, time: 540, albums: 400 };
+  return width === 0 || width >= (min[id] ?? 0);
+}
