@@ -731,7 +731,7 @@
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.25);
+  text-shadow: 0 1px 8px var(--scrim); /* 色は直書きせず、暗幕のトークンを使う */
 }
 .genre-count {
   position: relative;
