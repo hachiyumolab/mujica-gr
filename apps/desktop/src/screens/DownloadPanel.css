@@ -3,7 +3,8 @@
 .dl-panel {
   position: fixed;
   right: var(--space-4);
-  bottom: calc(var(--player-h) + var(--space-4));
+  /* 一覧の下端のステータスバーに重ならないよう、その高さぶん上げる */
+  bottom: calc(var(--player-h) + var(--statusbar-h) + var(--space-4));
   z-index: 70;
   width: min(360px, calc(100vw - 2 * var(--space-4)));
   display: flex;

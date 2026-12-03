@@ -5,6 +5,8 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  /* 一覧の下の何も無いところからも、ドラッグで範囲選択を始められるよう、表示の範囲の下端まで伸ばす */
+  min-height: 100%;
 }
 
 /* 一覧名、表示範囲、再生操作を同じヘッダーに置く。 */
@@ -586,7 +588,8 @@
 /* ===== ジャケットの一覧 ===== */
 .lib-albums {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  /* タイルの最小幅は、上のバーのスライダーで変えられる（--tile-min。ページごとに覚えておく） */
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 160px), 1fr));
   gap: var(--space-6) var(--space-5);
 }
 .lib-album {
@@ -1022,4 +1025,242 @@
   width: 14px;
   height: 14px;
   transform: rotate(90deg);
+}
+
+/* ===== 一覧の下端のステータスバー（左：件数、右：表／タイルとタイルの大きさ）=====
+   内容パネルの下端に貼り付ける。.content の左右・下の余白を打ち消して、パネルの幅いっぱいに出す */
+.lib-statusbar {
+  position: sticky;
+  bottom: calc(-1 * var(--content-pad-bottom));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex: none;
+  height: var(--statusbar-h);
+  margin: auto calc(-1 * var(--content-pad-x)) calc(-1 * var(--content-pad-bottom));
+  padding: 0 var(--space-4) 0 var(--content-pad-x);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.lib-status-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-status-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex: none;
+}
+/* 表／タイルの切り替え（小さなアイコンの 2 つ組） */
+.lib-status-mode {
+  display: inline-flex;
+  gap: 2px;
+}
+.lib-status-mode button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.lib-status-mode button:hover {
+  color: var(--text);
+}
+.lib-status-mode button.on {
+  background: var(--field);
+  color: var(--text);
+}
+.lib-status-mode svg {
+  width: 15px;
+  height: 15px;
+}
+/* タイルの大きさ：両端に小さなタイル・大きなタイルのしるし */
+.lib-tile-size {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+}
+.lib-tile-ic.small {
+  width: 11px;
+  height: 11px;
+}
+.lib-tile-ic.large {
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+/* スライダー：ブラウザ標準の見た目を消し、細い線（なぞった部分はアクセントの色）と、白い丸いつまみにする */
+.lib-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 112px;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.lib-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--border) var(--fill, 50%));
+}
+.lib-range::-moz-range-track {
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--border) var(--fill, 50%));
+}
+.lib-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s ease;
+}
+.lib-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+.lib-range:hover::-webkit-slider-thumb,
+.lib-range:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.lib-range:focus {
+  outline: none;
+}
+.lib-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* 狭い画面では、タイルの大きさは自動にする（スライダーを置く幅が無いため） */
+.app.mobile .lib-tile-size {
+  display: none;
+}
+/* ステータスバーがあるときは、選択中の帯をその上に浮かせる */
+.lib.has-statusbar .selbar {
+  bottom: calc(var(--statusbar-h) + var(--space-3));
+}
+
+/* ===== 並び順（ページ名のすぐ右）===== */
+.lib-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lib-sort:hover,
+.lib-sort[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.lib-sort svg {
+  width: 15px;
+  height: 15px;
+}
+.lib-sort .lib-sort-chevron {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+.lib-sort[aria-expanded="true"] .lib-sort-chevron {
+  transform: rotate(-90deg);
+}
+
+/* プレイリストの見出しの「…」（管理の操作） */
+.lib-head-more.btn {
+  width: 34px;
+  padding: 0;
+}
+
+/* ===== ドラッグでの範囲選択 ===== */
+.lib-marquee {
+  position: fixed;
+  z-index: 60;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: var(--accent-soft);
+  opacity: 0.8;
+  pointer-events: none;
+}
+/* 選んだタイル：ジャケットの外側に、アクセントの色の輪を出す */
+.lib-album.selected .lib-album-cover {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.lib-album.selected .lib-album-title {
+  color: var(--link-hover);
+}
+
+/* ===== 「曲」のタイル表示 ===== */
+.lib-song-tile {
+  border-radius: var(--radius-md);
+  cursor: default;
+  outline: none;
+}
+.lib-song-tile .lib-album-cover {
+  cursor: default;
+}
+.lib-song-tile:focus-visible .lib-album-cover {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.lib-song-tile.playing .lib-album-title {
+  color: var(--accent);
+  font-weight: 600;
+}
+.lib-song-tile.playing .lib-card-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.lib-song-tile.missing {
+  opacity: 0.5;
+}
+.lib-song-tile.flash .lib-album-cover {
+  animation: tile-flash 1.6s ease;
+}
+@keyframes tile-flash {
+  0%,
+  40% {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+/* 続きを描くための目印は、行の幅いっぱいにする */
+.lib-albums > .lib-more {
+  grid-column: 1 / -1;
+  height: 1px;
 }

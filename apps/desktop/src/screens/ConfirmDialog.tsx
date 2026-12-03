@@ -1,0 +1,50 @@
+// 取り消せない操作（プレイリストの削除・ライブラリから外す など）の前に出す確認の小さな窓。
+// macOS の確認と同じ形：問いかけの見出し、何が起きるかの説明、［キャンセル］と［実行（赤）］。
+//   ・はじめは［キャンセル］を選んでおく（Enter を勢いで押しても消えないように）
+//   ・Esc・窓の外を押すとキャンセル
+// 「今後は表示しない」は付けない。取り消せない操作の確認は、慣れて読まずに押すようになったころに事故が起きるため。
+import { useEffect, useRef } from "react";
+
+type Props = {
+  title: string; // 問いかけ（例：「『お気に入り』を削除しますか？」）
+  message: string; // 何が起きるか・何が残るか
+  confirmLabel: string; // 実行のボタンの文字（例：「削除」）
+  onConfirm: () => void;
+  onCancel: () => void;
+};
+
+export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: Props) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); // 選択の解除など、ほかの Esc の処理に渡さない
+      onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+        <h2 id="confirm-title" className="modal-title">
+          {title}
+        </h2>
+        <p id="confirm-message" className="confirm-message">
+          {message}
+        </p>
+        <div className="modal-actions">
+          <button ref={cancelRef} type="button" className="btn" onClick={onCancel}>
+            キャンセル
+          </button>
+          <button type="button" className="btn danger" onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

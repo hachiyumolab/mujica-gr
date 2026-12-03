@@ -54,6 +54,17 @@ export function trackKey(track: TrackMemory): string {
   return track.contentHash ? `hash:${track.contentHash}` : `id:${track.id}`;
 }
 
+// 曲ごとの再生回数（曲のキー → 回数）。数えるのは、ちゃんと聴いた回（counted）だけ。並べ替えの「再生回数」に使う
+export function playCounts(listens: Listen[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const event of listens) {
+    if (!event.counted) continue;
+    const key = trackKey(event.track);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function listenThreshold(duration: number): number {
   return Number.isFinite(duration) && duration > 0 ? Math.min(30, duration / 2) : 30;
 }

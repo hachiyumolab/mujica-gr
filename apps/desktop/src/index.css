@@ -227,6 +227,11 @@ body {
   margin: 0;
   padding: 0;
 }
+/* 画面全体が、2 本指のスワイプで横や縦にゴムのように伸びる動きを止める（ブラウザの動き。ふつうのアプリにはない）。
+   Mac の WebView（WebKit）は、いちばん外側の html に付けないと効かない */
+html {
+  overscroll-behavior: none;
+}
 
 body {
   background: var(--bg);

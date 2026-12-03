@@ -7,17 +7,20 @@
    数値をベタ書きせず、ここのトークンから calc() で導出する。 */
 :root {
   --side-w: 224px; /* 展開時のサイドバー幅 */
-  --rail-w: 72px; /* レール（折りたたみ）時のサイドバー幅 */
-  --side-pad-x: 14px; /* サイドバーの左右パディング */
+  /* レール（折りたたみ）時のサイドバー幅。アイコンだけのレールなので、アイコン（24px）＋左右 18px ほどの 60px にする。
+     （72px は、アイコンの下に文字を出すレールの幅。文字の無いレールでは間延びして見える） */
+  --rail-w: 60px;
+  --side-pad-x: 8px; /* サイドバーの左右パディング（押す的の幅 43px は変えず、パネルの余白だけを詰める） */
   --side-border-w: 1px; /* サイドバー右端の境界線（box-sizing: border-box なので幅を食う） */
   /* レール時に中身が使える幅（＝アイコンが中央寄せされる基準幅）
-     72 − 1(右ボーダー) − 14×2(左右パディング) = 43px */
+     60 − 1(右ボーダー) − 8×2(左右パディング) = 43px */
   --rail-content-w: calc(var(--rail-w) - var(--side-border-w) - var(--side-pad-x) * 2);
   /* サイドバー先頭に並ぶアイコン類のサイズ */
   --icon-nav: 24px; /* ナビ項目のアイコン */
   --icon-mark: 30px; /* ブランドロゴのマーク */
   --icon-conn: 10px; /* 接続先の状態を示す丸 */
   --player-h: 76px; /* 下端のプレーヤーの高さ */
+  --statusbar-h: 30px; /* 一覧の下端のステータスバー（件数・表示のしかた・タイルの大きさ）の高さ */
 }
 
 /* ===== レイアウト（アプリシェル） =====
@@ -97,7 +100,8 @@
 }
 .app.mobile .content {
   --content-pad-top: 18px;
-  padding: var(--content-pad-top) 16px 40px;
+  --content-pad-x: 16px;
+  --content-pad-bottom: 40px;
 }
 
 /* アイコンレール（折りたたみ）時のツールチップ：ホバーで右にラベル表示 */
@@ -401,10 +405,12 @@
 
 .content {
   --content-pad-top: 24px; /* 上余白（表の見出しを本文の一番上に止める計算でも使う） */
+  --content-pad-x: 28px; /* 左右の余白（下端のステータスバーを、パネルの幅いっぱいに広げる計算でも使う） */
+  --content-pad-bottom: 32px; /* 下余白（同上） */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--content-pad-top) 28px 32px;
+  padding: var(--content-pad-top) var(--content-pad-x) var(--content-pad-bottom);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -655,6 +661,17 @@
 .menu-item:focus-visible {
   background: var(--accent-soft);
   outline: none;
+}
+/* 選べる項目（並び順など）の ✓。付かない行も同じ幅をとって、文字の頭をそろえる */
+.menu-check {
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+  color: var(--accent);
+}
+.menu-check.off {
+  visibility: hidden;
 }
 .menu-item:disabled {
   color: var(--text-faint);
@@ -1277,4 +1294,71 @@
   right: 0;
   height: 28px;
   z-index: 5;
+}
+
+/* 確認の小さな窓（ConfirmDialog）。問いかけと説明だけなので、ふつうの窓より狭くする */
+.modal.confirm-dialog {
+  width: min(400px, 100%);
+}
+.confirm-dialog .modal-title {
+  margin-bottom: var(--space-2);
+}
+.confirm-message {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* ===== 2 本指の横スワイプの矢印（SwipeHint）=====
+   指を動かすほど、画面の端から内側へ出てくる（--swipe は 0〜1）。実行される量に届くと、アクセントの色になる */
+.swipe-hint {
+  position: absolute;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-md);
+  opacity: calc(0.3 + var(--swipe) * 0.7);
+  pointer-events: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.swipe-hint.from-left {
+  left: 0;
+  transform: translate(calc(-100% + var(--swipe) * 56px), -50%);
+}
+.swipe-hint.from-right {
+  right: 0;
+  transform: translate(calc(100% - var(--swipe) * 56px), -50%);
+}
+.swipe-hint.ready {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--text-on-accent-button);
+}
+.swipe-hint svg {
+  width: 20px;
+  height: 20px;
+}
+.swipe-hint svg.flip {
+  transform: scaleX(-1);
+}
+/* プレーヤーの中では小さく */
+.swipe-hint.compact {
+  width: 30px;
+  height: 30px;
+}
+.swipe-hint.compact svg {
+  width: 16px;
+  height: 16px;
+}
+.player {
+  position: relative; /* スワイプの矢印を、この中に出す */
 }

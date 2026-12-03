@@ -15,6 +15,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
+import { useSwipe } from "./useSwipe";
+import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
@@ -271,6 +273,14 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const backEnabled = canGoBack(nav);
   const forwardEnabled = canGoForward(nav);
 
+  // 内容のパネルで 2 本指を横に払うと、戻る・進む（Safari や Finder と同じ。指を右へ＝戻る）
+  const mainRef = useRef<HTMLDivElement>(null);
+  const mainSwipe = useSwipe(mainRef, {
+    enabled: true,
+    canSwipe: (dir) => (dir === "right" ? backEnabled : forwardEnabled),
+    onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
+  });
+
   // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -360,7 +370,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         />
 
         {/* ===== メイン ===== */}
-        <div className="main">
+        <div className="main" ref={mainRef}>
+          <SwipeHint progress={mainSwipe} label={{ right: "前のページへ戻る", left: "次のページへ進む" }} />
           <div className="topbar">
             <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>

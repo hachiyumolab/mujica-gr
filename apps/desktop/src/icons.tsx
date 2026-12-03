@@ -198,6 +198,30 @@ export const ChevronRightIcon = (p: IconProps) => (
   </Line>
 );
 
+// 並び順（上下の矢印）
+export const SortIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />
+  </Line>
+);
+
+// 表で表示（横線の並び）
+export const ListIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+  </Line>
+);
+
+// タイルで表示（四角の並び）
+export const GridIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+  </Line>
+);
+
 // 閉じる（×）
 export const CloseIcon = (p: IconProps) => (
   <Line {...p}>

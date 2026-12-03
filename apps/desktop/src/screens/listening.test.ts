@@ -4,6 +4,7 @@ import {
   discoveryTracks,
   emptyProfile,
   heardDelta,
+  playCounts,
   homeDiscovery,
   listenThreshold,
   mixDiscovery,
@@ -139,4 +140,17 @@ test("久しぶりに聴く曲には、最近試聴した曲や昔一度だけ�
     listen("5", track("最近試聴"), now, false), listen("6", track("一度だけ"), old),
   ];
   assert.deepEqual(rediscoverTracks(listens, now.getTime()).map(({ track: item }) => item.id), ["昔の定番"]);
+});
+
+test("再生回数：ちゃんと聴いた回だけを、曲ごとに数える（同じ中身の曲は 1 曲として数える）", () => {
+  const track = (id: string, contentHash?: string) => ({ id, ...(contentHash ? { contentHash } : {}), title: id, artist: "", album: "" });
+  const listen = (t: ReturnType<typeof track>, counted: boolean) => ({ id: Math.random().toString(), scope: "s", track: t, startedAt: 0, counted });
+  const counts = playCounts([
+    listen(track("a", "h1"), true),
+    listen(track("b", "h1"), true), // 端末とサーバーで ID が違っても、中身が同じなら同じ曲
+    listen(track("c"), true),
+    listen(track("c"), false), // 途中でやめた回は数えない
+  ]);
+  assert.equal(counts.get("hash:h1"), 2);
+  assert.equal(counts.get("id:c"), 1);
 });

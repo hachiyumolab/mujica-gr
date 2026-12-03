@@ -1,12 +1,14 @@
 // 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
 // 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
 import { QueuePanel } from "./QueuePanel";
+import { useSwipe } from "../useSwipe";
+import { SwipeHint } from "../SwipeHint";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -23,6 +25,13 @@ type Props = {
 
 export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   const p = usePlayer();
+  // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲。ミュージックのミニプレーヤーと同じ）
+  const barRef = useRef<HTMLElement>(null);
+  const swipe = useSwipe(barRef, {
+    enabled: true,
+    canSwipe: () => !!p.current,
+    onSwipe: (dir) => (dir === "left" ? p.next() : p.prev()),
+  });
   const { elapsed, duration, volume } = usePlayerLive();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -49,7 +58,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow }: Props) {
   }
 
   return (
-    <footer className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+    <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+      <SwipeHint progress={swipe} label={{ right: "前の曲", left: "次の曲" }} compact />
       {/* ===== 左：今の曲 ===== */}
       <div className="pl-now">
         {/* ジャケット：曲があるときは押すと再生画面を開く */}
