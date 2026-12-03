@@ -120,7 +120,7 @@ const SEARCH_DELAY_MS = 300; // 検索語を入力してから送るまでの待
 const NOTICE_MS = 4000; // 操作の結果を出しておく時間
 const ROW_STEP = 300; // 曲の表を一度に描く行数（数千曲でも重くならないよう、スクロールに合わせて足していく）
 // プレイリストのページの、下の段（自分で作ったプレイリスト）の見出し
-const MADE_PLAYLISTS = "作ったプレイリスト";
+const MADE_PLAYLISTS = "マイプレイリスト";
 const BROWSE_TITLES = { songs: "曲", albums: "アルバム", artists: "アーティスト", genres: "ジャンル", playlists: "プレイリスト" } as const;
 
 // 表示する一覧（サイドバーで選ぶ）。`pl:` の後ろはプレイリストの ID。
@@ -2143,8 +2143,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             thumbSize={thumbSize[kind]}
             headInto={colHead}
             headWidth={tableWidth}
-            // プレイリストは、列見出しでは並べ替えない（並び順は「作ったプレイリスト」の見出しの横の 1 か所にする）
+            // プレイリストの表には、列見出しを出さない。
+            //   ・並び順は「マイプレイリスト」の見出しの横の 1 か所にしたので、列見出しを押す役目が無い
+            //   ・値に単位が付いている（「4 曲」「18分」）ので、列の名前が無くても読める
+            //   ・一番上に置くと、すぐ下のマイブーム・マイベストだけの見出しに見え、2 つの段の区切りがぼやける
             sortable={kind !== "playlists"}
+            showHead={kind !== "playlists"}
             titleSortKey="name"
             sort={groupSort[kind]}
             onSort={(key: GroupSortKey) => {

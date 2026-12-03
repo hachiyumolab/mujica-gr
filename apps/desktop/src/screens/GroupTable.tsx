@@ -47,11 +47,12 @@ type Props = {
   // この行の上に、区切りの見出しの行を入れる（プレイリストの、最初からあるものと作ったもののあいだ）
   dividerBefore?: { key: string; label: string; extra?: ReactNode }; // extra：見出しの横に置くもの（並び順など）
   sortable?: boolean; // 列見出しを押して並べ替えられるか（はじめは できる）
+  showHead?: boolean; // 列見出しを出すか（はじめは 出す）
 };
 
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
-  headInto, headWidth, dividerBefore, sortable = true,
+  headInto, headWidth, dividerBefore, sortable = true, showHead = true,
 }: Props) {
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
@@ -71,6 +72,15 @@ export function GroupTable({
   };
 
   const style = { "--thumb": `${thumbSize}px` } as CSSProperties;
+  // 列の幅は <col> で決める。固定レイアウトの表は、ふつう 1 行目のセルで列の幅を決めるが、
+  // 列見出しが無く、1 行目が見出しの行（全部の列をまたぐ 1 つのセル）だと、列が等分になってしまうため
+  const colgroup = (
+    <colgroup>
+      <col className="c-thumb" />
+      <col className="c-name" />
+      {columns.map((c) => <col key={c.id} className={c.className} />)}
+    </colgroup>
+  );
   const thead = (
     <thead>
       <tr>
@@ -83,10 +93,11 @@ export function GroupTable({
 
   return (
     <table className="lib-table lib-group-table" style={style}>
-      {headInto
+      {colgroup}
+      {!showHead ? null : headInto
         ? createPortal(
           <div className="lib-table-frame lib-table-head" style={{ width: headWidth }}>
-            <table className="lib-table lib-group-table" style={style}>{thead}</table>
+            <table className="lib-table lib-group-table" style={style}>{colgroup}{thead}</table>
           </div>,
           headInto,
         )

@@ -1482,3 +1482,8 @@
   font-size: var(--text-sm);
   font-weight: 400;
 }
+/* 表の一番上が見出しの行のとき（検索で、最初からある 2 つが外れたとき）は、上の線と余白を付けない */
+.lib-table .group-divider:first-child th {
+  padding-top: var(--space-2);
+  border-top: 0;
+}
