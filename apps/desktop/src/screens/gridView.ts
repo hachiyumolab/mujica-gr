@@ -161,10 +161,19 @@ export function writePref(key: string, value: unknown) {
 
 export const isTileSize = (v: unknown): v is number => typeof v === "number" && v >= TILE_MIN && v <= TILE_MAX;
 
-// タイルの大きさを、範囲の中の 4px 刻みに丸める（ピンチやホイールで細かく動いたときに使う）
+// 表のときの、行の左のジャケットの大きさ（下のスライダー・ピンチで変える。Finder のリスト表示の「アイコンのサイズ」と同じ）
+export const THUMB_MIN = 32;
+export const THUMB_MAX = 80;
+export const isThumbSize = (v: unknown): v is number => typeof v === "number" && v >= THUMB_MIN && v <= THUMB_MAX;
+
+// 大きさを、範囲の中の 4px 刻みに丸める（ピンチやホイールで細かく動いたときに使う）
+export function clampSize(size: number, min: number, max: number): number {
+  if (!Number.isFinite(size)) return min;
+  return Math.min(max, Math.max(min, Math.round(size / 4) * 4));
+}
+
 export function clampTileSize(size: number): number {
-  if (!Number.isFinite(size)) return TILE_DEFAULT;
-  return Math.min(TILE_MAX, Math.max(TILE_MIN, Math.round(size / 4) * 4));
+  return Number.isFinite(size) ? clampSize(size, TILE_MIN, TILE_MAX) : TILE_DEFAULT;
 }
 
 // ⌘ / Ctrl を押しながらのホイール（またはトラックパッドのピンチ）1 回で変える大きさ。

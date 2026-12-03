@@ -67,8 +67,11 @@ import {
   TILE_DEFAULT,
   TILE_MAX,
   TILE_MIN,
+  THUMB_MAX,
+  THUMB_MIN,
+  clampSize,
+  isThumbSize,
   TILE_UNITS,
-  clampTileSize,
   wheelTileStep,
   isGroupSortFor,
   isTileSize,
@@ -210,6 +213,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     artists: readPref("tile.artists", TILE_DEFAULT, isTileSize),
     genres: readPref("tile.genres", TILE_DEFAULT, isTileSize),
     songs: readPref("tile.songs", TILE_DEFAULT, isTileSize),
+  }));
+  // 表のときの、行の左のジャケットの大きさ（ページごと。曲の表ははじめ 32px、アルバムなどの表は 48px）
+  const [thumbSize, setThumbSize] = useState<Record<TileKind, number>>(() => ({
+    songs: readPref("thumb.songs", 32, isThumbSize),
+    albums: readPref("thumb.albums", 48, isThumbSize),
+    artists: readPref("thumb.artists", 48, isThumbSize),
+    genres: readPref("thumb.genres", 48, isThumbSize),
   }));
   const rootRef = useRef<HTMLDivElement>(null); // 範囲選択でタイルを探す範囲
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
@@ -621,33 +631,60 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
     setSelected((cur) => (cur.size === 0 ? cur : new Set()));
   }, [gridKind, viewMode]);
 
-  // タイルの大きさを、⌘ / Ctrl＋ホイールと、トラックパッドのピンチでも変える（写真アプリや Finder と同じ）。
+  // 下のスライダー・ピンチ・⌘＋ホイールで変える「大きさ」：タイルならタイルの幅、表なら行の左のジャケットの大きさ。
+  // 表とタイルのどちらでもスライダーが同じ場所にあり、意味のある操作になる（切り替えても何も消えない・動かない）
+  const zoom: { id: string; label: string; size: number; min: number; max: number; set: (size: number) => void } | null =
+    tileKind !== null
+      ? { id: `tile.${tileKind}`, label: "タイルの大きさ", size: tileSize[tileKind], min: TILE_MIN, max: TILE_MAX,
+        set: (size) => {
+          setTileSize((cur) => ({ ...cur, [tileKind]: size }));
+          writePref(`tile.${tileKind}`, size);
+        } }
+      : viewKind !== null
+        ? { id: `thumb.${viewKind}`, label: "ジャケットの大きさ", size: thumbSize[viewKind], min: THUMB_MIN, max: THUMB_MAX,
+          set: (size) => {
+            setThumbSize((cur) => ({ ...cur, [viewKind]: size }));
+            writePref(`thumb.${viewKind}`, size);
+          } }
+        : null;
+
+  // 大きさを、⌘ / Ctrl＋ホイールと、トラックパッドのピンチでも変える（写真アプリや Finder と同じ）。
   // Mac の WebView（WebKit）はピンチを gesture のイベントで、ほかは Ctrl 付きのホイールで知らせるので、両方を受ける
-  const tileSizeRef = useRef(tileSize);
-  tileSizeRef.current = tileSize;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   useEffect(() => {
-    if (!active || tileKind === null) return;
+    if (!active || zoom === null) return;
     const scroller = rootRef.current?.closest<HTMLElement>(".content");
     if (!scroller) return;
-    const kind = tileKind;
+    // 細かい動き（ゆっくりのピンチ）は 4px 刻みの丸めで消えてしまうので、丸める前の値を足し込んでおく
+    let raw = zoomRef.current?.size ?? 0;
     const apply = (next: number) => {
-      const size = clampTileSize(next);
-      if (tileSizeRef.current[kind] === size) return;
-      setTileSize((cur) => ({ ...cur, [kind]: size }));
-      writePref(`tile.${kind}`, size);
+      const z = zoomRef.current;
+      if (!z) return;
+      raw = Math.min(z.max, Math.max(z.min, next));
+      const size = clampSize(raw, z.min, z.max);
+      if (size !== z.size) z.set(size);
+    };
+    // スライダーなどで変わっていたら、足し込みを今の大きさに合わせ直す
+    const current = () => {
+      const z = zoomRef.current;
+      if (z && Math.abs(raw - z.size) >= 4) raw = z.size;
+      return raw;
     };
     let pinching = false; // gesture のイベントでピンチ中（同じ動きの Ctrl 付きホイールは無視する）
     let pinchBase = 0; // ピンチを始めたときの大きさ
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return; // ふつうのホイールは、そのままスクロール
       e.preventDefault();
-      if (!pinching) apply(tileSizeRef.current[kind] + wheelTileStep(e.deltaY));
+      const z = zoomRef.current;
+      // 1 目盛りの量は、範囲の広さに合わせる（タイルは 12px、ジャケットはそれより小さく）
+      if (!pinching && z) apply(current() + wheelTileStep(e.deltaY) * ((z.max - z.min) / (TILE_MAX - TILE_MIN)));
     };
     // gesture のイベントは WebKit だけのもの（型が無いので、使う scale だけを読む）
     const onGestureStart = (e: Event) => {
       e.preventDefault();
       pinching = true;
-      pinchBase = tileSizeRef.current[kind];
+      pinchBase = current();
     };
     const onGestureChange = (e: Event) => {
       e.preventDefault();
@@ -667,7 +704,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
       scroller.removeEventListener("gesturechange", onGestureChange);
       scroller.removeEventListener("gestureend", onGestureEnd);
     };
-  }, [active, tileKind]);
+  }, [active, zoom?.id]);
 
   // Esc で選択を外す（メニューなどが開いていれば、そちらが先に閉じる）
   useEffect(() => {
@@ -1877,6 +1914,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         return (
           <GroupTable
             {...model}
+            thumbSize={thumbSize[kind]}
             titleSortKey="name"
             sort={groupSort[kind]}
             onSort={(key: GroupSortKey) => {
@@ -2061,7 +2099,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
         )
       ) : (
         shown.length > 0 && (
-          <table className="lib-table">
+          <table className="lib-table" style={source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined}>
             <thead>
               <tr>
                 <th className="c-num">#</th>
@@ -2338,14 +2376,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             setViewMode((cur) => ({ ...cur, [viewKind]: mode }));
             writePref(viewKind === "songs" ? "songsView" : `mode.${viewKind}`, mode);
           }}
-          size={tileKind === null ? null : tileSize[tileKind]}
-          min={TILE_MIN}
-          max={TILE_MAX}
-          onSize={(size) => {
-            if (tileKind === null) return;
-            setTileSize((cur) => ({ ...cur, [tileKind]: size }));
-            writePref(`tile.${tileKind}`, size);
-          }}
+          size={zoom?.size ?? null}
+          min={zoom?.min ?? TILE_MIN}
+          max={zoom?.max ?? TILE_MAX}
+          onSize={(size) => zoom?.set(size)}
+          label={zoom?.label ?? ""}
         />
       )}
 

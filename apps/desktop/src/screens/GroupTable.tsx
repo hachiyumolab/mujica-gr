@@ -3,7 +3,7 @@
 // 操作は「曲」の表とそろえる：クリックで選ぶ（⌘ で足す・Shift で範囲）、ダブルクリック・Enter で開く、
 // ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
 // 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
-import type { DragEvent, MouseEvent, ReactNode } from "react";
+import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import { ChevronRightIcon, PlayIcon } from "../icons";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 
@@ -29,6 +29,7 @@ type Props = {
   titleSortKey: GroupSortKey;
   columns: GroupColumn[];
   thumbShape: "square" | "round";
+  thumbSize: number; // 左のジャケットの大きさ（px。下のスライダーで変える）
   sort: GroupSort;
   onSort: (key: GroupSortKey) => void;
   selected: Set<string>;
@@ -40,7 +41,7 @@ type Props = {
 };
 
 export function GroupTable({
-  rows, titleLabel, titleSortKey, columns, thumbShape, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
+  rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
 }: Props) {
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
@@ -59,7 +60,7 @@ export function GroupTable({
   };
 
   return (
-    <table className="lib-table lib-group-table">
+    <table className="lib-table lib-group-table" style={{ "--thumb": `${thumbSize}px` } as CSSProperties}>
       <thead>
         <tr>
           <th className="c-thumb" aria-label="ジャケット" />
