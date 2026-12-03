@@ -6,7 +6,7 @@ import type { Sort, SortKey } from "./libraryData";
 // ===== 並び順 =====
 // 並び順は「何で並べるか（key）」と「向き（dir）」の 2 つで決める（Finder や Apple Music と同じ）。
 
-export type GridKind = "albums" | "artists" | "genres";
+export type GridKind = "albums" | "artists" | "genres" | "playlists";
 export type GroupSortKey = "artist" | "name" | "added" | "count" | "plays";
 export type SortDir = "asc" | "desc";
 export type GroupSort = { key: GroupSortKey; dir: SortDir };
@@ -31,6 +31,11 @@ export const GROUP_SORTS: Record<GridKind, { key: GroupSortKey; label: string }[
     { key: "name", label: "名前" },
     { key: "added", label: "追加日" },
     { key: "plays", label: "再生回数" },
+  ],
+  playlists: [
+    { key: "name", label: "名前" },
+    { key: "count", label: "曲数" },
+    { key: "added", label: "作成日" },
   ],
 };
 
@@ -91,7 +96,9 @@ export function firstGroupSort(kind: GridKind): GroupSort {
 }
 
 // 選んだタイルの数え方（「3 枚のアルバムを選択中」など）
-export const TILE_UNITS: Record<GridKind, string> = { albums: "枚のアルバム", artists: "組のアーティスト", genres: "つのジャンル" };
+export const TILE_UNITS: Record<GridKind, string> = {
+  albums: "枚のアルバム", artists: "組のアーティスト", genres: "つのジャンル", playlists: "件のプレイリスト",
+};
 
 // 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる）
 const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
@@ -208,6 +215,7 @@ export function trackColumns(width: number) {
 }
 
 export function groupColumnVisible(id: string, width: number): boolean {
-  const min: Record<string, number> = { plays: 810, added: 700, artist: 540, time: 540, albums: 400 };
+  // 合計時間を先に残し、ジャケットを最大にしても名前が読める幅で補助列を足す。
+  const min: Record<string, number> = { plays: 880, added: 740, artist: 600, time: 400, albums: 540 };
   return width === 0 || width >= (min[id] ?? 0);
 }

@@ -260,7 +260,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   async function remove(p: LibraryPlaylist) {
     try {
       await api.deletePlaylist(p);
-      if (screen === `pl:${p.id}`) onView("songs"); // 見ていたプレイリストを消したら、曲の一覧へ
+      if (screen === `pl:${p.id}`) onView("playlists"); // 見ていたプレイリストを消したら、プレイリスト一覧へ
       notify(`プレイリスト「${p.name}」を削除しました`);
     } catch (err) {
       notify(`削除できませんでした：${String(err)}`);
@@ -347,8 +347,18 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           }}
           onDrop={dropToNew}
         >
-          <div className="side-head side-head-row">
-            <span>プレイリスト</span>
+          <div className="side-playlist-head">
+            <button
+              type="button"
+              className={screen === "playlists" ? "nav active" : "nav"}
+              data-label="プレイリスト"
+              aria-label="プレイリスト"
+              aria-current={screen === "playlists" ? "page" : undefined}
+              onClick={() => onView("playlists")}
+            >
+              <PlaylistIcon className="ic" />
+              <span className="lbl">プレイリスト</span>
+            </button>
             <button type="button" className="side-add" disabled={loading} onClick={() => { setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
               <PlusIcon />
             </button>

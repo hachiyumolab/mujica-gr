@@ -404,7 +404,7 @@
 }
 
 .content {
-  --content-pad-top: 24px; /* 上余白（表の見出しを本文の一番上に止める計算でも使う） */
+  --content-pad-top: 24px; /* 画面の上余白。固定した一覧見出しがある場合は、その内側に置く。 */
   --content-pad-x: 28px; /* 左右の余白（下端のステータスバーを、パネルの幅いっぱいに広げる計算でも使う） */
   --content-pad-bottom: 32px; /* 下余白（同上） */
   flex: 1;
@@ -414,6 +414,11 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
+}
+
+/* 固定見出しの上端をスクロール領域の上端にそろえる。拡大時も負の位置補正に頼らない。 */
+.content:has(> .screen-keep:not([hidden]) > .lib > .lib-browse-head) {
+  padding-top: 0;
 }
 
 /* ===== 画面共通 ===== */
@@ -837,7 +842,7 @@
 .app.collapsed .playlist-device {
   display: none;
 }
-/* 見出し（ライブラリ・プレイリスト） */
+/* ライブラリの見出し */
 .side-head {
   display: flex;
   align-items: center;
@@ -849,8 +854,15 @@
   color: var(--text-faint);
   flex: none;
 }
-.side-head-row span {
+.side-playlist-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.side-playlist-head .nav {
   flex: 1;
+  min-width: 0;
 }
 .side-add {
   display: inline-flex;
@@ -858,6 +870,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
+  flex: none;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -1283,8 +1296,6 @@
   grid-area: player;
 }
 .app:not(.mobile) > .player {
-  background: transparent;
-  border-top: 0;
   padding: 0 var(--space-4);
 }
 

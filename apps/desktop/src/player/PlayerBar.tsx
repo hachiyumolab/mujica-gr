@@ -22,10 +22,11 @@ type Props = {
   onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
   nowOpen: boolean; // 再生画面を開いているか
   artworkBackground: boolean;
+  artworkBlur: number;
   onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
 };
 
-export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground }: Props) {
+export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, artworkBlur }: Props) {
   const p = usePlayer();
   // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲。ミュージックのミニプレーヤーと同じ）
   const barRef = useRef<HTMLElement>(null);
@@ -72,7 +73,9 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground }:
 
   return (
     <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
-      {artworkBackground && p.current?.art && <PlayerArtworkBackground key={p.current.art} art={p.current.art} />}
+      <div className="pl-surface" aria-hidden="true">
+        {artworkBackground && p.current?.art && <PlayerArtworkBackground key={p.current.art} art={p.current.art} blur={artworkBlur} />}
+      </div>
       {/* ===== 左：今の曲 ===== */}
       <PlayerTrackInfo
         track={p.current}

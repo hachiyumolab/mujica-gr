@@ -7,6 +7,9 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 
+#[cfg(target_os = "macos")]
+mod trackpad;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -467,6 +470,13 @@ async fn mujica_register_track(base_url: String, path: String) -> Result<serde_j
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Some(webview) = app.get_webview_window("main") {
+                trackpad::install(webview);
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         // ファイル選択（端末のファイルをアップロードするため）
         .plugin(tauri_plugin_dialog::init())

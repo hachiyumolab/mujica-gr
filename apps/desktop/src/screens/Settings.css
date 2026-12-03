@@ -160,6 +160,24 @@ kbd {
   border-top: 1px solid var(--border);
   padding-top: var(--space-4);
 }
+.set-artwork-blur {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 176px) 3.5em;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.set-artwork-blur input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.set-artwork-blur-value {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 .set-playback .set-switch + .set-switch {
   border-top: 1px solid var(--border);
   padding-top: var(--space-5);

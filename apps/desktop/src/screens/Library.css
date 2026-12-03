@@ -17,15 +17,15 @@
 /* 一覧名、表示範囲、再生操作を同じヘッダーに置く。 */
 .lib-browse-head {
   position: sticky;
-  top: calc(-1 * var(--content-pad-top));
+  top: 0;
   z-index: 5;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  /* 本文と同じ余白を見出し側に持たせ、スクロール中も下を通る行を覆う。 */
-  margin: calc(-1 * var(--content-pad-top)) calc(-1 * var(--content-pad-x)) var(--space-2);
+  /* 上余白も見出しの内側に置き、スクロール中に下を通る行を背景で覆う。 */
+  margin: 0 calc(-1 * var(--content-pad-x)) var(--space-2);
   padding: var(--content-pad-top) var(--content-pad-x) var(--space-2);
   background: var(--bg);
 }
@@ -381,7 +381,7 @@
   border-bottom: 1px solid var(--border);
 }
 .lib.has-statusbar .lib-table th {
-  top: calc(var(--browse-head-height, 0px) - var(--content-pad-top));
+  top: var(--browse-head-height, 0px);
 }
 .lib-table td {
   padding: 0 var(--table-cell-inset);
@@ -435,9 +435,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* 補助列は決まった幅にし、残りの幅はすべて曲名・アルバム名などの主列（幅を書かない列）に渡す。
-   幅を表に合わせて変える書き方（clamp や % を使う calc）は、table-layout: fixed の列では効かず、
-   どの列も同じ幅に割られてしまうため使わない。狭いときは、下の @container で補助列から順に省く */
+/* 曲の表は補助列に決まった幅を使い、残りを曲名に渡す。狭いときに出す列は gridView.ts で決める。 */
 .lib-table .c-artist {
   width: 160px;
 }
@@ -1397,22 +1395,38 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lib-group-table .title-sub {
+  display: block;
+}
 .lib-group-table .c-small {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* 最小幅は値と左右の余白に合わせ、広い表では補助列にも余裕を配る。
+   cqw は表の外枠の幅を基準にした長さなので、固定レイアウトの列幅に使える。 */
+.lib-group-table .c-artist {
+  width: max(142px, 17cqw);
 }
 .lib-group-table .c-count {
-  width: 68px;
+  width: max(72px, 9cqw);
 }
-.lib-group-table .c-total-time,
+.lib-group-table .c-total-time {
+  width: max(120px, 15cqw);
+}
+/* 特に長い合計時間も省略せず、列幅に収まるところで折り返す。 */
+.lib-group-table td.c-total-time {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .lib-group-table .c-albums-count {
-  width: 80px;
+  width: max(82px, 12cqw);
 }
 .lib-group-table .c-plays {
-  width: 92px;
+  width: max(92px, 11cqw);
 }
 .lib-group-table .c-date {
-  width: 104px;
+  width: max(104px, 12cqw);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }

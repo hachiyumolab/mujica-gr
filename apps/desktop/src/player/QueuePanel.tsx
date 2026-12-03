@@ -39,7 +39,6 @@ export function QueuePanel({ onClose }: Props) {
     <aside ref={ref} className="queue" aria-label="再生キュー" data-swipe-ignore="">
       <div className="queue-head">
         <h2>再生キュー</h2>
-        {p.shuffle && <span className="queue-tag">シャッフル中</span>}
         {p.repeat !== "off" && <span className="queue-tag">{p.repeat === "one" ? "1 曲リピート" : "リピート"}</span>}
         {/* オートミックス：これから流れる曲の「つなぎ方」なので、キューの一覧に置く（iPhone のミュージックの AutoMix と同じ場所）。
             設定の「再生」のスイッチと同じもので、どちらで変えても両方に反映される */}

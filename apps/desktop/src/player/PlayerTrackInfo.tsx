@@ -78,7 +78,7 @@ function TrackDetails({ track, error, controls }: {
 export function PlayerTrackInfo({ track, error, swipe, slide, onSlideEnd, ...controls }: Props) {
   const currentRef = useRef<HTMLDivElement>(null);
   const outgoingRef = useRef<HTMLDivElement>(null);
-  const dragging = !slide && swipe && swipe.ratio < 1 ? swipe : null;
+  const dragging = !slide ? swipe : null;
   const changedTrack = slide && slide.previous !== track;
 
   useLayoutEffect(() => {

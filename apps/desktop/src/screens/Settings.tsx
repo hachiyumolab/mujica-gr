@@ -8,7 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import type { ThemePref } from "../App";
-import type { PlaybackPreferences } from "../player/playbackPreferences";
+import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -60,6 +60,8 @@ type Props = {
   onChooseTheme: (pref: ThemePref) => void;
   artworkBackground: boolean;
   onChooseArtworkBackground: (enabled: boolean) => void;
+  artworkBlur: number;
+  onChooseArtworkBlur: (blur: number) => void;
   playbackPreferences: PlaybackPreferences;
   onChoosePlaybackPreferences: (next: PlaybackPreferences) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
@@ -69,6 +71,7 @@ type Props = {
 
 export function Settings({
   tab, onTab, themePref, onChooseTheme, artworkBackground, onChooseArtworkBackground,
+  artworkBlur, onChooseArtworkBlur,
   playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
 }: Props) {
   return (
@@ -94,6 +97,7 @@ export function Settings({
         <DisplaySettings
           themePref={themePref} onChooseTheme={onChooseTheme}
           artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
+          artworkBlur={artworkBlur} onChooseArtworkBlur={onChooseArtworkBlur}
         />
       )}
       {tab === "playback" && (
@@ -153,7 +157,9 @@ function DisplaySettings({
   onChooseTheme,
   artworkBackground,
   onChooseArtworkBackground,
-}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground">) {
+  artworkBlur,
+  onChooseArtworkBlur,
+}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
   const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
 
   // 表示の大きさを変える（保存して、アプリに反映する）
@@ -203,6 +209,19 @@ function DisplaySettings({
             enabled={artworkBackground}
             onChange={onChooseArtworkBackground}
           />
+          <label className="set-artwork-blur">
+            <span className="set-label">背景のぼかし</span>
+            <input
+              type="range"
+              min={ARTWORK_BLUR_MIN}
+              max={ARTWORK_BLUR_MAX}
+              value={artworkBlur}
+              aria-valuetext={`${artworkBlur} ピクセル`}
+              disabled={!artworkBackground}
+              onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}
+            />
+            <span className="set-artwork-blur-value" aria-hidden="true">{artworkBlur} px</span>
+          </label>
         </div>
       </div>
     </section>

@@ -108,4 +108,7 @@ test("狭い表：補助列から省き、曲名はいつも残す（まだ測�
   assert.deepEqual(trackColumns(300), { genre: false, album: false, artist: false, time: false, num: false });
   assert.equal(groupColumnVisible("plays", 800), false);
   assert.equal(groupColumnVisible("count", 300), true); // 曲数はいつも出す
+  assert.equal(groupColumnVisible("time", 400), true);
+  assert.equal(groupColumnVisible("albums", 400), false);
+  assert.equal(groupColumnVisible("artist", 539), false);
 });

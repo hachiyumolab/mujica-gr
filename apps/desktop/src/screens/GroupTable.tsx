@@ -43,6 +43,7 @@ type Props = {
 export function GroupTable({
   rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
 }: Props) {
+  const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
     if (!sortKey) return <th key={label} className={className}>{label}</th>;
@@ -102,7 +103,7 @@ export function GroupTable({
             </td>
             <td className="c-name">
               <div className="group-name" title={row.title}>{row.title}</div>
-              {row.sub && <div className="title-sub">{row.sub}</div>}
+              {showSubtitle && row.sub && <div className="title-sub">{row.sub}</div>}
             </td>
             {columns.map((c) => (
               <td key={c.id} className={c.className}>{row.cells[c.id]}</td>

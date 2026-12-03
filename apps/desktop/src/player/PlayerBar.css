@@ -8,9 +8,18 @@
   gap: var(--space-6);
   height: var(--player-h);
   padding: 0 var(--space-6);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
   flex: none;
+}
+
+/* 背景をまとめて角丸にし、ボタンや再生キューはその外側にも表示できるようにする。 */
+.pl-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  pointer-events: none;
 }
 
 /* ジャケットの異なる部分を重ね、輪郭が残らない程度にぼかしてプレーヤー全体に敷く。 */
@@ -21,7 +30,6 @@
   inset: 0;
   z-index: 0;
   overflow: hidden;
-  border-radius: var(--radius-lg);
   background: var(--pl-artwork-base);
   pointer-events: none;
   opacity: 0;
@@ -37,7 +45,7 @@
 .pl-artwork-tints {
   position: absolute;
   inset: -42px;
-  filter: blur(38px) saturate(1.15);
+  filter: blur(var(--pl-artwork-blur)) saturate(1.15);
   opacity: var(--pl-artwork-strength);
 }
 .pl-artwork-tints img {

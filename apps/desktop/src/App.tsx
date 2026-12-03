@@ -5,7 +5,8 @@ import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
 import {
-  loadPlaybackPreferences, loadPlayerArtworkBackground, savePlaybackPreferences, savePlayerArtworkBackground,
+  loadPlaybackPreferences, loadPlayerArtworkBackground, loadPlayerArtworkBlur,
+  savePlaybackPreferences, savePlayerArtworkBackground, savePlayerArtworkBlur,
   type PlaybackPreferences,
 } from "./player/playbackPreferences";
 import { NowPlaying } from "./player/NowPlaying";
@@ -110,6 +111,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
   const [artworkBackground, setArtworkBackground] = useState(loadPlayerArtworkBackground);
+  const [artworkBlur, setArtworkBlur] = useState(loadPlayerArtworkBlur);
   const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
   const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
@@ -228,6 +230,11 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   function chooseArtworkBackground(enabled: boolean) {
     setArtworkBackground(enabled);
     savePlayerArtworkBackground(enabled);
+  }
+
+  function chooseArtworkBlur(next: number) {
+    setArtworkBlur(next);
+    savePlayerArtworkBlur(next);
   }
 
   function choosePlaybackPreferences(next: PlaybackPreferences) {
@@ -451,6 +458,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 onChooseTheme={chooseTheme}
                 artworkBackground={artworkBackground}
                 onChooseArtworkBackground={chooseArtworkBackground}
+                artworkBlur={artworkBlur}
+                onChooseArtworkBlur={chooseArtworkBlur}
                 playbackPreferences={playbackPreferences}
                 onChoosePlaybackPreferences={choosePlaybackPreferences}
                 health={baseUrl ? health : null}
@@ -468,6 +477,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         <PlayerBar
           nowOpen={nowOpen}
           artworkBackground={artworkBackground}
+          artworkBlur={artworkBlur}
           onToggleNow={() => setNowOpen((v) => !v)}
           onReveal={(id) => {
             // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
