@@ -15,6 +15,15 @@ const SILENCE_BELOW_LEVEL_DB = 40;
 // 「しっかり鳴っている」とみなす大きさ：代表音量から 6 dB 以内（1 秒の平均で見る）
 const FULL_BELOW_LEVEL_DB = 6;
 const SMOOTH_SECONDS = 1;
+// 始まりと終わりの「ほぼ一定の小さなノイズ」（テープのヒス・部屋の音など）は、無音と同じに飛ばす。
+// 代表音量より 30 dB 以上小さく、大きさがほとんど変わらない（1 秒平均で 3 dB 以内）状態が 2 秒以上続いたら、ノイズとみなす。
+// 本物のフェードアウトはどんどん小さくなっていく（20 秒かけて消える、ゆっくりのフェードでも 2 秒で約 6 dB）ので、ノイズとは見分けられる
+const NOISE_BELOW_LEVEL_DB = 30;
+const NOISE_FLAT_DB = 3;
+const NOISE_MIN_SECONDS = 2;
+// 終わり方は、最後の音のかたまりだけで見る。終わりの手前に 0.5 秒以上の無音（間）があれば、そこより後ろだけ
+// （「ジャン」と最後に一音鳴らす曲の手前の間を、消え際と取り違えないように）
+const GAP_SECONDS = 0.5;
 // 重ねる長さ：前の曲がだんだん小さくなって終わるときは、その長さだけ（1.5〜10 秒）。
 // 急に切れて終わるときは、次の曲の始まり方に合わせて 1.5〜3 秒（長く重ねると濁るため）
 export const OVERLAP_MIN = 1.5;
@@ -65,18 +74,59 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   const levelDb = level(mean(active));
   // 鳴り始め・鳴り終わり：その曲の代表音量から 40 dB 小さいところまでを「音」とする（決まった秒数で切らない）
   const silence = Math.max(SILENCE_DB, levelDb - SILENCE_BELOW_LEVEL_DB);
-  const first = powers.findIndex((power) => level(power) >= silence);
+  let first = powers.findIndex((power) => level(power) >= silence);
   let last = powers.length - 1;
   while (level(powers[last]) < silence) last -= 1;
   const edge = Math.round(0.75 / BLOCK_SECONDS);
-  // 1 秒の平均の大きさ（瞬間の山や谷に振り回されないように）
+  // 1 秒の平均の大きさ（瞬間の山や谷に振り回されないように）。from〜to の範囲の中だけで平均する
   const half = Math.max(1, Math.round(SMOOTH_SECONDS / BLOCK_SECONDS / 2));
-  const smooth = (i: number) => level(mean(powers.slice(Math.max(first, i - half), Math.min(last + 1, i + half))));
+  const smoothIn = (i: number, from: number, to: number) =>
+    level(mean(powers.slice(Math.max(from, i - half), Math.min(to + 1, i + half))));
+
+  // 始まりと終わりの、ほぼ一定の小さなノイズを飛ばす
+  const quiet = levelDb - NOISE_BELOW_LEVEL_DB;
+  const noiseBlocks = Math.round(NOISE_MIN_SECONDS / BLOCK_SECONDS);
+  {
+    const ref = smoothIn(last, first, last);
+    let j = last;
+    while (j > first && smoothIn(j - 1, first, last) < quiet && Math.abs(smoothIn(j - 1, first, last) - ref) <= NOISE_FLAT_DB) j -= 1;
+    if (ref < quiet && last - j + 1 >= noiseBlocks) {
+      // 1 秒平均では、曲とノイズの境目がぼやける。短い区間ごとに見直して、境目まで詰める
+      while (j > first && level(powers[j - 1]) < quiet && Math.abs(level(powers[j - 1]) - ref) <= NOISE_FLAT_DB * 2) j -= 1;
+      last = j - 1;
+    }
+  }
+  {
+    const ref = smoothIn(first, first, last);
+    let j = first;
+    while (j < last && smoothIn(j + 1, first, last) < quiet && Math.abs(smoothIn(j + 1, first, last) - ref) <= NOISE_FLAT_DB) j += 1;
+    if (ref < quiet && j - first + 1 >= noiseBlocks) {
+      while (j < last && level(powers[j + 1]) < quiet && Math.abs(level(powers[j + 1]) - ref) <= NOISE_FLAT_DB * 2) j += 1;
+      first = j + 1;
+    }
+  }
+  // ノイズを飛ばしたあと、本当に鳴っているところまで詰める
+  while (first < last && level(powers[first]) < silence) first += 1;
+  while (last > first && level(powers[last]) < silence) last -= 1;
+
+  // 終わり方を見るのは、最後の音のかたまりだけ（手前に 0.5 秒以上の間があれば、そこより後ろ）
+  const gapBlocks = Math.round(GAP_SECONDS / BLOCK_SECONDS);
+  let finalRun = last;
+  for (let i = last, gap = 0; i >= first; i -= 1) {
+    if (level(powers[i]) < silence) {
+      gap += 1;
+      if (gap >= gapBlocks) break;
+    } else {
+      gap = 0;
+      finalRun = i;
+    }
+  }
+  const smooth = (i: number) => smoothIn(i, first, last);
   const full = levelDb - FULL_BELOW_LEVEL_DB;
   let firstFull = first;
   while (firstFull < last && smooth(firstFull) < full) firstFull += 1;
   let lastFull = last;
-  while (lastFull > first && smooth(lastFull) < full) lastFull -= 1;
+  while (lastFull > finalRun && smoothIn(lastFull, finalRun, last) < full) lastFull -= 1;
   return {
     levelDb,
     peak,

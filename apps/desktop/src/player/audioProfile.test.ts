@@ -12,23 +12,40 @@ function measured(amplitude: number, head = 0, tail = 0) {
   return result;
 }
 
-// テスト用の曲を作る：無音 → 立ち上がり（fadeIn 秒かけて大きくなる）→ しっかり鳴る → 消え際（fadeOut 秒かけて小さくなる）→ 無音
-// 大きさは dB で直線的に変える（耳に自然なフェードと同じ）。音は 220Hz の正弦波
-function song(o: { head?: number; fadeIn?: number; body?: number; fadeOut?: number; tail?: number; amplitude?: number }) {
-  const { head = 0, fadeIn = 0, body = 20, fadeOut = 0, tail = 0, amplitude = 0.5 } = o;
-  const total = head + fadeIn + body + fadeOut + tail;
+// テスト用の曲を、区間を並べて作る。[長さ（秒）, 始まりの dB, 終わりの dB]。dB が null の区間は無音。
+// 大きさは dB で直線的に変える（耳に自然なフェードと同じ）。音は 220Hz の正弦波（noise が真なら雑音）
+type Part = [seconds: number, fromDb: number | null, toDb?: number | null, noise?: boolean];
+function build(parts: Part[], amplitude = 0.5) {
+  const total = parts.reduce((sum, [sec]) => sum + sec, 0);
   const samples = new Float32Array(Math.round(total * sampleRate));
-  for (let i = 0; i < samples.length; i += 1) {
-    const t = i / sampleRate;
-    let db = -Infinity;
-    if (t >= head && t < head + fadeIn) db = -60 * (1 - (t - head) / fadeIn);
-    else if (t >= head + fadeIn && t < head + fadeIn + body) db = 0;
-    else if (t >= head + fadeIn + body && t < total - tail) db = -60 * ((t - head - fadeIn - body) / fadeOut);
-    samples[i] = Number.isFinite(db) ? amplitude * 10 ** (db / 20) * Math.sin(2 * Math.PI * 220 * t) : 0;
+  let start = 0;
+  let seed = 1;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (const [sec, fromDb, toDb = fromDb, noise = false] of parts) {
+    const n = Math.round(sec * sampleRate);
+    for (let k = 0; k < n; k += 1) {
+      if (fromDb === null || toDb === null) continue;
+      const db = fromDb + (toDb - fromDb) * (k / n);
+      const t = (start + k) / sampleRate;
+      samples[start + k] = amplitude * 10 ** (db / 20) * (noise ? random() : Math.sin(2 * Math.PI * 220 * t));
+    }
+    start += n;
   }
   const result = measureAudio([samples, samples], sampleRate);
   assert(result);
   return result;
+}
+
+// よく使う形：無音 → 立ち上がり → しっかり鳴る → 消え際 → 無音
+function song(o: { head?: number; fadeIn?: number; body?: number; fadeOut?: number; tail?: number }) {
+  const { head = 0, fadeIn = 0, body = 20, fadeOut = 0, tail = 0 } = o;
+  const parts: Part[] = [];
+  if (head) parts.push([head, null]);
+  if (fadeIn) parts.push([fadeIn, -60, 0]);
+  parts.push([body, 0]);
+  if (fadeOut) parts.push([fadeOut, 0, -60]);
+  if (tail) parts.push([tail, null]);
+  return build(parts);
 }
 
 const near = (actual: number, expected: number, tolerance: number) =>
@@ -100,4 +117,43 @@ test("重ねても振り切れず、普通の重ね方は音量の合計が保�
   assert(Math.abs(mix.from + mix.to - 1) < 0.0001);
   const ends = crossfadeVolumes(1, 1, 1, 1, 0.5, 0.5, 2.5);
   assert(ends.from < 0.0001 && ends.to > 0.99);
+});
+
+test("曲の途中の無音は、終わりや始まりと取り違えない", () => {
+  const withBreak = build([[10, 0], [3, null], [10, 0]]); // 途中で 3 秒止まる曲
+  const plain = song({ body: 20 });
+  near(withBreak.headSilence, 0, 0.15);
+  near(withBreak.tailSilence, 0, 0.15);
+  near(withBreak.audibleSec, 23, 0.2); // 途中の無音も、曲の中として数える
+  near(withBreak.levelDb, plain.levelDb, 0.5); // 途中の無音で、代表音量は小さくならない
+  assert(withBreak.outroSec < OVERLAP_MIN, "途中の無音を、消え際と取り違えない");
+});
+
+test("最後に一音鳴らす曲（手前に 2 秒の間）：間を消え際と取り違えず、急に終わる曲として短く重ねる", () => {
+  const fakeEnding = build([[20, 0], [2, null], [0.5, 0], [0.5, 0, -45]]);
+  assert(fakeEnding.outroSec < OVERLAP_MIN, `消え際は最後の一音のぶんだけ: ${fakeEnding.outroSec}`);
+  const plan = planCrossfade(fakeEnding, song({ body: 20 }), 1, 1);
+  assert.equal(plan.fromShape, 1);
+  near(plan.fadeSeconds, OVERLAP_MIN, 0.01);
+});
+
+test("終わりの 10 秒がほぼ一定の小さなノイズ：無音と同じに全部飛ばす（ノイズの大きさに関係なく）", () => {
+  for (const noiseDb of [-35, -50]) {
+    const hiss = build([[20, 0], [10, noiseDb, noiseDb, true]]);
+    near(hiss.tailSilence, 10, 0.4);
+    assert(hiss.outroSec < OVERLAP_MIN, `ノイズを消え際と取り違えない（${noiseDb} dB）: ${hiss.outroSec}`);
+  }
+  // 始まりのノイズも同じ
+  near(build([[6, -35, -35, true], [20, 0]]).headSilence, 6, 0.4);
+});
+
+test("本物のフェードアウトは、小さいところまでノイズと取り違えない（ゆっくりのフェードも）", () => {
+  // 8 秒で 60 dB 下がるフェード：-40 dB より小さい最後の約 2.7 秒だけが無音で、それより前を削らない
+  const fading = song({ body: 20, fadeOut: 8 });
+  near(fading.tailSilence, 8 * 20 / 60, 0.3);
+  near(fading.outroSec, 8 * (40 - 6) / 60, 0.5);
+  // 20 秒かけて消えるゆっくりのフェードも、-30〜-40 dB のところをノイズと取り違えない
+  const slow = song({ body: 30, fadeOut: 20 });
+  near(slow.tailSilence, 20 * 20 / 60, 0.4);
+  near(slow.outroSec, 20 * (40 - 6) / 60, 0.6);
 });
