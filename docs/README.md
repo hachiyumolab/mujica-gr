@@ -5,6 +5,7 @@
 - [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / Qi Drive の役割、DB、API。
 - [Backend 実装リファレンス](backend.md) — 実装済み API、DB、タグ読み取り、エラー、設定。
 - [デザインシステム](design.md) — Desktop UI の見た目とデザイントークン。
+- [仕様（案）・ドラッグでアップロード](upload-spec.md) — どの端末からでも曲を入れられるようにする要件の案（実装は確認待ち）。
 - [開発ノート・固定した一覧見出しの隙間](issue/sticky-header-gap.md) — 実機で撮れた症状、余白と背景の原因、再確認の手順。
 - [教科書](textbook/README.md) — 実装の流れと設計判断の学習用資料。
 - [用語集](glossary.md) — リポジトリ内の技術用語。

@@ -56,6 +56,8 @@ type Player = {
   addToQueue: (items: QueueItem[]) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
   forget: (id: string) => void; // ライブラリから外した曲を、キューからも外す（流れていれば止める）
   clearError: () => void;
+  autoMix: boolean; // オートミックス（曲の終わりと次の曲の始まりを測って、なめらかにつなぐ）が入っているか
+  setAutoMix: (on: boolean) => void; // 設定の「再生」と同じスイッチ（キューの一覧からも変えられる）
 };
 
 const PlayerContext = createContext<Player | null>(null);
@@ -87,7 +89,18 @@ function loadMode(): { shuffle: boolean; repeat: Repeat } {
   }
 }
 
-export function PlayerProvider({ children, preferences }: { children: ReactNode; preferences: PlaybackPreferences }) {
+export function PlayerProvider({ children, preferences, onPreferences }: {
+  children: ReactNode;
+  preferences: PlaybackPreferences;
+  onPreferences: (next: PlaybackPreferences) => void; // 再生の設定を変えて保存する（App が持つ）
+}) {
+  // 設定を変える関数は、いつも最新の値と関数を使う（描き直しのたびに入れ物の中身が変わらないように）
+  const preferencesRef = useRef({ preferences, onPreferences });
+  preferencesRef.current = { preferences, onPreferences };
+  const setAutoMix = useCallback((on: boolean) => {
+    const { preferences: cur, onPreferences: save } = preferencesRef.current;
+    if (cur.transition !== on) save({ ...cur, transition: on });
+  }, []);
   const audioRef = useRef<HTMLAudioElement>(null);
   const firstAudioRef = useRef<HTMLAudioElement>(null);
   const secondAudioRef = useRef<HTMLAudioElement>(null);
@@ -480,9 +493,11 @@ export function PlayerProvider({ children, preferences }: { children: ReactNode;
       addToQueue,
       forget,
       clearError,
+      autoMix: preferences.transition,
+      setAutoMix,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences.transition, setAutoMix],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

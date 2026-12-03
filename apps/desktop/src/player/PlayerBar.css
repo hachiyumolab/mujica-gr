@@ -538,3 +538,34 @@ button.queue-row:hover {
   font-size: var(--text-sm);
   color: var(--text-faint);
 }
+/* オートミックスの切り替え（再生キューの上）。オフは控えめな枠、オンはアクセントの色 */
+.queue-automix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.queue-automix:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.queue-automix.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--link-hover);
+}
+.queue-automix svg {
+  width: 14px;
+  height: 14px;
+}

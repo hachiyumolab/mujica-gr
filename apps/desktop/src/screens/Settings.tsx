@@ -98,8 +98,8 @@ export function Settings({
         <section className="screen settings" aria-label="再生設定">
           <div className="card set-card set-playback">
             <SettingSwitch
-              label="曲間トランジション"
-              description="音量を計測できた曲は、終わりと次の曲の始まりに合わせてなめらかにつなぎます。"
+              label="オートミックス"
+              description="曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。再生キューの上からも切り替えられます。"
               enabled={playbackPreferences.transition}
               onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
             />

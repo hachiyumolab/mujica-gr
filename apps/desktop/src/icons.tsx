@@ -241,6 +241,13 @@ export const ShuffleIcon = (p: IconProps) => (
   </Line>
 );
 
+// オートミックス（前の曲の音が下がり、次の曲の音が上がって入れ替わる 2 本の線）
+export const AutoMixIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M3 7c6 0 8 10 18 10M3 17c6 0 8-10 18-10" />
+  </Line>
+);
+
 // リピート（one が真なら「1 曲だけ」の印の 1 を中に描く）
 export const RepeatIcon = (p: IconProps & { one?: boolean }) => {
   const { one, ...rest } = p;

@@ -54,6 +54,7 @@ import { albumKeyOf, loadRecent, pushRecent, saveRecent } from "./homeData";
 import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { MyBoomCard } from "./MyBoomCard";
 import { LibraryStatusBar } from "./LibraryStatusBar";
 import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
@@ -1929,21 +1930,19 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
 
       {/* ===== ホーム ===== */}
       {gridKind === "home" && (
-        <section className="listening-home-card">
-          <header>
-            <h2>マイブーム</h2>
-            <div className="reflection-actions">
-              {currentTracks.some(playable) && (
-                <>
-                  <button type="button" className="btn primary" onClick={() => playFirst(currentTracks)}><PlayIcon />再生</button>
-                  {mixable && <button type="button" className="btn" onClick={playMixed}>発見をまぜて再生</button>}
-                </>
-              )}
-              <button type="button" className="btn" onClick={() => setSource("pl:personal-current")}>リストを開く</button>
-            </div>
-          </header>
-          {listening.ready && currentTracks.length === 0 && <p className="listening-note">最近よく聴く曲を集めて、ここから再生できます。</p>}
-        </section>
+        <MyBoomCard
+          tracks={currentTracks}
+          artOf={artOf}
+          totalText={formatTotal(currentTracks.reduce((sum, t) => sum + t.durationSec, 0))}
+          mixable={mixable}
+          playable={playable}
+          onPlay={() => playFirst(currentTracks)}
+          onShuffle={() => playCollection("shuffle", currentTracks)}
+          onMix={playMixed}
+          onPlayFrom={(index) => playFrom(currentTracks, index)}
+          onOpen={() => setSource("pl:personal-current")}
+          onBrowse={() => setSource("songs")}
+        />
       )}
       {gridKind === "home" && !loading && albums.length > 0 && (
         <Home

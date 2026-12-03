@@ -345,7 +345,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   });
 
   return (
-    <PlayerProvider preferences={playbackPreferences}>
+    <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
       <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
         {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
         {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}
