@@ -991,6 +991,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
             )}
             <div className="lib-head-sub">
               {shown.length} 曲{shown.length > 0 && ` ・ ${formatTotal(shownSec)}`}
+              {playlist.pending && " ・ サーバーに未送信の変更あり（つながると送ります）"}
             </div>
           </div>
           <div className="lib-head-actions">
@@ -998,7 +999,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
               <PlayIcon />
               再生
             </button>
-            {playlist.writable && !renaming && (
+            {playlist.connected && !renaming && (
               <button
                 type="button"
                 className="btn"
@@ -1011,7 +1012,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, rev
                 名前を変更
               </button>
             )}
-            {playlist.writable && (
+            {playlist.connected && (
               <button
                 type="button"
                 className={confirmDelete ? "btn danger" : "btn"}

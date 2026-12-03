@@ -266,7 +266,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   function menuEntries(p: LibraryPlaylist): MenuEntry[] {
     const entries: MenuEntry[] = [
       { kind: "heading", label: p.name },
-      { kind: "item", label: "名前を変更", disabled: !p.writable, onSelect: () => startRename(p) },
+      { kind: "item", label: "名前を変更", disabled: !p.connected, onSelect: () => startRename(p) },
       { kind: "item", label: "複製", disabled: loading, onSelect: () => void duplicate(p) },
     ];
     entries.push(
@@ -274,7 +274,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       {
         kind: "item",
         danger: true,
-        disabled: !p.writable,
+        disabled: !p.connected,
         label: confirmDelete ? "もう一度押すと削除します" : "削除",
         keepOpen: !confirmDelete, // 1 回目は閉じずに確認を出す
         onSelect: () => {
@@ -418,6 +418,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 >
                   <PlaylistIcon className="ic" />
                   <span className="lbl">{p.name}</span>
+                  {p.pending && <span className="playlist-device" title="サーバーに送っていない変更があります">未送信</span>}
                   {p.scope === "device" && <span className="playlist-device">
                     {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
                   </span>}

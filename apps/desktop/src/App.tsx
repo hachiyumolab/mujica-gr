@@ -89,7 +89,7 @@ function App() {
 }
 
 function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: string) => void }) {
-  const { reload } = useLibrary();
+  const { reload, synced } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
@@ -300,6 +300,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
   useZoom(notify); // ⌘＋ / ⌘− / ⌘0 で、アプリ全体の大きさを変える
+  // つながっていない間の変更を、サーバーに送った結果を知らせる
+  useEffect(() => {
+    if (synced) notify(synced.text);
+  }, [synced, notify]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
