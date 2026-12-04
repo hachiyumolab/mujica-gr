@@ -159,8 +159,8 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     // オートミックスのボタンの縁を、クロスフェーダーのように光が滑る（オンは左から右、オフは右から左）
     function crossfade(button: HTMLElement, on: boolean) {
       const style = getComputedStyle(document.documentElement);
-      const pink = style.getPropertyValue("--brand-pink").trim();
-      const accent = style.getPropertyValue("--accent").trim();
+      const pink = style.getPropertyValue("--dopa-3").trim();
+      const accent = style.getPropertyValue("--dopa-1").trim();
       const glow = (color: string, size: number) => `0 0 ${size}px ${size / 3}px color-mix(in srgb, ${color} 55%, transparent)`;
       button.animate(
         on

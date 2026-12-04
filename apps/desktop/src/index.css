@@ -33,6 +33,10 @@
   --brand-purple: #a154e8;
   --brand-pink: #e8549c;
   --brand-gradient: linear-gradient(135deg, #e8549c, #a154e8, #54a1e8);
+  /* ドパガキモードの演出の色（星雲・グリッター・レーザー）。標準はブランドの色。スキンごとに下で着せ替える */
+  --dopa-1: var(--accent);
+  --dopa-2: var(--brand-purple);
+  --dopa-3: var(--brand-pink);
 
   /* --- ジャンルのタイル：色相（--genre-hue）だけをジャンルごとに変え、明るさと鮮やかさは全ジャンル共通（OKLCH）。
          上端の明るさ 0.52 は、どの色相でも白い文字のコントラスト比が 4.5 以上になる値（計算で確認済み） --- */
@@ -379,6 +383,16 @@
   --skin-bark: #6e4b30;
   --skin-sun: #e3b964;
 }
+
+/* --- ドパガキモードの着せ替えの色：1 が主役、2 が星雲などの広い光、3 が差し色 --- */
+[data-theme="ocean"][data-tone="light"] { --dopa-1: #1495b3; --dopa-2: #2fc4d8; --dopa-3: #ff9a6b; } /* 昼のビーチ：浅瀬の水色と、珊瑚・夕日の橙 */
+[data-theme="ocean"][data-tone="dark"] { --dopa-1: #3fd6e8; --dopa-2: #2167d6; --dopa-3: #5ef2d0; } /* 夜の海：深い青と、夜光虫の青緑 */
+[data-theme="forest"][data-tone="light"] { --dopa-1: #4a7a32; --dopa-2: #7bb04f; --dopa-3: #e2b04f; } /* 若葉と木漏れ日 */
+[data-theme="forest"][data-tone="dark"] { --dopa-1: #e3b964; --dopa-2: #5f9c48; --dopa-3: #f2e27a; } /* 苔と蛍 */
+[data-theme="latte"][data-tone="light"] { --dopa-1: #9a5a2e; --dopa-2: #c98656; --dopa-3: #e2a77a; } /* カラメルとミルク */
+[data-theme="latte"][data-tone="dark"] { --dopa-1: #e6a467; --dopa-2: #b0643a; --dopa-3: #f3e3c9; } /* エスプレッソの湯気と泡 */
+[data-theme="terminal"][data-tone="light"] { --dopa-1: #1d6b39; --dopa-2: #2e9e58; --dopa-3: #b57b00; } /* 緑のインクと、琥珀の燐光 */
+[data-theme="terminal"][data-tone="dark"] { --dopa-1: #39ff6a; --dopa-2: #12b84a; --dopa-3: #ffb000; } /* 緑の燐光と、琥珀の燐光 */
 
 /* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
 ::view-transition-group(root),

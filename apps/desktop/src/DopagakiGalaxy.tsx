@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
+import { currentMotif, drawBackdrop, drawShard } from "./dopagakiBackdrop";
 import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type LaserPattern } from "./dopagakiLaser";
 import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
@@ -200,9 +201,10 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       // 色はデザイントークンから読む（テーマを切り替えると、ここも変わる）
       const style = getComputedStyle(canvas);
       const token = (name: string) => style.getPropertyValue(name).trim();
-      const palette = [token("--accent"), token("--brand-purple"), token("--brand-pink")];
+      const palette = [token("--dopa-1"), token("--dopa-2"), token("--dopa-3")];
       const [accent, purple, pink] = palette;
       const dark = document.documentElement.dataset.tone === "dark";
+      const motif = currentMotif(); // スキンごとの着せ替え（背景のモチーフと破片の形）
 
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       g.globalCompositeOperation = "source-over";
@@ -226,24 +228,23 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       glow(width * (0.18 + 0.05 * Math.sin(clock / 7000)) - view.yaw * 30, height * 0.22 - view.pitch * 20, big * 0.42 * swell, purple, nebula * 0.8);
       glow(width * 0.86 - view.yaw * 45, height * (0.3 + 0.07 * Math.sin(clock / 5300)), big * 0.34 * swell, pink, nebula * 0.55);
       glow(width * (0.55 + 0.08 * Math.sin(clock / 6100)), height * 0.95 - view.pitch * 30, big * 0.46 * swell, accent, nebula * 0.7);
-      g.fillStyle = g.strokeStyle = dark ? token("--text") : purple;
-      // 限界突破：入りの直後、星が光の筋になって手前へ流れる（ワープ）
+      // 限界突破：入りの直後、星が光の筋になって手前へ流れる（ワープ）。どのスキンでも共通
       const warp = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 1400) ** 2 : 0;
-      for (const star of STARS) {
-        const x = ((((star.x + clock * 0.0000045 * star.z - view.yaw * 0.02 * star.z) % 1) + 1) % 1) * width;
-        const y = ((((star.y - view.pitch * 0.02 * star.z) % 1) + 1) % 1) * height;
-        g.globalAlpha = Math.min(1, (0.25 + 0.45 * star.z) * (0.75 + 0.25 * Math.sin(clock / 900 + star.phase) * (1 + high)));
-        g.beginPath();
-        if (warp > 0.01) {
+      if (warp > 0.01) {
+        g.strokeStyle = dark ? token("--text") : purple;
+        for (const star of STARS) {
+          const x = ((((star.x + clock * 0.0000045 * star.z - view.yaw * 0.02 * star.z) % 1) + 1) % 1) * width;
+          const y = ((((star.y - view.pitch * 0.02 * star.z) % 1) + 1) % 1) * height;
           const reach = warp * (0.12 + 0.4 * star.z);
+          g.globalAlpha = Math.min(1, 0.25 + 0.45 * star.z);
           g.lineWidth = star.z * 1.3;
+          g.beginPath();
           g.moveTo(x, y);
           g.lineTo(x + (x - width / 2) * reach, y + (y - height / 2) * reach);
           g.stroke();
-        } else {
-          g.arc(x, y, star.z * (0.9 + high * power * 0.9), 0, Math.PI * 2);
-          g.fill();
         }
+      } else {
+        drawBackdrop(motif, { g, width, height, clock, yaw: view.yaw, pitch: view.pitch, bass, high, power, dark, colors: [accent, purple, pink], ink: token("--text"), seeds: STARS });
       }
 
       // 盛り上がりの入りのレーザー（3D）：発射口は固定で、出し方を入りのたびに変える。球体と一緒に回る（球体より奥に描く）
@@ -382,12 +383,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.rotate(angle * 3);
         g.globalAlpha = Math.min(1, presence * (0.35 + 0.5 * shard.speed * (0.5 + burst * 0.5)));
         g.fillStyle = palette[shard.color];
-        g.beginPath();
-        g.moveTo(0, -size);
-        g.lineTo(size * 0.45, 0);
-        g.lineTo(0, size);
-        g.lineTo(-size * 0.45, 0);
-        g.fill();
+        drawShard(g, motif, size, i);
         g.restore();
       }
 

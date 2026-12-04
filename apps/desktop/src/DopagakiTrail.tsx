@@ -4,6 +4,7 @@
 // 画面の一番手前に描くが、クリックは下の部品に通す。粒が消えきったら描くのをやめる。ドラッグ中（dragover）も出す。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
+import { currentMotif, glyphOf, type Motif } from "./dopagakiBackdrop";
 import { subscribeDopaBursts, type DopaBurst, type DopaSnapshot } from "./dopagakiBus";
 import { dopaLevels } from "./dopagakiSpace";
 
@@ -25,6 +26,8 @@ type Glitter = {
 };
 const MAX_GLITTER = 1400;
 const RAINBOW = [0, 4, 5, 2, 1]; // 限界突破の軌跡は、ピンク → 黄 → 緑 → 水色 → 紫の順に並べる // 噴き上げのときも含めた上限
+// 粒の上下の動きの向きと強さ（1 は落ちる。負なら上がる）。泡は浮かび、湯気はゆっくり上がり、蛍はほとんど落ちない
+const LIFT: Record<Motif, number> = { galaxy: 1, terminal: 1, ocean: -1.4, latte: -0.7, forest: -0.15 };
 const GRAVITY = 70; // 軌跡の粒が落ちる加速（1 秒あたり px）
 const RING_MS = 900;
 const SCAN_MS = 520;
@@ -60,6 +63,47 @@ export function DopagakiTrail() {
     let frame = 0;
 
     // 4 本の光が伸びる星（真ん中が太く、先がとがる）
+    // 着せ替えの粒：ビーチは泡、森は蛍、カフェはミルクの泡、端末は文字（色は fillStyle に入れておく）
+    function speck(motif: Motif, x: number, y: number, size: number, bit: Glitter, seconds: number) {
+      if (motif === "ocean") {
+        g.strokeStyle = g.fillStyle;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(x, y, size * 1.1, 0, Math.PI * 2);
+        g.stroke();
+        g.beginPath();
+        g.arc(x - size * 0.4, y - size * 0.4, size * 0.3, 0, Math.PI * 2);
+        g.fill();
+      } else if (motif === "forest") {
+        const reach = size * 3.4;
+        const color = String(g.fillStyle);
+        const halo = g.createRadialGradient(x, y, 0, x, y, reach);
+        halo.addColorStop(0, color);
+        halo.addColorStop(1, "transparent");
+        const alpha = g.globalAlpha;
+        g.globalAlpha = alpha * 0.5;
+        g.fillStyle = halo;
+        g.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+        g.globalAlpha = alpha;
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(x, y, size * 0.6, 0, Math.PI * 2);
+        g.fill();
+      } else if (motif === "latte") {
+        const alpha = g.globalAlpha;
+        g.globalAlpha = alpha * 0.75;
+        g.beginPath();
+        g.arc(x, y, size * 1.05, 0, Math.PI * 2);
+        g.fill();
+        g.globalAlpha = alpha;
+      } else {
+        g.font = `${Math.round(size * 4.2)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(glyphOf(bit.phase * 10 + Math.floor(seconds * 8)), x, y); // 文字は落ちながら、ぱらぱら変わる
+      }
+    }
+
     function sparkle(x: number, y: number, size: number, angle: number) {
       g.save();
       g.translate(x, y);
@@ -98,7 +142,7 @@ export function DopagakiTrail() {
       const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
       // 0〜3 はいつもの色、4・5 は限界突破の虹色に足す色
-      const colors = ["--brand-pink", "--brand-purple", "--accent", dark ? "--text" : "--brand-pink", "--warning", "--success"].map((name) => style.getPropertyValue(name).trim());
+      const colors = ["--dopa-3", "--dopa-2", "--dopa-1", dark ? "--text" : "--dopa-3", "--warning", "--success"].map((name) => style.getPropertyValue(name).trim());
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
       // 新しい行が開くときの光の線：真ん中から左右へ伸びて消える
       for (const scan of scans) {
@@ -202,14 +246,18 @@ export function DopagakiTrail() {
           g.stroke();
         }
       }
+      const motif = currentMotif(); // スキンごとに、粒の形と動きを着せ替える
+      const lift = LIFT[motif];
       for (const bit of glitter) {
         if (time < bit.born) continue;
         const age = (time - bit.born) / bit.life;
         const seconds = (time - bit.born) / 1000;
         const travel = bit.drag ? (1 - Math.exp(-bit.drag * seconds)) / bit.drag : seconds; // 抵抗で、だんだん勢いが落ちる
-        const x = bit.x + bit.vx * travel;
-        const y = bit.y + bit.vy * travel + bit.gravity * seconds * seconds;
-        const shine = 0.3 + 0.7 * Math.abs(Math.sin(bit.phase + seconds * bit.twinkle)); // 瞬き
+        const sway = motif === "galaxy" || motif === "terminal" ? 0 : Math.sin(seconds * 3 + bit.phase) * bit.size * 1.6; // 泡・蛍・湯気はゆらゆら
+        const x = bit.x + bit.vx * travel + sway;
+        const y = bit.y + bit.vy * travel + bit.gravity * lift * seconds * seconds;
+        const blink = motif === "forest" ? 0.35 : 1; // 蛍はゆっくり明滅する
+        const shine = 0.3 + 0.7 * Math.abs(Math.sin(bit.phase + seconds * bit.twinkle * blink)); // 瞬き
         const fade = age < 0.12 ? age / 0.12 : 1 - (age - 0.12) / 0.88;
         const size = bit.size * (1 - age * 0.4);
         g.fillStyle = colors[bit.color];
@@ -223,7 +271,8 @@ export function DopagakiTrail() {
           g.fillStyle = colors[bit.color];
         }
         g.globalAlpha = fade * shine;
-        if (bit.star) sparkle(x, y, size, bit.spin * seconds);
+        if (motif !== "galaxy") speck(motif, x, y, size, bit, seconds);
+        else if (bit.star) sparkle(x, y, size, bit.spin * seconds);
         else {
           g.beginPath();
           g.arc(x, y, size * 0.75, 0, Math.PI * 2);
@@ -381,8 +430,8 @@ export function DopagakiTrail() {
       const at = anchorOf(row) ?? fallback;
       const box = row?.getBoundingClientRect();
       const style = getComputedStyle(canvas);
-      const pink = style.getPropertyValue("--brand-pink").trim();
-      const accent = style.getPropertyValue("--accent").trim();
+      const pink = style.getPropertyValue("--dopa-3").trim();
+      const accent = style.getPropertyValue("--dopa-1").trim();
 
       // 余韻：グリッターが舞い上がる（上向きを多めに、全方向へ）
       const count = Math.round(level.burstCount * grand);
