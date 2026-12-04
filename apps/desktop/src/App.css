@@ -447,6 +447,14 @@
 .main:has(> .content-head > .lib-col-head:not(:empty)) > .content {
   padding-top: 0;
 }
+/* 設定：タブの下のあきは、本文の側（.set-panel の上余白）で持つ */
+.main:has(> .content-head > .settings-head) > .content {
+  padding-top: 0;
+}
+/* 振り返り：タブと、その下の絞り込みとのあき */
+.main:has(> .content-head > .reflection-head) > .content {
+  padding-top: var(--space-4);
+}
 
 /* ===== 画面共通 ===== */
 /* 残しておく画面の入れ物（隠れているときは hidden 属性で消える） */

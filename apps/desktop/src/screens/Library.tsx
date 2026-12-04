@@ -1561,6 +1561,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     return (
       <>
         <Reflection
+          headSlot={active ? headSlot : null}
           tab={detail.reflectionTab ?? "history"}
           onTab={(reflectionTab) => setSource("reflection", { detail: { reflectionTab } })}
           listens={listening.listens}

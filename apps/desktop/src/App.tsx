@@ -452,8 +452,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-head" ref={setHeadSlot} />
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
-            {(screen === "home" || screen === "reflection") &&
-              <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
+            {/* 振り返り・設定のページ名は、タブと一緒に、スクロールする本文の外（.content-head）に描く */}
+            {screen === "home" && <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
             <div className="screen-keep" hidden={screen === "settings"}>
@@ -488,6 +488,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 health={baseUrl ? health : null}
                 onJobStarted={importing.refresh}
                 onBaseUrl={onBaseUrl}
+                headSlot={headSlot}
               />
             )}
           </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { PlayIcon, PlusIcon } from "../icons";
 import { rankedListens, rediscoverTracks, trackKey, type Listen, type PastList, type Period, type RankingKind, type TrackMemory } from "../listening/listeningData";
 import { todayKey } from "./homeData";
@@ -20,6 +21,7 @@ const RANKING_KINDS = [
 ] as const;
 
 type Props = {
+  headSlot?: HTMLElement | null; // ページ名とタブを置く場所（スクロールする本文の外）
   tab: ReflectionTab;
   onTab: (tab: ReflectionTab) => void;
   listens: Listen[];
@@ -44,7 +46,7 @@ function TrackLabel({ track }: { track: TrackMemory }) {
   return <span className="reflection-track"><strong>{track.title}</strong><span>{track.artist}</span></span>;
 }
 
-export function Reflection({ tab, onTab, listens, past, ready, failed, available, addable, onPlay, onAdd }: Props) {
+export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed, available, addable, onPlay, onAdd }: Props) {
   const [date, setDate] = useState("");
   const [dayLimit, setDayLimit] = useState(14);
   const [period, setPeriod] = useState<Period>("year");
@@ -66,8 +68,10 @@ export function Reflection({ tab, onTab, listens, past, ready, failed, available
   const rediscover = useMemo(() => tab === "rankings" ? rediscoverTracks(listens) : [], [listens, tab]);
   const oldFavorites = rediscover.filter(({ track }) => available(track)).slice(0, 5);
 
-  return (
-    <div className="reflection">
+  // ページ名とタブは、スクロールする本文の外（上部のバーのすぐ下）に描く（設定・一覧のページと同じ）
+  const head = (
+    <div className="reflection-head">
+      <h1 className="page-title">振り返り</h1>
       <nav className="set-tabs reflection-tabs" aria-label="振り返りの項目">
         {(Object.keys(SECTIONS) as ReflectionTab[]).map((section) => (
           <button key={section} type="button" className={section === tab ? "set-tab on" : "set-tab"}
@@ -76,6 +80,12 @@ export function Reflection({ tab, onTab, listens, past, ready, failed, available
           </button>
         ))}
       </nav>
+    </div>
+  );
+
+  return (
+    <div className="reflection">
+      {headSlot ? createPortal(head, headSlot) : head}
 
       {failed && <p className="reflection-empty" role="status">この端末の記録を読み込むか保存することができませんでした。</p>}
       {!ready && !failed && <p className="reflection-empty" role="status">記録を読み込んでいます。</p>}

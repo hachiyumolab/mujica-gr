@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { saveDopagaki, useDopagaki } from "../Dopagaki";
@@ -69,12 +70,13 @@ type Props = {
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
   onBaseUrl: (value: string) => void;
   onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
+  headSlot: HTMLElement | null; // ページ名とタブを置く場所（スクロールする本文の外）
 };
 
 export function Settings({
   tab, onTab, themePref, themeTone, onChooseTheme, artworkBackground, onChooseArtworkBackground,
   artworkBlur, onChooseArtworkBlur,
-  playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
+  playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl, headSlot,
 }: Props) {
   const id = useId();
   const [focusedTab, setFocusedTab] = useState<SettingsTab | null>(null);
@@ -126,39 +128,49 @@ export function Settings({
     sync: <DeviceSync baseUrl={loadBaseUrl()} onOpenSettings={() => openTab("general")} />,
   };
 
-  return (
-    <div className="settings-wrap">
-      <h1 className="page-title">設定</h1>
-      <div
-        className="set-tabs"
-        role="tablist"
-        aria-label="設定の種類"
-        onKeyDown={moveTabFocus}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
-        }}
-      >
-        {TAB_GROUPS.map((group) => (
-          <div key={group[0].key} className="set-tab-group" role="presentation">
-            {group.map(({ key, label }) => (
-              <button
-                key={key}
-                id={`${id}-tab-${key}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === key}
-                aria-controls={`${id}-panel-${key}`}
-                tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
-                className="set-tab"
-                onFocus={() => setFocusedTab(key)}
-                onClick={() => onTab(key)}
-              >
-                {label}
-              </button>
+  // ページ名とタブは、スクロールする本文の外（上部のバーのすぐ下）に描く。本文の中に貼り付けて（sticky）止めると、
+  // タブの上に余白ぶんのすき間ができて、下を通る中身が見え、タブの下にも中身を隠すための四角い帯が要っていた（一覧のページと同じ直し方）
+  const head = (
+    <div className="settings-head">
+      <div className="settings-wrap">
+          <h1 className="page-title">設定</h1>
+          <div
+            className="set-tabs"
+            role="tablist"
+            aria-label="設定の種類"
+            onKeyDown={moveTabFocus}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+            }}
+          >
+            {TAB_GROUPS.map((group) => (
+              <div key={group[0].key} className="set-tab-group" role="presentation">
+                {group.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    id={`${id}-tab-${key}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === key}
+                    aria-controls={`${id}-panel-${key}`}
+                    tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
+                    className="set-tab"
+                    onFocus={() => setFocusedTab(key)}
+                    onClick={() => onTab(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
-        ))}
       </div>
+    </div>
+  );
+
+  return (
+    <div className="settings-wrap">
+      {headSlot ? createPortal(head, headSlot) : head}
       {TAB_GROUPS.flat().map(({ key }) => (
         <div
           key={key}
