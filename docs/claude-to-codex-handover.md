@@ -37,6 +37,10 @@ Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-to
 - [x] 5. 確認：型チェック・テスト・ビルド。偽のデータの本体（下）で、Nebula のライト／ダーク、標準 × オンでジャケット色が出るか撮る
 - [x] 6. 仕様書（`docs/dopa-spec.md`・`docs/design.md`）、`CHANGELOG.md`、用語集を更新し、コミット・push・PR（base は `feat/dpgk-remix`）
 
+## 追加で直したこと
+
+- 限界突破の押し込み（`DopagakiSlider.tsx`・見本の HTML）：限界突破した瞬間に押し込みの見張りをやめていたので、指を離さずに左へ戻して押し込み直しても、限界突破しなかった。指を離すまで見張り、右端より内側へ戻したら、また切り替えられるようにした。確認用の画面の `?act=relimit` で、直す前は「100,101,80,100」、直したあとは「100,101,80,101」になることを確かめた。
+
 ## 確認用の環境（この端末だけ）
 
 - 触れる画面：`/tmp/claude-1000/s/763464394914/scratchpad/play.sh` でビルドし、偽のサーバーを差し込んだものを `http://localhost:8766/` で出す（`python3 -m http.server 8766` を `scratchpad/play` で動かす）。
