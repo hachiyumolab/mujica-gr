@@ -2,6 +2,18 @@
 // 何を確かめればよいかと、やり直しのボタンを出す。技術的なエラー文は、開いたときだけ見せる。
 import { WarningIcon } from "../icons";
 
+export function ServerConnectionRequired({ message, onOpenSettings }: { message: string; onOpenSettings: () => void }) {
+  return (
+    <div className="set-section">
+      <h2>サーバーの接続先が未設定です</h2>
+      <p className="set-note">{message}</p>
+      <div className="set-row">
+        <button type="button" className="btn primary" onClick={onOpenSettings}>接続先を設定する</button>
+      </div>
+    </div>
+  );
+}
+
 type Props = {
   baseUrl: string;
   error: string;

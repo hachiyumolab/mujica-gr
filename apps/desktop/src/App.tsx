@@ -32,7 +32,7 @@ import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
 
-const SHELL_TITLES = { home: "ホーム", reflection: "振り返り", settings: "設定" } as const;
+const SHELL_TITLES = { home: "ホーム", reflection: "振り返り" } as const;
 
 // 見ているページ。画面に加えて、設定のタブと、開いているアルバム・アーティスト・ジャンルまでを含める
 // （戻る・進むで、開いていたアルバムまで元どおりになるように）
@@ -437,7 +437,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-head" ref={setHeadSlot} />
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
-            {(screen === "home" || screen === "reflection" || screen === "settings") &&
+            {(screen === "home" || screen === "reflection") &&
               <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}

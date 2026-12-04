@@ -7,7 +7,7 @@ import { AUDIO_EXTENSIONS } from "../qiDrive/paths";
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
 
-export function DeviceSync({ baseUrl }: { baseUrl: string }) {
+export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpenSettings: () => void }) {
   const { reload } = useLibrary();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -166,17 +166,42 @@ export function DeviceSync({ baseUrl }: { baseUrl: string }) {
     }
   }
 
-  const canSync = !!baseUrl && !busy && pendingSync === null && isTauri();
+  const inApp = isTauri();
+  const canSync = !!baseUrl && !busy && pendingSync === null && inApp;
   return (
-    <section className="screen settings">
-      <div className="card set-card">
-        <div className="set-head"><h2>この端末と同期</h2></div>
-        <div className="set-row set-sync-actions">
-          <button className="btn" disabled={!isTauri() || busy} onClick={importToDevice}>端末の音声を取り込む</button>
-          <button className="btn" disabled={!canSync} onClick={compareWithServer}>サーバーと比べる</button>
-          <button className="btn" disabled={!canSync} onClick={sendDeviceOnly}>端末だけの曲を送る</button>
-          <button className="btn" disabled={!canSync} onClick={receiveServerOnly}>サーバーだけの曲を取り込む</button>
-          <button className="btn" disabled={!canSync} onClick={syncPlaylistsNow}>プレイリストを合わせる</button>
+    <div className="set-stack">
+      {!inApp && <p className="set-note">取り込みと同期はアプリで行えます。</p>}
+      <section className="set-section">
+        <h2>この端末に曲を追加</h2>
+        <div className="set-pref-row">
+          <p className="set-note">端末上の音声ファイルをライブラリに取り込みます。</p>
+          <button type="button" className="btn" disabled={!inApp || busy} onClick={importToDevice}>音声ファイルを選ぶ</button>
+        </div>
+      </section>
+      <section className="set-section">
+        <h2>サーバーと同期</h2>
+        {inApp && !baseUrl && (
+          <p className="set-note">
+            同期するには <button type="button" className="link" onClick={onOpenSettings}>サーバーの接続先を設定</button> してください。
+          </p>
+        )}
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <span className="set-label">曲の件数を比較</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={compareWithServer}>サーバーと比べる</button>
+          </div>
+          <div className="set-pref-row">
+            <span className="set-label">端末にだけある曲</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={sendDeviceOnly}>サーバーに送る</button>
+          </div>
+          <div className="set-pref-row">
+            <span className="set-label">サーバーにだけある曲</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={receiveServerOnly}>端末に取り込む</button>
+          </div>
+          <div className="set-pref-row">
+            <span className="set-label">プレイリスト</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={syncPlaylistsNow}>プレイリストを合わせる</button>
+          </div>
         </div>
         {pendingSync !== null && (
           <div className="banner" role="alert">
@@ -185,8 +210,8 @@ export function DeviceSync({ baseUrl }: { baseUrl: string }) {
             <button type="button" className="link" onClick={() => setPendingSync(null)}>やめる</button>
           </div>
         )}
-        {notice && <p role="status">{notice}</p>}
-      </div>
-    </section>
+      </section>
+      {notice && <p className="set-msg" role="status">{notice}</p>}
+    </div>
   );
 }

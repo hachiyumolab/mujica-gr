@@ -6,7 +6,7 @@ import "./ImportJobs.css";
 import { importJobAction, listImportJobs, type ImportJob } from "../qiDrive/client";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
-import { ServerUnreachable } from "./ServerUnreachable";
+import { ServerConnectionRequired, ServerUnreachable } from "./ServerUnreachable";
 import {
   canCancel,
   canResume,
@@ -18,7 +18,7 @@ import {
   progressText,
   statusLabel,
 } from "./jobs";
-import { ImportIcon, WarningIcon } from "../icons";
+import { WarningIcon } from "../icons";
 
 const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの間隔
 
@@ -144,16 +144,7 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
   if (!baseUrl) {
     return (
       <section className="screen jobs">
-        <div className="empty">
-          <div className="empty-icon">
-            <ImportIcon />
-          </div>
-          <h2>接続先が未設定です</h2>
-          <p>フォルダの取り込みはサーバーで行います。設定で接続先を入れると、ここで進み具合を見られます（デモでは使えません）。</p>
-          <button type="button" className="btn primary" onClick={onOpenSettings}>
-            接続先を設定する
-          </button>
-        </div>
+        <ServerConnectionRequired message="フォルダの取り込み状況を確認するには、サーバーに接続してください。" onOpenSettings={onOpenSettings} />
       </section>
     );
   }
@@ -174,15 +165,14 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
       )}
 
       {loaded && jobs.length === 0 && !error && (
-        <div className="empty">
-          <div className="empty-icon">
-            <ImportIcon />
-          </div>
+        <div className="set-section">
           <h2>取り込みはまだありません</h2>
-          <p>Qi Drive の画面でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
-          <button type="button" className="btn primary" onClick={onOpenQiDrive}>
-            Qi Drive を開く
-          </button>
+          <p className="set-note">Qi Drive でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
+          <div className="set-row">
+            <button type="button" className="btn primary" onClick={onOpenQiDrive}>
+              Qi Drive を開く
+            </button>
+          </div>
         </div>
       )}
 
