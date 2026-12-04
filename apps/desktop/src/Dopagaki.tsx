@@ -69,7 +69,8 @@ function atPoint(x: number, y: number) {
 }
 
 function windowVisible() {
-  return !document.hidden && document.hasFocus();
+  // フォーカスを失っただけでは止めず、アプリ自体が隠れた時だけ休止する。
+  return !document.hidden;
 }
 
 // OS の「視差効果を減らす」がオンかどうか（切り替えにも追従する）

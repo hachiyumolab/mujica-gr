@@ -90,6 +90,11 @@
 :root[data-theme="nebula"][data-tone="light"] .app:not(:has(> .dopa-space)) > .main {
   --skin-star: color-mix(in srgb, var(--dopa-1) 45%, transparent);
 }
+/* 星雲を表の上にも見せる。通常の不透明なページ見出し・列見出しを透明にする。 */
+:root[data-theme="nebula"] .lib-browse-head,
+:root[data-theme="nebula"] .lib-table th {
+  background: transparent;
+}
 :root[data-theme="nebula"] .page-title {
   background: linear-gradient(90deg, var(--text) 30%, var(--dopa-2));
   -webkit-background-clip: text;

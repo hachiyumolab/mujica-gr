@@ -170,9 +170,9 @@
 .app:not(.mobile):has(> .dopa-space) > .side {
   background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
 }
-/* 本文の外にある見出し・ステータスバーは、パネルの濃さをそのまま見せる（本文の中で張り付く見出しは、透かさない） */
+/* 一覧の見出しと列見出しも透かし、背面の星雲や星が表の上に浮いた帯で隠れないようにする。 */
 .app:has(> .dopa-space) .topbar,
-.app:has(> .dopa-space) .content-head :is(.lib-browse-head, .lib-table th),
+.app:has(> .dopa-space) :is(.lib-browse-head, .lib-table th),
 .app:has(> .dopa-space) .content-foot .lib-statusbar {
   background: transparent;
 }
