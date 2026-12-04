@@ -335,6 +335,13 @@ export function cachedProfile(src: string): AudioProfile | null {
   return profiles.get(src) ?? null;
 }
 
+// 分析の計算をする係。はじめは画面側で計算し、アプリの起動時に裏の作業員（analysisClient.ts）へ差し替える
+export type Analyzer = (channels: Float32Array[], sampleRate: number) => Promise<AudioProfile | null>;
+let analyzer: Analyzer = async (channels, sampleRate) => measureAudio(channels, sampleRate);
+export function setAnalyzer(next: Analyzer): void {
+  analyzer = next;
+}
+
 // 解析している途中の曲（同じ曲を頼まれたら、新しく読まずに相乗りする）。
 // 読み込み（Tauri の invoke）は途中で止められないので、一時停止→再開のように、取り消してすぐ頼み直すと、
 // 最大 48MB を最後まで読んでは捨てて、また最初から読み直していた。相乗りなら 1 回で済む
@@ -361,7 +368,7 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
       const audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
       if (abandoned() || audio.duration > MAX_SECONDS) return null;
       const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
-      const profile = measureAudio(channels, audio.sampleRate);
+      const profile = await analyzer(channels, audio.sampleRate);
       if (!src.startsWith("blob:")) {
         if (profiles.size >= MAX_PROFILES) {
           const oldest = profiles.keys().next().value;
