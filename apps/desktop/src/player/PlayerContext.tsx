@@ -532,8 +532,8 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     <PlayerContext.Provider value={value}>
       <PlayerLiveContext.Provider value={live}>{children}</PlayerLiveContext.Provider>
       {/* 普段は片方だけ、設定で有効にした曲間だけは両方を使う。 */}
-      <audio ref={bindFirstAudio} preload="none" {...audioEvents} />
-      <audio ref={secondAudioRef} preload="none" {...audioEvents} />
+      <audio ref={bindFirstAudio} preload="none" data-player-deck="" {...audioEvents} />
+      <audio ref={secondAudioRef} preload="none" data-player-deck="" {...audioEvents} />
     </PlayerContext.Provider>
   );
 }

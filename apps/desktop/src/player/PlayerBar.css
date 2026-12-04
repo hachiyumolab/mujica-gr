@@ -35,7 +35,7 @@
   opacity: 0;
   transition: opacity 0.32s ease;
 }
-:root[data-theme="dark"] .pl-artwork-backdrop {
+:root[data-tone="dark"] .pl-artwork-backdrop {
   --pl-artwork-base: var(--canvas);
   --pl-artwork-strength: 0.22;
 }
@@ -271,14 +271,30 @@
 }
 /* 再生ボタンだけ主役の色で大きく（押す場所が一目で分かるように） */
 .pl-play {
+  --play-fill: var(--accent);
   width: 40px;
   height: 40px;
-  background: var(--accent);
+  background: var(--play-fill);
   color: var(--text-on-accent-button);
   box-shadow: var(--shadow-sm);
 }
 .pl-play:hover:not(:disabled) {
-  background: var(--accent-hover);
+  --play-fill: var(--accent-hover);
+}
+/* 円の縁にだけ CST グラデーションを使い、記号の背後は濃い青で統一する。 */
+:root[data-tone="light"]:is([data-theme="standard"], [data-theme="latte"]) .pl-play:not(:disabled) {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--play-fill), var(--play-fill)) padding-box,
+    var(--brand-gradient) border-box;
+  box-shadow: var(--shadow-control);
+}
+:root[data-tone="light"] .pl-play:active:not(:disabled) {
+  --play-fill: var(--accent-active);
+  box-shadow: none;
+}
+:root[data-tone="light"] .pl-play:disabled {
+  background: var(--field);
+  box-shadow: none;
 }
 .pl-play svg {
   width: 18px;

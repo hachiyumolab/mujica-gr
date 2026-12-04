@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>スタイルガイド</title>
+    <link rel="stylesheet" href="../apps/desktop/src/index.css" />
     <style>
       :root { font-family: system-ui, -apple-system, sans-serif; }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #0f1013; color: #e8e9ef; padding: 32px; }
+      body { margin: 0; background: #0f1013; color: #e8e9ef; padding: 32px; user-select: text; }
       h1 { font-size: 24px; margin: 0 0 4px; }
       h2 { font-size: 16px; margin: 32px 0 12px; opacity: 0.7; font-weight: 600; }
       p.lead { opacity: 0.6; margin: 0 0 8px; font-size: 13px; }
@@ -18,7 +19,7 @@
       .meta .name { font-weight: 600; }
       .meta .hex { opacity: 0.6; font-family: ui-monospace, monospace; }
       .gradient { height: 56px; border-radius: 12px; margin-top: 4px;
-        background: linear-gradient(to right, #54a1e8, #a154e8, #e8549c); }
+        background: linear-gradient(135deg, #e8549c, #a154e8, #54a1e8); }
       .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
       @media (max-width: 640px) { .themes { grid-template-columns: 1fr; } }
       .theme-card { border-radius: 14px; padding: 18px; border: 1px solid rgba(255,255,255,0.1); }
@@ -27,6 +28,20 @@
       .dot { width: 34px; height: 34px; border-radius: 8px; flex: none; border: 1px solid rgba(128,128,128,0.35); }
       .lbl { font-size: 13px; }
       .lbl .hex { opacity: 0.6; font-family: ui-monospace, monospace; font-size: 12px; }
+      .sample-actions { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; }
+      .sample-action { display: inline-grid; place-items: center; height: 34px; padding: 0 14px;
+        border: 1px solid var(--sample-border); border-radius: 10px; background: var(--sample-surface); font-size: 13px; }
+      .sample-primary { border-color: transparent; background: var(--sample-accent); color: var(--sample-on-accent); box-shadow: var(--sample-shadow); }
+      .sample-play { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+        background: var(--sample-accent); color: var(--sample-on-accent); box-shadow: var(--sample-shadow); }
+      .sample-play.gradient-ring { border: 2px solid transparent;
+        background: linear-gradient(var(--sample-accent), var(--sample-accent)) padding-box,
+          linear-gradient(135deg, #e8549c, #a154e8, #54a1e8) border-box; }
+      .skin-card { background: var(--bg); color: var(--text); border-color: var(--border); }
+      .skin-card p { margin: 0; color: var(--text-muted); }
+      .skin-card { --sample-accent: var(--accent); --sample-on-accent: var(--text-on-accent-button);
+        --sample-border: var(--control-border); --sample-surface: var(--surface-raised); }
+      .skin-card[data-theme="terminal"] { font-family: var(--font-mono); }
       footer { margin-top: 36px; opacity: 0.45; font-size: 12px; }
     </style>
   </head>
@@ -35,7 +50,7 @@
     <p class="lead">カラートークンの視覚リファレンス。値の本体は <code>apps/desktop/src/index.css</code>、仕様は <code>docs/design.md</code>。</p>
 
     <h2>ブランドカラー（アクセント3色 ＋ ゴールドの差し色）</h2>
-    <p class="lead">水色 → パープル → ピンク。＋ 蜜色のゴールドを“ひとつまみ”。ライト・ダーク 両テーマとも配色検証をパス。</p>
+    <p class="lead">CST グラデーションはピンク → 紫 → 水色。再生ボタンの細い縁やホームの見せ場に使う。</p>
     <div class="row">
       <div class="swatch"><div class="chip" style="background:#54a1e8"></div>
         <div class="meta"><div class="name">brand-blue</div><div class="hex">#54A1E8</div></div></div>
@@ -47,21 +62,21 @@
         <div class="meta"><div class="name">brand-gold（差し色）</div><div class="hex">#FFC24B</div></div></div>
     </div>
     <div class="gradient"></div>
-    <p class="lead" style="margin-top:10px">🍯 <b>ゴールドの使い方</b>：面積は最小・前面に一点だけ（お気に入り・特別な強調など）。明るい地の小さな文字/線は <b style="color:#b9820f">濃い金 #B9820F</b>、暗い地は <b style="color:#ffcf6b">明るい金 #FFCF6B</b> で視認性を確保。</p>
+    <p class="lead" style="margin-top:10px">🍯 <b>ゴールドの使い方</b>：面積は最小・前面に一点だけ（お気に入り・特別な強調など）。明るい地の小さな文字や線は濃い金 <code>#865707</code>、暗い地は明るい金 <code>#FFCF6B</code> を使う。</p>
 
     <h2>ニュートラル（背景・文字・線）</h2>
     <div class="themes">
       <!-- ライト -->
-      <div class="theme-card" style="background:#fcfbfe; color:#1d1a26; border-color:#e4dfef;">
+      <div class="theme-card" style="background:#fff; color:#161e29; border-color:#d4dbe4;">
         <h3>☀️ ライトテーマ</h3>
-        <div class="line"><span class="dot" style="background:#fcfbfe"></span><span class="lbl">背景（ベース） <span class="hex">#FCFBFE</span></span></div>
-        <div class="line"><span class="dot" style="background:#e9e5f1"></span><span class="lbl">パネルの後ろの土台 <span class="hex">#E9E5F1</span></span></div>
-        <div class="line"><span class="dot" style="background:#f5f3fb"></span><span class="lbl">サブ背景（カード） <span class="hex">#F5F3FB</span></span></div>
-        <div class="line"><span class="dot" style="background:#ece8f5"></span><span class="lbl">入力欄背景 <span class="hex">#ECE8F5</span></span></div>
-        <div class="line"><span class="dot" style="background:#e4dfef"></span><span class="lbl">区切り線・枠線 <span class="hex">#E4DFEF</span></span></div>
-        <div class="line"><span class="dot" style="background:rgba(29,26,38,0.4)"></span><span class="lbl">暗幕（ドロワー・小さな窓の後ろ） <span class="hex">rgba(29,26,38,.4)</span></span></div>
-        <div class="line"><span class="dot" style="background:#1d1a26"></span><span class="lbl">テキスト（メイン） <span class="hex">#1D1A26</span></span></div>
-        <div class="line"><span class="dot" style="background:#605a70"></span><span class="lbl">テキスト（サブ） <span class="hex">#605A70</span></span></div>
+        <div class="line"><span class="dot" style="background:#fff"></span><span class="lbl">背景（ベース） <span class="hex">#FFFFFF</span></span></div>
+        <div class="line"><span class="dot" style="background:#e5e9ef"></span><span class="lbl">パネルの後ろの土台 <span class="hex">#E5E9EF</span></span></div>
+        <div class="line"><span class="dot" style="background:#f4f6f9"></span><span class="lbl">サブ背景（カード） <span class="hex">#F4F6F9</span></span></div>
+        <div class="line"><span class="dot" style="background:#edf0f5"></span><span class="lbl">入力欄背景 <span class="hex">#EDF0F5</span></span></div>
+        <div class="line"><span class="dot" style="background:#d4dbe4"></span><span class="lbl">区切り線・枠線 <span class="hex">#D4DBE4</span></span></div>
+        <div class="line"><span class="dot" style="background:rgba(18,27,41,.42)"></span><span class="lbl">暗幕（ドロワー・小さな窓の後ろ） <span class="hex">rgba(18,27,41,.42)</span></span></div>
+        <div class="line"><span class="dot" style="background:#161e29"></span><span class="lbl">テキスト（メイン） <span class="hex">#161E29</span></span></div>
+        <div class="line"><span class="dot" style="background:#414d5e"></span><span class="lbl">テキスト（サブ） <span class="hex">#414D5E</span></span></div>
       </div>
       <!-- ダーク -->
       <div class="theme-card" style="background:#101010; color:#f2f2f2; border-color:#353535;">
@@ -75,6 +90,42 @@
         <div class="line"><span class="dot" style="background:#f2f2f2"></span><span class="lbl">テキスト（メイン） <span class="hex">#F2F2F2</span></span></div>
         <div class="line"><span class="dot" style="background:#b3b3b3"></span><span class="lbl">テキスト（サブ） <span class="hex">#B3B3B3</span></span></div>
       </div>
+    </div>
+
+    <h2>追加テーマのライトとダーク</h2>
+    <div class="themes">
+      <section class="theme-card skin-card" data-theme-preview data-theme="latte" data-tone="light">
+        <h3>ラテ · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="latte" data-tone="dark">
+        <h3>ラテ · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="terminal" data-tone="light">
+        <h3>Terminal · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="terminal" data-tone="dark">
+        <h3>Terminal · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="ocean" data-tone="light">
+        <h3>オーシャン · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="ocean" data-tone="dark">
+        <h3>オーシャン · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="forest" data-tone="light">
+        <h3>フォレスト · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="forest" data-tone="dark">
+        <h3>フォレスト · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
     </div>
 
     <h2>セマンティックカラー（増減・成否）</h2>
@@ -95,17 +146,23 @@
     <h2>インタラクティブ / リンク</h2>
     <p class="lead">クリックできる文字（リンク）や操作要素の色。両テーマで読みやすいコントラストを確保する。</p>
     <div class="themes">
-      <div class="theme-card" style="background:#fcfbfe; color:#1d1a26; border-color:#e4dfef;">
+      <div class="theme-card" style="background:#fff; color:#161e29; border-color:#d4dbe4; --sample-accent:#255da5; --sample-on-accent:#fff; --sample-surface:#fff; --sample-border:#a3adb9; --sample-shadow:0 1px 2px rgba(28,35,45,.20);">
         <h3>☀️ ライト</h3>
-        <div class="line"><span class="dot" style="background:#1c70ca"></span><span class="lbl">リンク（通常） <span class="hex">#1C70CA</span></span></div>
-        <div class="line"><span class="dot" style="background:#155faa"></span><span class="lbl">リンク（ホバー） <span class="hex">#155FAA</span></span></div>
-        <div class="line"><span class="dot" style="background:#54a1e8"></span><span class="lbl">主役ボタン <span class="hex">#54A1E8 / 文字 #101010</span></span></div>
+        <div class="line"><span class="dot" style="background:#245b9f"></span><span class="lbl">リンク（通常） <span class="hex">#245B9F</span></span></div>
+        <div class="line"><span class="dot" style="background:#18457e"></span><span class="lbl">リンク（ホバー） <span class="hex">#18457E</span></span></div>
+        <div class="line"><span class="dot" style="background:#255da5"></span><span class="lbl">主役ボタン <span class="hex">#255DA5 / 文字 #FFFFFF</span></span></div>
+        <div class="sample-actions">
+          <span class="sample-play gradient-ring" aria-label="再生">▶</span><span class="sample-action sample-primary">保存</span><span class="sample-action">キャンセル</span>
+        </div>
       </div>
-      <div class="theme-card" style="background:#101010; color:#f2f2f2; border-color:#353535;">
+      <div class="theme-card" style="background:#101010; color:#f2f2f2; border-color:#353535; --sample-accent:#54a1e8; --sample-on-accent:#101010; --sample-surface:#222; --sample-border:#353535;">
         <h3>🌙 ダーク</h3>
         <div class="line"><span class="dot" style="background:#81b6ee"></span><span class="lbl">リンク（通常） <span class="hex">#81B6EE</span></span></div>
         <div class="line"><span class="dot" style="background:#a1c8f2"></span><span class="lbl">リンク（ホバー） <span class="hex">#A1C8F2</span></span></div>
         <div class="line"><span class="dot" style="background:#54a1e8"></span><span class="lbl">主役ボタン <span class="hex">#54A1E8 / 文字 #101010</span></span></div>
+        <div class="sample-actions">
+          <span class="sample-play" aria-label="再生">▶</span><span class="sample-action sample-primary">保存</span><span class="sample-action">キャンセル</span>
+        </div>
       </div>
     </div>
     <p class="lead">💡 <b>役割</b>：リンク（通常）＝本文中のクリックできる文字。ホバー＝マウスを乗せた時。<b>ダークでは主役ブルーより明るめの青</b>にして、暗い背景でも視認性（コントラスト比）を確保するのがコツ。小さい文字ほど明るさが要る。</p>

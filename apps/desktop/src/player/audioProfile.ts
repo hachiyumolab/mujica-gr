@@ -40,6 +40,7 @@ export type AudioProfile = {
   introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
   outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
   audibleSec: number; // 音が鳴っている長さ（秒）
+  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array };
 };
 
 const gain = (db: number) => 10 ** (db / 20);
@@ -53,18 +54,30 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   if (!length || sampleRate <= 0) return null;
   const block = Math.max(1, Math.round(sampleRate * BLOCK_SECONDS));
   const powers: number[] = [];
+  const bassPowers: number[] = [];
+  // 演出が使う低音の動きも同じ音源から計測する。ミックス用の音量計算には影響させない。
+  const bassAlpha = 1 - Math.exp(-2 * Math.PI * 150 / sampleRate);
+  const low = new Float64Array(channels.length);
   let peak = 0;
   for (let start = 0; start < length; start += block) {
     const end = Math.min(length, start + block);
     let power = 0;
-    for (const samples of channels) {
+    let bassPower = 0;
+    for (let channel = 0; channel < channels.length; channel += 1) {
+      const samples = channels[channel];
+      let bass = low[channel];
       for (let i = start; i < end; i += 1) {
         const sample = samples[i];
         power += sample * sample;
         peak = Math.max(peak, Math.abs(sample));
+        bass += bassAlpha * (sample - bass);
+        bassPower += bass * bass;
       }
+      low[channel] = bass;
     }
-    powers.push(power / ((end - start) * channels.length));
+    const size = (end - start) * channels.length;
+    powers.push(power / size);
+    bassPowers.push(bassPower / size);
   }
   const audible = powers.filter((power) => level(power) >= SILENCE_DB);
   if (!audible.length) return null;
@@ -127,6 +140,12 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   while (firstFull < last && smooth(firstFull) < full) firstFull += 1;
   let lastFull = last;
   while (lastFull > finalRun && smoothIn(lastFull, finalRun, last) < full) lastFull -= 1;
+  const reference = Math.max(0.0001, mean(active));
+  // 曲ごとの代表音量を基準にして、音が大きい曲でも山と谷が見えるようにする。
+  const visualLevel = (power: number) => {
+    const relative = Math.sqrt(power / reference);
+    return relative / (0.8 + relative);
+  };
   return {
     levelDb,
     peak,
@@ -137,6 +156,11 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
     introSec: (firstFull - first) * BLOCK_SECONDS,
     outroSec: (last - lastFull) * BLOCK_SECONDS,
     audibleSec: (last + 1 - first) * BLOCK_SECONDS,
+    motion: {
+      stepSeconds: block / sampleRate,
+      level: Float32Array.from(powers, visualLevel),
+      bass: Float32Array.from(bassPowers, visualLevel),
+    },
   };
 }
 
@@ -182,7 +206,7 @@ export function crossfadeVolumes(progress: number, shape: number, fromLevel: num
   return { from: from / headroom, to: to / headroom };
 }
 
-async function readAudio(src: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
+async function readAudioForAnalysis(src: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
   if (isTauri()) {
     const asset = /^(?:asset:\/\/localhost|https?:\/\/asset\.localhost)\/([^?#]+)$/.exec(src);
     if (asset) return invoke<ArrayBuffer>("local_audio_for_analysis", { path: decodeURIComponent(asset[1]) });
@@ -224,7 +248,7 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
     if (signal.aborted) return null;
     if (profiles.has(src)) return cachedProfile(src);
     try {
-      const data = await readAudio(src, signal);
+      const data = await readAudioForAnalysis(src, signal);
       if (signal.aborted || !data || data.byteLength > MAX_BYTES) return null;
       const audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
       if (signal.aborted || audio.duration > MAX_SECONDS) return null;
