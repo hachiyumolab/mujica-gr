@@ -58,6 +58,7 @@ export function DopagakiTrail() {
     let dissolves: Dissolve[] = [];
     let mixes: Mix[] = [];
     let owed = 0; // まだこぼしていない粒の端数
+    let alive = true; // 片付けたあとに、予約していた演出（setTimeout）を動かさないための印
     let rainbow = 0; // 虹色の何番目まで使ったか
     let last: { x: number; y: number; time: number } | null = null;
     let frame = 0;
@@ -380,7 +381,9 @@ export function DopagakiTrail() {
       if (request.label && distance > 12) {
         const ms = Math.min(560, 280 + distance * 0.5);
         fly(request.label, from, to, ms);
-        window.setTimeout(() => arrive(request, to), ms);
+        window.setTimeout(() => {
+          if (alive) arrive(request, to);
+        }, ms);
       } else {
         arrive(request, to);
       }
@@ -657,6 +660,7 @@ export function DopagakiTrail() {
     document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("blur", clear);
     return () => {
+      alive = false;
       window.cancelAnimationFrame(frame);
       unsubscribe();
       floating.forEach((element) => element.remove());

@@ -71,8 +71,9 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
       event.preventDefault();
       breakLimit();
     } else if (limit && DOWN_KEYS.includes(event.key)) {
+      // 限界突破から下げる：Home はふつうのスライダーと同じく最小へ。ほかのキーは、1 段下の 100 へ戻す
       event.preventDefault();
-      saveDopagaki({ ...preferences, intensity: MAX_DOPAGAKI_INTENSITY });
+      saveDopagaki({ ...preferences, intensity: event.key === "Home" ? MIN_DOPAGAKI_INTENSITY : MAX_DOPAGAKI_INTENSITY });
     }
   }
 
