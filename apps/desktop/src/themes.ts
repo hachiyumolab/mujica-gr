@@ -3,6 +3,7 @@ const THEME_KEY = "mujica.theme";
 // 配色と明るさは別々に選ぶ。OS に追従する場合も配色は維持する。
 export const THEMES = {
   standard: "標準",
+  nebula: "Nebula",
   latte: "ラテ",
   terminal: "Terminal",
   ocean: "オーシャン",

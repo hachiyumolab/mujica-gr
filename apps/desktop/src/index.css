@@ -384,6 +384,59 @@
   --skin-sun: #e3b964;
 }
 
+/* --- Nebula：宇宙と星雲。深い藍の面に、ネオンの水色・紫・ピンク（D.P.G.K.モードがオフでも宇宙の外観。印は skins.css） --- */
+[data-theme="nebula"][data-tone="light"] {
+  --bg: #faf9ff;
+  --canvas: #e6e3f7;
+  --surface: #f2f0fc;
+  --surface-raised: #ffffff;
+  --field: #ebe8f8;
+  --border: #d2cdeb;
+  --control-border: #9a92c6;
+  --hover: rgba(60, 40, 140, 0.06);
+  --text: #1b1636;
+  --text-muted: #453f68;
+  --text-faint: #5d5781;
+  --text-on-accent-button: #ffffff;
+  --accent: #6a35d8;
+  --accent-hover: #5a28c2;
+  --accent-active: #4a1fa3;
+  --accent-soft: rgba(106, 53, 216, 0.11);
+  --focus: var(--accent);
+  --link: #5b2bc4;
+  --link-hover: #4a1fa3;
+  --dopa-1: #6a35d8;
+  --dopa-2: #2fb7e0;
+  --dopa-3: #e8549c;
+  --skin-star: #9a92c6; /* 星 */
+}
+[data-theme="nebula"][data-tone="dark"] {
+  --bg: #0c0b1d;
+  --canvas: #06051a;
+  --surface: #14122b;
+  --surface-raised: #1c1938;
+  --field: #1a1734;
+  --border: #2f2a55;
+  --control-border: #4a4380;
+  --hover: rgba(190, 170, 255, 0.08);
+  --text: #f1eeff;
+  --text-muted: #c4bde8;
+  --text-faint: #9a92c6;
+  --text-on-accent-button: #04121a;
+  --accent: #4de1ff;
+  --accent-hover: #7fe9ff;
+  --accent-active: #a8f1ff;
+  --accent-soft: rgba(77, 225, 255, 0.15);
+  --focus: var(--accent);
+  --link: #7fe9ff;
+  --link-hover: #a8f1ff;
+  --info: var(--link);
+  --dopa-1: #4de1ff;
+  --dopa-2: #9b5cff;
+  --dopa-3: #ff4fb8;
+  --skin-star: #f1eeff;
+}
+
 /* --- ドパガキモードの着せ替えの色：1 が主役、2 が星雲などの広い光、3 が差し色 --- */
 [data-theme="ocean"][data-tone="light"] { --dopa-1: #1495b3; --dopa-2: #2fc4d8; --dopa-3: #ff9a6b; } /* 昼のビーチ：浅瀬の水色と、珊瑚・夕日の橙 */
 [data-theme="ocean"][data-tone="dark"] { --dopa-1: #3fd6e8; --dopa-2: #2167d6; --dopa-3: #5ef2d0; } /* 夜の海：深い青と、夜光虫の青緑 */

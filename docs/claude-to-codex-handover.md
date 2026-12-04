@@ -31,7 +31,7 @@ Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-to
 ## 手順と進み具合
 
 - [x] 1. ブランチ `feat/nebula-skin`（#100 の上）を切り、この引き継ぎ書を書く
-- [ ] 2. Nebula スキン：`themes.ts` に `nebula`、`index.css` にライト／ダークの色、`skins.css` に印（オフでも星と星雲がうっすら見える背景）、`--dopa-*` は宇宙の色。`dopagakiBackdrop.ts` の `motifOf("nebula")` は宇宙
+- [x] 2. Nebula スキン：`themes.ts` に `nebula`、`index.css` にライト／ダークの色、`skins.css` に印（オフでも星と星雲がうっすら見える背景）、`--dopa-*` は宇宙の色。`dopagakiBackdrop.ts` の `motifOf("nebula")` は宇宙
 - [ ] 3. ジャケットの色を取る：`player/artworkPalette.ts`（新規）。画像を小さく描いて色を集め、鮮やかで明るさの違う 3 色を選ぶ（純粋な関数はテストする）。読めない画像（CORS など）は null → ブランドの色に戻す
 - [ ] 4. 標準 × D.P.G.K.モードのときだけ、3 の色を `<html>` の `--dopa-1〜3` に入れる（`Dopagaki.tsx` か新しい小さな部品）。`@property` で色の変数を登録し、`transition` でにじませる
 - [ ] 5. 確認：型チェック・テスト・ビルド。偽のデータの本体（下）で、Nebula のライト／ダーク、標準 × オンでジャケット色が出るか撮る
@@ -42,6 +42,12 @@ Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-to
 - 触れる画面：`/tmp/claude-1000/s/763464394914/scratchpad/play.sh` でビルドし、偽のサーバーを差し込んだものを `http://localhost:8766/` で出す（`python3 -m http.server 8766` を `scratchpad/play` で動かす）。
 - URL の指定：`?skin=standard|nebula|…&tone=dark|light&dopa=0|1&act=trail|queue|playback|songs`。
 - 撮影は Windows の Chrome（headless）。`--virtual-time-budget` で待つ。
+
+## わかっていること・メモ
+
+- プレーヤーの「ジャケットの色を淡く重ねる」（`player/PlayerArtworkBackground.tsx`）は、画像をぼかして重ねて見せているだけで、色の値は計算していない。canvas の演出には色の値が要るので、3 で同じジャケット画像から値を取り出す。サーバーの画像に CORS の許可が無いと画素を読めない（canvas が汚染される）ので、そのときは null を返してブランドの色に戻す。
+- Nebula の印（2）：D.P.G.K.モードがオフのときだけ、`.main` の背景に星（320px の区画に 8 つを繰り返す）と星雲 3 つを CSS で描く。オンのときは動く宇宙（canvas）に任せる（`.app:has(> .dopa-space)` で判定）。
+- 2 の色のコントラストは確認済み（薄い文字でも 5.3 以上）。
 
 ## 気をつけること
 
