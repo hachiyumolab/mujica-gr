@@ -554,3 +554,11 @@
     flex-basis: 106px;
   }
 }
+
+/* 曲のつなぎ方：説明が長いので、幅が足りなければ選択肢を下の段に送る */
+.set-pref-row.set-mix {
+  flex-wrap: wrap;
+}
+.set-mix .set-switch-copy {
+  flex: 1 1 240px;
+}

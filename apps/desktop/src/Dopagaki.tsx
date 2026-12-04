@@ -110,8 +110,13 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       const target = event.target instanceof Element ? event.target : null;
       // オートミックスの切り替え（キューのボタンと、設定のスイッチ）：2 本の光が交わって溶け合う／ほどける
       const mixer = target?.closest('[data-dopa="automix"]');
+      // 設定の選択肢（ラベルの中のラジオボタン）は、ラベルとボタンの 2 回クリックが届くので、ボタンの 1 回だけで光らせる
+      if (mixer?.tagName === "LABEL" && !(target instanceof HTMLInputElement)) return;
       if (mixer && windowVisible()) {
-        const kind = automixKindOf({ pressed: mixer.getAttribute("aria-pressed"), checked: mixer instanceof HTMLInputElement ? mixer.checked : null });
+        // 3 つから選ぶとき（data-mix）は、オフを選べば「ほどける」、AutoMix・Dpgk-Remix を選べば「交わる」
+        const chosen = mixer.getAttribute("data-mix");
+        const kind = chosen ? (chosen === "off" ? "automix-off" : "automix-on")
+          : automixKindOf({ pressed: mixer.getAttribute("aria-pressed"), checked: mixer instanceof HTMLInputElement ? mixer.checked : null });
         burstDopaGlitter({ kind: "press", press: kind, row: mixer.closest(".set-switch-control") ?? mixer });
         if (mixer.tagName === "BUTTON") crossfade(mixer as HTMLElement, kind === "automix-on");
         return;
@@ -159,8 +164,8 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     // オートミックスのボタンの縁を、クロスフェーダーのように光が滑る（オンは左から右、オフは右から左）
     function crossfade(button: HTMLElement, on: boolean) {
       const style = getComputedStyle(document.documentElement);
-      const pink = style.getPropertyValue("--brand-pink").trim();
-      const accent = style.getPropertyValue("--accent").trim();
+      const pink = style.getPropertyValue("--dopa-3").trim();
+      const accent = style.getPropertyValue("--dopa-1").trim();
       const glow = (color: string, size: number) => `0 0 ${size}px ${size / 3}px color-mix(in srgb, ${color} 55%, transparent)`;
       button.animate(
         on

@@ -51,7 +51,7 @@ export function DopagakiQuick({ className }: { className: string }) {
 
   if (!preferences.enabled) return null;
   const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
-  const label = `ドパガキの強さ（${limit ? "限界突破" : `${preferences.intensity}%`}）`;
+  const label = `D.P.G.K. の強さ（${limit ? "限界突破" : `${preferences.intensity}%`}）`;
   return (
     <div ref={wrap} className="dopa-quick">
       <button type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit"].filter(Boolean).join(" ")}
@@ -63,7 +63,7 @@ export function DopagakiQuick({ className }: { className: string }) {
         <SparkleIcon />
       </button>
       {open && (
-        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="ドパガキの強さ" style={{ "--shift": `${shift}px` } as CSSProperties}>
+        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="D.P.G.K. の強さ" style={{ "--shift": `${shift}px` } as CSSProperties}>
           <DopagakiSlider compact />
         </div>
       )}

@@ -33,6 +33,10 @@
   --brand-purple: #a154e8;
   --brand-pink: #e8549c;
   --brand-gradient: linear-gradient(135deg, #e8549c, #a154e8, #54a1e8);
+  /* ドパガキモードの演出の色（星雲・グリッター・レーザー）。標準はブランドの色。スキンごとに下で着せ替える */
+  --dopa-1: var(--accent);
+  --dopa-2: var(--brand-purple);
+  --dopa-3: var(--brand-pink);
 
   /* --- ジャンルのタイル：色相（--genre-hue）だけをジャンルごとに変え、明るさと鮮やかさは全ジャンル共通（OKLCH）。
          上端の明るさ 0.52 は、どの色相でも白い文字のコントラスト比が 4.5 以上になる値（計算で確認済み） --- */
@@ -179,104 +183,109 @@
 :root[data-tone="light"] { color-scheme: light; }
 :root[data-tone="dark"] { color-scheme: dark; }
 
-/* --- ラテ：明るいミルク色と、深煎りの茶・カラメル --- */
+/* --- ラテ：ライトはミルクコーヒーと泡、ダークはエスプレッソと泡・カラメル --- */
 [data-theme="latte"][data-tone="light"] {
-  --bg: #fffdf9;
-  --canvas: #eee5d9;
-  --surface: #f7f1e8;
-  --surface-raised: #fffefa;
-  --field: #f0e8de;
-  --border: #d9cbbb;
-  --control-border: #a98f78;
-  --hover: rgba(73, 47, 30, 0.07);
-  --scrim: rgba(37, 26, 18, 0.44);
-  --text: #2b241e;
-  --text-muted: #55483d;
-  --text-faint: #6d5d50;
-  --accent: #815336;
-  --accent-hover: #70452b;
-  --accent-active: #5d3823;
-  --accent-soft: rgba(129, 83, 54, 0.12);
-  --focus: #815336;
-  --link: #75482d;
-  --link-hover: #5d3823;
+  --bg: #fbf4ea;
+  --canvas: #e8d7c1;
+  --surface: #f4e8d8;
+  --surface-raised: #fffaf1;
+  --field: #efe0cc;
+  --border: #d9bf9f;
+  --control-border: #a7825f;
+  --hover: rgba(90, 55, 30, 0.07);
+  --scrim: rgba(45, 28, 16, 0.44);
+  --text: #3a2517;
+  --text-muted: #654a35;
+  --text-faint: #765c45;
+  --accent: #9a5a2e;
+  --accent-hover: #844b24;
+  --accent-active: #6d3d1c;
+  --accent-soft: rgba(154, 90, 46, 0.13);
+  --focus: #9a5a2e;
+  --link: #8a4f27;
+  --link-hover: #6d3d1c;
   --text-on-accent-button: #ffffff;
-  --shadow-control: 0 2px 4px rgba(62, 39, 24, 0.22);
+  --shadow-control: 0 2px 4px rgba(70, 40, 20, 0.22);
+  --skin-foam: #fffdf6; /* ミルクの泡（カードの上側に乗せる印。skins.css） */
 }
 
-/* --- ラテのダーク：深煎りの茶とカラメル --- */
+/* --- ラテのダーク：エスプレッソの赤茶と、泡のクリーム色・カラメル --- */
 [data-theme="latte"][data-tone="dark"] {
-  --bg: #1c1713;
-  --canvas: #100d0a;
-  --surface: #28201a;
-  --surface-raised: #342920;
-  --field: #30251d;
-  --border: #514033;
-  --control-border: #785d47;
-  --hover: rgba(255, 236, 214, 0.07);
-  --text: #fbf1e6;
-  --text-muted: #d7c2ad;
-  --text-faint: #b9a18b;
-  --text-on-accent-button: #2b1b10;
-  --accent: #e8b77f;
-  --accent-hover: #f2c995;
-  --accent-active: #ffdbad;
-  --accent-soft: rgba(232, 183, 127, 0.18);
+  --bg: #2b1c14;
+  --canvas: #1c120c;
+  --surface: #38261b;
+  --surface-raised: #463024;
+  --field: #3f2b1f;
+  --border: #644634;
+  --control-border: #8f6c53;
+  --hover: rgba(246, 228, 204, 0.08);
+  --text: #f8ecdc;
+  --text-muted: #e0c9ae;
+  --text-faint: #c3a78b;
+  --text-on-accent-button: #2a1608;
+  --accent: #e6a467;
+  --accent-hover: #f0b67f;
+  --accent-active: #f6c896;
+  --accent-soft: rgba(230, 164, 103, 0.2);
   --focus: var(--accent);
-  --link: #f0c795;
-  --link-hover: #ffdbad;
+  --link: #f0b67f;
+  --link-hover: #f6c896;
   --info: var(--link);
+  --skin-foam: #f3e3c9; /* ミルクの泡 */
 }
 
-/* --- Terminal：等幅文字と、端末を思わせる緑 --- */
+/* --- Terminal：ライトは連続帳票の紙と緑のインク、ダークは真っ黒と蛍光の緑。等幅文字と立った角 --- */
 [data-theme="terminal"][data-tone="light"] {
-  --bg: #fbfcf9;
-  --canvas: #e5ebe4;
-  --surface: #f0f4ef;
-  --surface-raised: #ffffff;
-  --field: #e7eee7;
-  --border: #c6d2c7;
-  --control-border: #829486;
-  --hover: rgba(25, 74, 44, 0.075);
-  --text: #18251c;
-  --text-muted: #405448;
-  --text-faint: #586a5e;
+  --bg: #fcfcf5;
+  --canvas: #e9ebdd;
+  --surface: #f6f7ee;
+  --surface-raised: #fefef9;
+  --field: #eff1e4;
+  --border: #bccbb6;
+  --control-border: #7d947f;
+  --hover: rgba(20, 80, 40, 0.07);
+  --text: #173322;
+  --text-muted: #3b5a45;
+  --text-faint: #526b59; /* 連続帳票の緑の帯の上でもコントラスト比 4.9 */
   --text-on-accent-button: #ffffff;
-  --accent: #17633a;
-  --accent-hover: #10542f;
-  --accent-active: #0c4326;
-  --accent-soft: rgba(23, 99, 58, 0.12);
+  --accent: #1d6b39;
+  --accent-hover: #165a2f;
+  --accent-active: #104725;
+  --accent-soft: rgba(29, 107, 57, 0.12);
   --focus: var(--accent);
-  --link: #145e36;
-  --link-hover: #0c4327;
+  --link: #1a6234;
+  --link-hover: #104725;
+  --skin-stripe: #e2f0df; /* 連続帳票の紙の、薄い緑の帯 */
 }
 [data-theme="terminal"][data-tone="dark"] {
-  --bg: #0b100d;
-  --canvas: #050805;
-  --surface: #141b16;
-  --surface-raised: #1c271f;
-  --field: #19241c;
-  --border: #34483a;
-  --control-border: #5b7562;
-  --hover: rgba(168, 245, 190, 0.08);
-  --text: #e5f4e8;
-  --text-muted: #b7d1bc;
-  --text-faint: #91ad98;
-  --text-on-accent-button: #092814;
-  --accent: #71d695;
-  --accent-hover: #91e6aa;
-  --accent-active: #b0f0c1;
-  --accent-soft: rgba(113, 214, 149, 0.16);
-  --focus: #71d695;
-  --link: #8be4a7;
-  --link-hover: #b0f0c1;
-  --info: #8be4a7;
+  --bg: #030403;
+  --canvas: #000000;
+  --surface: #080a08;
+  --surface-raised: #0d100d;
+  --field: #0b0e0b;
+  --border: #1d3a24;
+  --control-border: #2f6b3f;
+  --hover: rgba(57, 255, 106, 0.08);
+  --text: #d6ffe0;
+  --text-muted: #86d69c;
+  --text-faint: #5e9e70;
+  --text-on-accent-button: #001a07;
+  --accent: #39ff6a;
+  --accent-hover: #6dff92;
+  --accent-active: #9dffb8;
+  --accent-soft: rgba(57, 255, 106, 0.13);
+  --focus: #39ff6a;
+  --link: #6dff92;
+  --link-hover: #9dffb8;
+  --info: #6dff92;
+  --skin-glow: rgba(57, 255, 106, 0.45); /* 昔の画面の燐光 */
 }
 :root[data-theme="terminal"] {
   --font-sans: ui-monospace, SFMono-Regular, Menlo, Consolas, "Hiragino Sans", "Noto Sans JP", monospace;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
 }
 
 /* --- オーシャン：氷色の面と深い海の青 --- */
@@ -325,50 +334,118 @@
   --info: var(--link);
 }
 
-/* --- フォレスト：苔の色と若葉色 --- */
+/* --- フォレスト：苔の緑と木の幹の茶、木漏れ日の金。角は大きく丸く（Terminal と性格を真逆に） --- */
 [data-theme="forest"][data-tone="light"] {
-  --bg: #fcfdf9;
-  --canvas: #e7eadf;
-  --surface: #f2f4eb;
-  --surface-raised: #ffffff;
-  --field: #e9eddf;
-  --border: #ccd4bd;
-  --control-border: #84916e;
-  --hover: rgba(48, 71, 30, 0.075);
-  --text: #202a1b;
-  --text-muted: #45513b;
-  --text-faint: #5d6a50;
+  --bg: #f3f6ec;
+  --canvas: #dce4cf;
+  --surface: #e9efdf;
+  --surface-raised: #f9fbf4;
+  --field: #e2ead6;
+  --border: #c3cfb0;
+  --control-border: #7f9066;
+  --hover: rgba(50, 80, 30, 0.07);
+  --text: #24301d;
+  --text-muted: #475740;
+  --text-faint: #5c6b52;
   --text-on-accent-button: #ffffff;
-  --accent: #49652d;
-  --accent-hover: #3b5424;
-  --accent-active: #2e431b;
-  --accent-soft: rgba(73, 101, 45, 0.13);
+  --accent: #4a7a32;
+  --accent-hover: #3e6a29;
+  --accent-active: #315620;
+  --accent-soft: rgba(74, 122, 50, 0.13);
   --focus: var(--accent);
-  --link: #415e21;
-  --link-hover: #2d4416;
+  --link: #426f2c;
+  --link-hover: #315620;
+  --skin-bark: #8a6443; /* 木の幹 */
+  --skin-sun: #e2b04f; /* 木漏れ日 */
+  --skin-title: #5a3f28; /* 見出しは木の幹の濃い茶 */
 }
 [data-theme="forest"][data-tone="dark"] {
-  --bg: #151e16;
-  --canvas: #0b120d;
-  --surface: #202c22;
-  --surface-raised: #2a382c;
-  --field: #263329;
-  --border: #3f5543;
-  --control-border: #69806d;
-  --hover: rgba(225, 241, 203, 0.085);
-  --text: #f1f5e9;
-  --text-muted: #c8d4bf;
-  --text-faint: #a8b99f;
-  --text-on-accent-button: #1b2b14;
-  --accent: #b4d482;
-  --accent-hover: #c9e39d;
-  --accent-active: #d9edb2;
-  --accent-soft: rgba(180, 212, 130, 0.18);
-  --focus: #b4d482;
-  --link: #c2df91;
-  --link-hover: #d9edb2;
-  --info: #c2df91;
+  --bg: #1b2318;
+  --canvas: #11170f;
+  --surface: #242f20;
+  --surface-raised: #2e3a29;
+  --field: #2a3526;
+  --border: #46553c;
+  --control-border: #76855f;
+  --hover: rgba(238, 228, 196, 0.08);
+  --text: #f0eedf;
+  --text-muted: #cdcdb4;
+  --text-faint: #a9ab8f;
+  --text-on-accent-button: #2a1d06;
+  --accent: #e3b964;
+  --accent-hover: #eecb82;
+  --accent-active: #f5d99c;
+  --accent-soft: rgba(227, 185, 100, 0.17);
+  --focus: var(--accent);
+  --link: #eecb82;
+  --link-hover: #f5d99c;
+  --info: var(--link);
+  --skin-bark: #6e4b30;
+  --skin-sun: #e3b964;
 }
+
+/* --- Nebula：宇宙と星雲。深い藍の面に、ネオンの水色・紫・ピンク（D.P.G.K.モードがオフでも宇宙の外観。印は skins.css） --- */
+[data-theme="nebula"][data-tone="light"] {
+  --bg: #faf9ff;
+  --canvas: #e6e3f7;
+  --surface: #f2f0fc;
+  --surface-raised: #ffffff;
+  --field: #ebe8f8;
+  --border: #d2cdeb;
+  --control-border: #9a92c6;
+  --hover: rgba(60, 40, 140, 0.06);
+  --text: #1b1636;
+  --text-muted: #453f68;
+  --text-faint: #5d5781;
+  --text-on-accent-button: #ffffff;
+  --accent: #6a35d8;
+  --accent-hover: #5a28c2;
+  --accent-active: #4a1fa3;
+  --accent-soft: rgba(106, 53, 216, 0.11);
+  --focus: var(--accent);
+  --link: #5b2bc4;
+  --link-hover: #4a1fa3;
+  --dopa-1: #6a35d8;
+  --dopa-2: #2fb7e0;
+  --dopa-3: #e8549c;
+  --skin-star: #9a92c6; /* 星 */
+}
+[data-theme="nebula"][data-tone="dark"] {
+  --bg: #0c0b1d;
+  --canvas: #06051a;
+  --surface: #14122b;
+  --surface-raised: #1c1938;
+  --field: #1a1734;
+  --border: #2f2a55;
+  --control-border: #4a4380;
+  --hover: rgba(190, 170, 255, 0.08);
+  --text: #f1eeff;
+  --text-muted: #c4bde8;
+  --text-faint: #9a92c6;
+  --text-on-accent-button: #04121a;
+  --accent: #4de1ff;
+  --accent-hover: #7fe9ff;
+  --accent-active: #a8f1ff;
+  --accent-soft: rgba(77, 225, 255, 0.15);
+  --focus: var(--accent);
+  --link: #7fe9ff;
+  --link-hover: #a8f1ff;
+  --info: var(--link);
+  --dopa-1: #4de1ff;
+  --dopa-2: #9b5cff;
+  --dopa-3: #ff4fb8;
+  --skin-star: #f1eeff;
+}
+
+/* --- ドパガキモードの着せ替えの色：1 が主役、2 が星雲などの広い光、3 が差し色 --- */
+[data-theme="ocean"][data-tone="light"] { --dopa-1: #1495b3; --dopa-2: #2fc4d8; --dopa-3: #ff9a6b; } /* 昼のビーチ：浅瀬の水色と、珊瑚・夕日の橙 */
+[data-theme="ocean"][data-tone="dark"] { --dopa-1: #3fd6e8; --dopa-2: #2167d6; --dopa-3: #5ef2d0; } /* 夜の海：深い青と、夜光虫の青緑 */
+[data-theme="forest"][data-tone="light"] { --dopa-1: #4a7a32; --dopa-2: #7bb04f; --dopa-3: #e2b04f; } /* 若葉と木漏れ日 */
+[data-theme="forest"][data-tone="dark"] { --dopa-1: #e3b964; --dopa-2: #5f9c48; --dopa-3: #f2e27a; } /* 苔と蛍 */
+[data-theme="latte"][data-tone="light"] { --dopa-1: #9a5a2e; --dopa-2: #c98656; --dopa-3: #e2a77a; } /* カラメルとミルク */
+[data-theme="latte"][data-tone="dark"] { --dopa-1: #e6a467; --dopa-2: #b0643a; --dopa-3: #f3e3c9; } /* エスプレッソの湯気と泡 */
+[data-theme="terminal"][data-tone="light"] { --dopa-1: #1d6b39; --dopa-2: #2e9e58; --dopa-3: #b57b00; } /* 緑のインクと、琥珀の燐光 */
+[data-theme="terminal"][data-tone="dark"] { --dopa-1: #39ff6a; --dopa-2: #12b84a; --dopa-3: #ffb000; } /* 緑の燐光と、琥珀の燐光 */
 
 /* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
 ::view-transition-group(root),
@@ -388,6 +465,17 @@
       color var(--theme-fade-duration) ease-in-out,
       border-color var(--theme-fade-duration) ease-in-out,
       box-shadow var(--theme-fade-duration) ease-in-out;
+  }
+}
+
+/* --- D.P.G.K.モードの演出の色を「色」として登録する。値が変わると、途中の色を通ってにじむように移る
+   （標準スキンで曲が替わったとき、ジャケットの色が前の曲から次の曲へ移る。dopagakiTint.ts の TINT_MS と同じ長さ） --- */
+@property --dopa-1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --dopa-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --dopa-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --dopa-1 2.4s ease-in-out, --dopa-2 2.4s ease-in-out, --dopa-3 2.4s ease-in-out;
   }
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
+import { MIX_MODES } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
@@ -40,19 +41,25 @@ export function QueuePanel({ onClose }: Props) {
       <div className="queue-head">
         <h2>再生キュー</h2>
         {p.repeat !== "off" && <span className="queue-tag">{p.repeat === "one" ? "1 曲リピート" : "リピート"}</span>}
-        {/* オートミックス：これから流れる曲の「つなぎ方」なので、キューの一覧に置く（iPhone のミュージックの AutoMix と同じ場所）。
-            設定の「再生」のスイッチと同じもので、どちらで変えても両方に反映される */}
-        <button
-          type="button"
-          className={p.autoMix ? "queue-automix on" : "queue-automix"}
-          data-dopa="automix"
-          aria-pressed={p.autoMix}
-          title={p.autoMix ? "オートミックス：オン（曲の終わりと次の曲の始まりを測って、なめらかにつなぐ）" : "オートミックス：オフ（曲ごとに区切って流す）"}
-          onClick={() => p.setAutoMix(!p.autoMix)}
-        >
-          <AutoMixIcon />
-          オートミックス
-        </button>
+        {/* 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）：これから流れる曲の「つなぎ方」なので、キューの一覧に置く
+            （iPhone のミュージックの AutoMix と同じ場所）。設定の「再生」と同じもので、どちらで変えても両方に反映される */}
+        <div className="queue-mix" role="group" aria-label="曲のつなぎ方">
+          {MIX_MODES.map(({ value, label, description }) => (
+            <button
+              key={value}
+              type="button"
+              className={p.mixMode === value ? "queue-automix on" : "queue-automix"}
+              data-dopa="automix"
+              data-mix={value}
+              aria-pressed={p.mixMode === value}
+              title={`${label}：${description}`}
+              onClick={() => p.setMixMode(value)}
+            >
+              {value !== "off" && <AutoMixIcon />}
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="queue-body">

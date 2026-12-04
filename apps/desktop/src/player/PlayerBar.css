@@ -587,6 +587,14 @@ button.queue-row:hover {
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
+/* 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）の 3 つのボタン */
+.queue-mix {
+  display: inline-flex;
+  gap: 4px;
+}
+.queue-mix .queue-automix {
+  padding: 0 8px;
+}
 .queue-automix:hover {
   background: var(--hover);
   color: var(--text);

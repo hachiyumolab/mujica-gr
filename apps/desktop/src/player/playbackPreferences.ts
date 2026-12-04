@@ -1,4 +1,23 @@
-export type PlaybackPreferences = { transition: boolean; normalize: boolean };
+// transition：曲と曲をつなぐか（オートミックスか Dpgk-Remix）。remix：つなぐときに、拍を読んでつなぐか（Dpgk-Remix）
+export type PlaybackPreferences = { transition: boolean; remix: boolean; normalize: boolean };
+
+/** 曲のつなぎ方。オフ（曲ごとに区切る）／オートミックス（音量と無音を測ってつなぐ）／Dpgk-Remix（拍と小節を読んでつなぐ） */
+export type MixMode = "off" | "automix" | "remix";
+export const MIX_MODES: { value: MixMode; label: string; description: string }[] = [
+  { value: "off", label: "オフ", description: "曲ごとに区切って流します。" },
+  { value: "automix", label: "AutoMix", description: "曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。" },
+  { value: "remix", label: "Dpgk-Remix", description: "曲の拍と小節を読んで、DJ のようにつなぎます。テンポが近ければ小節の頭をそろえて重ね、遠ければ小節の頭で切り替えます。拍が読めない曲は AutoMix でつなぎます。" },
+];
+
+export function mixModeOf(preferences: PlaybackPreferences): MixMode {
+  if (!preferences.transition) return "off";
+  return preferences.remix ? "remix" : "automix";
+}
+
+/** つなぎ方を変える。オフにしても Remix を選んでいたことは覚えない（次にオンにするときは、選んだほうになる） */
+export function withMixMode(preferences: PlaybackPreferences, mode: MixMode): PlaybackPreferences {
+  return { ...preferences, transition: mode !== "off", remix: mode === "remix" };
+}
 
 const PLAYBACK_KEY = "mujica.playbackPreferences";
 const ARTWORK_KEY = "mujica.playerArtworkBackground";
@@ -18,9 +37,10 @@ function clampArtworkBlur(value: unknown): number {
 export function loadPlaybackPreferences(): PlaybackPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(PLAYBACK_KEY) ?? "null");
-    return { transition: saved?.transition === true, normalize: saved?.normalize === true };
+    // 前の版で保存した設定（remix が無い）は、オン → オートミックス、オフ → オフとして読む
+    return { transition: saved?.transition === true, remix: saved?.remix === true, normalize: saved?.normalize === true };
   } catch {
-    return { transition: false, normalize: false };
+    return { transition: false, remix: false, normalize: false };
   }
 }
 

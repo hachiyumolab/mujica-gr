@@ -1,0 +1,105 @@
+/* スキンの「印（シグネチャー）」：色だけでなく、ひと目でそのスキンだと分かる形や質感。
+   色の値は index.css のトークン（--skin-* を含む）から読む。設定の見本カードには付けない（:root のときだけ）。 */
+
+/* ===== ラテ：カードの上側にミルクの泡が乗る。角は少し丸く、カップのような柔らかさ ===== */
+:root[data-theme="latte"] {
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+}
+:root[data-theme="latte"] :is(.home-card, .card, .lib-head) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--skin-foam) 16%, transparent) 0%, transparent 48%);
+  border-color: color-mix(in srgb, var(--skin-foam) 30%, var(--border));
+}
+/* 再生中の行と、選んでいるメニューの縁は、泡の色 */
+:root[data-theme="latte"] .lib-table tbody tr.playing td:first-child {
+  box-shadow: inset 3px 0 0 var(--skin-foam);
+}
+
+/* ===== Terminal：見出しの前にプロンプト、後ろで四角いカーソルが点滅する ===== */
+:root[data-theme="terminal"] .page-title::before {
+  content: "> ";
+  color: var(--accent);
+}
+:root[data-theme="terminal"] .page-title::after {
+  content: "▌";
+  margin-left: 0.1em;
+  color: var(--accent);
+  animation: skin-cursor 1.06s steps(1) infinite; /* 1 秒に 1 回ほど。明滅の上限（1 秒に 3 回）より十分ゆっくり */
+}
+@keyframes skin-cursor {
+  50% { opacity: 0; }
+}
+/* ダーク：昔の画面の燐光。光るのは見出し・再生中の行・主なボタンだけ */
+:root[data-theme="terminal"][data-tone="dark"] :is(.page-title, .lib-table tbody tr.playing .title-text) {
+  text-shadow: 0 0 8px var(--skin-glow);
+}
+:root[data-theme="terminal"][data-tone="dark"] :is(.pl-play, .btn.primary) {
+  box-shadow: 0 0 12px var(--skin-glow);
+}
+/* ライト：連続帳票の紙。曲の一覧を 2 行ずつ薄い緑の帯で塗り分け、本文の左端に送り穴を並べる */
+:root[data-theme="terminal"][data-tone="light"] .lib-table tbody tr:is(:nth-child(4n + 1), :nth-child(4n + 2)):not(:hover, .playing, .menu-open) td {
+  background: var(--skin-stripe);
+}
+:root[data-theme="terminal"][data-tone="light"] .main {
+  background-image: radial-gradient(circle at 10px 50%, var(--canvas) 3.5px, transparent 4px);
+  background-size: 20px 22px;
+  background-repeat: repeat-y;
+}
+
+/* ===== フォレスト：角を大きく丸め、影を柔らかく。右上から木漏れ日が差し、ジャケットの無い曲は木の幹の色 ===== */
+:root[data-theme="forest"] {
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+}
+:root[data-theme="forest"] .main {
+  background-image:
+    radial-gradient(460px 280px at 88% 0%, color-mix(in srgb, var(--skin-sun) 15%, transparent), transparent 70%),
+    radial-gradient(320px 200px at 58% 10%, color-mix(in srgb, var(--skin-sun) 7%, transparent), transparent 70%);
+}
+:root[data-theme="forest"] :is(.home-card, .card) {
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--canvas) 55%, transparent);
+}
+:root[data-theme="forest"] :is(.home-card-art, .lib-album-cover):not(:has(img)) {
+  background: linear-gradient(160deg, var(--skin-bark), color-mix(in srgb, var(--skin-bark) 55%, var(--surface)));
+  color: color-mix(in srgb, var(--skin-sun) 75%, var(--text-on-accent));
+}
+:root[data-theme="forest"][data-tone="light"] .page-title {
+  color: var(--skin-title);
+}
+
+/* ===== Nebula：本文の奥に、星と星雲がうっすら見える（D.P.G.K.モードがオンのときは、動く宇宙に任せて消す） ===== */
+:root[data-theme="nebula"] .app:not(:has(> .dopa-space)) > .main {
+  /* 星は 320px の区画に 8 つずつ置いて、画面全体に繰り返す。星雲は画面に 1 つずつ */
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, var(--skin-star), transparent 100%),
+    radial-gradient(1px 1px at 27% 64%, var(--skin-star), transparent 100%),
+    radial-gradient(1.5px 1.5px at 43% 32%, var(--skin-star), transparent 100%),
+    radial-gradient(1px 1px at 58% 82%, var(--skin-star), transparent 100%),
+    radial-gradient(1px 1px at 71% 22%, var(--skin-star), transparent 100%),
+    radial-gradient(1.5px 1.5px at 86% 58%, var(--skin-star), transparent 100%),
+    radial-gradient(1px 1px at 93% 8%, var(--skin-star), transparent 100%),
+    radial-gradient(1px 1px at 35% 92%, var(--skin-star), transparent 100%),
+    radial-gradient(640px 400px at 92% 6%, color-mix(in srgb, var(--dopa-2) 30%, transparent), transparent 70%),
+    radial-gradient(560px 360px at 4% 96%, color-mix(in srgb, var(--dopa-3) 22%, transparent), transparent 70%),
+    radial-gradient(460px 280px at 58% 48%, color-mix(in srgb, var(--dopa-1) 10%, transparent), transparent 70%);
+  background-size: 320px 320px, 320px 320px, 320px 320px, 320px 320px, 320px 320px, 320px 320px, 320px 320px, 320px 320px, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, repeat, repeat, repeat, repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat;
+}
+:root[data-theme="nebula"][data-tone="light"] .app:not(:has(> .dopa-space)) > .main {
+  --skin-star: color-mix(in srgb, var(--dopa-1) 45%, transparent);
+}
+:root[data-theme="nebula"] .page-title {
+  background: linear-gradient(90deg, var(--text) 30%, var(--dopa-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 「視差効果を減らす」がオンなら、カーソルは点滅させない */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="terminal"] .page-title::after {
+    animation: none;
+  }
+}

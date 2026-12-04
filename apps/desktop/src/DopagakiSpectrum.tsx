@@ -33,7 +33,7 @@ export function DopagakiSpectrum() {
 
       // 色はデザイントークンから読む（テーマを切り替えると、ここも変わる）
       const style = getComputedStyle(canvas);
-      const [low, middle, high] = ["--accent", "--brand-purple", "--brand-pink"].map((name) => style.getPropertyValue(name).trim());
+      const [low, middle, high] = ["--dopa-1", "--dopa-2", "--dopa-3"].map((name) => style.getPropertyValue(name).trim());
       const gradient = context.createLinearGradient(0, size, 0, 0);
       gradient.addColorStop(0, low);
       gradient.addColorStop(0.5, middle);

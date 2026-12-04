@@ -5,7 +5,7 @@ import { saveDopagaki, useDopagaki } from "../Dopagaki";
 import { DopagakiSlider } from "../DopagakiSlider";
 import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
 import { CheckIcon, PlayIcon } from "../icons";
-import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
+import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -111,13 +111,7 @@ export function Settings({
     ),
     playback: (
       <div className="set-pref-list">
-        <SettingSwitch
-          label="オートミックス"
-          description="曲の音量や無音部分に合わせて、曲間をなめらかにつなぎます。再生キューからも切り替えられます。"
-          enabled={playbackPreferences.transition}
-          dopa="automix"
-          onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
-        />
+        <MixModeChoice preferences={playbackPreferences} onChoose={onChoosePlaybackPreferences} />
         <SettingSwitch
           label="音量ノーマライズ"
           description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
@@ -206,18 +200,19 @@ function SettingSwitch({ label, description, enabled, onChange, dopa }: {
   );
 }
 
-function SettingChoices<T extends string>({ label, items, value, onChange }: {
+function SettingChoices<T extends string>({ label, items, value, onChange, dopa }: {
   label: string;
   items: { key: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  dopa?: string; // ドパガキモードで、専用の光り方にするときの印（選択肢の値は data-mix に入る）
 }) {
   const name = useId();
   return (
     <div className="set-choices" role="group" aria-label={label}>
       {items.map(({ key, label }) => (
-        <label key={key}>
-          <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} />
+        <label key={key} data-dopa={dopa} data-mix={dopa ? key : undefined}>
+          <input type="radio" name={name} value={key} checked={value === key} onChange={() => onChange(key)} />
           <span>{label}</span>
         </label>
       ))}
@@ -331,13 +326,29 @@ function DisplaySettings({
   );
 }
 
+// 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）。左に選んだつなぎ方の説明、右に 3 つから選ぶボタン。再生キューの上からも変えられる
+function MixModeChoice({ preferences, onChoose }: { preferences: PlaybackPreferences; onChoose: (next: PlaybackPreferences) => void }) {
+  const mode = mixModeOf(preferences);
+  const chosen = MIX_MODES.find((m) => m.value === mode);
+  return (
+    <div className="set-pref-row set-mix">
+      <span className="set-switch-copy">
+        <span className="set-label">曲のつなぎ方</span>
+        <span className="set-switch-description">{chosen?.description} 再生キューからも切り替えられます。</span>
+      </span>
+      <SettingChoices label="曲のつなぎ方" items={MIX_MODES.map(({ value, label }) => ({ key: value, label }))} value={mode}
+        onChange={(next) => onChoose(withMixMode(preferences, next))} dopa="automix" />
+    </div>
+  );
+}
+
 function DopagakiSettings() {
   const preferences = useDopagaki();
   return (
     <>
       <SettingSwitch
-        label="ドパガキモード"
-        description="操作や再生中の音に合わせて光が動きます。"
+        label="D.P.G.K.モード"
+        description="Dopamine・Pulse・Glitter・Kick。操作や再生中の音に合わせて光が動きます。"
         enabled={preferences.enabled}
         onChange={(enabled) => saveDopagaki({ ...preferences, enabled })}
       />

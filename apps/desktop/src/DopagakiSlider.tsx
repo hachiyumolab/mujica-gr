@@ -11,7 +11,7 @@ const UP_KEYS = ["ArrowRight", "ArrowUp", "End", "PageUp"];
 const DOWN_KEYS = ["ArrowLeft", "ArrowDown", "Home", "PageDown"];
 
 // 画面のラベルは「何を調整するか」だけを書き、「スライダー」とは書かない（見ればスライダーと分かるため）。
-// 設定ではすぐ上に「ドパガキモード」のスイッチがあるので「強さ」。
+// 設定ではすぐ上に「D.P.G.K.モード」のスイッチがあるので「強さ」。
 // プレーヤーの窓（compact）は、音量のバーと同じく文字のラベルを出さず、読み上げ用の名前だけ付ける
 export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
   const preferences = useDopagaki();
@@ -30,19 +30,25 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
     window.setTimeout(() => setPopped(false), 900);
   }
 
-  // つまみを掴んでいる間、窓のどこへ動かしても追う。100 のまま右端を越えた分が、押し込んだ量
+  // つまみを掴んでいる間、窓のどこへ動かしても追う。100 のまま右端を越えた分が、押し込んだ量。
+  // 限界突破しても指を離すまでは見張り続ける（そのまま左へ戻して、また押し込めば、もう一度限界突破する）
   function down(event: PointerEvent<HTMLInputElement>) {
     release.current();
     const input = event.currentTarget;
+    let armed = true; // 押し込みで切り替えられる状態か（切り替えたら、右端より内側へ戻すまで切り替えない）
     const move = (e: globalThis.PointerEvent) => {
       const over = e.clientX - input.getBoundingClientRect().right;
+      if (over <= 0) armed = true;
       if (latest.current.intensity !== MAX_DOPAGAKI_INTENSITY || over <= 0) {
         setStretch(0);
         return;
       }
       if (over >= LIMIT_BREAK_PUSH) {
-        stop();
-        breakLimit();
+        setStretch(0);
+        if (armed) {
+          armed = false;
+          breakLimit();
+        }
         return;
       }
       setStretch(rubberBand(over));
@@ -76,7 +82,7 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
         {!compact && <span className="set-label">強さ</span>}
         <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5}
-          aria-label={compact ? "ドパガキの強さ" : undefined}
+          aria-label={compact ? "D.P.G.K. の強さ" : undefined}
           value={Math.min(MAX_DOPAGAKI_INTENSITY, preferences.intensity)}
           aria-valuetext={limit ? "限界突破" : `${preferences.intensity}%`}
           onPointerDown={down}
