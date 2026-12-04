@@ -204,3 +204,22 @@ test("盛り上がりの入りは、近すぎるものを 1 つにまとめる",
   near(twice[0].time, 8, 0.25);
   near(twice[1].time, 28, 0.25);
 });
+
+test("拍：四つ打ちの曲からテンポを測り、拍の無い曲は拍を読まない（Dpgk-Remix に使う）", () => {
+  const samples = new Float32Array(40 * sampleRate);
+  let seed = 5;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let k = 0; k < samples.length; k += 1) {
+    const t = k / sampleRate;
+    const beat = (t + 0.2) % (60 / 126); // 126 BPM の四つ打ち
+    samples[k] = 0.85 * Math.exp(-beat / 0.09) * Math.sin(2 * Math.PI * 55 * beat) + 0.05 * random();
+  }
+  const kick = measureAudio([samples, samples], sampleRate);
+  assert(kick?.beat, "四つ打ちの拍");
+  assert(Math.abs(kick.beat.bpm - 126) < 0.8, `テンポ ${kick.beat.bpm}`);
+  assert(kick.beat.confidence > 0.25, `確かさ ${kick.beat.confidence}`);
+  const tone = Float32Array.from({ length: 40 * sampleRate }, (_, k) => 0.3 * Math.sin((2 * Math.PI * 440 * k) / sampleRate));
+  const flat = measureAudio([tone, tone], sampleRate);
+  assert(flat);
+  assert(!flat.beat || flat.beat.confidence < 0.25, `拍の無い音の確かさ ${flat.beat?.confidence}`);
+});

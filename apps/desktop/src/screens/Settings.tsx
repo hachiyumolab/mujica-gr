@@ -10,7 +10,7 @@ import "./Settings.css";
 import { saveDopagaki, useDopagaki } from "../Dopagaki";
 import { DopagakiSlider } from "../DopagakiSlider";
 import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
-import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
+import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -106,13 +106,7 @@ export function Settings({
       {tab === "playback" && (
         <section className="screen settings" aria-label="再生設定">
           <div className="card set-card set-playback">
-            <SettingSwitch
-              label="オートミックス"
-              description="曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。再生キューの上からも切り替えられます。"
-              enabled={playbackPreferences.transition}
-              dopa="automix"
-              onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
-            />
+            <MixModeChoice preferences={playbackPreferences} onChoose={onChoosePlaybackPreferences} />
             <SettingSwitch
               label="音量ノーマライズ"
               description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
@@ -252,6 +246,27 @@ function DisplaySettings({
         </div>
       </div>
     </section>
+  );
+}
+
+// 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）。明るさと同じ、3 つから選ぶボタン。再生キューの上からも変えられる
+function MixModeChoice({ preferences, onChoose }: { preferences: PlaybackPreferences; onChoose: (next: PlaybackPreferences) => void }) {
+  const name = useId();
+  const mode = mixModeOf(preferences);
+  const chosen = MIX_MODES.find((m) => m.value === mode);
+  return (
+    <fieldset className="set-themes set-mix">
+      <legend className="set-label">曲のつなぎ方</legend>
+      <div className="set-appearance">
+        {MIX_MODES.map(({ value, label }) => (
+          <label className="set-theme set-appearance-option" key={value} data-dopa="automix" data-mix={value}>
+            <input type="radio" name={name} value={value} checked={mode === value} onChange={() => onChoose(withMixMode(preferences, value))} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="set-switch-description">{chosen?.description} 再生キューの上からも切り替えられます。</p>
+    </fieldset>
   );
 }
 

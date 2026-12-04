@@ -3,6 +3,17 @@ import type { RefObject } from "react";
 import type { QueueItem } from "./PlayerContext";
 import type { PlaybackPreferences } from "./playbackPreferences";
 import { cachedProfile, crossfadeVolumes, loadAudioProfile, normalizedVolume, planCrossfade, type AudioProfile } from "./audioProfile";
+import { planRemix, type RemixPlan, type RemixSide } from "./remix";
+
+// Dpgk-Remix：つなぐ位置の、この秒数前になったら、ぴったりの時刻に始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）
+const REMIX_LEAD_SECONDS = 1.2;
+// 重ね始めて少したってから、一度だけ拍のずれを直す（再生を始めるまでの遅れの分）
+const REMIX_NUDGE_AFTER_SECONDS = 0.15;
+const REMIX_NUDGE_SECONDS = 0.015; // これより小さいずれは直さない
+
+const remixSide = (profile: AudioProfile): RemixSide => ({
+  beat: profile.beat, headSilence: profile.headSilence, introSec: profile.introSec, outroSec: profile.outroSec, audibleSec: profile.audibleSec,
+});
 
 type Options = {
   active: RefObject<HTMLAudioElement | null>;
@@ -16,7 +27,7 @@ type Options = {
 };
 
 type Prepared = { item: QueueItem; src: string; profile: AudioProfile; deck: HTMLAudioElement | null };
-type Mix = { from: HTMLAudioElement; to: HTMLAudioElement; timer: number; promoted: boolean };
+type Mix = { from: HTMLAudioElement; to: HTMLAudioElement; timer: number; promoted: boolean; wait?: number }; // wait：Dpgk-Remix の、始める時刻の予約
 
 export function releaseAudio(audio: HTMLAudioElement, keepUrl?: string) {
   const src = audio.getAttribute("src");
@@ -79,6 +90,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     if (!job) return;
     mix.current = null;
     window.clearInterval(job.timer);
+    window.clearTimeout(job.wait);
     if (job.promoted) {
       releaseAudio(job.from);
       updateVolume();
@@ -146,6 +158,59 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     };
   }, [first, second, resetMix]);
 
+  // Dpgk-Remix：前の曲が fromAt に来る瞬間に、次の曲を toAt から鳴らして重ねる（どちらも小節の頭）
+  const startRemix = useCallback((remix: RemixPlan, from: HTMLAudioElement, to: HTMLAudioElement, candidate: Prepared,
+    fromSrc: string, fromProfile: AudioProfile, promote: (deck: HTMLAudioElement, src: string) => boolean, onFailure?: () => void): boolean => {
+    window.clearInterval(volumeRamp.current);
+    const toProfile = candidate.profile;
+    const job: Mix = { from, to, timer: 0, promoted: false };
+    mix.current = job;
+    to.volume = 0;
+    to.currentTime = remix.toAt; // 先に位置を合わせて、読み込ませておく
+    const delay = Math.max(0, ((remix.fromAt - from.currentTime) / (from.playbackRate || 1)) * 1000);
+    job.wait = window.setTimeout(() => {
+      if (mix.current !== job) return;
+      if (!latest.current.transition || from.paused || from.seeking) {
+        resetMix(); // 止めた・動かしたときは、つながない（再開すれば、オートミックスでつなぐ）
+        return;
+      }
+      // 予約した時刻から少し遅れても、その分だけ次の曲を先へ進めて、拍をそろえる
+      to.currentTime = Math.max(0, remix.toAt + (from.currentTime - remix.fromAt));
+      void to.play().then(() => {
+        if (mix.current !== job) return;
+        if (!latest.current.transition || from.paused || !promote(to, candidate.src)) {
+          resetMix();
+          onFailure?.();
+          return;
+        }
+        job.promoted = true;
+        prepared.current = null;
+        measured.current = { src: candidate.src, profile: toProfile };
+        const begin = performance.now();
+        let nudged = remix.kind === "cut"; // 切り替えは短いので、直さない
+        job.timer = window.setInterval(() => {
+          const elapsed = (performance.now() - begin) / 1000;
+          if (!nudged && elapsed >= REMIX_NUDGE_AFTER_SECONDS) {
+            nudged = true;
+            const error = (to.currentTime - remix.toAt) - (from.currentTime - remix.fromAt);
+            if (Math.abs(error) > REMIX_NUDGE_SECONDS) to.currentTime -= error;
+          }
+          const progress = Math.min(1, elapsed / remix.seconds);
+          const loudness = crossfadeVolumes(progress, 1, volumeFor(fromSrc, fromProfile), volumeFor(candidate.src, toProfile),
+            fromProfile.peak, toProfile.peak, 1);
+          from.volume = loudness.from;
+          to.volume = loudness.to;
+          if (progress === 1) resetMix();
+        }, 20);
+      }).catch(() => {
+        if (mix.current !== job) return;
+        resetMix();
+        onFailure?.();
+      });
+    }, delay);
+    return true;
+  }, [resetMix, volumeFor]);
+
   const startCrossfade = useCallback((item: QueueItem, automatic: boolean,
     promote: (deck: HTMLAudioElement, src: string) => boolean, onFailure?: () => void): boolean => {
     const from = active.current;
@@ -157,6 +222,14 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     const fromProfile = measured.current?.src === fromSrc ? measured.current.profile : cachedProfile(fromSrc);
     if (!fromProfile || !Number.isFinite(from.duration) || !Number.isFinite(to.duration)) return false;
     const toProfile = candidate.profile;
+    // Dpgk-Remix：拍を読んでつなげるなら、その位置で始める。位置を過ぎていたら（シークしたときなど）、オートミックスでつなぐ
+    if (automatic && latest.current.remix) {
+      const remix = planRemix(remixSide(fromProfile), remixSide(toProfile));
+      if (remix && remix.toAt + remix.seconds < to.duration && from.currentTime <= remix.fromAt + 0.04) {
+        if (from.currentTime < remix.fromAt - REMIX_LEAD_SECONDS) return false; // まだ早い
+        return startRemix(remix, from, to, candidate, fromSrc, fromProfile, promote, onFailure);
+      }
+    }
     const plan = planCrossfade(fromProfile, toProfile, volumeFor(fromSrc, fromProfile), volumeFor(candidate.src, toProfile));
     const remaining = from.duration - from.currentTime;
     if (automatic && remaining > plan.skipTail + plan.fadeSeconds) return false;
@@ -196,7 +269,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
       onFailure?.();
     });
     return true;
-  }, [active, resetMix, volumeFor]);
+  }, [active, resetMix, startRemix, volumeFor]);
 
   const setTrackVolume = useCallback((deck: HTMLAudioElement, src: string) => {
     window.clearInterval(volumeRamp.current);

@@ -447,3 +447,8 @@ kbd {
 .set-status .link {
   margin-left: auto;
 }
+
+/* 曲のつなぎ方：3 つの選択肢の下に、選んだつなぎ方の説明 */
+.set-mix .set-switch-description {
+  margin: var(--space-2) 0 0;
+}

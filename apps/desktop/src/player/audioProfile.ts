@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { BEAT_HOP_SECONDS, estimateBeat, onsetEnvelope, type Beat } from "./beat";
 import { spectrumCollector, type Spectrum } from "./spectrum";
 
 const BLOCK_SECONDS = 0.125;
@@ -63,6 +64,7 @@ export type AudioProfile = {
   introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
   outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
   audibleSec: number; // 音が鳴っている長さ（秒）
+  beat: Beat | null; // 拍（テンポ・拍の位置・小節の頭）。Dpgk-Remix が使う。拍がはっきりしなければ null
   motion: { stepSeconds: number; level: Float32Array; bass: Float32Array; spectrum: Spectrum; drive: number; impacts: Impact[] };
 };
 
@@ -142,6 +144,9 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   // 演出が使う低音の動きも同じ音源から計測する。ミックス用の音量計算には影響させない。
   const bassAlpha = 1 - Math.exp(-2 * Math.PI * 150 / sampleRate);
   const low = new Float64Array(channels.length);
+  // 拍を読むための、10 ミリ秒ごとの低音の強さ（キックの立ち上がりを細かく見る）
+  const hop = Math.max(1, Math.round(sampleRate * BEAT_HOP_SECONDS));
+  const fineBass = new Float64Array(Math.ceil(length / hop));
   let peak = 0;
   for (let start = 0; start < length; start += block) {
     const end = Math.min(length, start + block);
@@ -156,6 +161,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
         peak = Math.max(peak, Math.abs(sample));
         bass += bassAlpha * (sample - bass);
         bassPower += bass * bass;
+        fineBass[(i / hop) | 0] += bass * bass;
       }
       low[channel] = bass;
     }
@@ -241,6 +247,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
     introSec: (firstFull - first) * BLOCK_SECONDS,
     outroSec: (last - lastFull) * BLOCK_SECONDS,
     audibleSec: (last + 1 - first) * BLOCK_SECONDS,
+    beat: estimateBeat(onsetEnvelope(fineBass), hop / sampleRate, Math.floor((first * block) / hop), Math.min(fineBass.length - 1, Math.floor(((last + 1) * block) / hop))),
     motion: {
       stepSeconds: block / sampleRate,
       level: Float32Array.from(powers, visualLevel),

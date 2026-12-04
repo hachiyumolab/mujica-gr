@@ -7,7 +7,7 @@ import type { AudioHTMLAttributes, ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
 import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
-import type { PlaybackPreferences } from "./playbackPreferences";
+import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
@@ -56,8 +56,9 @@ type Player = {
   addToQueue: (items: QueueItem[]) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
   forget: (id: string) => void; // ライブラリから外した曲を、キューからも外す（流れていれば止める）
   clearError: () => void;
-  autoMix: boolean; // オートミックス（曲の終わりと次の曲の始まりを測って、なめらかにつなぐ）が入っているか
-  setAutoMix: (on: boolean) => void; // 設定の「再生」と同じスイッチ（キューの一覧からも変えられる）
+  autoMix: boolean; // 曲と曲をつなぐか（オートミックスか Dpgk-Remix）
+  mixMode: MixMode; // 曲のつなぎ方（オフ／オートミックス／Dpgk-Remix）
+  setMixMode: (mode: MixMode) => void; // 設定の「再生」と同じ選択（キューの一覧からも変えられる）
 };
 
 const PlayerContext = createContext<Player | null>(null);
@@ -97,9 +98,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   // 設定を変える関数は、いつも最新の値と関数を使う（描き直しのたびに入れ物の中身が変わらないように）
   const preferencesRef = useRef({ preferences, onPreferences });
   preferencesRef.current = { preferences, onPreferences };
-  const setAutoMix = useCallback((on: boolean) => {
+  const setMixMode = useCallback((mode: MixMode) => {
     const { preferences: cur, onPreferences: save } = preferencesRef.current;
-    if (cur.transition !== on) save({ ...cur, transition: on });
+    if (mixModeOf(cur) !== mode) save(withMixMode(cur, mode));
   }, []);
   const audioRef = useRef<HTMLAudioElement>(null);
   const firstAudioRef = useRef<HTMLAudioElement>(null);
@@ -494,10 +495,11 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       forget,
       clearError,
       autoMix: preferences.transition,
-      setAutoMix,
+      mixMode: mixModeOf(preferences),
+      setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences.transition, setAutoMix],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 
