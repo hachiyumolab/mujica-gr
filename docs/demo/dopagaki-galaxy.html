@@ -10,7 +10,7 @@
     --bg: #07060d; --panel-rgb: 20, 18, 32; --border: rgba(255,255,255,.10); --hover: rgba(255,255,255,.07);
     --text: #f2f2f6; --muted: #bcb9cc; --accent: #54a1e8; --purple: #a154e8; --pink: #e8549c;
     --on-accent: #101010; --nebula: .55; --star: #ffffff; --blend: lighter;
-    --panel-alpha: .66;
+    --panel-alpha: .43;
   }
   :root[data-theme="light"] {
     color-scheme: light;
@@ -44,6 +44,8 @@
   /* 再生画面：パネルをほぼ透明にして、宇宙と主役を見せる */
   .main.now { background: rgba(var(--panel-rgb), calc(var(--panel-alpha) * .22)); }
   .main.now .view { display: flex; align-items: flex-end; justify-content: center; text-align: center; }
+  .jacket { width: min(36vh, 34vw, 360px); aspect-ratio: 1; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 72px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--purple), var(--pink)); box-shadow: 0 8px 40px rgba(0,0,0,.35); margin: auto; }
+  .main.now .view { flex-direction: column; align-items: center; }
   .now-title { background: rgba(var(--panel-rgb), .62); border: 1px solid var(--border); border-radius: 14px; padding: 12px 28px; margin-bottom: 10px; }
   .now-title b { display: block; font-size: 22px; }
   .player { grid-area: player; display: flex; align-items: center; gap: 12px; padding: 10px 18px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
@@ -61,12 +63,12 @@
     <h1>Mujic@ GR</h1>
     <button id="tabList" class="on">曲</button>
     <button id="tabNow">再生画面</button>
-    <p class="note">本体には入れていない試作です。音を鳴らさなくても、仮の音で動きます。</p>
+    <p class="note">本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きが変わります。</p>
   </nav>
   <main class="panel main" id="main">
     <div class="tools">
-      <label>演出の強さ <input id="power" type="range" min="10" max="100" step="5" value="65"><span id="powerValue">65</span></label>
-      <label>パネルの濃さ <input id="alpha" type="range" min="35" max="95" step="1" value="66"><span id="alphaValue">66%</span></label>
+      <label>演出の強さ <input id="power" type="range" min="35" max="100" step="5" value="65"><span id="powerValue">65</span></label>
+      <span class="note">パネルの濃さ <span id="alphaValue">43%</span>（強さに連動）</span>
       <button id="theme">ライトにする</button>
     </div>
     <div class="view" id="view"></div>
@@ -96,11 +98,17 @@ function showList() {
 }
 function showNow() {
   $("main").classList.add("now"); $("tabNow").classList.add("on"); $("tabList").classList.remove("on");
-  $("view").innerHTML = '<div class="now-title"><b>低重力ダンス</b><span class="note">MIRA ― Orbit</span></div>';
+  $("view").innerHTML = '<div class="jacket">♪</div><div class="now-title"><b>低重力ダンス</b><span class="note">MIRA ― Orbit</span></div>';
 }
 $("tabList").onclick = showList; $("tabNow").onclick = showNow;
-$("power").oninput = (e) => { power = e.target.value / 100; $("powerValue").textContent = e.target.value; };
-$("alpha").oninput = (e) => { document.documentElement.style.setProperty("--panel-alpha", e.target.value / 100); $("alphaValue").textContent = e.target.value + "%"; };
+// 強さの位置（35 で 0、100 で 1）。パネルの濃さは 50%（弱）〜35%（最大）
+const ratioOf = () => Math.max(0, Math.min(1, (power * 100 - 35) / 65));
+$("power").oninput = (e) => { power = e.target.value / 100; $("powerValue").textContent = e.target.value; const a = Math.round(50 - 15 * ratioOf()); document.documentElement.style.setProperty("--panel-alpha", a / 100); $("alphaValue").textContent = a + "%"; };
+// マウスの位置で球体の向きを変える（窓から外れると正面へ戻る）
+const target = { yaw: 0, pitch: 0 }, look = { yaw: 0, pitch: 0 };
+const across = (v, size) => Math.max(-1, Math.min(1, v / size * 2 - 1));
+addEventListener("pointermove", (e) => { target.yaw = across(e.clientX, innerWidth) * 0.9; target.pitch = across(e.clientY, innerHeight) * 0.65; });
+document.documentElement.addEventListener("pointerleave", () => { target.yaw = target.pitch = 0; });
 $("theme").onclick = () => { const r = document.documentElement; const light = r.dataset.theme !== "light"; r.dataset.theme = light ? "light" : "dark"; $("theme").textContent = light ? "ダークにする" : "ライトにする"; readColors(); };
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "再開" : "一時停止"; if (audio) paused ? audio.suspend() : audio.resume(); if (media) paused ? media.pause() : media.play(); };
 
@@ -178,19 +186,21 @@ function draw(t, dt) {
   glow(W * (0.18 + 0.05 * Math.sin(clock / 7000)), H * 0.22, big * 0.42 * swell, colors.purple, n * 0.8);
   glow(W * 0.86, H * (0.3 + 0.07 * Math.sin(clock / 5300)), big * 0.34 * swell, colors.pink, n * 0.55);
   glow(W * (0.55 + 0.08 * Math.sin(clock / 6100)), H * 0.95, big * 0.46 * swell, colors.accent, n * 0.7);
+  const turn = 1 - Math.exp(-dt / 180); look.yaw += (target.yaw - look.yaw) * turn; look.pitch += (target.pitch - look.pitch) * turn;
   g.fillStyle = colors.star;
-  for (const s of stars) { const x = ((s.x + clock * 0.0000045 * s.z) % 1) * W; g.globalAlpha = (0.25 + 0.45 * s.z) * (0.75 + 0.25 * Math.sin(t / 900 + s.p) * (1 + high)); g.beginPath(); g.arc(x, s.y * H, s.z * (0.9 + high * power * 0.9), 0, 6.283); g.fill(); }
+  for (const s of stars) { const x = ((((s.x + clock * 0.0000045 * s.z - look.yaw * 0.02 * s.z) % 1) + 1) % 1) * W; g.globalAlpha = (0.25 + 0.45 * s.z) * (0.75 + 0.25 * Math.sin(t / 900 + s.p) * (1 + high)); g.beginPath(); g.arc(x, ((((s.y - look.pitch * 0.02 * s.z) % 1) + 1) % 1) * H, s.z * (0.9 + high * power * 0.9), 0, 6.283); g.fill(); }
 
-  // 主役の位置：再生画面では中央に大きく、一覧では右下の奥に控えめに
+  // 主役の位置：再生画面ではジャケットの後ろ、一覧では右下の奥に控えめに
   const now = $("main").classList.contains("now"), box = $("main").getBoundingClientRect();
-  const tx = now ? box.left + box.width / 2 : W * 0.8, ty = now ? box.top + box.height * 0.48 : H * 0.64, tr = Math.min(W, H) * (now ? 0.19 : 0.17);
-  const ease = reduced.matches || !radius ? 1 : 1 - Math.exp(-dt / 240); cx += (tx - cx) * ease; cy += (ty - cy) * ease; radius += (tr - radius) * ease;
-  const presence = Math.max(0, Math.min(1, (power - 0.25) / 0.25)) * (now ? 1 : 0.7);
+  const art = now ? document.querySelector(".jacket").getBoundingClientRect() : null;
+  const tx = art ? art.left + art.width / 2 : box.left + box.width * 0.76, ty = art ? art.top + art.height / 2 : box.top + box.height * 0.66, tr = art ? art.width * 0.82 : Math.min(W, H) * 0.18;
+  const ease = reduced.matches || !radius ? 1 : 1 - Math.exp(-dt / 200); cx += (tx - cx) * ease; cy += (ty - cy) * ease; radius += (tr - radius) * ease;
+  const presence = (0.55 + 0.45 * ratioOf()) * (now ? 1 : 0.6);
   const palette = [colors.accent, colors.purple, colors.pink];
 
   if (presence > 0) {
     // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
-    const R = radius * (1 + bass * 0.16 * power), spin = clock / 4200, tilt = 0.42 + 0.12 * Math.sin(clock / 5200);
+    const R = radius * (1 + bass * 0.16 * power), spin = clock / 4200;
     glow(cx, cy, R * 1.9, colors.purple, presence * (0.16 + bass * 0.32 * power) * (colors.blend === "lighter" ? 1 : 0.7));
     const points = [];
     for (let i = 0; i <= LAT; i++) {
@@ -200,8 +210,9 @@ function draw(t, dt) {
         const wob = Math.sin(phi * 3 + clock / 520) * Math.cos(th * 4 - clock / 610);
         const spike = ((i * 7 + j * 3) % 11 === 0 ? high * 0.6 : 0);
         const k = R * (1 + power * (wob * (0.07 + bass * 0.3) + band * 0.16 + spike * Math.sin(phi)));
-        let x = Math.sin(phi) * Math.cos(th + spin) * k, y = Math.cos(phi) * k, z = Math.sin(phi) * Math.sin(th + spin) * k;
-        [y, z] = [y * Math.cos(tilt) - z * Math.sin(tilt), y * Math.sin(tilt) + z * Math.cos(tilt)];
+        let x = Math.sin(phi) * Math.cos(th + spin) * k, y = -Math.cos(phi) * k, z = Math.sin(phi) * Math.sin(th + spin) * k;
+        [x, z] = [x * Math.cos(look.yaw) + z * Math.sin(look.yaw), z * Math.cos(look.yaw) - x * Math.sin(look.yaw)];
+        [y, z] = [y * Math.cos(look.pitch) + z * Math.sin(look.pitch), z * Math.cos(look.pitch) - y * Math.sin(look.pitch)];
         const p = 1 + z / (R * 4.5); points[i].push([cx + x * p, cy + y * p, z / R]);
       }
     }
@@ -214,13 +225,13 @@ function draw(t, dt) {
       g.stroke();
     }
     // 円形スペクトラム（再生画面だけ）
-    if (now) { g.globalAlpha = presence * 0.9; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); const ring = radius * 1.5; for (let b = 0; b < BANDS; b++) for (const side of [1, -1]) { const a = Math.PI / 2 + side * (b + 0.5) / BANDS * Math.PI, len = 3 + radius * 0.32 * power * levels[b] ** 1.5; g.moveTo(cx + Math.cos(a) * ring, cy + Math.sin(a) * ring); g.lineTo(cx + Math.cos(a) * (ring + len), cy + Math.sin(a) * (ring + len)); } g.stroke(); }
+    if (now) { g.globalAlpha = presence * 0.9; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); const ring = art.width * 0.535; for (let b = 0; b < BANDS; b++) for (const side of [1, -1]) { const a = Math.PI / 2 + side * (b + 0.5) / BANDS * Math.PI, len = 2 + art.width * 0.17 * (0.4 + 0.6 * power) * levels[b] ** 1.5; g.moveTo(cx + Math.cos(a) * ring, cy + Math.sin(a) * ring); g.lineTo(cx + Math.cos(a) * (ring + len), cy + Math.sin(a) * (ring + len)); } g.stroke(); }
   }
   // 3. 破片：主役の周りを回り、拍で弾けて戻る
   const many = Math.round(shards.length * Math.max(0, (power - 0.4) / 0.6));
   for (let i = 0; i < many; i++) {
-    const s = shards[i], a = s.a + clock / (5200 / s.s), r = radius * (s.r * (now ? 1.2 : 1) + burst * 0.75 * power * s.s);
-    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.42 + s.y * radius, size = 3 + s.s * 5 * (1 + burst);
+    const s = shards[i], a = s.a + clock / (5200 / s.s) + look.yaw * 0.6, r = radius * (s.r + burst * 0.75 * power * s.s);
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * (0.42 + look.pitch * 0.3) + s.y * radius, size = 3 + s.s * 5 * (1 + burst);
     g.globalAlpha = 0.35 + 0.5 * s.s * (0.5 + burst * 0.5); g.fillStyle = palette[s.c]; g.save(); g.translate(x, y); g.rotate(a * 3); g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.45, 0); g.lineTo(0, size); g.lineTo(-size * 0.45, 0); g.fill(); g.restore();
   }
   // 衝撃波（強いときだけ。線なので、画面全体は明滅しない）
@@ -241,6 +252,7 @@ if (params.get("theme") === "light") $("theme").click();
 if (params.get("power")) { $("power").value = params.get("power"); $("power").dispatchEvent(new Event("input")); }
 readColors(); resize(); params.get("view") === "now" ? showNow() : showList();
 // 静止画の撮影用：決めた時刻まで進めた 1 コマを描く
+if (params.get("mx")) { target.yaw = across(+params.get("mx"), 1) * 0.9; target.pitch = across(+params.get("my"), 1) * 0.65; }
 if (params.has("still")) { for (let t = 0; t <= 3040; t += 40) { last = t; readLevels(t); draw(t, 40); } }
 else requestAnimationFrame(loop);
 </script>
