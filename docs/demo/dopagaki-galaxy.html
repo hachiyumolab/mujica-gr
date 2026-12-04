@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ドパガキ・ギャラクシー デモ</title>
+<style>
+  :root {
+    color-scheme: dark; scrollbar-color: rgba(160,150,200,.35) transparent;
+    --bg: #07060d; --panel-rgb: 20, 18, 32; --border: rgba(255,255,255,.10); --hover: rgba(255,255,255,.07);
+    --text: #f2f2f6; --muted: #bcb9cc; --accent: #54a1e8; --purple: #a154e8; --pink: #e8549c;
+    --on-accent: #101010; --nebula: .55; --star: #ffffff; --blend: lighter;
+    --panel-alpha: .66;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f2fc; --panel-rgb: 255, 255, 255; --border: rgba(60,40,110,.12); --hover: rgba(60,40,110,.06);
+    --text: #1d1a26; --muted: #55506a; --accent: #2f86d8; --purple: #8a3fd6; --pink: #d43f86;
+    --nebula: .30; --star: #6a56a8; --blend: source-over;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.6 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  .app { position: relative; display: grid; grid-template: "side main" minmax(0,1fr) "player player" auto / 220px minmax(0,1fr); gap: 14px; height: 100vh; padding: 14px; }
+  .panel { background: rgba(var(--panel-rgb), var(--panel-alpha)); border: 1px solid var(--border); border-radius: 16px; min-height: 0; }
+  .side { grid-area: side; padding: 14px; }
+  .side h1 { font-size: 15px; margin: 0 0 12px; }
+  .side button { display: block; width: 100%; text-align: left; }
+  button { font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 10px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.on { background: var(--hover); font-weight: 700; }
+  button.primary { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .main { grid-area: main; display: flex; flex-direction: column; overflow: hidden; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .tools label { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+  .tools input[type=range] { width: 120px; accent-color: var(--accent); }
+  .view { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-size: 12px; font-weight: 600; }
+  td.sub { color: var(--muted); }
+  tr:hover td { background: var(--hover); }
+  /* 再生画面：パネルをほぼ透明にして、宇宙と主役を見せる */
+  .main.now { background: rgba(var(--panel-rgb), calc(var(--panel-alpha) * .22)); }
+  .main.now .view { display: flex; align-items: flex-end; justify-content: center; text-align: center; }
+  .now-title { background: rgba(var(--panel-rgb), .62); border: 1px solid var(--border); border-radius: 14px; padding: 12px 28px; margin-bottom: 10px; }
+  .now-title b { display: block; font-size: 22px; }
+  .player { grid-area: player; display: flex; align-items: center; gap: 12px; padding: 10px 18px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .player .meta { margin-right: auto; }
+  .player .meta span { color: var(--muted); display: block; font-size: 12px; }
+  .note { color: var(--muted); font-size: 12px; }
+  input[type=file] { display: none; }
+  @media (max-width: 700px) { .app { grid-template: "main" minmax(0,1fr) "player" auto / minmax(0,1fr); } .side { display: none; } th:nth-child(3), td:nth-child(3) { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
+<div class="app">
+  <nav class="panel side">
+    <h1>Mujic@ GR</h1>
+    <button id="tabList" class="on">曲</button>
+    <button id="tabNow">再生画面</button>
+    <p class="note">本体には入れていない試作です。音を鳴らさなくても、仮の音で動きます。</p>
+  </nav>
+  <main class="panel main" id="main">
+    <div class="tools">
+      <label>演出の強さ <input id="power" type="range" min="10" max="100" step="5" value="65"><span id="powerValue">65</span></label>
+      <label>パネルの濃さ <input id="alpha" type="range" min="35" max="95" step="1" value="66"><span id="alphaValue">66%</span></label>
+      <button id="theme">ライトにする</button>
+    </div>
+    <div class="view" id="view"></div>
+  </main>
+  <footer class="panel player">
+    <div class="meta"><b id="trackName">仮の音（無音）</b><span id="status">120 BPM の動きを再現中</span></div>
+    <button id="pause">一時停止</button>
+    <button id="beat">テスト用のビートを鳴らす</button>
+    <button id="pick" class="primary">手元の曲で試す</button>
+    <input id="file" type="file" accept="audio/*">
+  </footer>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const canvas = $("space"), g = canvas.getContext("2d");
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+const params = new URLSearchParams(location.search);
+let power = 0.65, paused = false, W = 0, H = 0;
+
+// ===== 画面 =====
+const songs = [["夜光列車","Aoi Tide","Neon Harbor","4:12"],["低重力ダンス","MIRA","Orbit","3:48"],["硝子の海","七瀬ルカ","Prism","5:02"],["Afterimage","Kite Loop","Echo Room","3:21"],["星屑レイト","Aoi Tide","Neon Harbor","4:44"],["Pulse Garden","sei","Bloom","2:58"],["群青ハイウェイ","MIRA","Orbit","4:05"],["まばたき","七瀬ルカ","Prism","3:36"],["Deep Field","Kite Loop","Echo Room","6:10"],["夜明けの回線","sei","Bloom","4:27"]];
+function showList() {
+  $("main").classList.remove("now"); $("tabList").classList.add("on"); $("tabNow").classList.remove("on");
+  $("view").innerHTML = "<table><thead><tr><th>曲名</th><th>アーティスト</th><th>アルバム</th><th>時間</th></tr></thead><tbody>" +
+    Array.from({ length: 3 }, () => songs).flat().map((s) => `<tr><td>${s[0]}</td><td class="sub">${s[1]}</td><td class="sub">${s[2]}</td><td class="sub">${s[3]}</td></tr>`).join("") + "</tbody></table>";
+}
+function showNow() {
+  $("main").classList.add("now"); $("tabNow").classList.add("on"); $("tabList").classList.remove("on");
+  $("view").innerHTML = '<div class="now-title"><b>低重力ダンス</b><span class="note">MIRA ― Orbit</span></div>';
+}
+$("tabList").onclick = showList; $("tabNow").onclick = showNow;
+$("power").oninput = (e) => { power = e.target.value / 100; $("powerValue").textContent = e.target.value; };
+$("alpha").oninput = (e) => { document.documentElement.style.setProperty("--panel-alpha", e.target.value / 100); $("alphaValue").textContent = e.target.value + "%"; };
+$("theme").onclick = () => { const r = document.documentElement; const light = r.dataset.theme !== "light"; r.dataset.theme = light ? "light" : "dark"; $("theme").textContent = light ? "ダークにする" : "ライトにする"; readColors(); };
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "再開" : "一時停止"; if (audio) paused ? audio.suspend() : audio.resume(); if (media) paused ? media.pause() : media.play(); };
+
+// ===== 音（デモ用。アプリ本体は事前の解析を使い、再生の経路には触らない） =====
+const BANDS = 32;
+let audio = null, analyser = null, bins = null, media = null, beatTimer = 0;
+function setupAudio() {
+  if (!audio) { audio = new AudioContext(); analyser = audio.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.55; analyser.connect(audio.destination); bins = new Uint8Array(analyser.frequencyBinCount); }
+  audio.resume(); paused = false; $("pause").textContent = "一時停止";
+}
+function stopSources() { clearInterval(beatTimer); beatTimer = 0; if (media) { media.pause(); media = null; } }
+function hit(time, from, to, length, gain, type) {
+  const o = audio.createOscillator(), v = audio.createGain(); o.type = type; o.frequency.setValueAtTime(from, time); o.frequency.exponentialRampToValueAtTime(to, time + length);
+  v.gain.setValueAtTime(gain, time); v.gain.exponentialRampToValueAtTime(0.001, time + length); o.connect(v); v.connect(analyser); o.start(time); o.stop(time + length);
+}
+$("beat").onclick = () => {
+  setupAudio(); stopSources(); let step = 0, at = audio.currentTime + 0.1;
+  const notes = [220, 262, 330, 392, 330, 262, 294, 440];
+  beatTimer = setInterval(() => { while (at < audio.currentTime + 0.2) { if (step % 2 === 0) hit(at, 130, 40, 0.22, 0.5, "sine"); else hit(at, 7000, 4000, 0.05, 0.04, "square"); hit(at, notes[step % 8] * 2, notes[step % 8] * 2, 0.2, 0.05, "triangle"); step += 1; at += 0.25; } }, 50);
+  $("trackName").textContent = "テスト用のビート"; $("status").textContent = "実際の音に反応中";
+};
+$("pick").onclick = () => $("file").click();
+$("file").onchange = (e) => {
+  const file = e.target.files[0]; if (!file) return; setupAudio(); stopSources();
+  media = new Audio(URL.createObjectURL(file)); audio.createMediaElementSource(media).connect(analyser); media.loop = true; media.play();
+  $("trackName").textContent = file.name; $("status").textContent = "実際の音に反応中（ファイルは外へ送りません）";
+};
+
+const levels = new Float32Array(BANDS);
+function readLevels(t) {
+  const target = new Float32Array(BANDS);
+  if (paused) { /* 一時停止中は静かにする */ }
+  else if (analyser && (beatTimer || media)) {
+    analyser.getByteFrequencyData(bins);
+    const hz = audio.sampleRate / analyser.fftSize;
+    for (let b = 0; b < BANDS; b++) { const lo = Math.floor(50 * 200 ** (b / BANDS) / hz), hi = Math.max(lo + 1, Math.floor(50 * 200 ** ((b + 1) / BANDS) / hz)); let m = 0; for (let k = lo; k <= hi && k < bins.length; k++) m = Math.max(m, bins[k]); target[b] = Math.max(0, (m - 50) / 190); }
+  } else {
+    const phase = (t / 500) % 1, kick = Math.exp(-phase * 6);
+    for (let b = 0; b < BANDS; b++) { const low = Math.max(0, 1 - b / 9); target[b] = Math.min(1, low * kick * 0.95 + 0.16 + 0.22 * Math.sin(t / 310 + b * 0.7) * Math.sin(t / 730 + b * 1.9) + (b > 22 ? 0.3 * Math.exp(-((t / 250) % 1) * 7) : 0)); }
+  }
+  for (let b = 0; b < BANDS; b++) levels[b] = Math.max(target[b], levels[b] * 0.84);
+}
+const avg = (a, z) => { let s = 0; for (let i = a; i < z; i++) s += levels[i]; return s / (z - a); };
+
+// ===== 宇宙 =====
+let colors = {};
+function readColors() { const s = getComputedStyle(document.documentElement); const c = (n) => s.getPropertyValue(n).trim(); colors = { accent: c("--accent"), purple: c("--purple"), pink: c("--pink"), star: c("--star"), nebula: parseFloat(c("--nebula")), blend: c("--blend") }; }
+let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const stars = Array.from({ length: 220 }, () => ({ x: random(), y: random(), z: 0.25 + random() * 0.75, p: random() * 6.3 }));
+const shards = Array.from({ length: 70 }, () => ({ a: random() * 6.283, r: 1.35 + random() * 0.9, y: (random() - 0.5) * 0.9, s: 0.4 + random() * 0.9, c: Math.floor(random() * 3) }));
+const LAT = 15, LON = 28;
+let last = 0, drawn = 0;
+let waves = [], bassAverage = 0, previousBass = 0, lastBeat = -1e9, burst = 0, clock = 0, cx = 0, cy = 0, radius = 0;
+
+function resize() { const d = Math.min(window.devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener("resize", () => { resize(); draw(last, 16); }); // サイズを変えると canvas は消えるので、すぐ描き直す
+
+function glow(x, y, r, color, alpha) {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r); grad.addColorStop(0, color); grad.addColorStop(1, "transparent");
+  g.globalAlpha = Math.max(0, Math.min(1, alpha)); g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function draw(t, dt) {
+  const bass = avg(0, 6), mid = avg(8, 20), high = avg(22, 32);
+  const moving = !paused && !reduced.matches;
+  if (moving) clock += dt * (0.4 + power * (0.5 + mid));
+  // 拍：低音の急な立ち上がり。明滅が激しくならないよう、390ms は空ける
+  if (moving && bass > 0.2 && bass > bassAverage * 1.18 && bass - previousBass > 0.04 && t - lastBeat > 390) { lastBeat = t; burst = 1; if (power >= 0.7) waves.push(t); }
+  bassAverage += (bass - bassAverage) * 0.1; previousBass = bass; burst *= Math.exp(-dt / 220);
+
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+  g.globalCompositeOperation = colors.blend;
+  // 1. 星雲：ゆっくり流れ、低音で少しふくらむ
+  const n = colors.nebula * (0.45 + power * 0.55), big = Math.max(W, H), swell = 1 + bass * 0.22 * power;
+  glow(W * (0.18 + 0.05 * Math.sin(clock / 7000)), H * 0.22, big * 0.42 * swell, colors.purple, n * 0.8);
+  glow(W * 0.86, H * (0.3 + 0.07 * Math.sin(clock / 5300)), big * 0.34 * swell, colors.pink, n * 0.55);
+  glow(W * (0.55 + 0.08 * Math.sin(clock / 6100)), H * 0.95, big * 0.46 * swell, colors.accent, n * 0.7);
+  g.fillStyle = colors.star;
+  for (const s of stars) { const x = ((s.x + clock * 0.0000045 * s.z) % 1) * W; g.globalAlpha = (0.25 + 0.45 * s.z) * (0.75 + 0.25 * Math.sin(t / 900 + s.p) * (1 + high)); g.beginPath(); g.arc(x, s.y * H, s.z * (0.9 + high * power * 0.9), 0, 6.283); g.fill(); }
+
+  // 主役の位置：再生画面では中央に大きく、一覧では右下の奥に控えめに
+  const now = $("main").classList.contains("now"), box = $("main").getBoundingClientRect();
+  const tx = now ? box.left + box.width / 2 : W * 0.8, ty = now ? box.top + box.height * 0.48 : H * 0.64, tr = Math.min(W, H) * (now ? 0.19 : 0.17);
+  const ease = reduced.matches || !radius ? 1 : 1 - Math.exp(-dt / 240); cx += (tx - cx) * ease; cy += (ty - cy) * ease; radius += (tr - radius) * ease;
+  const presence = Math.max(0, Math.min(1, (power - 0.25) / 0.25)) * (now ? 1 : 0.7);
+  const palette = [colors.accent, colors.purple, colors.pink];
+
+  if (presence > 0) {
+    // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
+    const R = radius * (1 + bass * 0.16 * power), spin = clock / 4200, tilt = 0.42 + 0.12 * Math.sin(clock / 5200);
+    glow(cx, cy, R * 1.9, colors.purple, presence * (0.16 + bass * 0.32 * power) * (colors.blend === "lighter" ? 1 : 0.7));
+    const points = [];
+    for (let i = 0; i <= LAT; i++) {
+      points.push([]); const phi = Math.PI * i / LAT;
+      for (let j = 0; j < LON; j++) {
+        const th = 6.283 * j / LON, band = levels[Math.min(BANDS - 1, Math.floor(i / LAT * (BANDS - 1)))];
+        const wob = Math.sin(phi * 3 + clock / 520) * Math.cos(th * 4 - clock / 610);
+        const spike = ((i * 7 + j * 3) % 11 === 0 ? high * 0.6 : 0);
+        const k = R * (1 + power * (wob * (0.07 + bass * 0.3) + band * 0.16 + spike * Math.sin(phi)));
+        let x = Math.sin(phi) * Math.cos(th + spin) * k, y = Math.cos(phi) * k, z = Math.sin(phi) * Math.sin(th + spin) * k;
+        [y, z] = [y * Math.cos(tilt) - z * Math.sin(tilt), y * Math.sin(tilt) + z * Math.cos(tilt)];
+        const p = 1 + z / (R * 4.5); points[i].push([cx + x * p, cy + y * p, z / R]);
+      }
+    }
+    const line = g.createLinearGradient(cx, cy + R, cx, cy - R); line.addColorStop(0, colors.accent); line.addColorStop(0.5, colors.purple); line.addColorStop(1, colors.pink); g.strokeStyle = line;
+    for (const front of [false, true]) {
+      g.globalAlpha = presence * (front ? 0.85 : 0.24); g.lineWidth = front ? 1.4 : 0.8; g.beginPath();
+      for (let i = 0; i <= LAT; i++) for (let j = 0; j < LON; j++) {
+        const a = points[i][j]; for (const b of [points[i][(j + 1) % LON], i < LAT ? points[i + 1][j] : null]) { if (!b || (a[2] + b[2] > 0) !== front) continue; g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+      }
+      g.stroke();
+    }
+    // 円形スペクトラム（再生画面だけ）
+    if (now) { g.globalAlpha = presence * 0.9; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); const ring = radius * 1.5; for (let b = 0; b < BANDS; b++) for (const side of [1, -1]) { const a = Math.PI / 2 + side * (b + 0.5) / BANDS * Math.PI, len = 3 + radius * 0.32 * power * levels[b] ** 1.5; g.moveTo(cx + Math.cos(a) * ring, cy + Math.sin(a) * ring); g.lineTo(cx + Math.cos(a) * (ring + len), cy + Math.sin(a) * (ring + len)); } g.stroke(); }
+  }
+  // 3. 破片：主役の周りを回り、拍で弾けて戻る
+  const many = Math.round(shards.length * Math.max(0, (power - 0.4) / 0.6));
+  for (let i = 0; i < many; i++) {
+    const s = shards[i], a = s.a + clock / (5200 / s.s), r = radius * (s.r * (now ? 1.2 : 1) + burst * 0.75 * power * s.s);
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.42 + s.y * radius, size = 3 + s.s * 5 * (1 + burst);
+    g.globalAlpha = 0.35 + 0.5 * s.s * (0.5 + burst * 0.5); g.fillStyle = palette[s.c]; g.save(); g.translate(x, y); g.rotate(a * 3); g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.45, 0); g.lineTo(0, size); g.lineTo(-size * 0.45, 0); g.fill(); g.restore();
+  }
+  // 衝撃波（強いときだけ。線なので、画面全体は明滅しない）
+  waves = waves.filter((start) => t - start < 900);
+  for (const start of waves) { const k = (t - start) / 900; g.globalAlpha = (1 - k) * 0.5 * power; g.strokeStyle = colors.pink; g.lineWidth = 2 + (1 - k) * 4; g.beginPath(); g.arc(cx, cy, radius * (1.2 + k * 3.4), 0, 6.283); g.stroke(); }
+  g.globalAlpha = 1;
+}
+
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (document.hidden || t - drawn < 32) return; // 約 30 コマ。背面では描かない
+  const dt = Math.min(80, t - last); last = drawn = t;
+  if (reduced.matches) { levels.fill(0); } else readLevels(t);
+  draw(t, dt);
+}
+
+if (params.get("theme") === "light") $("theme").click();
+if (params.get("power")) { $("power").value = params.get("power"); $("power").dispatchEvent(new Event("input")); }
+readColors(); resize(); params.get("view") === "now" ? showNow() : showList();
+// 静止画の撮影用：決めた時刻まで進めた 1 コマを描く
+if (params.has("still")) { for (let t = 0; t <= 3040; t += 40) { last = t; readLevels(t); draw(t, 40); } }
+else requestAnimationFrame(loop);
+</script>
+</body>
+</html>
