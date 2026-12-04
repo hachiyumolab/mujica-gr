@@ -175,7 +175,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, a
         >
           <QueueIcon />
         </button>
-        {/* ドパガキUIスライダー（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
+        {/* ドパガキの強さ（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
         <DopagakiQuick className="pl-btn pl-mode" />
         <button
           type="button"

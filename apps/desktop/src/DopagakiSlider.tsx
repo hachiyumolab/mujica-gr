@@ -1,4 +1,4 @@
-// ドパガキUIスライダー。35〜100 に加えて、100 で右へさらに押し込むと「限界突破」（値 101）に切り替わる。
+// ドパガキの強さのスライダー（開発中の呼び名は「ドパガキUIスライダー」）。35〜100 に加えて、100 で右へさらに押し込むと「限界突破」（値 101）に切り替わる。
 // 100 で引っかかり（デテント）、押し込む間はゴムのように抵抗しながら少しだけ伸び（ラバーバンド）、
 // しきい値を越えると切り替わる（オーバードラッグ）。届かずに離すと元に戻る。
 // キーボードでは、100 で → を押すと限界突破、限界突破中に ← を押すと 100 に戻る。
@@ -10,7 +10,10 @@ import { LIMIT_BREAK_INTENSITY, LIMIT_BREAK_PUSH, MAX_DOPAGAKI_INTENSITY, MIN_DO
 const UP_KEYS = ["ArrowRight", "ArrowUp", "End", "PageUp"];
 const DOWN_KEYS = ["ArrowLeft", "ArrowDown", "Home", "PageDown"];
 
-export function DopagakiSlider() {
+// 画面のラベルは「何を調整するか」だけを書き、「スライダー」とは書かない（見ればスライダーと分かるため）。
+// 設定ではすぐ上に「ドパガキモード」のスイッチがあるので「強さ」。
+// プレーヤーの窓（compact）は、音量のバーと同じく文字のラベルを出さず、読み上げ用の名前だけ付ける
+export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
   const preferences = useDopagaki();
   const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
   const [stretch, setStretch] = useState(0); // 押し込んで伸びた量（px）
@@ -67,12 +70,13 @@ export function DopagakiSlider() {
     }
   }
 
-  const className = ["set-range", "dopa-range", limit && "dopa-limit", popped && "dopa-limit-pop", stretch > 0 && "dopa-pushing"].filter(Boolean).join(" ");
+  const className = ["set-range", "dopa-range", compact && "dopa-range-compact", limit && "dopa-limit", popped && "dopa-limit-pop", stretch > 0 && "dopa-pushing"].filter(Boolean).join(" ");
   return (
     <>
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
-        <span className="set-label">ドパガキUIスライダー</span>
+        {!compact && <span className="set-label">強さ</span>}
         <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5}
+          aria-label={compact ? "ドパガキの強さ" : undefined}
           value={Math.min(MAX_DOPAGAKI_INTENSITY, preferences.intensity)}
           aria-valuetext={limit ? "限界突破" : `${preferences.intensity}%`}
           onPointerDown={down}

@@ -1,4 +1,4 @@
-// ドパガキUIスライダーをすぐ触れるボタン。「光の音量」なので、プレーヤーの右側、音量の隣に置く（どの画面でも見える）。
+// ドパガキの強さをすぐ触れるボタン。「光の音量」なので、プレーヤーの右側、音量の隣に置く（どの画面でも見える）。
 // ドパガキモードがオフのときは、ボタンごと出さない。押すとボタンの上に小さな窓が開き、スライダー（限界突破の押し込みも）を触れる。
 // 窓はボタンの真ん中にそろえて開き、窓の右端に寄りすぎるときだけ左へずらす。スライダーの右に、限界突破で押し込む余白を残すため。
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -51,7 +51,7 @@ export function DopagakiQuick({ className }: { className: string }) {
 
   if (!preferences.enabled) return null;
   const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
-  const label = `ドパガキUIスライダー（${limit ? "限界突破" : `${preferences.intensity}%`}）`;
+  const label = `ドパガキの強さ（${limit ? "限界突破" : `${preferences.intensity}%`}）`;
   return (
     <div ref={wrap} className="dopa-quick">
       <button type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit"].filter(Boolean).join(" ")}
@@ -63,8 +63,8 @@ export function DopagakiQuick({ className }: { className: string }) {
         <SparkleIcon />
       </button>
       {open && (
-        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="ドパガキUIスライダー" style={{ "--shift": `${shift}px` } as CSSProperties}>
-          <DopagakiSlider />
+        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="ドパガキの強さ" style={{ "--shift": `${shift}px` } as CSSProperties}>
+          <DopagakiSlider compact />
         </div>
       )}
     </div>
