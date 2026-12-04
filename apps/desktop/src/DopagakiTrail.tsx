@@ -283,7 +283,7 @@ export function DopagakiTrail() {
     }
 
     function move(event: MouseEvent) {
-      if (document.hidden || !document.hasFocus()) return;
+      if (document.hidden) return;
       const time = performance.now();
       const level = dopaLevels(strength.current);
       const x = event.clientX;

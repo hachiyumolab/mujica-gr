@@ -84,7 +84,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let last = performance.now();
     let settling = true;
 
-    const visible = () => !document.hidden && document.hasFocus();
+    // 別ウィンドウが手前に来ても、表示中の宇宙アニメーションは続ける。
+    const visible = () => !document.hidden;
 
     function glow(x: number, y: number, radius: number, color: string, alpha: number) {
       const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
