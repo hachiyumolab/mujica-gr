@@ -100,6 +100,12 @@
   height: 100%;
   object-fit: cover;
 }
+.now-art[draggable="true"] {
+  cursor: grab;
+}
+.now-art[draggable="true"]:active {
+  cursor: grabbing;
+}
 .now-info {
   min-width: 0;
   max-width: 460px;
@@ -126,6 +132,9 @@
 }
 .now-album {
   color: var(--text-muted);
+}
+.now-playlist {
+  margin-top: var(--space-3);
 }
 
 /* 次に再生（数曲だけ） */

@@ -7,6 +7,7 @@
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLibrary, readTrackDrag, PLAYLIST_MIME, TRACKS_MIME, type View } from "./library/LibraryContext";
 import type { LibraryPlaylist } from "./library/catalog";
 import { TrackMenu, type MenuEntry } from "./screens/TrackMenu";
@@ -601,8 +602,12 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         </span>
         <span className="lbl">設定</span>
       </button>
-      {menu && menuPlaylist && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuPlaylist)} onClose={closeMenu} />}
-      {confirmDelete && (
+      {/* サイドバーの重なり順と幅に閉じ込めず、再生画面の手前に出す。 */}
+      {menu && menuPlaylist && createPortal(
+        <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuPlaylist)} onClose={closeMenu} />,
+        document.body,
+      )}
+      {confirmDelete && createPortal(
         <ConfirmDialog
           title={`「${confirmDelete.name}」を削除しますか？`}
           message="プレイリストだけが消え、曲はライブラリに残ります。この操作は取り消せません。"
@@ -613,7 +618,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             void remove(target);
           }}
           onCancel={() => setConfirmDelete(null)}
-        />
+        />,
+        document.body,
       )}
     </aside>
   );

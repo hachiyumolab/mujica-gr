@@ -123,18 +123,18 @@
   .dopa-layer { display: none; }
 }
 
-/* 円形スペクトラム（再生画面）。ジャケットを円にして、その外側に線を描く。
-   大きさと位置は DopagakiSpectrum.tsx の ART_RATIO（1.48 倍）と合わせる */
+/* 円形スペクトラムの描画範囲を広げ、長い線が曲情報にかからないよう余白も同じだけ確保する。 */
 .dopa-spectrum {
   position: absolute;
-  top: -24%;
-  left: -24%;
-  width: 148%;
-  height: 148%;
+  top: calc(-1 * var(--spectrum-bleed));
+  left: calc(-1 * var(--spectrum-bleed));
+  width: calc(100% + 2 * var(--spectrum-bleed));
+  height: calc(100% + 2 * var(--spectrum-bleed));
   pointer-events: none;
 }
 .now-art-stage:has(.dopa-spectrum) {
-  margin: min(9vh, 8vw, 90px); /* 線と波紋が、曲の情報に重ならないように場所を空ける */
+  --spectrum-bleed: min(22vh, 14vw, 176px); /* 線を長く伸ばせるよう、外側の余白を広めに取る */
+  margin: var(--spectrum-bleed);
 }
 .now-art-stage:has(.dopa-spectrum) .now-art {
   position: relative;
@@ -143,15 +143,21 @@
 }
 .app.mobile .now-art-stage:has(.dopa-spectrum),
 .app.medium .now-art-stage:has(.dopa-spectrum) {
-  margin: min(8vh, 13vw);
+  --spectrum-bleed: min(16vh, 22vw, 128px);
 }
 .app.mobile .now-art-stage:has(.dopa-spectrum) .now-art,
 .app.medium .now-art-stage:has(.dopa-spectrum) .now-art {
-  width: min(32vh, 56vw);
+  width: min(28vh, 52vw);
+}
+@media (max-height: 640px) {
+  .app:is(.mobile, .medium) .now-main:has(.dopa-spectrum) {
+    gap: var(--space-4);
+    padding-block: var(--space-5);
+  }
 }
 
 /* ===== 宇宙の背景（DopagakiGalaxy）。アプリの一番奥に敷き、手前のパネルだけを半透明にする。
-   濃さ --dopa-panel は、強さに合わせて 50%（弱）〜35%（最大）。小窓やメニューは透かさない ===== */
+   濃さ --dopa-panel は、強さに合わせて 50%（弱）〜35%（最大） ===== */
 .app:has(> .dopa-space) {
   position: relative;
   isolation: isolate; /* z-index: -1 の宇宙が、アプリの背景より手前・中身より奥に来るように */
@@ -193,6 +199,33 @@
 }
 .app:has(> .dopa-space) .now::after {
   opacity: 0.3;
+}
+
+/* 動きの有無とは別に、D.P.G.K. の見た目を選ぶ。body に出す選択肢やメニューにも届かせる。 */
+:root:has(.app[data-dpgk="on"]) {
+  --dpgk-popup-fill: 64%;
+  --dpgk-popup-tint: color-mix(in srgb, var(--surface-raised) 92%, var(--dopa-2));
+  --dpgk-popup-border: color-mix(in srgb, var(--border) 63%, var(--dopa-2));
+}
+:root[data-tone="dark"]:has(.app[data-dpgk="on"]) {
+  --dpgk-popup-fill: 53%;
+}
+:root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .imp-pop, .dl-panel) {
+  background: color-mix(in srgb, var(--dpgk-popup-tint) var(--dpgk-popup-fill), transparent);
+  border-color: var(--dpgk-popup-border);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--dopa-2) 22%, transparent), var(--shadow-md);
+  -webkit-backdrop-filter: blur(10px) saturate(1.22);
+  backdrop-filter: blur(10px) saturate(1.22);
+}
+:root:has(.app[data-dpgk="on"]) :is(.choice-trigger, .reflection-filter-trigger) {
+  background: color-mix(in srgb, var(--dpgk-popup-tint) 52%, transparent);
+  border-color: var(--dpgk-popup-border);
+}
+:root:has(.app[data-dpgk="on"]) :is(.choice-trigger, .reflection-filter-trigger):is(:hover, [aria-expanded="true"]) {
+  border-color: var(--dopa-2);
+}
+:root:has(.app[data-dpgk="on"]) :is(.choice-options [data-active="true"], .menu .menu-item:hover:not(:disabled), .menu .menu-item:focus-visible) {
+  background: color-mix(in srgb, var(--dopa-2) 16%, transparent);
 }
 
 /* マウスの軌跡（DopagakiTrail）。一番手前に描き、入力は下へ通す */
@@ -384,12 +417,13 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--dopa-3) 45%, transparent);
 }
 .dopa-quick-pop {
-  position: absolute;
-  bottom: calc(100% + var(--space-3));
-  left: 50%;
-  translate: calc(-50% - var(--shift, 0px)) 0;
-  z-index: 80; /* 再生キュー（85）より奥、内容より手前 */
-  width: 240px;
+  --pop-width: min(240px, calc(100vw - 36px));
+  position: fixed;
+  bottom: calc(var(--anchor-bottom) + var(--space-3));
+  /* 右に 24px 残して、限界突破まで押し込める場所を確保する。 */
+  left: clamp(12px, calc(var(--anchor-x) - var(--pop-width) / 2), calc(100vw - 24px - var(--pop-width)));
+  z-index: 86; /* ジャケットとキューより手前、メニューと確認画面より奥 */
+  width: var(--pop-width);
   padding: var(--space-4) var(--space-4) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { PlayIcon, PlusIcon } from "../icons";
 import { rankedListens, rediscoverTracks, trackKey, type Listen, type PastList, type Period, type RankingKind, type TrackMemory } from "../listening/listeningData";
 import { todayKey } from "./homeData";
-import { ReflectionDateFilter, ReflectionSelect } from "./ReflectionFilters";
+import { ReflectionDateFilter } from "./ReflectionFilters";
+import { ChoiceSelect } from "./ChoiceSelect";
 import "./Reflection.css";
 
 const SECTIONS = {
@@ -124,8 +125,8 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
       {ready && tab === "rankings" && (
         <>
           <div className="reflection-filters">
-            <ReflectionSelect label="期間" value={period} options={PERIODS} onChange={setPeriod} />
-            <ReflectionSelect label="集計単位" value={kind} options={RANKING_KINDS} onChange={setKind} />
+            <ChoiceSelect label="期間" value={period} options={PERIODS} onChange={setPeriod} />
+            <ChoiceSelect label="集計単位" value={kind} options={RANKING_KINDS} onChange={setKind} />
           </div>
           {rankings.length === 0 ? <p className="reflection-empty">この期間に集計された再生はまだありません。</p> : (
             <section className="reflection-card" aria-label="再生回数のランキング">

@@ -54,6 +54,11 @@ export function useDopagaki() {
   return useSyncExternalStore(subscribe, () => preferences);
 }
 
+// 見た目を切り替える側は、強さのスライダーを動かすたびに描き直さなくてよい。
+export function useDopagakiEnabled() {
+  return useSyncExternalStore(subscribe, () => preferences.enabled);
+}
+
 function addEffect(layer: HTMLElement, className: string, styles: Record<string, string> = {}) {
   // 連打やドラッグ中も、残像が増え続けないようにする。
   if (layer.childElementCount >= 84) return;
@@ -297,9 +302,15 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       const power = strength.current;
       shell.style.setProperty("--dopa-energy", String(Math.min(1, energy * (0.45 + 1.65 * power))));
       shell.style.setProperty("--dopa-bass", String(Math.min(1, bass * (0.4 + 1.7 * power))));
-      // 低音が直前より立ち上がったときだけ光の輪を出す。連続した強い明滅は避ける。
-      if (bass > 0.1 && bass > bassAverage * 1.25 &&
-          bass - previousBass > 0.045 && time - lastPulse >= 390) {
+      // 低音が直前より立ち上がったときだけ光の輪を出す。連続した強い明滅は避ける（拍と拍は 0.39 秒以上あける）。
+      // 感度は強さに合わせる：強くするほど、ちょっとした「ズンッ」でも拍として拾う
+      // （強さ 35 で、低音 0.1・平均の 1.25 倍・立ち上がり 0.045。100 で 0.05・1.1 倍・0.02）
+      const sense = Math.min(1, Math.max(0, (power - 0.35) / 0.65)); // 強さ 35〜100 を 0〜1 に（限界突破は 1 のまま）
+      const floor = 0.1 - 0.05 * sense;
+      const above = 1.25 - 0.15 * sense;
+      const rise = 0.045 - 0.025 * sense;
+      if (bass > floor && bass > bassAverage * above &&
+          bass - previousBass > rise && time - lastPulse >= 390) {
         lastPulse = time;
         frameData.beat = true;
         frameData.kick = Math.min(1, (bass - previousBass) / 0.3);

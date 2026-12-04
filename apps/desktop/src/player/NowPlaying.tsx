@@ -1,12 +1,15 @@
 // 再生画面（プレーヤーのジャケットを押すと開く）。
 // 今の曲を大きなジャケットで見せる。操作は画面下部のプレーヤーをそのまま使う（同じボタンを二重に置かない）。
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import "./NowPlaying.css";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
-import { BackIcon, NoteIcon } from "../icons";
+import { BackIcon, NoteIcon, PlusIcon } from "../icons";
 import { DopagakiSpectrum } from "../DopagakiSpectrum";
+import { startTrackDrag, useLibrary } from "../library/LibraryContext";
+import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -15,10 +18,75 @@ const NEXT_MORE_PX = 240; // 下の端からこの距離まで来たら、続き
 
 type Props = {
   onClose: () => void;
+  notify: (message: string) => void;
+  canDragToPlaylist: boolean; // 再生画面とサイドバーの一覧を同時に操作できる幅か
 };
 
-export function NowPlaying({ onClose }: Props) {
+function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify: Props["notify"] }) {
+  const { addToPlaylist, byId, online, playlists } = useLibrary();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const entry = byId.get(trackId);
+  const id = entry?.track.id ?? trackId;
+  const deviceOnly = !!entry?.device && !entry.server;
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    if (document.activeElement?.closest('[role="menu"]')) trigger.current?.focus();
+  }, []);
+
+  async function add(playlistId: string) {
+    setAdding(true);
+    try {
+      notify(await addToPlaylist(playlistId, [id]));
+    } catch (error) {
+      notify(`追加できませんでした：${String(error)}`);
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  const entries: MenuEntry[] = playlists.map((playlist) => {
+    const alreadyAdded = playlist.track_ids.includes(id);
+    const needsUpload = playlist.scope === "server" && deviceOnly;
+    return {
+      kind: "item",
+      label: alreadyAdded ? `${playlist.name}（追加済み）`
+        : needsUpload && online ? `${playlist.name}（アップロードして追加）` : playlist.name,
+      disabled: !playlist.writable || alreadyAdded || (needsUpload && !online),
+      onSelect: () => void add(playlist.id),
+    };
+  });
+
+  return (
+    <div className="now-playlist" onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
+      <button
+        ref={trigger}
+        type="button"
+        className="btn"
+        aria-haspopup="menu"
+        aria-expanded={!!menu}
+        disabled={!entry || adding || !playlists.some((playlist) => playlist.writable)}
+        onMouseDown={(event) => { if (menu) event.stopPropagation(); }}
+        onClick={(event) => {
+          if (menu) {
+            closeMenu();
+            return;
+          }
+          const bounds = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: bounds.left, y: bounds.bottom + 4 });
+        }}
+      >
+        <PlusIcon />プレイリストに追加
+      </button>
+      {menu && createPortal(<TrackMenu {...menu} entries={entries} onClose={closeMenu} />, document.body)}
+    </div>
+  );
+}
+
+export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
   const p = usePlayer();
+  const { byId } = useLibrary();
   const [nextLimit, setNextLimit] = useState(NEXT_PAGE);
   const allUpcoming = p.upcoming();
   const upcoming = allUpcoming.slice(0, nextLimit);
@@ -39,8 +107,11 @@ export function NowPlaying({ onClose }: Props) {
     if (!p.current) onClose();
   }, [p.current, onClose]);
 
-  if (!p.current) return null;
-  const art = p.current.art;
+  const track = p.current;
+  if (!track) return null;
+  const art = track.art;
+  const catalogId = byId.get(track.id)?.track.id;
+  const canDrag = canDragToPlaylist && !!catalogId;
 
   return (
     <section className="now" aria-label="再生画面">
@@ -56,13 +127,22 @@ export function NowPlaying({ onClose }: Props) {
       <div className="now-main">
         <div className="now-art-stage">
           <DopagakiSpectrum />
-          <div className="now-art">{art ? <img src={art} alt="" /> : <NoteIcon />}</div>
+          <div className="now-art" draggable={canDrag}
+            title={canDrag ? "サイドバーのプレイリストにドラッグして追加" : undefined}
+            onDragStart={(event) => {
+              if (canDrag && catalogId) startTrackDrag(event, [catalogId], track.title);
+            }}
+          >
+            {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
+          </div>
         </div>
         <div className="now-info">
           <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
-          <h2 className="now-title">{p.current.title}</h2>
-          <div className="now-artist">{p.current.artist}</div>
-          <div className="now-album">{p.current.album}</div>
+          <h2 className="now-title">{track.title}</h2>
+          <div className="now-artist">{track.artist}</div>
+          <div className="now-album">{track.album}</div>
+          {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}
+          <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} />
 
           {upcoming.length > 0 && (
             <div className="now-next">
