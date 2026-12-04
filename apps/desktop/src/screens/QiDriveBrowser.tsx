@@ -8,7 +8,7 @@ import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListi
 import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
-import { ServerUnreachable } from "./ServerUnreachable";
+import { ServerConnectionRequired, ServerUnreachable } from "./ServerUnreachable";
 import { useLibrary } from "../library/LibraryContext";
 import {
   CheckIcon,
@@ -138,16 +138,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   if (!baseUrl) {
     return (
       <section className="screen qi-browser">
-        <div className="empty">
-          <div className="empty-icon">
-            <FolderIcon />
-          </div>
-          <h2>接続先が未設定です</h2>
-          <p>Qi Drive のフォルダは、Mujica サーバーを通して見ます。設定で接続先を入れると、ここで曲を選んで登録できます。</p>
-          <button type="button" className="btn primary" onClick={onOpenSettings}>
-            接続先を設定する
-          </button>
-        </div>
+        <ServerConnectionRequired message="Qi Drive から曲を追加するには、サーバーに接続してください。" onOpenSettings={onOpenSettings} />
       </section>
     );
   }

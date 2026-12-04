@@ -1175,45 +1175,6 @@
   width: 160px;
 }
 
-/* ===== 設定のタブ ===== */
-.settings-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-.set-tabs {
-  display: flex;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
-}
-.set-tab {
-  height: 40px;
-  padding: 0 var(--space-4);
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-base);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.app.mobile .set-tabs {
-  flex-wrap: wrap;
-}
-.app.mobile .set-tab {
-  padding-inline: 6px;
-  font-size: var(--text-xs);
-}
-.set-tab:hover {
-  color: var(--text);
-}
-.set-tab.on {
-  color: var(--text);
-  font-weight: 600;
-  border-bottom-color: var(--accent);
-}
 /* 全体の通知は、ライブラリの通知と重ならないよう、少し上に出す */
 .app-toast {
   bottom: calc(var(--player-h) + var(--space-4) + 56px);

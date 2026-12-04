@@ -1,15 +1,10 @@
-// 設定画面。音楽を聴くこと以外の管理は、すべてここにまとめる（サイドバーは音楽だけにするため）。
-// タブ：
-// ・一般：接続先・表示・キーボード操作・バージョン
-// ・再生：曲間トランジションと音量ノーマライズ
-// ・曲を追加：Qi Drive のフォルダを見て、曲を登録・アップロード・フォルダごと取り込む
-// ・取り込み状況：フォルダの取り込みの進み具合と、停止・再開・失敗分の再試行
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { saveDopagaki, useDopagaki } from "../Dopagaki";
 import { DopagakiSlider } from "../DopagakiSlider";
 import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
+import { CheckIcon, PlayIcon } from "../icons";
 import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
@@ -19,7 +14,12 @@ import { DataSettings } from "./DataSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
-import { CheckIcon, PlayIcon } from "../icons";
+
+const APPEARANCES: { key: ThemeAppearance; label: string }[] = [
+  { key: "system", label: "OS に合わせる" },
+  { key: "light", label: "ライト" },
+  { key: "dark", label: "ダーク" },
+];
 
 // キーボード操作の一覧（PlayerContext・Library・TrackMenu で受け付けているもの）
 const SHORTCUTS: { keys: string[]; label: string }[] = [
@@ -40,19 +40,18 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 // 設定のタブ
 export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
-const TABS: { key: SettingsTab; label: string }[] = [
-  { key: "general", label: "一般" },
-  { key: "display", label: "表示" },
-  { key: "playback", label: "再生" },
-  { key: "data", label: "データ" },
-  { key: "add", label: "曲を追加" },
-  { key: "jobs", label: "取り込み状況" },
-  { key: "sync", label: "この端末と同期" },
-];
-const APPEARANCES: { value: ThemeAppearance; label: string }[] = [
-  { value: "system", label: "OS に合わせる" },
-  { value: "light", label: "ライト" },
-  { value: "dark", label: "ダーク" },
+const TAB_GROUPS: { key: SettingsTab; label: string }[][] = [
+  [
+    { key: "general", label: "一般" },
+    { key: "display", label: "表示" },
+    { key: "playback", label: "再生" },
+    { key: "data", label: "データ" },
+  ],
+  [
+    { key: "add", label: "曲を追加" },
+    { key: "jobs", label: "取り込み状況" },
+    { key: "sync", label: "端末と同期" },
+  ],
 ];
 
 type Props = {
@@ -77,51 +76,102 @@ export function Settings({
   artworkBlur, onChooseArtworkBlur,
   playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
 }: Props) {
+  const id = useId();
+  const [focusedTab, setFocusedTab] = useState<SettingsTab | null>(null);
+
+  function openTab(next: SettingsTab) {
+    document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
+    onTab(next);
+  }
+
+  function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const index = tabs.findIndex((button) => button === event.target);
+    if (index < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+      case "ArrowRight": next = (index + 1) % tabs.length; break;
+      case "Home": next = 0; break;
+      case "End": next = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    tabs[next].focus();
+  }
+
+  const panels = {
+    general: <GeneralSettings health={health} onBaseUrl={onBaseUrl} />,
+    display: (
+      <DisplaySettings
+        themePref={themePref} themeTone={themeTone} onChooseTheme={onChooseTheme}
+        artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
+        artworkBlur={artworkBlur} onChooseArtworkBlur={onChooseArtworkBlur}
+      />
+    ),
+    playback: (
+      <div className="set-pref-list">
+        <MixModeChoice preferences={playbackPreferences} onChoose={onChoosePlaybackPreferences} />
+        <SettingSwitch
+          label="音量ノーマライズ"
+          description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
+          enabled={playbackPreferences.normalize}
+          onChange={(normalize) => onChoosePlaybackPreferences({ ...playbackPreferences, normalize })}
+        />
+      </div>
+    ),
+    data: <DataSettings />,
+    add: <QiDriveBrowser onOpenSettings={() => openTab("general")} onOpenJobs={() => openTab("jobs")} onJobStarted={onJobStarted} />,
+    jobs: <ImportJobs onOpenSettings={() => openTab("general")} onOpenQiDrive={() => openTab("add")} />,
+    sync: <DeviceSync baseUrl={loadBaseUrl()} onOpenSettings={() => openTab("general")} />,
+  };
+
   return (
     <div className="settings-wrap">
-      <nav className="set-tabs" role="tablist" aria-label="設定の種類">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            className={tab === t.key ? "set-tab on" : "set-tab"}
-            onClick={() => onTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-      {tab === "general" && (
-        <GeneralSettings health={health} onBaseUrl={onBaseUrl} />
-      )}
-      {tab === "display" && (
-        <DisplaySettings
-          themePref={themePref} themeTone={themeTone} onChooseTheme={onChooseTheme}
-          artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
-          artworkBlur={artworkBlur} onChooseArtworkBlur={onChooseArtworkBlur}
-        />
-      )}
-      {tab === "playback" && (
-        <section className="screen settings" aria-label="再生設定">
-          <div className="card set-card set-playback">
-            <MixModeChoice preferences={playbackPreferences} onChoose={onChoosePlaybackPreferences} />
-            <SettingSwitch
-              label="音量ノーマライズ"
-              description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
-              enabled={playbackPreferences.normalize}
-              onChange={(normalize) => onChoosePlaybackPreferences({ ...playbackPreferences, normalize })}
-            />
+      <h1 className="page-title">設定</h1>
+      <div
+        className="set-tabs"
+        role="tablist"
+        aria-label="設定の種類"
+        onKeyDown={moveTabFocus}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+        }}
+      >
+        {TAB_GROUPS.map((group) => (
+          <div key={group[0].key} className="set-tab-group" role="presentation">
+            {group.map(({ key, label }) => (
+              <button
+                key={key}
+                id={`${id}-tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                aria-controls={`${id}-panel-${key}`}
+                tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
+                className="set-tab"
+                onFocus={() => setFocusedTab(key)}
+                onClick={() => onTab(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        </section>
-      )}
-      {tab === "data" && <DataSettings />}
-      {tab === "add" && (
-        <QiDriveBrowser onOpenSettings={() => onTab("general")} onOpenJobs={() => onTab("jobs")} onJobStarted={onJobStarted} />
-      )}
-      {tab === "sync" && <DeviceSync baseUrl={loadBaseUrl()} />}
-      {tab === "jobs" && <ImportJobs onOpenSettings={() => onTab("general")} onOpenQiDrive={() => onTab("add")} />}
+        ))}
+      </div>
+      {TAB_GROUPS.flat().map(({ key }) => (
+        <div
+          key={key}
+          id={`${id}-panel-${key}`}
+          role="tabpanel"
+          aria-labelledby={`${id}-tab-${key}`}
+          className="set-panel"
+          tabIndex={0}
+          hidden={tab !== key}
+        >
+          {tab === key && panels[key]}
+        </div>
+      ))}
     </div>
   );
 }
@@ -136,7 +186,7 @@ function SettingSwitch({ label, description, enabled, onChange, dopa }: {
   const id = useId();
   const descriptionId = `${id}-description`;
   return (
-    <label className="set-switch">
+    <label className="set-pref-row set-switch">
       <span className="set-switch-copy">
         <span className="set-label" id={id}>{label}</span>
         <span className="set-switch-description" id={descriptionId}>{description}</span>
@@ -147,6 +197,26 @@ function SettingSwitch({ label, description, enabled, onChange, dopa }: {
         <span aria-hidden="true" className="set-switch-track" />
       </span>
     </label>
+  );
+}
+
+function SettingChoices<T extends string>({ label, items, value, onChange, dopa }: {
+  label: string;
+  items: { key: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  dopa?: string; // ドパガキモードで、専用の光り方にするときの印（選択肢の値は data-mix に入る）
+}) {
+  const name = useId();
+  return (
+    <div className="set-choices" role="group" aria-label={label}>
+      {items.map(({ key, label }) => (
+        <label key={key} data-dopa={dopa} data-mix={dopa ? key : undefined}>
+          <input type="radio" name={name} value={key} checked={value === key} onChange={() => onChange(key)} />
+          <span>{label}</span>
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -162,7 +232,6 @@ function DisplaySettings({
 }: Pick<Props, "themePref" | "themeTone" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
   const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
   const themeRadioName = useId();
-  const appearanceRadioName = useId();
 
   // 表示の大きさを変える（保存して、アプリに反映する）
   function changeZoom(next: number) {
@@ -172,20 +241,9 @@ function DisplaySettings({
   }
 
   return (
-    <section className="screen settings" aria-label="表示設定">
-      <div className="card set-card">
-        <fieldset className="set-themes">
-          <legend className="set-label">明るさ</legend>
-          <div className="set-appearance">
-            {APPEARANCES.map(({ value, label }) => (
-              <label className="set-theme set-appearance-option" key={value}>
-                <input type="radio" name={appearanceRadioName} value={value}
-                  checked={themePref.appearance === value} onChange={() => onChooseTheme({ ...themePref, appearance: value })} />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+    <div className="set-stack">
+      <section className="set-section">
+        <h2>アプリの外観</h2>
         <fieldset className="set-themes">
           <legend className="set-label">テーマ</legend>
           <div className="set-theme-grid">
@@ -207,73 +265,87 @@ function DisplaySettings({
             ))}
           </div>
         </fieldset>
-        <DopagakiSettings />
-
-        {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
-        <div className="set-zoom" role="group" aria-label="表示の大きさ">
-          <span className="set-label">大きさ</span>
-          <button type="button" className="btn" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
-            小さく
-          </button>
-          <span className="set-zoom-value">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
-            大きく
-          </button>
-          <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
-            元に戻す
-          </button>
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <span className="set-label">明るさ</span>
+            <SettingChoices label="明るさ" items={APPEARANCES} value={themePref.appearance}
+              onChange={(appearance) => onChooseTheme({ ...themePref, appearance })} />
+          </div>
+          <div className="set-pref-row">
+            <span className="set-label">表示の大きさ</span>
+            <div className="set-zoom" role="group" aria-label="表示の大きさ">
+              <div className="set-stepper">
+                <button type="button" className="btn" aria-label="表示を小さく" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
+                  −
+                </button>
+                <output>{Math.round(zoom * 100)}%</output>
+                <button type="button" className="btn" aria-label="表示を大きく" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
+                  ＋
+                </button>
+              </div>
+              <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
+                元に戻す
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="set-divider">
+      </section>
+      <section className="set-section">
+        <h2>プレーヤー</h2>
+        <div className="set-pref-list">
           <SettingSwitch
             label="ジャケット色の背景"
             description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
             enabled={artworkBackground}
             onChange={onChooseArtworkBackground}
           />
-          <label className="set-range">
+          <label className="set-pref-row">
             <span className="set-label">背景のぼかし</span>
-            <input
-              type="range"
-              min={ARTWORK_BLUR_MIN}
-              max={ARTWORK_BLUR_MAX}
-              value={artworkBlur}
-              aria-valuetext={`${artworkBlur} ピクセル`}
-              disabled={!artworkBackground}
-              onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}
-            />
-            <span className="set-range-value" aria-hidden="true">{artworkBlur} px</span>
+            <span className="set-artwork-blur">
+              <input
+                type="range"
+                min={ARTWORK_BLUR_MIN}
+                max={ARTWORK_BLUR_MAX}
+                value={artworkBlur}
+                aria-valuetext={`${artworkBlur} ピクセル`}
+                disabled={!artworkBackground}
+                onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}
+              />
+              <span aria-hidden="true">{artworkBlur} px</span>
+            </span>
           </label>
         </div>
-      </div>
-    </section>
+      </section>
+      <section className="set-section">
+        <h2>画面の演出</h2>
+        <div className="set-pref-list">
+          <DopagakiSettings />
+        </div>
+      </section>
+    </div>
   );
 }
 
-// 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）。明るさと同じ、3 つから選ぶボタン。再生キューの上からも変えられる
+// 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）。左に選んだつなぎ方の説明、右に 3 つから選ぶボタン。再生キューの上からも変えられる
 function MixModeChoice({ preferences, onChoose }: { preferences: PlaybackPreferences; onChoose: (next: PlaybackPreferences) => void }) {
-  const name = useId();
   const mode = mixModeOf(preferences);
   const chosen = MIX_MODES.find((m) => m.value === mode);
   return (
-    <fieldset className="set-themes set-mix">
-      <legend className="set-label">曲のつなぎ方</legend>
-      <div className="set-appearance">
-        {MIX_MODES.map(({ value, label }) => (
-          <label className="set-theme set-appearance-option" key={value} data-dopa="automix" data-mix={value}>
-            <input type="radio" name={name} value={value} checked={mode === value} onChange={() => onChoose(withMixMode(preferences, value))} />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
-      <p className="set-switch-description">{chosen?.description} 再生キューの上からも切り替えられます。</p>
-    </fieldset>
+    <div className="set-pref-row set-mix">
+      <span className="set-switch-copy">
+        <span className="set-label">曲のつなぎ方</span>
+        <span className="set-switch-description">{chosen?.description} 再生キューからも切り替えられます。</span>
+      </span>
+      <SettingChoices label="曲のつなぎ方" items={MIX_MODES.map(({ value, label }) => ({ key: value, label }))} value={mode}
+        onChange={(next) => onChoose(withMixMode(preferences, next))} dopa="automix" />
+    </div>
   );
 }
 
 function DopagakiSettings() {
   const preferences = useDopagaki();
   return (
-    <div className="set-divider">
+    <>
       <SettingSwitch
         label="D.P.G.K.モード"
         description="Dopamine・Pulse・Glitter・Kick。操作や再生中の音に合わせて光が動きます。"
@@ -283,7 +355,7 @@ function DopagakiSettings() {
       {preferences.enabled && (
         <DopagakiSlider />
       )}
-    </div>
+    </>
   );
 }
 
@@ -348,25 +420,20 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
   }
 
   return (
-    <section className="screen settings">
-      <div className="card set-card">
-        <div className="set-head">
-          <h2>サーバーの接続先</h2>
-          <p>Mujica API の URL です。ライブラリ・Qi Drive・取り込み状況は、この接続先を使います。</p>
+    <div className="set-stack">
+      <section className="set-section">
+        <div className="set-section-heading">
+          <h2>サーバー接続</h2>
+          <span className="set-connection" role="status">
+            <span className={`conn-dot ${health ?? "checking"}`} aria-hidden="true" />
+            {!saved ? "未設定" : health === "ng" ? "接続できません" : health === "ok" ? "接続済み" : "接続を確認中"}
+          </span>
         </div>
-
-        {/* 今の状態 */}
-        <div className="set-status">
-          <span className={!saved ? "conn-dot" : health === "ng" ? "conn-dot ng" : health === "ok" ? "conn-dot ok" : "conn-dot checking"} aria-hidden="true" />
-          {saved ? (
-            <span>
-              {health === "ng" ? "つながりません：" : health === "ok" ? "つながっています：" : "確かめています："}
-              <code>{saved}</code>
-            </span>
-          ) : (
-            <span>まだ保存されていません。この端末に取り込んだ曲を聴けます。</span>
-          )}
-        </div>
+        <p className="set-note">
+          {saved
+            ? "サーバー上のライブラリや Qi Drive を開くときに使います。"
+            : "サーバーなしでも、この端末に取り込んだ曲を聴けます。"}
+        </p>
 
         <form
           className="set-form"
@@ -376,7 +443,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
           }}
         >
           <label className="set-label" htmlFor="settings-base-url">
-            URL
+            サーバーの URL
           </label>
           <div className="set-row">
             <input
@@ -384,14 +451,20 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
               className="set-input"
               value={draft}
               placeholder="http://100.x.y.z:3920"
+              inputMode="url"
               spellCheck={false}
               autoComplete="off"
+              autoCapitalize="none"
+              disabled={busy}
               onChange={(e) => setDraft(e.target.value)}
             />
             <button type="submit" className="btn primary" disabled={busy || !draft.trim() || draft.trim() === saved}>
               {busy ? "確認中…" : "接続を確認して保存"}
             </button>
           </div>
+          {saved && draft.trim() !== saved && (
+            <p className="set-note set-saved-url">保存済みの URL <code>{saved}</code></p>
+          )}
           {message && (
             <p className={message.ok ? "set-msg ok" : "set-msg ng"} role="status">
               {message.text}
@@ -400,45 +473,41 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         </form>
 
         {saved && (
-          <div className="set-foot">
-            <button type="button" className="link" onClick={forget}>
-              接続先を消す
-            </button>
-          </div>
+          <button type="button" className="link set-forget" disabled={busy} onClick={forget}>
+            接続先を消す
+          </button>
         )}
-      </div>
+      </section>
 
-      {/* ===== キーボード操作 ===== */}
-      <div className="card set-card">
-        <div className="set-head">
-          <h2>キーボード操作</h2>
-          <p>文字を入力している欄の外で使えます。Windows では ⌘ の代わりに Ctrl を使います。</p>
-        </div>
+      <details className="set-shortcuts">
+        <summary>キーボード操作</summary>
+        <p className="set-note">文字を入力している欄の外で使えます。Windows では ⌘ の代わりに Ctrl を使います。</p>
         <dl className="set-keys">
           {SHORTCUTS.map((k) => (
             <div key={k.label} className="set-key-row">
-              <dt>
+              <dt>{k.label}</dt>
+              <dd>
                 {k.keys.map((key) => (
                   <kbd key={key}>{key}</kbd>
                 ))}
-              </dt>
-              <dd>{k.label}</dd>
+              </dd>
             </div>
           ))}
         </dl>
-      </div>
+      </details>
 
-      {/* ===== このアプリについて ===== */}
-      <div className="card set-card set-about">
-        <span className="set-about-name">Mujic@ GR</span>
-        <span className="set-about-ver">{version ? `バージョン ${version}` : "バージョン不明（ブラウザで表示中）"}</span>
-        <div className="set-foot">
+      <footer className="set-about">
+        <div>
+          <span className="set-label">Mujic@ GR</span>
+          <span className="set-note">{version ? `バージョン ${version}` : "ブラウザで表示中"}</span>
+        </div>
+        <div>
           <button type="button" className="link" onClick={() => void copyDiagnostics()}>
             診断情報をコピー
           </button>
           {copied && <span className="set-msg" role="status">{copied}</span>}
         </div>
-      </div>
-    </section>
+      </footer>
+    </div>
   );
 }

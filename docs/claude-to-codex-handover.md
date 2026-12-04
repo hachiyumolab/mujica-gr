@@ -41,6 +41,11 @@ Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-to
 
 - 限界突破の押し込み（`DopagakiSlider.tsx`・見本の HTML）：限界突破した瞬間に押し込みの見張りをやめていたので、指を離さずに左へ戻して押し込み直しても、限界突破しなかった。指を離すまで見張り、右端より内側へ戻したら、また切り替えられるようにした。確認用の画面の `?act=relimit` で、直す前は「100,101,80,100」、直したあとは「100,101,80,101」になることを確かめた。
 
+## マージ（ちぃの許可済み）
+
+- main に #102（設定画面の並び替え、Codex）が入っていたので、`feat/nebula-skin` に取り込んだ。衝突は `Settings.tsx` だけ。main の新しい作りを土台にして、曲のつなぎ方の 3 択は `SettingChoices`（`data-dopa`・`data-mix` を足した）で入れ直した。
+- #98〜#101 は、#99〜#101 の base を main に変えてから #101 をマージする（まとめて main に入る）。
+
 ## 確認用の環境（この端末だけ）
 
 - 触れる画面：`/tmp/claude-1000/s/763464394914/scratchpad/play.sh` でビルドし、偽のサーバーを差し込んだものを `http://localhost:8766/` で出す（`python3 -m http.server 8766` を `scratchpad/play` で動かす）。
