@@ -22,6 +22,9 @@ import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf,
 import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { DopagakiEffects } from "./Dopagaki";
+import { DopagakiGalaxy } from "./DopagakiGalaxy";
+import { DopagakiTrail } from "./DopagakiTrail";
+import { noteDopaNav } from "./dopagakiBus";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
@@ -259,6 +262,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 画面を移る（サイドバーのほか、各画面の「設定を開く」などからも使う）。詳細（開いているアルバムなど）は閉じた状態で移る
   function go(next: Screen, tab?: SettingsTab) {
     rememberScroll();
+    noteDopaNav(1);
     setNav((h) => pushPage(h, { screen: next, tab: tab ?? currentOf(h).tab, album: null, artist: null, genre: null }, samePlace));
     setDrawerOpen(false);
     setNowOpen(false); // 画面を選んだら、再生画面は閉じて、その画面を見せる
@@ -269,6 +273,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const onView = useCallback(
     (v: View, options?: ViewOptions) => {
       rememberScroll();
+      noteDopaNav(1);
       setNav((h) => {
         const next: Place = { screen: v, tab: currentOf(h).tab, album: null, artist: null, genre: null, ...options?.detail };
         return options?.replace ? replacePage(h, next) : pushPage(h, next, samePlace);
@@ -281,6 +286,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const navigate = useCallback(
     (dir: "back" | "forward") => {
       rememberScroll();
+      noteDopaNav(dir === "back" ? -1 : 1); // ドパガキモード：移る向き
       setNav((h) => (dir === "back" ? goBack(h) : goForward(h)));
       setDrawerOpen(false);
       setNowOpen(false);
@@ -349,6 +355,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   return (
     <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
       <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+        <DopagakiGalaxy nowOpen={nowOpen} />
+        <DopagakiTrail />
         <DopagakiEffects page={place} nowOpen={nowOpen} />
         {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
         {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}

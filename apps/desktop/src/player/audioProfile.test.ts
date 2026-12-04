@@ -157,3 +157,50 @@ test("本物のフェードアウトは、小さいところまでノイズと�
   near(slow.tailSilence, 20 * 20 / 60, 0.4);
   near(slow.outroSec, 20 * (40 - 6) / 60, 0.6);
 });
+
+// 曲のノリを測るためのテスト用の音。kick は 0.5 秒ごとの重い低音（120 BPM の四つ打ち）と、高い音のシャカシャカ
+function groove(kind: "kick" | "soft", seconds = 8) {
+  const samples = new Float32Array(seconds * sampleRate);
+  let seed = 3;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let k = 0; k < samples.length; k += 1) {
+    const t = k / sampleRate;
+    if (kind === "kick") {
+      const beat = t % 0.5;
+      samples[k] = 0.85 * Math.exp(-beat / 0.09) * Math.sin(2 * Math.PI * 55 * beat) + 0.12 * random();
+    } else {
+      samples[k] = 0.06 * (0.8 + 0.2 * Math.sin(2 * Math.PI * 0.25 * t)) * Math.sin(2 * Math.PI * 440 * t);
+    }
+  }
+  const result = measureAudio([samples, samples], sampleRate);
+  assert(result);
+  return result.motion.drive;
+}
+
+test("曲のノリ：四つ打ちの大きい曲は高く、静かな曲は低い（演出の動きの大きさに使う）", () => {
+  const kick = groove("kick");
+  const soft = groove("soft");
+  assert(kick > 0.65, `四つ打ち ${kick}`);
+  assert(soft < 0.25, `静か ${soft}`);
+  assert(kick <= 1 && soft >= 0);
+});
+
+test("盛り上がりの入り：静かなところから急に大きくなる瞬間を見つける（鳴り始め・一定の曲・ゆっくり大きくなる曲は数えない）", () => {
+  const drop = build([[10, -24], [10, 0]]).motion.impacts;
+  assert.equal(drop.length, 1);
+  near(drop[0].time, 10, 0.25);
+  assert(drop[0].strength > 0.7);
+  assert.equal(build([[20, 0]]).motion.impacts.length, 0);
+  assert.equal(build([[3, null], [15, 0]]).motion.impacts.length, 0);
+  assert.equal(build([[20, -24, 0]]).motion.impacts.length, 0);
+  const small = build([[10, -8], [10, 0]]).motion.impacts;
+  assert.equal(small.length, 1);
+  assert(small[0].strength < drop[0].strength);
+});
+
+test("盛り上がりの入りは、近すぎるものを 1 つにまとめる", () => {
+  const twice = build([[8, -24], [2, 0], [1, -24], [9, 0], [8, -24], [10, 0]]).motion.impacts;
+  assert.equal(twice.length, 2);
+  near(twice[0].time, 8, 0.25);
+  near(twice[1].time, 28, 0.25);
+});

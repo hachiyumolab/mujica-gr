@@ -73,6 +73,11 @@
   gap: clamp(24px, 5vw, 64px);
   padding: var(--space-12) clamp(24px, 6vw, 80px);
 }
+/* ジャケットの置き場所（ドパガキモードでは、周りに円形スペクトラムを重ねる） */
+.now-art-stage {
+  position: relative;
+  flex: none;
+}
 .now-art {
   width: min(42vh, 38vw, 420px);
   aspect-ratio: 1 / 1;

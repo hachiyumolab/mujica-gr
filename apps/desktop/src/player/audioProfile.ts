@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { spectrumCollector, type Spectrum } from "./spectrum";
 
 const BLOCK_SECONDS = 0.125;
 const SILENCE_DB = -62;
@@ -30,6 +31,28 @@ export const OVERLAP_MIN = 1.5;
 export const OVERLAP_MAX = 10;
 const HARD_END_MAX = 3;
 
+// ===== ドパガキモードの「曲のノリ」（0〜1）=====
+// 音の大きさ・低音の多さ・低音の脈打ち方から決める。ドンシャン系ほど 1、しんみり系ほど 0 に近い。
+// 演出の動きの大きさだけに使い、再生には使わない
+const LOUD_FROM_DB = -22; // この大きさ以下は「静か」
+const LOUD_TO_DB = -10; // この大きさ以上は「大きい」
+const BASS_SHARE_FROM = 0.08; // 低音（150Hz 以下）が全体に占める割合
+const BASS_SHARE_TO = 0.4;
+const PUNCH_FROM = 0.05; // 低音が 0.125 秒ごとにどれだけ跳ねるか
+const PUNCH_TO = 0.4;
+
+// ===== ドパガキモードの「盛り上がりの入り」（サビ入り・ドロップ）=====
+// 直前 3 秒の平均より、直後 1 秒の平均が 6 dB 以上大きく、しかも曲のしっかり鳴る大きさに届いた瞬間。
+// 曲の鳴り始めは数えない。近すぎる候補は、いちばん大きく変わったところ 1 つにまとめる
+const IMPACT_BEFORE_SECONDS = 3;
+const IMPACT_AFTER_SECONDS = 1;
+const IMPACT_MIN_DB = 6; // これ以上の変化で数える
+const IMPACT_FULL_DB = 18; // この変化で強さ 1
+const IMPACT_LOUD_BELOW_LEVEL_DB = 4; // 直後の大きさが、代表音量からこの範囲に届くこと
+const IMPACT_SKIP_START_SECONDS = 2; // 鳴り始めから、この間は数えない
+const IMPACT_GAP_SECONDS = 8; // 2 つの間は、これ以上あける
+export type Impact = { time: number; strength: number }; // time は秒、strength は 0〜1
+
 export type AudioProfile = {
   levelDb: number; // 曲の代表音量（無音と小さい部分を除いた RMS）
   peak: number;
@@ -40,12 +63,72 @@ export type AudioProfile = {
   introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
   outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
   audibleSec: number; // 音が鳴っている長さ（秒）
-  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array };
+  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array; spectrum: Spectrum; drive: number; impacts: Impact[] };
 };
 
 const gain = (db: number) => 10 ** (db / 20);
 const level = (power: number) => Math.max(MIN_DB, 10 * Math.log10(power));
 const mean = (powers: readonly number[]) => powers.reduce((sum, power) => sum + power, 0) / powers.length;
+const between = (value: number, from: number, to: number) => Math.max(0, Math.min(1, (value - from) / (to - from)));
+
+// 盛り上がりの入り（サビ入り・ドロップ）を探す。powers は 0.125 秒ごとの音の強さ、first は鳴り始めの位置
+export function findImpacts(powers: readonly number[], levelDb: number, first: number, blockSeconds: number): Impact[] {
+  const before = Math.round(IMPACT_BEFORE_SECONDS / blockSeconds);
+  const after = Math.round(IMPACT_AFTER_SECONDS / blockSeconds);
+  const sums = [0];
+  for (const power of powers) sums.push(sums[sums.length - 1] + power);
+  const average = (from: number, to: number) => (sums[to] - sums[from]) / (to - from);
+  const found: Impact[] = [];
+  const gap = Math.round(IMPACT_GAP_SECONDS / blockSeconds);
+  let best: { index: number; jump: number } | null = null;
+  const settle = () => {
+    if (!best) return;
+    const strength = Math.min(1, (best.jump - IMPACT_MIN_DB) / (IMPACT_FULL_DB - IMPACT_MIN_DB) * 0.75 + 0.25);
+    found.push({ time: best.index * blockSeconds, strength });
+    best = null;
+  };
+  const start = Math.max(before, first + Math.round(IMPACT_SKIP_START_SECONDS / blockSeconds));
+  for (let i = start; i + after <= powers.length; i += 1) {
+    if (best && i - best.index > gap / 2) settle(); // 候補から離れたら、確定する
+    const next = level(average(i, i + after));
+    if (next < levelDb - IMPACT_LOUD_BELOW_LEVEL_DB) continue;
+    const jump = next - level(average(i - before, i));
+    if (jump < IMPACT_MIN_DB) continue;
+    const previous = found[found.length - 1];
+    if (previous && i * blockSeconds - previous.time < IMPACT_GAP_SECONDS) continue;
+    if (!best || jump > best.jump) best = { index: i, jump };
+  }
+  settle();
+  return found;
+}
+
+// 曲のノリ（0〜1）。鳴っている区間（gate 以上）だけで測る
+function driveOf(powers: readonly number[], bassPowers: readonly number[], levelDb: number, gate: number): number {
+  let total = 0;
+  let low = 0;
+  let jumps = 0;
+  let lows = 0;
+  let count = 0;
+  let before = -1;
+  for (let i = 0; i < powers.length; i += 1) {
+    if (powers[i] < gate) {
+      before = -1;
+      continue;
+    }
+    const amplitude = Math.sqrt(bassPowers[i]);
+    total += powers[i];
+    low += bassPowers[i];
+    lows += amplitude;
+    count += 1;
+    if (before >= 0) jumps += Math.abs(amplitude - before);
+    before = amplitude;
+  }
+  if (!count || !total) return 0;
+  const loud = between(levelDb, LOUD_FROM_DB, LOUD_TO_DB);
+  const share = between(low / total, BASS_SHARE_FROM, BASS_SHARE_TO);
+  const punch = lows > 0 ? between(jumps / lows, PUNCH_FROM, PUNCH_TO) : 0;
+  return 0.3 * loud + 0.35 * share + 0.35 * punch;
+}
 
 // チャンネルごとに二乗してから平均する。左右が逆位相でも音を無音と取り違えない。
 // 無音と相対的に小さな区間を除いた RMS を使い、曲の中で音量を変え続けない。
@@ -55,6 +138,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   const block = Math.max(1, Math.round(sampleRate * BLOCK_SECONDS));
   const powers: number[] = [];
   const bassPowers: number[] = [];
+  const spectrum = spectrumCollector(sampleRate);
   // 演出が使う低音の動きも同じ音源から計測する。ミックス用の音量計算には影響させない。
   const bassAlpha = 1 - Math.exp(-2 * Math.PI * 150 / sampleRate);
   const low = new Float64Array(channels.length);
@@ -75,6 +159,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
       }
       low[channel] = bass;
     }
+    spectrum.add(channels, start, end);
     const size = (end - start) * channels.length;
     powers.push(power / size);
     bassPowers.push(bassPower / size);
@@ -160,6 +245,9 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
       stepSeconds: block / sampleRate,
       level: Float32Array.from(powers, visualLevel),
       bass: Float32Array.from(bassPowers, visualLevel),
+      spectrum: spectrum.finish(),
+      drive: driveOf(powers, bassPowers, levelDb, gate),
+      impacts: findImpacts(powers, levelDb, first, BLOCK_SECONDS),
     },
   };
 }

@@ -67,19 +67,6 @@
   to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--angle)) scaleX(.25); }
 }
 
-.dopa-trail {
-  width: calc(3px + var(--dopa-strength) * 6px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--fx-2);
-  box-shadow: 0 0 10px 2px var(--fx-3);
-  animation: dopa-trail 460ms ease-out both;
-}
-@keyframes dopa-trail {
-  from { opacity: calc(.32 + var(--dopa-strength) * .42); transform: translate(-50%, -50%) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -50%) scale(.2); }
-}
-
 .dopa-sweep {
   inset: 0;
   background: linear-gradient(112deg, transparent 42%, var(--fx-2) 52%, var(--fx-1) 56%, transparent 66%);
@@ -90,6 +77,9 @@
   height: min(28vh, 230px);
   background: linear-gradient(105deg, transparent 20%, var(--fx-1), var(--fx-3), transparent 80%);
   mask-image: linear-gradient(transparent, black);
+}
+.dopa-sweep-back {
+  animation-direction: reverse; /* 戻るときは、逆向きに走る */
 }
 @keyframes dopa-sweep {
   from { opacity: 0; transform: translateX(-85%); }
@@ -131,4 +121,286 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .dopa-layer { display: none; }
+}
+
+/* 円形スペクトラム（再生画面）。ジャケットを円にして、その外側に線を描く。
+   大きさと位置は DopagakiSpectrum.tsx の ART_RATIO（1.48 倍）と合わせる */
+.dopa-spectrum {
+  position: absolute;
+  top: -24%;
+  left: -24%;
+  width: 148%;
+  height: 148%;
+  pointer-events: none;
+}
+.now-art-stage:has(.dopa-spectrum) {
+  margin: min(9vh, 8vw, 90px); /* 線と波紋が、曲の情報に重ならないように場所を空ける */
+}
+.now-art-stage:has(.dopa-spectrum) .now-art {
+  position: relative;
+  width: min(36vh, 34vw, 360px);
+  border-radius: 50%;
+}
+.app.mobile .now-art-stage:has(.dopa-spectrum),
+.app.medium .now-art-stage:has(.dopa-spectrum) {
+  margin: min(8vh, 13vw);
+}
+.app.mobile .now-art-stage:has(.dopa-spectrum) .now-art,
+.app.medium .now-art-stage:has(.dopa-spectrum) .now-art {
+  width: min(32vh, 56vw);
+}
+
+/* ===== 宇宙の背景（DopagakiGalaxy）。アプリの一番奥に敷き、手前のパネルだけを半透明にする。
+   濃さ --dopa-panel は、強さに合わせて 50%（弱）〜35%（最大）。小窓やメニューは透かさない ===== */
+.app:has(> .dopa-space) {
+  position: relative;
+  isolation: isolate; /* z-index: -1 の宇宙が、アプリの背景より手前・中身より奥に来るように */
+}
+.dopa-space {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.app:has(> .dopa-space) > .main {
+  background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
+}
+.app:not(.mobile):has(> .dopa-space) > .side {
+  background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
+}
+/* 本文の外にある見出し・ステータスバーは、パネルの濃さをそのまま見せる（本文の中で張り付く見出しは、透かさない） */
+.app:has(> .dopa-space) .topbar,
+.app:has(> .dopa-space) .content-head :is(.lib-browse-head, .lib-table th),
+.app:has(> .dopa-space) .content-foot .lib-statusbar {
+  background: transparent;
+}
+.app:has(> .dopa-space) .player .pl-surface {
+  background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px); /* ぼかしは、狭いプレーヤーだけ */
+}
+.app:has(> .dopa-space) .player .pl-artwork-backdrop {
+  background: color-mix(in srgb, var(--pl-artwork-base) var(--dopa-panel, 50%), transparent);
+}
+/* 再生画面：下の一覧と上のバーは隠して、宇宙とジャケットを見せる */
+.app:has(> .dopa-space) .main:has(> .now) > :is(.topbar, .content, .content-head, .content-foot) {
+  visibility: hidden;
+}
+.app:has(> .dopa-space) .now {
+  background: transparent;
+}
+.app:has(> .dopa-space) .now::after {
+  opacity: 0.3;
+}
+
+/* マウスの軌跡（DopagakiTrail）。一番手前に描き、入力は下へ通す */
+.dopa-pointer-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 88; /* 再生キュー（85）より手前、メニュー（90）・確認の窓（95）より奥 */
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* プレイリストに入れるときの演出（DopagakiTrail）。
+   予兆：運んでいる間、落とせる行が磁石のように少し寄ってきて、縁が脈打つ */
+.app:has(> .dopa-space) .side .pl-row.drop-target {
+  transform: translateX(4px) scale(1.02);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 18px color-mix(in srgb, var(--brand-pink) 55%, transparent);
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4), box-shadow 160ms ease-out;
+  animation: dopa-row-hint 700ms ease-in-out infinite alternate;
+}
+@keyframes dopa-row-hint {
+  to { box-shadow: 0 0 0 1px var(--brand-pink), 0 0 28px color-mix(in srgb, var(--accent) 60%, transparent); }
+}
+/* 行へ吸い込まれるカード（運んだものの名前） */
+.dopa-flyer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 89;
+  max-width: 220px;
+  padding: 6px 14px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent), 0 8px 26px color-mix(in srgb, var(--brand-purple) 50%, transparent);
+  pointer-events: none;
+}
+/* 「+3 曲」のバッジ */
+.dopa-badge {
+  position: fixed;
+  z-index: 89;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--text-on-accent);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  white-space: nowrap;
+  background: linear-gradient(90deg, var(--accent), var(--brand-purple), var(--brand-pink));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--brand-pink) 60%, transparent);
+  pointer-events: none;
+}
+
+/* 盛り上がりの入り：レーザーが目に当たったときのホワイトアウトと、直前のブラックアウト（DopagakiGalaxy が濃さを決める）。
+   画面全体を明るくするのは入りに 1 回だけで、最大 6 割。赤一色にはしない */
+.dopa-dim,
+.dopa-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  opacity: 0;
+  pointer-events: none;
+}
+.dopa-dim {
+  background: var(--text); /* ライト：文字の色（暗い）で暗くする */
+}
+:root[data-tone="dark"] .dopa-dim {
+  background: var(--canvas);
+}
+.dopa-veil {
+  /* ライト：白は見えないので、ピンクと紫のにじみ */
+  background: radial-gradient(circle at var(--veil-x, 50%) var(--veil-y, 50%),
+    color-mix(in srgb, var(--brand-pink) 70%, transparent) 0%,
+    color-mix(in srgb, var(--brand-purple) 40%, transparent) 35%,
+    transparent 80%);
+}
+:root[data-tone="dark"] .dopa-veil {
+  /* ダーク：当たった点は白く飛び、ピンク・紫へにじんで、画面全体も少し明るくなる */
+  background:
+    radial-gradient(circle at var(--veil-x, 50%) var(--veil-y, 50%),
+      var(--text) 0%,
+      color-mix(in srgb, var(--brand-pink) 65%, var(--text)) 14%,
+      color-mix(in srgb, var(--brand-purple) 45%, transparent) 45%,
+      transparent 85%),
+    color-mix(in srgb, var(--text) 22%, transparent);
+  mix-blend-mode: screen;
+}
+
+/* ドパガキUIスライダー（DopagakiSlider）：100 で右へ押し込むと、ゴムのように少し伸びて（ラバーバンド）、
+   しきい値を越えると限界突破に切り替わる */
+.dopa-range input {
+  transform: translateX(calc(var(--overdrag, 0px) * 0.35));
+  transition: transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.5); /* 離すと、弾んで戻る */
+}
+.dopa-range.dopa-pushing input {
+  transition: none;
+}
+.dopa-range .set-range-value {
+  text-shadow: 0 0 calc(var(--overdrag, 0px) * 0.5) var(--brand-pink);
+}
+.dopa-limit input {
+  accent-color: var(--brand-pink);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-pink) 70%, transparent));
+}
+.dopa-limit .set-range-value {
+  color: transparent;
+  font-weight: 800;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.dopa-limit-pop {
+  animation: dopa-limit-pop 800ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+@keyframes dopa-limit-pop {
+  18% { transform: scale(1.05); filter: brightness(1.5); }
+}
+.dopa-range {
+  position: relative;
+}
+/* 押し込んでいる間だけ、つまみの上に浮かぶ案内。押し込むほど濃く、少し上がる */
+.dopa-push-hint {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--brand-pink);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+.dopa-pushing .dopa-push-hint {
+  opacity: calc(0.35 + var(--push, 0) * 0.65);
+  transform: translateY(calc(var(--push, 0) * -3px));
+  transition: none;
+}
+
+/* オートミックスのボタン：クロスフェーダーのように、縁の光が左右へ滑る（Dopagaki.tsx の crossfade） */
+.dopa-mixing,
+.dopa-unmixing {
+  position: relative;
+}
+.dopa-mixing::after,
+.dopa-unmixing::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, var(--brand-pink) 35%, var(--accent) 65%, transparent 100%) no-repeat;
+  background-size: 55% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: dopa-fader 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+.dopa-unmixing::after {
+  animation-duration: 500ms;
+  animation-direction: reverse;
+}
+@keyframes dopa-fader {
+  from { background-position: -80% 0; opacity: 1; }
+  80% { opacity: 1; }
+  to { background-position: 180% 0; opacity: 0; }
+}
+
+/* ドパガキUIスライダーのボタンと、押すと開く小さな窓（DopagakiQuick） */
+.dopa-quick {
+  position: relative;
+  display: inline-flex;
+}
+.dopa-quick-btn,
+.pl-vol .dopa-quick-btn {
+  color: var(--brand-pink);
+}
+.dopa-quick-btn.open {
+  background: var(--hover);
+}
+.dopa-quick-btn.dopa-limit {
+  border-color: var(--brand-pink);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--brand-pink) 45%, transparent);
+}
+.dopa-quick-pop {
+  position: absolute;
+  bottom: calc(100% + var(--space-3));
+  left: 50%;
+  translate: calc(-50% - var(--shift, 0px)) 0;
+  z-index: 80; /* 再生キュー（85）より奥、内容より手前 */
+  width: 240px;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--canvas) 60%, transparent);
+  animation: dopa-quick-in 160ms ease-out;
+}
+.dopa-quick-pop .set-range {
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr) 3.5em; /* 文字のラベルは出さない（音量のバーと同じ） */
+}
+@keyframes dopa-quick-in {
+  from { opacity: 0; transform: translateY(4px); }
 }

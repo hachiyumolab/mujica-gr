@@ -16,6 +16,7 @@ import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
 import { MarqueeLabel } from "./MarqueeLabel";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -59,6 +60,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   const [popOpen, setPopOpen] = useState(false); // 取り込みの進み具合の小さな窓
   const [dragging, setDragging] = useState(false); // 曲（アルバムなども含む）をつかんで運んでいる最中か
   const [dropNew, setDropNew] = useState(false); // 何も無いところ（新しいプレイリストの場所）の上に運んでいるか
+  const droppedAt = useRef<{ x: number; y: number } | null>(null); // 曲を落として新しいプレイリストを作るとき、落とした場所（演出に使う）
 
   // 曲を運び始めたら「ここに落とすと新しいプレイリスト」の場所を出し、終わったら消す
   useEffect(() => {
@@ -96,6 +98,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       setNewName("");
       setNewTracks([]);
       setCreating(false);
+      celebrateCreated(created.id, created.name, ids.length);
       if (ids.length) {
         // 曲を運んで作ったときは、今のページのまま（ミュージックと同じ）
         notify(`プレイリスト「${created.name}」を作って、${ids.length} 曲を入れました`);
@@ -108,6 +111,16 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     } finally {
       setBusy(false);
     }
+  }
+
+  // ドパガキモード：新しくできたプレイリストの行から、グリッターを噴き上げる（行が並ぶのを待ってから）
+  function celebrateCreated(id: string, name: string, count: number) {
+    const point = droppedAt.current;
+    droppedAt.current = null;
+    window.setTimeout(() => {
+      const row = document.querySelector(`.side [data-playlist-id="${CSS.escape(id)}"]`);
+      burstDopaGlitter({ kind: "create", row, label: point ? name : undefined, count, ...(point ?? {}) });
+    }, 60);
   }
 
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
@@ -171,6 +184,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     if (!dragged || loading) return;
     const ids = appendTrackIds([], dragged.ids) ?? []; // 同じ曲が重なっていたら 1 つにする
     if (ids.length === 0) return;
+    droppedAt.current = { x: e.clientX, y: e.clientY };
     setNewName(uniquePlaylistName(dragged.label, playlists.map((p) => p.name)));
     setNewTracks(ids);
     setCreating(true);
@@ -193,8 +207,17 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     if (id === dragFrom || loading) return;
     const dragged = readTrackDrag(e.dataTransfer);
     if (!dragged) return;
+    const row = e.currentTarget; // 待っている間に出来事の中身は変わるので、先に控える
+    const point = { x: e.clientX, y: e.clientY };
+    const before = playlists.find((p) => p.id === id)?.track_ids.length;
     try {
       notify(await addToPlaylist(id, dragged.ids));
+      // 増えた曲の数は、並び直した行の「（N 曲）」から読む（読めなければ、運んだ曲の数）
+      window.setTimeout(() => {
+        const after = Number(row.querySelector(".nav-pl")?.getAttribute("title")?.match(/（(\d+) 曲）$/)?.[1]);
+        const count = before !== undefined && Number.isFinite(after) ? Math.max(0, after - before) : dragged.ids.length;
+        burstDopaGlitter({ kind: "add", row, label: dragged.label, count, ...point });
+      }, 40);
     } catch (err) {
       notify(`追加できませんでした：${String(err)}`);
     }
@@ -259,8 +282,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
 
   async function remove(p: LibraryPlaylist) {
+    // ドパガキモード：消える前の行を写し取っておき、消せたら崩して見せる
+    const snapshot = snapshotForDopa(document.querySelector(`.side [data-playlist-id="${CSS.escape(p.id)}"]`));
     try {
       await api.deletePlaylist(p);
+      burstDopaGlitter({ kind: "remove", snapshot });
       if (screen === `pl:${p.id}`) onView("playlists"); // 見ていたプレイリストを消したら、プレイリスト一覧へ
       notify(`プレイリスト「${p.name}」を削除しました`);
     } catch (err) {
@@ -352,7 +378,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               右の「＋」で新しいプレイリストを作る（Apple のミュージックと同じ） */}
           <div className="side-head side-head-pl">
             <span className="side-head-text">プレイリスト</span>
-            <button type="button" className="side-add" disabled={loading} onClick={() => { setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
+            <button type="button" className="side-add" disabled={loading} onClick={() => { droppedAt.current = null; setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
               <PlusIcon />
             </button>
           </div>
@@ -418,6 +444,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               <div
                 key={p.id}
                 className={rowClass}
+                data-playlist-id={p.id}
                 // サーバーのプレイリストは、つかんで動かすと並べ替えられる（曲は運ばない）
                 draggable={canOrder}
                 onDragStart={(e) => {

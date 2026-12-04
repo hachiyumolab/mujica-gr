@@ -2,12 +2,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
 import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/audioProfile";
 import { usePlayer } from "./player/PlayerContext";
+import { addSpectrumAt } from "./player/spectrum";
+import { publishDopaFrame, silentFrame } from "./dopagakiBus";
+import { automixKindOf, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
+import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
 
 const KEY = "mujica.dopagaki";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const CHARGE_SECONDS = 0.7; // 盛り上がりの入りの、この秒数前から溜める
 const DEFAULT_INTENSITY = 65;
-export const MAX_DOPAGAKI_INTENSITY = 100;
+export { MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY };
 
 type DopagakiPreferences = { enabled: boolean; intensity: number };
 const listeners = new Set<() => void>();
@@ -21,7 +26,7 @@ function loadPreferences(): DopagakiPreferences {
     if (saved === "extra") return { enabled: true, intensity: 100 };
     const parsed = JSON.parse(saved ?? "null") as Partial<DopagakiPreferences> | null;
     if (typeof parsed?.enabled === "boolean" && typeof parsed.intensity === "number") {
-      return { enabled: parsed.enabled, intensity: Math.max(10, Math.min(100, Math.round(parsed.intensity / 5) * 5)) };
+      return { enabled: parsed.enabled, intensity: normalizeIntensity(parsed.intensity) };
     }
   } catch {
     // 保存値が読めなければ、初回と同じ設定で開く。
@@ -67,17 +72,9 @@ function windowVisible() {
   return !document.hidden && document.hasFocus();
 }
 
-export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
-  const { enabled, intensity } = useDopagaki();
-  const { current, isPlaying } = usePlayer();
+// OS の「視差効果を減らす」がオンかどうか（切り替えにも追従する）
+function useReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION).matches);
-  const layerRef = useRef<HTMLDivElement>(null);
-  const strength = useRef(intensity / 100);
-  strength.current = intensity / 100;
-  const active = enabled && !reduced;
-  const trackId = current?.id;
-  const previous = useRef({ page, nowOpen, trackId });
-
   useEffect(() => {
     const media = window.matchMedia(REDUCED_MOTION);
     const update = () => setReduced(media.matches);
@@ -85,14 +82,40 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     update();
     return () => media.removeEventListener("change", update);
   }, []);
+  return reduced;
+}
+
+// 演出を出してよいか（オンで、視差効果を減らす設定でない）
+export function useDopagakiActive() {
+  const { enabled } = useDopagaki();
+  const reduced = useReducedMotion();
+  return enabled && !reduced;
+}
+
+export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
+  const { intensity } = useDopagaki();
+  const { current, isPlaying } = usePlayer();
+  const layerRef = useRef<HTMLDivElement>(null);
+  const strength = useRef(intensity / 100);
+  strength.current = intensity / 100;
+  const active = useDopagakiActive();
+  const trackId = current?.id;
+  const previous = useRef({ page, nowOpen, trackId });
 
   useEffect(() => {
     const layer = layerRef.current;
     if (!active || !layer) return;
     const effects = layer;
-    let lastTrail = 0;
     function click(event: MouseEvent) {
       const target = event.target instanceof Element ? event.target : null;
+      // オートミックスの切り替え（キューのボタンと、設定のスイッチ）：2 本の光が交わって溶け合う／ほどける
+      const mixer = target?.closest('[data-dopa="automix"]');
+      if (mixer && windowVisible()) {
+        const kind = automixKindOf({ pressed: mixer.getAttribute("aria-pressed"), checked: mixer instanceof HTMLInputElement ? mixer.checked : null });
+        burstDopaGlitter({ kind: "press", press: kind, row: mixer.closest(".set-switch-control") ?? mixer });
+        if (mixer.tagName === "BUTTON") crossfade(mixer as HTMLElement, kind === "automix-on");
+        return;
+      }
       const button = target?.closest("button, a, [role=button], [role=menuitem], [role=tab]");
       if (!button || button.matches(':disabled, [aria-disabled="true"]') || !windowVisible()) return;
       const box = button.getBoundingClientRect();
@@ -100,8 +123,15 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       const y = event.detail === 0 ? box.top + box.height / 2 : event.clientY;
       const point = atPoint(x, y);
       const power = strength.current;
+      if (event.detail === 0) bounce(button); // キーボードで押したときも、沈んで戻る
+      // 再生・曲送り・シャッフル・リピート・削除は、それぞれの形で光る（描くのは DopagakiTrail）
+      const kind = pressKindOf(button.getAttribute("data-dopa") ?? button.getAttribute("aria-label") ?? button.textContent ?? "");
+      if (kind !== "default") {
+        burstDopaGlitter({ kind: "press", press: kind, x, y, row: button });
+        return;
+      }
       addEffect(effects, "dopa-ring", point);
-      if (power >= 0.55) addEffect(effects, "dopa-ring dopa-ring-echo", point);
+      addEffect(effects, "dopa-ring dopa-ring-echo", point);
       const rays = 3 + Math.round(power * 8);
       for (let i = 0; i < rays; i += 1) {
         const angle = (i + Math.random() * 0.65) / rays * 2 * Math.PI;
@@ -115,21 +145,61 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
         });
       }
     }
-    function move(event: MouseEvent) {
-      const power = strength.current;
-      if (!windowVisible() || (power < 0.55 && !event.buttons && event.type !== "dragover")) return;
-      const time = performance.now();
-      if (time - lastTrail < 70 - power * 44) return;
-      lastTrail = time;
-      addEffect(effects, "dopa-trail", atPoint(event.clientX, event.clientY));
+    // 押した瞬間に沈み、離すと弾んで戻る。大きいボタンほど沈みを浅くする（transform は使わず scale で、元の位置合わせを崩さない）
+    const sinking = new WeakMap<Element, Animation>();
+    function depthOf(button: Element) {
+      const box = button.getBoundingClientRect();
+      // 小さいボタンは 8%（限界突破は 12%）まで、大きいボタンは 6px ぶんだけ沈む
+      return Math.min(0.08 + (strength.current > 1 ? 0.04 : 0), 6 / Math.max(24, box.width, box.height)) * (0.6 + 0.4 * Math.min(1, strength.current));
     }
+    function pressable(target: EventTarget | null) {
+      const button = target instanceof Element ? target.closest("button, a, [role=button], [role=menuitem], [role=tab]") : null;
+      return button && !button.matches(':disabled, [aria-disabled="true"]') ? button : null;
+    }
+    // オートミックスのボタンの縁を、クロスフェーダーのように光が滑る（オンは左から右、オフは右から左）
+    function crossfade(button: HTMLElement, on: boolean) {
+      const style = getComputedStyle(document.documentElement);
+      const pink = style.getPropertyValue("--brand-pink").trim();
+      const accent = style.getPropertyValue("--accent").trim();
+      const glow = (color: string, size: number) => `0 0 ${size}px ${size / 3}px color-mix(in srgb, ${color} 55%, transparent)`;
+      button.animate(
+        on
+          ? [{ boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }, { boxShadow: `${glow(pink, 14)}, ${glow(accent, 4)}`, offset: 0.35 }, { boxShadow: glow(accent, 0), backgroundPosition: "100% 0" }]
+          : [{ boxShadow: glow(accent, 10), backgroundPosition: "100% 0" }, { boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }],
+        { duration: on ? 900 : 500, easing: "ease-out" },
+      );
+      button.classList.remove("dopa-mixing", "dopa-unmixing");
+      void button.offsetWidth; // 連打しても、最初から流し直す
+      button.classList.add(on ? "dopa-mixing" : "dopa-unmixing");
+      window.setTimeout(() => button.classList.remove("dopa-mixing", "dopa-unmixing"), 950);
+    }
+    function bounce(button: Element) {
+      sinking.get(button)?.cancel();
+      sinking.delete(button);
+      const depth = depthOf(button);
+      button.animate(
+        [{ scale: `${1 - depth}` }, { scale: `${1 + depth * 0.45}`, offset: 0.45 }, { scale: `${1 - depth * 0.1}`, offset: 0.75 }, { scale: "1" }],
+        { duration: 340, easing: "ease-out" },
+      );
+    }
+    function sink(event: PointerEvent) {
+      const button = pressable(event.target);
+      if (!button || event.button !== 0 || !windowVisible()) return;
+      sinking.get(button)?.cancel();
+      sinking.set(button, button.animate([{ scale: "1" }, { scale: `${1 - depthOf(button)}` }], { duration: 90, easing: "ease-out", fill: "forwards" }));
+      const up = () => {
+        window.removeEventListener("pointerup", up, true);
+        window.removeEventListener("pointercancel", up, true);
+        bounce(button);
+      };
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", up, true);
+    }
+    document.addEventListener("pointerdown", sink, true);
     document.addEventListener("click", click, true);
-    document.addEventListener("pointermove", move, { passive: true });
-    document.addEventListener("dragover", move, { passive: true });
     return () => {
       document.removeEventListener("click", click, true);
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("dragover", move);
+      document.removeEventListener("pointerdown", sink, true);
     };
   }, [active]);
 
@@ -140,7 +210,19 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     if (!active || !layer || !windowVisible()) return;
     if (nowOpen && !before.nowOpen) addEffect(layer, "dopa-spotlight");
     else if (trackId && before.trackId !== trackId) addEffect(layer, "dopa-sweep dopa-sweep-track");
-    else if (before.page !== page || before.nowOpen !== nowOpen) addEffect(layer, "dopa-sweep");
+    else if (before.page !== page) {
+      // 画面の移動：光が進む向きへ走り、新しいページの内容が、その向きからすっと入ってくる
+      const direction = lastDopaNav();
+      addEffect(layer, direction < 0 ? "dopa-sweep dopa-sweep-back" : "dopa-sweep");
+      const power = strength.current;
+      const distance = (16 + 28 * Math.min(1, power)) * (power > 1 ? 1.6 : 1);
+      document.querySelectorAll<HTMLElement>(".main > :is(.content-head, .content, .content-foot)").forEach((part, i) => {
+        part.animate(
+          [{ translate: `${direction * distance}px 0`, opacity: 0 }, { translate: "0 0", opacity: 1 }],
+          { duration: 280 + i * 50, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+        );
+      });
+    } else if (before.nowOpen !== nowOpen) addEffect(layer, "dopa-sweep");
   }, [active, page, nowOpen, trackId]);
 
   useEffect(() => {
@@ -159,6 +241,7 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     let lastPulse = -Infinity;
     let bassAverage = 0;
     let previousBass = 0;
+    const lastTimes = new WeakMap<HTMLAudioElement, number>(); // 前の回に見た再生位置（盛り上がりの入りを通り過ぎたかを見る）
 
     function render(time: number) {
       frame = window.requestAnimationFrame(render);
@@ -166,12 +249,29 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       sampledAt = time;
       let energy = 0;
       let bass = 0;
+      const frameData = silentFrame(time);
+      let volumes = 0;
       for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
         const src = deck.currentSrc;
         if (!src || deck.paused || deck.ended || deck.muted || deck.volume === 0 || deck.readyState < 2) continue;
         const profile = cachedProfile(src) ?? recent.get(src);
         if (profile) {
-          const { stepSeconds, level, bass: low } = profile.motion;
+          const { stepSeconds, level, bass: low, spectrum, drive } = profile.motion;
+          frameData.drive += drive * deck.volume;
+          volumes += deck.volume;
+          // 盛り上がりの入り：通り過ぎた瞬間に放ち、近づいている間は溜める（シークで飛び越えたときは数えない）
+          const before = lastTimes.get(deck);
+          const position = deck.currentTime;
+          lastTimes.set(deck, position);
+          for (const impact of profile.motion.impacts) {
+            const ahead = impact.time - position;
+            if (before !== undefined && impact.time > before && ahead <= 0 && position - before < 1) {
+              frameData.impact = Math.max(frameData.impact, impact.strength * deck.volume);
+            } else if (ahead > 0 && ahead < CHARGE_SECONDS) {
+              frameData.charge = Math.max(frameData.charge, (1 - ahead / CHARGE_SECONDS) * impact.strength * deck.volume);
+            }
+          }
+          addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deck.volume, frameData.bands);
           const index = Math.floor(deck.currentTime / stepSeconds);
           energy += (level[index] ?? 0) * deck.volume;
           bass += (low[index] ?? 0) * deck.volume;
@@ -187,21 +287,26 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           }).finally(() => { analyzing = false; });
         }
       }
+      if (volumes > 0) frameData.drive /= volumes; // 曲が重なっているときは、音量の割合で混ぜる
       const power = strength.current;
       shell.style.setProperty("--dopa-energy", String(Math.min(1, energy * (0.45 + 1.65 * power))));
       shell.style.setProperty("--dopa-bass", String(Math.min(1, bass * (0.4 + 1.7 * power))));
       // 低音が直前より立ち上がったときだけ光の輪を出す。連続した強い明滅は避ける。
-      if (power >= 0.5 && bass > 0.1 && bass > bassAverage * 1.25 &&
+      if (bass > 0.1 && bass > bassAverage * 1.25 &&
           bass - previousBass > 0.045 && time - lastPulse >= 390) {
         lastPulse = time;
+        frameData.beat = true;
+        frameData.kick = Math.min(1, (bass - previousBass) / 0.3);
         addEffect(effects, "dopa-bass-wave");
       }
+      publishDopaFrame(frameData);
       bassAverage += (bass - bassAverage) * 0.14;
       previousBass = bass;
     }
     function clearLevels() {
       shell.style.removeProperty("--dopa-energy");
       shell.style.removeProperty("--dopa-bass");
+      publishDopaFrame(silentFrame(performance.now()));
     }
     function syncVisibility() {
       window.cancelAnimationFrame(frame);

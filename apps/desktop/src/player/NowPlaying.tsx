@@ -6,6 +6,7 @@ import "./NowPlaying.css";
 import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { BackIcon, NoteIcon } from "../icons";
+import { DopagakiSpectrum } from "../DopagakiSpectrum";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -53,7 +54,10 @@ export function NowPlaying({ onClose }: Props) {
       </button>
 
       <div className="now-main">
-        <div className="now-art">{art ? <img src={art} alt="" /> : <NoteIcon />}</div>
+        <div className="now-art-stage">
+          <DopagakiSpectrum />
+          <div className="now-art">{art ? <img src={art} alt="" /> : <NoteIcon />}</div>
+        </div>
         <div className="now-info">
           <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
           <h2 className="now-title">{p.current.title}</h2>
