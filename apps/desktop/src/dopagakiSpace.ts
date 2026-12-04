@@ -129,7 +129,14 @@ export function laserAngles(age: number, emitter: number, count: number): number
 }
 
 // ===== ボタンを押したときの光り方 =====
-export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "repeat" | "remove" | "default";
+export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "repeat" | "remove" | "automix-on" | "automix-off" | "default";
+
+// オートミックスの切り替え：押す前の状態から、オンにしたのかオフにしたのかを決める。
+// ボタン（aria-pressed）は押した瞬間はまだ前の状態、チェックボックスは押した瞬間にもう切り替わっている
+export function automixKindOf(button: { pressed: string | null; checked: boolean | null }): PressKind {
+  const nowOn = button.checked ?? button.pressed !== "true";
+  return nowOn ? "automix-on" : "automix-off";
+}
 
 // ボタンの名前（data-dopa・aria-label・文字）から、光り方を決める
 export function pressKindOf(name: string): PressKind {

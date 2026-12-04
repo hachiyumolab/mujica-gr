@@ -110,6 +110,7 @@ export function Settings({
               label="オートミックス"
               description="曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。再生キューの上からも切り替えられます。"
               enabled={playbackPreferences.transition}
+              dopa="automix"
               onChange={(transition) => onChoosePlaybackPreferences({ ...playbackPreferences, transition })}
             />
             <SettingSwitch
@@ -131,11 +132,12 @@ export function Settings({
   );
 }
 
-function SettingSwitch({ label, description, enabled, onChange }: {
+function SettingSwitch({ label, description, enabled, onChange, dopa }: {
   label: string;
   description: string;
   enabled: boolean;
   onChange: (enabled: boolean) => void;
+  dopa?: string; // ドパガキモードで、専用の光り方にするときの印
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;
@@ -146,7 +148,7 @@ function SettingSwitch({ label, description, enabled, onChange }: {
         <span className="set-switch-description" id={descriptionId}>{description}</span>
       </span>
       <span className="set-switch-control">
-        <input type="checkbox" role="switch" checked={enabled} aria-labelledby={id} aria-describedby={descriptionId}
+        <input type="checkbox" role="switch" checked={enabled} aria-labelledby={id} aria-describedby={descriptionId} data-dopa={dopa}
           onChange={(e) => onChange(e.currentTarget.checked)} />
         <span aria-hidden="true" className="set-switch-track" />
       </span>

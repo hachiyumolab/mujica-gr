@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pressKindOf, normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
+import { automixKindOf, pressKindOf, normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
@@ -120,4 +120,13 @@ test("ボタンの名前から、光り方を決める", () => {
   assert.equal(pressKindOf("再生キュー"), "default");
   assert.equal(pressKindOf("設定"), "default");
   assert.equal(pressKindOf("next"), "next");
+});
+
+test("オートミックスの切り替えで、オンにしたかオフにしたかを決める", () => {
+  // キューのボタン：押した瞬間は、まだ前の状態
+  assert.equal(automixKindOf({ pressed: "false", checked: null }), "automix-on");
+  assert.equal(automixKindOf({ pressed: "true", checked: null }), "automix-off");
+  // 設定のスイッチ：押した瞬間に、もう切り替わっている
+  assert.equal(automixKindOf({ pressed: null, checked: true }), "automix-on");
+  assert.equal(automixKindOf({ pressed: null, checked: false }), "automix-off");
 });

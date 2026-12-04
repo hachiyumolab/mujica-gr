@@ -45,6 +45,7 @@ export function QueuePanel({ onClose }: Props) {
         <button
           type="button"
           className={p.autoMix ? "queue-automix on" : "queue-automix"}
+          data-dopa="automix"
           aria-pressed={p.autoMix}
           title={p.autoMix ? "オートミックス：オン（曲の終わりと次の曲の始まりを測って、なめらかにつなぐ）" : "オートミックス：オフ（曲ごとに区切って流す）"}
           onClick={() => p.setAutoMix(!p.autoMix)}

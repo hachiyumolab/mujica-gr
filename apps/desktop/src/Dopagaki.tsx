@@ -4,7 +4,7 @@ import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/aud
 import { usePlayer } from "./player/PlayerContext";
 import { addSpectrumAt } from "./player/spectrum";
 import { publishDopaFrame, silentFrame } from "./dopagakiBus";
-import { normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
+import { automixKindOf, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
 import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
 
@@ -108,6 +108,14 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     const effects = layer;
     function click(event: MouseEvent) {
       const target = event.target instanceof Element ? event.target : null;
+      // オートミックスの切り替え（キューのボタンと、設定のスイッチ）：2 本の光が交わって溶け合う／ほどける
+      const mixer = target?.closest('[data-dopa="automix"]');
+      if (mixer && windowVisible()) {
+        const kind = automixKindOf({ pressed: mixer.getAttribute("aria-pressed"), checked: mixer instanceof HTMLInputElement ? mixer.checked : null });
+        burstDopaGlitter({ kind: "press", press: kind, row: mixer.closest(".set-switch-control") ?? mixer });
+        if (mixer.tagName === "BUTTON") crossfade(mixer as HTMLElement, kind === "automix-on");
+        return;
+      }
       const button = target?.closest("button, a, [role=button], [role=menuitem], [role=tab]");
       if (!button || button.matches(':disabled, [aria-disabled="true"]') || !windowVisible()) return;
       const box = button.getBoundingClientRect();
@@ -147,6 +155,23 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     function pressable(target: EventTarget | null) {
       const button = target instanceof Element ? target.closest("button, a, [role=button], [role=menuitem], [role=tab]") : null;
       return button && !button.matches(':disabled, [aria-disabled="true"]') ? button : null;
+    }
+    // オートミックスのボタンの縁を、クロスフェーダーのように光が滑る（オンは左から右、オフは右から左）
+    function crossfade(button: HTMLElement, on: boolean) {
+      const style = getComputedStyle(document.documentElement);
+      const pink = style.getPropertyValue("--brand-pink").trim();
+      const accent = style.getPropertyValue("--accent").trim();
+      const glow = (color: string, size: number) => `0 0 ${size}px ${size / 3}px color-mix(in srgb, ${color} 55%, transparent)`;
+      button.animate(
+        on
+          ? [{ boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }, { boxShadow: `${glow(pink, 14)}, ${glow(accent, 4)}`, offset: 0.35 }, { boxShadow: glow(accent, 0), backgroundPosition: "100% 0" }]
+          : [{ boxShadow: glow(accent, 10), backgroundPosition: "100% 0" }, { boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }],
+        { duration: on ? 900 : 500, easing: "ease-out" },
+      );
+      button.classList.remove("dopa-mixing", "dopa-unmixing");
+      void button.offsetWidth; // 連打しても、最初から流し直す
+      button.classList.add(on ? "dopa-mixing" : "dopa-unmixing");
+      window.setTimeout(() => button.classList.remove("dopa-mixing", "dopa-unmixing"), 950);
     }
     function bounce(button: Element) {
       sinking.get(button)?.cancel();

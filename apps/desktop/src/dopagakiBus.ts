@@ -71,7 +71,7 @@ export function snapshotForDopa(source: Element | null | undefined): DopaSnapsho
   clone.setAttribute("aria-hidden", "true");
   Object.assign(clone.style, {
     position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
-    margin: "0", zIndex: "66", pointerEvents: "none", transform: "none", animation: "none", transition: "none",
+    margin: "0", zIndex: "87", pointerEvents: "none", transform: "none", animation: "none", transition: "none",
   });
   return { element: clone, rect };
 }
