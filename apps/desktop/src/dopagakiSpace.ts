@@ -127,3 +127,20 @@ export function laserAngles(age: number, emitter: number, count: number): number
   const side = emitter === 0 ? 0.5 : -emitter;
   return Array.from({ length: count }, (_, k) => lean + sweep * side + (count > 1 ? k / (count - 1) - 0.5 : 0) * spread);
 }
+
+// ===== ボタンを押したときの光り方 =====
+export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "repeat" | "remove" | "default";
+
+// ボタンの名前（data-dopa・aria-label・文字）から、光り方を決める
+export function pressKindOf(name: string): PressKind {
+  const label = name.trim();
+  if (/^(play|pause|next|prev|shuffle|repeat|remove)$/.test(label)) return label as PressKind; // data-dopa で直接決めたとき
+  if (/削除|外す|消す/.test(label)) return "remove";
+  if (/シャッフル/.test(label)) return "shuffle";
+  if (/リピート/.test(label)) return "repeat";
+  if (/^次|次の曲/.test(label)) return "next";
+  if (/^前|前の曲/.test(label)) return "prev";
+  if (label === "一時停止") return "pause";
+  if (label === "再生" || /を再生$/.test(label)) return "play";
+  return "default";
+}

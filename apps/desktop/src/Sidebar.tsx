@@ -16,7 +16,7 @@ import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
 import { MarqueeLabel } from "./MarqueeLabel";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
-import { burstDopaGlitter } from "./dopagakiBus";
+import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -282,8 +282,11 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
 
   async function remove(p: LibraryPlaylist) {
+    // ドパガキモード：消える前の行を写し取っておき、消せたら崩して見せる
+    const snapshot = snapshotForDopa(document.querySelector(`.side [data-playlist-id="${CSS.escape(p.id)}"]`));
     try {
       await api.deletePlaylist(p);
+      burstDopaGlitter({ kind: "remove", snapshot });
       if (screen === `pl:${p.id}`) onView("playlists"); // 見ていたプレイリストを消したら、プレイリスト一覧へ
       notify(`プレイリスト「${p.name}」を削除しました`);
     } catch (err) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
+import { pressKindOf, normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
@@ -105,4 +105,19 @@ test("押し込むと、ゴムのように伸びにくくなる", () => {
   assert.ok(rubberBand(30) > rubberBand(10));
   assert.ok(rubberBand(60) - rubberBand(30) < rubberBand(30) - rubberBand(0));
   assert.ok(rubberBand(1000) < 30);
+});
+
+test("ボタンの名前から、光り方を決める", () => {
+  assert.equal(pressKindOf("再生"), "play");
+  assert.equal(pressKindOf("一時停止"), "pause");
+  assert.equal(pressKindOf("次の曲"), "next");
+  assert.equal(pressKindOf("前の曲"), "prev");
+  assert.equal(pressKindOf("シャッフル"), "shuffle");
+  assert.equal(pressKindOf("シャッフルして再生"), "shuffle");
+  assert.equal(pressKindOf("リピート"), "repeat");
+  assert.equal(pressKindOf("削除"), "remove");
+  assert.equal(pressKindOf("プレイリストから外す"), "remove");
+  assert.equal(pressKindOf("再生キュー"), "default");
+  assert.equal(pressKindOf("設定"), "default");
+  assert.equal(pressKindOf("next"), "next");
 });

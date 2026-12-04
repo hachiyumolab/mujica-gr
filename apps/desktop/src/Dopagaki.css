@@ -78,6 +78,9 @@
   background: linear-gradient(105deg, transparent 20%, var(--fx-1), var(--fx-3), transparent 80%);
   mask-image: linear-gradient(transparent, black);
 }
+.dopa-sweep-back {
+  animation-direction: reverse; /* 戻るときは、逆向きに走る */
+}
 @keyframes dopa-sweep {
   from { opacity: 0; transform: translateX(-85%); }
   24% { opacity: calc(.1 + var(--dopa-strength) * .24); }

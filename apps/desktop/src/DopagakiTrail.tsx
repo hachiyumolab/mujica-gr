@@ -4,7 +4,7 @@
 // 画面の一番手前に描くが、クリックは下の部品に通す。粒が消えきったら描くのをやめる。ドラッグ中（dragover）も出す。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
-import { subscribeDopaBursts, type DopaBurst } from "./dopagakiBus";
+import { subscribeDopaBursts, type DopaBurst, type DopaSnapshot } from "./dopagakiBus";
 import { dopaLevels } from "./dopagakiSpace";
 
 type Glitter = {
@@ -28,7 +28,11 @@ const RAINBOW = [0, 4, 5, 2, 1]; // 限界突破の軌跡は、ピンク → 黄
 const GRAVITY = 70; // 軌跡の粒が落ちる加速（1 秒あたり px）
 const RING_MS = 900;
 const SCAN_MS = 520;
-type Ring = { x: number; y: number; born: number; reach: number; color: number; strength: number };
+type Ring = { x: number; y: number; born: number; reach: number; color: number; strength: number; shrink?: boolean }; // shrink：外から内へ閉じる
+type Streak = { x: number; y: number; angle: number; born: number; reach: number; width: number; color: number; ms: number }; // 一方向へ走る光の筋
+type Orbit = { x: number; y: number; radius: number; born: number; color: number; ms: number }; // ボタンのまわりを一周する光
+type Dissolve = { element: HTMLElement; rect: DOMRect; born: number; ms: number; total: number; made: number }; // 崩れて消える写し
+const DISSOLVE_DELAY = 90; // 崩れ始める前に、一瞬だけ光る
 
 export function DopagakiTrail() {
   const active = useDopagakiActive();
@@ -45,6 +49,9 @@ export function DopagakiTrail() {
     const g = context;
     let glitter: Glitter[] = [];
     let rings: Ring[] = [];
+    let streaks: Streak[] = [];
+    let orbits: Orbit[] = [];
+    let dissolves: Dissolve[] = [];
     let owed = 0; // まだこぼしていない粒の端数
     let rainbow = 0; // 虹色の何番目まで使ったか
     let last: { x: number; y: number; time: number } | null = null;
@@ -81,6 +88,9 @@ export function DopagakiTrail() {
       glitter = glitter.filter((bit) => time - bit.born < bit.life);
       rings = rings.filter((ring) => time - ring.born < RING_MS);
       scans = scans.filter((scan) => time - scan.born < SCAN_MS);
+      streaks = streaks.filter((streak) => time - streak.born < streak.ms);
+      orbits = orbits.filter((orbit) => time - orbit.born < orbit.ms);
+      crumble(time);
       const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
       // 0〜3 はいつもの色、4・5 は限界突破の虹色に足す色
@@ -106,8 +116,45 @@ export function DopagakiTrail() {
         g.strokeStyle = colors[ring.color];
         g.lineWidth = 1 + (1 - age) * 5;
         g.beginPath();
-        g.arc(ring.x, ring.y, 6 + ring.reach * eased, 0, Math.PI * 2);
+        g.arc(ring.x, ring.y, ring.shrink ? 2 + ring.reach * (1 - eased) : 6 + ring.reach * eased, 0, Math.PI * 2);
         g.stroke();
+      }
+      // 光の筋：頭が走り、尾が追いかけて細くなる
+      for (const streak of streaks) {
+        const age = Math.max(0, (time - streak.born) / streak.ms);
+        if (time < streak.born) continue;
+        const head = streak.reach * (1 - (1 - age) ** 3);
+        const tail = Math.max(0, head - streak.reach * 0.55 * (1 - age * 0.6));
+        const cos = Math.cos(streak.angle);
+        const sin = Math.sin(streak.angle);
+        const line = g.createLinearGradient(streak.x + cos * tail, streak.y + sin * tail, streak.x + cos * head, streak.y + sin * head);
+        line.addColorStop(0, "transparent");
+        line.addColorStop(1, colors[streak.color]);
+        g.strokeStyle = line;
+        g.lineCap = "round";
+        // 太く淡いにじみと、細く明るい芯を重ねる
+        for (const [widen, alpha] of [[3.5, 0.3], [1, 1]] as const) {
+          g.globalAlpha = (1 - age) * alpha;
+          g.lineWidth = streak.width * widen * (1 - age * 0.6);
+          g.beginPath();
+          g.moveTo(streak.x + cos * tail, streak.y + sin * tail);
+          g.lineTo(streak.x + cos * head, streak.y + sin * head);
+          g.stroke();
+        }
+      }
+      // 一周する光：彗星のように、頭が明るく、尾が薄い
+      for (const orbit of orbits) {
+        const age = Math.max(0, (time - orbit.born) / orbit.ms);
+        const head = -Math.PI / 2 + Math.PI * 2 * (1 - (1 - age) ** 2);
+        g.strokeStyle = colors[orbit.color];
+        g.lineCap = "round";
+        for (let i = 0; i < 6; i += 1) {
+          g.globalAlpha = (1 - age ** 3) * ((i + 1) / 6);
+          g.lineWidth = 1.5 + i * 0.8;
+          g.beginPath();
+          g.arc(orbit.x, orbit.y, orbit.radius, head - 1.3 + i * 0.2, head - 1.1 + i * 0.2);
+          g.stroke();
+        }
       }
       for (const bit of glitter) {
         if (time < bit.born) continue;
@@ -137,7 +184,7 @@ export function DopagakiTrail() {
           g.fill();
         }
       }
-      if (glitter.length || rings.length || scans.length) frame = window.requestAnimationFrame(draw);
+      if (glitter.length || rings.length || scans.length || streaks.length || orbits.length || dissolves.length) frame = window.requestAnimationFrame(draw);
     }
 
     function move(event: MouseEvent) {
@@ -224,6 +271,14 @@ export function DopagakiTrail() {
     // 3. 余韻：吸い込まれたところからグリッターが舞い、光の輪が広がり、行を粒が走る
     function burst(request: DopaBurst) {
       if (document.hidden) return;
+      if (request.kind === "remove") {
+        if (request.snapshot) dissolve(request.snapshot);
+        return;
+      }
+      if (request.kind === "press") {
+        press(request);
+        return;
+      }
       const to = anchorOf(request.row) ?? { x: request.x ?? window.innerWidth / 2, y: request.y ?? window.innerHeight / 2 };
       const from = { x: request.x ?? to.x, y: request.y ?? to.y };
       const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -366,10 +421,123 @@ export function DopagakiTrail() {
       if (!frame) frame = window.requestAnimationFrame(draw);
     }
 
+    // ===== 消したとき：写しが一瞬光り、左から右へグリッターになって崩れ、最後に光の輪が内側へ閉じる =====
+    function dissolve(snapshot: DopaSnapshot) {
+      const level = dopaLevels(strength.current);
+      const { element, rect } = snapshot;
+      element.style.zIndex = "65"; // グリッター（66）の下
+      document.body.append(element);
+      floating.add(element);
+      const size = Math.min(1.5, Math.max(0.5, (rect.width * rect.height) / (240 * 40)));
+      dissolves.push({ element, rect, born: performance.now(), ms: 520 + Math.min(500, rect.width * 1.2), total: Math.round(level.burstCount * 0.8 * size), made: 0 });
+      if (!frame) frame = window.requestAnimationFrame(draw);
+    }
+
+    // 崩れている写しを進める（描くたびに呼ぶ）
+    function crumble(time: number) {
+      if (!dissolves.length) return;
+      const level = dopaLevels(strength.current);
+      for (const item of dissolves) {
+        const age = time - item.born;
+        const progress = Math.max(0, Math.min(1, (age - DISSOLVE_DELAY) / item.ms));
+        const glow = age < DISSOLVE_DELAY ? age / DISSOLVE_DELAY : 1 - progress;
+        item.element.style.filter = `brightness(${1 + 0.5 * glow}) saturate(${1 + glow})`;
+        item.element.style.clipPath = `inset(0 0 0 ${progress * 100}%)`;
+        // 崩れていく縁から、グリッターがさらさらとこぼれ、右上へ流されて落ちる
+        const due = Math.round(item.total * progress);
+        for (; item.made < due; item.made += 1) {
+          const edge = item.rect.left + item.rect.width * (item.made / item.total);
+          glitter.push({
+            ...bit(edge + (Math.random() - 0.5) * 8, item.rect.top + Math.random() * item.rect.height,
+              40 + Math.random() * 140, -30 - Math.random() * 90, time, level.burstLife * (0.45 + Math.random() * 0.5),
+              level.glitterSize * (0.5 + Math.random() ** 2 * 1.3)),
+            gravity: 120,
+          });
+        }
+        if (progress >= 1) {
+          item.element.remove();
+          floating.delete(item.element);
+          const x = item.rect.left + item.rect.width / 2;
+          const y = item.rect.top + item.rect.height / 2;
+          const reach = Math.min(160, Math.max(item.rect.width, item.rect.height) * 0.6);
+          rings.push({ x, y, born: time, reach, color: 0, strength: level.sphere, shrink: true });
+          rings.push({ x, y, born: time + 110, reach: reach * 0.6, color: 2, strength: level.sphere * 0.7, shrink: true });
+        }
+      }
+      dissolves = dissolves.filter((item) => item.element.isConnected);
+      if (glitter.length > MAX_GLITTER) glitter.splice(0, glitter.length - MAX_GLITTER);
+    }
+
+    // ===== ボタンごとの光り方：再生＝光の輪、曲送り＝進む向きへの筋、シャッフル＝交差する筋、リピート＝一周する光、削除＝閉じる光 =====
+    function press(request: DopaBurst) {
+      const time = performance.now();
+      const level = dopaLevels(strength.current);
+      const box = request.row?.getBoundingClientRect();
+      const x = box ? box.left + box.width / 2 : request.x ?? 0;
+      const y = box ? box.top + box.height / 2 : request.y ?? 0;
+      const half = box ? Math.max(box.width, box.height) / 2 : 16;
+      const far = (60 + 140 * (level.burstSpeed / 620)) * (level.limit ? 1.4 : 1); // 強くするほど遠くまで伸びる
+      const strong = level.sphere;
+      switch (request.press) {
+        case "play":
+          rings.push({ x, y, born: time, reach: far * 0.7, color: 2, strength: strong });
+          rings.push({ x, y, born: time + 120, reach: far, color: 0, strength: strong * 0.7 });
+          sprinkle(x, y, half, Math.round(level.burstCount * 0.18), level, time);
+          break;
+        case "pause":
+          rings.push({ x, y, born: time, reach: half + 26, color: 1, strength: strong, shrink: true });
+          break;
+        case "next":
+        case "prev": {
+          const direction = request.press === "next" ? 0 : Math.PI;
+          for (const [offset, color, delay] of [[-6, 0, 40], [0, 2, 0], [6, 1, 70]] as const) {
+            streaks.push({ x: x + Math.cos(direction) * half, y: y + offset, angle: direction, born: time + delay, reach: far * (offset ? 0.75 : 1.1), width: offset ? 2.5 : 4, color, ms: 480 });
+          }
+          sprinkle(x + Math.cos(direction) * half, y, 4, Math.round(level.burstCount * 0.08), level, time, direction);
+          break;
+        }
+        case "shuffle":
+          for (const [tilt, color] of [[0.42, 0], [-0.42, 2]] as const) {
+            const start = half + far * 0.35;
+            streaks.push({ x: x - Math.cos(tilt) * start, y: y - Math.sin(tilt) * start, angle: tilt, born: time, reach: start * 2, width: 3.5, color, ms: 520 });
+          }
+          sprinkle(x, y, half, Math.round(level.burstCount * 0.08), level, time + 200);
+          break;
+        case "repeat":
+          orbits.push({ x, y, radius: half + 6, born: time, color: 2, ms: 620 });
+          sprinkle(x, y, half + 6, Math.round(level.burstCount * 0.06), level, time + 560);
+          if (level.limit) orbits.push({ x, y, radius: half + 14, born: time + 120, color: 0, ms: 600 });
+          break;
+        case "remove":
+          rings.push({ x, y, born: time, reach: half + 34, color: 0, strength: strong, shrink: true });
+          rings.push({ x, y, born: time + 90, reach: half + 18, color: 1, strength: strong * 0.7, shrink: true });
+          break;
+      }
+      if (!frame) frame = window.requestAnimationFrame(draw);
+    }
+
+    // ボタンのまわりから、少しだけグリッターを散らす
+    // toward を渡すと、その向きへ寄せて散らす
+    function sprinkle(x: number, y: number, half: number, count: number, level: ReturnType<typeof dopaLevels>, time: number, toward?: number) {
+      for (let i = 0; i < count; i += 1) {
+        const angle = toward === undefined ? Math.random() * Math.PI * 2 : toward + (Math.random() - 0.5) * 0.9;
+        const speed = level.burstSpeed * 0.45 * (0.3 + Math.random() * 0.7);
+        glitter.push(bit(x + Math.cos(angle) * half, y + Math.sin(angle) * half, Math.cos(angle) * speed, Math.sin(angle) * speed,
+          time + Math.random() * 60, level.burstLife * 0.5, level.glitterSize * (0.5 + Math.random())));
+      }
+    }
+
     function clear() {
       glitter = [];
       rings = [];
       scans = [];
+      streaks = [];
+      orbits = [];
+      dissolves.forEach((item) => {
+        item.element.remove();
+        floating.delete(item.element);
+      });
+      dissolves = [];
       last = null;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, canvas.width, canvas.height);

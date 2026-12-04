@@ -63,6 +63,7 @@ import { QUALITY_LABELS, getDownloadPreferences, useDownloadPreferences, type Sa
 import { LibraryStatusBar } from "./LibraryStatusBar";
 import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
+import { burstDopaGlitter, snapshotForDopa } from "../dopagakiBus";
 import {
   GROUP_SORTS,
   SONG_SORTS,
@@ -1055,8 +1056,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     setConfirmDelete(false);
     if (!playlist || busy) return;
     setBusy(true);
+    const snapshot = snapshotForDopa(document.querySelector(".lib-head")); // ドパガキモード：消える前の見出しを写し取る
     try {
       await api.deletePlaylist(playlist);
+      burstDopaGlitter({ kind: "remove", snapshot });
       setSource("playlists", { replace: true }); // 消したプレイリストのページが、戻る先に残らないよう置き換える
       setNotice(`プレイリスト「${playlist.name}」を削除しました`);
     } catch (e) {
@@ -1075,9 +1078,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     let firstError: unknown = null;
     try {
       // 1 つずつ消す（プレイリストの書き換えは、同時に 1 つだけにしている）
+      // ドパガキモード：消える前のタイルを写し取っておき、消せたものから順に崩して見せる
+      const snapshots = new Map(list.map((p) => [p.id, snapshotForDopa(document.querySelector(`[data-tile-key="${CSS.escape(p.id)}"]`))]));
       for (const p of list) {
         try {
           await api.deletePlaylist(p);
+          burstDopaGlitter({ kind: "remove", snapshot: snapshots.get(p.id) });
           done += 1;
         } catch (e) {
           firstError ??= e;
