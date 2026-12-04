@@ -1,15 +1,26 @@
-// ドパガキモードのマウスの軌跡：カーソルの後ろに細くなる光の帯を引き、きらめきをこぼす。
-// 画面の一番手前に描くが、クリックは下の部品に通す。光は短く消え、消えきったら描くのをやめる。
-// ドラッグ中（dragover）も引く。
+// ドパガキモードのマウスの軌跡：カーソルの通ったあとに、キラキラのグリッターをこぼす。
+// 粒は大きさ・形・色がばらばらで、瞬きながら少し舞って落ち、消える。線は引かない。
+// 画面の一番手前に描くが、クリックは下の部品に通す。粒が消えきったら描くのをやめる。ドラッグ中（dragover）も出す。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { dopaLevels } from "./dopagakiSpace";
 
-type Point = { x: number; y: number; time: number };
-type Spark = Point & { vx: number; vy: number; color: number };
-const MAX_POINTS = 90;
-const MAX_SPARKS = 120;
-const SPARK_MS = 620;
+type Glitter = {
+  x: number;
+  y: number;
+  vx: number; // 1 秒あたりの移動（px）
+  vy: number;
+  born: number;
+  life: number; // 消えるまで（ミリ秒）
+  size: number;
+  star: boolean; // 十字の星か、丸い粒か
+  color: number; // 0〜2 はテーマの色、3 は白い光（ダークだけ）
+  twinkle: number; // 瞬きの速さ
+  phase: number;
+  spin: number;
+};
+const MAX_GLITTER = 280;
+const GRAVITY = 70; // 1 秒あたりの落ちる加速（px）
 
 export function DopagakiTrail() {
   const active = useDopagakiActive();
@@ -24,15 +35,30 @@ export function DopagakiTrail() {
     if (!active || !element || !context) return;
     const canvas = element;
     const g = context;
-    let points: Point[] = [];
-    let sparks: Spark[] = [];
-    let owed = 0; // まだこぼしていないきらめきの端数
+    let glitter: Glitter[] = [];
+    let owed = 0; // まだこぼしていない粒の端数
+    let last: { x: number; y: number; time: number } | null = null;
     let frame = 0;
+
+    // 4 本の光が伸びる星（真ん中が太く、先がとがる）
+    function sparkle(x: number, y: number, size: number, angle: number) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      g.beginPath();
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i * Math.PI) / 2;
+        g.lineTo(Math.cos(a) * size * 2.4, Math.sin(a) * size * 2.4);
+        g.lineTo(Math.cos(a + Math.PI / 4) * size * 0.45, Math.sin(a + Math.PI / 4) * size * 0.45);
+      }
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
 
     function draw() {
       frame = 0;
       const time = performance.now();
-      const level = dopaLevels(strength.current);
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = window.innerWidth;
       const height = window.innerHeight;
@@ -42,73 +68,89 @@ export function DopagakiTrail() {
       }
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       g.clearRect(0, 0, width, height);
-      points = points.filter((point) => time - point.time < level.trailLife);
-      sparks = sparks.filter((spark) => time - spark.time < SPARK_MS);
+      glitter = glitter.filter((bit) => time - bit.born < bit.life);
+      const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
-      const colors = ["--brand-pink", "--brand-purple", "--accent"].map((name) => style.getPropertyValue(name).trim());
-      g.globalCompositeOperation = document.documentElement.dataset.tone === "dark" ? "lighter" : "source-over";
-      g.lineCap = "round";
-      // 帯：古いところほど細く薄く。色は先端のピンクから、尾の水色へ
-      for (let i = 1; i < points.length; i += 1) {
-        const from = points[i - 1];
-        const to = points[i];
-        const fresh = 1 - (time - to.time) / level.trailLife;
-        g.strokeStyle = colors[fresh > 0.66 ? 0 : fresh > 0.33 ? 1 : 2];
-        for (const [spread, alpha] of [[2.8, 0.13], [1, 0.7]]) { // 外側のにじみと、芯
-          g.globalAlpha = alpha * fresh;
-          g.lineWidth = Math.max(0.5, level.trailWidth * fresh * spread);
+      const colors = ["--brand-pink", "--brand-purple", "--accent", dark ? "--text" : "--brand-pink"].map((name) => style.getPropertyValue(name).trim());
+      g.globalCompositeOperation = dark ? "lighter" : "source-over";
+      for (const bit of glitter) {
+        const age = (time - bit.born) / bit.life;
+        const seconds = (time - bit.born) / 1000;
+        const x = bit.x + bit.vx * seconds;
+        const y = bit.y + bit.vy * seconds + GRAVITY * seconds * seconds;
+        const shine = 0.3 + 0.7 * Math.abs(Math.sin(bit.phase + seconds * bit.twinkle)); // 瞬き
+        const fade = age < 0.12 ? age / 0.12 : 1 - (age - 0.12) / 0.88;
+        const size = bit.size * (1 - age * 0.4);
+        g.fillStyle = colors[bit.color];
+        if (dark && bit.size > 2) { // 大きい粒だけ、ふんわり光をまとう
+          const halo = g.createRadialGradient(x, y, 0, x, y, size * 3.2);
+          halo.addColorStop(0, colors[bit.color]);
+          halo.addColorStop(1, "transparent");
+          g.globalAlpha = fade * shine * 0.35;
+          g.fillStyle = halo;
+          g.fillRect(x - size * 3.2, y - size * 3.2, size * 6.4, size * 6.4);
+          g.fillStyle = colors[bit.color];
+        }
+        g.globalAlpha = fade * shine;
+        if (bit.star) sparkle(x, y, size, bit.spin * seconds);
+        else {
           g.beginPath();
-          g.moveTo(from.x, from.y);
-          g.lineTo(to.x, to.y);
-          g.stroke();
+          g.arc(x, y, size * 0.75, 0, Math.PI * 2);
+          g.fill();
         }
       }
-      // きらめき：十字の光が、少し流れながら消える
-      g.lineWidth = 1.2;
-      for (const spark of sparks) {
-        const age = (time - spark.time) / SPARK_MS;
-        const x = spark.x + spark.vx * age;
-        const y = spark.y + spark.vy * age + 14 * age * age;
-        const size = 4.5 * (1 - age);
-        g.globalAlpha = (1 - age) * 0.85;
-        g.strokeStyle = colors[spark.color];
-        g.beginPath();
-        g.moveTo(x - size, y);
-        g.lineTo(x + size, y);
-        g.moveTo(x, y - size);
-        g.lineTo(x, y + size);
-        g.stroke();
-      }
-      if (points.length || sparks.length) frame = window.requestAnimationFrame(draw);
+      if (glitter.length) frame = window.requestAnimationFrame(draw);
     }
 
     function move(event: MouseEvent) {
       if (document.hidden || !document.hasFocus()) return;
       const time = performance.now();
       const level = dopaLevels(strength.current);
-      const before = points[points.length - 1];
-      const distance = before ? Math.hypot(event.clientX - before.x, event.clientY - before.y) : 0;
-      points.push({ x: event.clientX, y: event.clientY, time });
-      if (points.length > MAX_POINTS) points.shift();
-      owed += Math.min(60, distance) * level.sparkRate; // 速く動かすほど、多くこぼれる
+      const x = event.clientX;
+      const y = event.clientY;
+      const distance = last ? Math.hypot(x - last.x, y - last.y) : 0;
+      const elapsed = last ? Math.max(8, time - last.time) / 1000 : 1;
+      // カーソルの勢いを、粒に少しだけ受け継がせる
+      const pushX = last ? Math.max(-400, Math.min(400, (x - last.x) / elapsed)) * 0.12 : 0;
+      const pushY = last ? Math.max(-400, Math.min(400, (y - last.y) / elapsed)) * 0.12 : 0;
+      owed += Math.min(80, distance) * level.glitterRate;
+      let index = 0;
+      const count = Math.floor(owed);
       while (owed >= 1) {
         owed -= 1;
+        // 前の位置から今の位置までの間に、まんべんなく置く（速く動かしても途切れない）
+        const along = count > 0 ? (index + Math.random()) / count : 1;
+        index += 1;
         const angle = Math.random() * Math.PI * 2;
-        const reach = 10 + Math.random() * 28;
-        sparks.push({ x: event.clientX, y: event.clientY, time, vx: Math.cos(angle) * reach, vy: Math.sin(angle) * reach, color: Math.floor(Math.random() * 3) });
-        if (sparks.length > MAX_SPARKS) sparks.shift();
+        const scatter = 6 + Math.random() * 30;
+        glitter.push({
+          x: last ? last.x + (x - last.x) * along + (Math.random() - 0.5) * 8 : x,
+          y: last ? last.y + (y - last.y) * along + (Math.random() - 0.5) * 8 : y,
+          vx: Math.cos(angle) * scatter + pushX,
+          vy: Math.sin(angle) * scatter + pushY - 12,
+          born: time,
+          life: level.glitterLife * (0.55 + Math.random() * 0.75),
+          size: level.glitterSize * (0.45 + Math.random() ** 2 * 1.1),
+          star: Math.random() < 0.38,
+          color: Math.floor(Math.random() * 4),
+          twinkle: 9 + Math.random() * 16,
+          phase: Math.random() * Math.PI,
+          spin: (Math.random() - 0.5) * 3,
+        });
+        if (glitter.length > MAX_GLITTER) glitter.shift();
       }
-      if (!frame) frame = window.requestAnimationFrame(draw);
+      last = { x, y, time };
+      if (!frame && glitter.length) frame = window.requestAnimationFrame(draw);
     }
     function clear() {
-      points = [];
-      sparks = [];
+      glitter = [];
+      last = null;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, canvas.width, canvas.height);
     }
-    // 窓の外へ出たら、次に戻った場所と線でつながないようにする
+    // 窓の外へ出たら、次に戻った場所までの間に粒を置かない
     const leave = () => {
-      points = [];
+      last = null;
     };
     document.addEventListener("pointermove", move, { passive: true });
     document.addEventListener("dragover", move, { passive: true });

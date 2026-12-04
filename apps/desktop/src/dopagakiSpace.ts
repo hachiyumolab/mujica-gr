@@ -28,9 +28,9 @@ export function dopaLevels(intensity: number) {
     wave: between(0.1, 0.45), // 衝撃波の濃さ
     tilt: between(0.6, 1), // マウスで向きが変わる幅
     drift: between(0.45, 1), // 球体の位置が動く幅
-    trailLife: Math.round(between(220, 520)), // マウスの軌跡が残る時間（ミリ秒）
-    trailWidth: between(2.5, 8), // 軌跡の太さ
-    sparkRate: between(0.015, 0.11), // 動いた距離 1px あたりの、きらめきの数
+    glitterLife: Math.round(between(500, 950)), // マウスの軌跡のグリッターが残る時間（ミリ秒）
+    glitterSize: between(1.6, 3), // グリッターの大きさ
+    glitterRate: between(0.07, 0.3), // 動いた距離 1px あたりの、グリッターの数
   };
 }
 

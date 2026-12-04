@@ -281,34 +281,48 @@ if (params.has("still")) { for (let t = 0; t <= 3040; t += 40) { last = t; readL
 else requestAnimationFrame(loop);
 </script>
 <script>
-// マウスの軌跡：細くなる光の帯と、こぼれるきらめき（本体の DopagakiTrail と同じ決め方）
+// マウスの軌跡：キラキラのグリッター（本体の DopagakiTrail と同じ決め方）
 (() => {
   const c = document.createElement("canvas"), g = c.getContext("2d");
   c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:50;pointer-events:none"; document.body.append(c);
-  let pts = [], sparks = [], owed = 0, frame = 0;
-  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(220, 520), width: b(2.5, 8), rate: b(0.015, 0.11) }; };
+  let bits = [], owed = 0, last = null, frame = 0;
+  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(500, 950), size: b(1.6, 3), rate: b(0.07, 0.3) }; };
+  function sparkle(x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.lineTo(Math.cos(q) * s * 2.4, Math.sin(q) * s * 2.4); g.lineTo(Math.cos(q + Math.PI / 4) * s * 0.45, Math.sin(q + Math.PI / 4) * s * 0.45); } g.closePath(); g.fill(); g.restore(); }
   function draw() {
-    frame = 0; const t = performance.now(), l = level(), d = Math.min(devicePixelRatio || 1, 1.5);
+    frame = 0; const t = performance.now(), d = Math.min(devicePixelRatio || 1, 1.5);
     if (c.width !== Math.round(innerWidth * d) || c.height !== Math.round(innerHeight * d)) { c.width = Math.round(innerWidth * d); c.height = Math.round(innerHeight * d); }
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight);
-    pts = pts.filter((p) => t - p.t < l.life); sparks = sparks.filter((p) => t - p.t < 620);
-    const style = getComputedStyle(document.documentElement), colors = ["--pink", "--purple", "--accent"].map((n) => style.getPropertyValue(n).trim()); g.lineCap = "round";
-    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], f = 1 - (t - b.t) / l.life; g.strokeStyle = colors[f > 0.66 ? 0 : f > 0.33 ? 1 : 2]; for (const [w, alpha] of [[2.8, 0.13], [1, 0.7]]) { g.globalAlpha = alpha * f; g.lineWidth = Math.max(0.5, l.width * f * w); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); } }
-    g.lineWidth = 1.2;
-    for (const s of sparks) { const age = (t - s.t) / 620, x = s.x + s.vx * age, y = s.y + s.vy * age + 14 * age * age, r = 4.5 * (1 - age); g.globalAlpha = (1 - age) * 0.85; g.strokeStyle = colors[s.c]; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); }
-    if (pts.length || sparks.length) frame = requestAnimationFrame(draw);
+    bits = bits.filter((p) => t - p.born < p.life);
+    const style = getComputedStyle(document.documentElement), dark = style.getPropertyValue("--blend").trim() === "lighter";
+    const colors = ["--pink", "--purple", "--accent", dark ? "--text" : "--pink"].map((n) => style.getPropertyValue(n).trim());
+    g.globalCompositeOperation = dark ? "lighter" : "source-over";
+    for (const p of bits) {
+      const age = (t - p.born) / p.life, sec = (t - p.born) / 1000, x = p.x + p.vx * sec, y = p.y + p.vy * sec + 70 * sec * sec;
+      const shine = 0.3 + 0.7 * Math.abs(Math.sin(p.phase + sec * p.tw)), fade = age < 0.12 ? age / 0.12 : 1 - (age - 0.12) / 0.88, s = p.size * (1 - age * 0.4);
+      g.fillStyle = colors[p.c];
+      if (dark && p.size > 2) { const h = g.createRadialGradient(x, y, 0, x, y, s * 3.2); h.addColorStop(0, colors[p.c]); h.addColorStop(1, "transparent"); g.globalAlpha = fade * shine * 0.35; g.fillStyle = h; g.fillRect(x - s * 3.2, y - s * 3.2, s * 6.4, s * 6.4); g.fillStyle = colors[p.c]; }
+      g.globalAlpha = fade * shine;
+      if (p.star) sparkle(x, y, s, p.spin * sec); else { g.beginPath(); g.arc(x, y, s * 0.75, 0, 6.283); g.fill(); }
+    }
+    if (bits.length) frame = requestAnimationFrame(draw);
   }
-  addEventListener("pointermove", (e) => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = performance.now(), last = pts[pts.length - 1], dist = last ? Math.hypot(e.clientX - last.x, e.clientY - last.y) : 0;
-    pts.push({ x: e.clientX, y: e.clientY, t }); if (pts.length > 90) pts.shift();
-    owed += Math.min(60, dist) * level().rate;
-    while (owed >= 1) { owed--; const a = Math.random() * 6.283, r = 10 + Math.random() * 28; sparks.push({ x: e.clientX, y: e.clientY, t, vx: Math.cos(a) * r, vy: Math.sin(a) * r, c: Math.floor(Math.random() * 3) }); if (sparks.length > 120) sparks.shift(); }
-    if (!frame) frame = requestAnimationFrame(draw);
-  });
-  document.documentElement.addEventListener("pointerleave", () => { pts = []; });
-  if (new URLSearchParams(location.search).has("still")) { // 静止画の確認用に、弧を描いた跡を置く
-    for (let i = 0; i <= 40; i++) dispatchEvent(new PointerEvent("pointermove", { clientX: 300 + i * 14, clientY: 560 - Math.sin(i / 13) * 220 }));
+  function move(x, y, t) {
+    const l = level(), dist = last ? Math.hypot(x - last.x, y - last.y) : 0, el = last ? Math.max(8, t - last.t) / 1000 : 1;
+    const px = last ? Math.max(-400, Math.min(400, (x - last.x) / el)) * 0.12 : 0, py = last ? Math.max(-400, Math.min(400, (y - last.y) / el)) * 0.12 : 0;
+    owed += Math.min(80, dist) * l.rate; const n = Math.floor(owed); let i = 0;
+    while (owed >= 1) {
+      owed--; const k = n ? (i++ + Math.random()) / n : 1, a = Math.random() * 6.283, sc = 6 + Math.random() * 30;
+      bits.push({ x: last ? last.x + (x - last.x) * k + (Math.random() - 0.5) * 8 : x, y: last ? last.y + (y - last.y) * k + (Math.random() - 0.5) * 8 : y, vx: Math.cos(a) * sc + px, vy: Math.sin(a) * sc + py - 12, born: t, life: l.life * (0.55 + Math.random() * 0.75), size: l.size * (0.45 + Math.random() ** 2 * 1.1), star: Math.random() < 0.38, c: Math.floor(Math.random() * 4), tw: 9 + Math.random() * 16, phase: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 3 });
+      if (bits.length > 280) bits.shift();
+    }
+    last = { x, y, t };
+    if (!frame && bits.length) frame = requestAnimationFrame(draw);
+  }
+  addEventListener("pointermove", (e) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) move(e.clientX, e.clientY, performance.now()); });
+  document.documentElement.addEventListener("pointerleave", () => { last = null; });
+  if (new URLSearchParams(location.search).has("still")) { // 静止画の確認用に、弧を描いた跡を置く（古い粒から順に時間をずらす）
+    const now = performance.now();
+    for (let i = 0; i <= 40; i++) move(300 + i * 14, 560 - Math.sin(i / 13) * 220, now - (40 - i) * 12);
   }
 })();
 </script>
