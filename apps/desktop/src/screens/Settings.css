@@ -7,15 +7,17 @@
 .settings-wrap > .page-title {
   margin-bottom: var(--space-4);
 }
+/* タブは、スクロールする本文の外（.content-head）に置くので、貼り付け（sticky）も、下を通る中身を隠す背景の帯も要らない。
+   背景の帯が無いので、角の立った四角い箱にもならない（下線だけのタブ） */
 .set-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
   padding-bottom: 1px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg);
+}
+/* 設定のページ名とタブの置き場所（スクロールする本文の外）。本文と同じ左右の余白と、同じ最大の幅にそろえる */
+.settings-head {
+  padding: var(--content-pad-top) var(--content-pad-x) 0;
 }
 .set-tab-group {
   display: flex;

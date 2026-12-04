@@ -121,3 +121,26 @@
   gap: var(--space-2);
   flex-basis: 100%;
 }
+
+/* 振り返りのタブは、設定のタブ（.set-tabs）と同じ見た目を使うが、並べ方は別にする。
+   設定のタブは「2 つのまとまりを 4:5 に分ける格子」なので、そのままだと 3 つのタブが 2 列に押し込まれ、1 つが 2 行目に落ちる。
+   ここでは 1 行に等分に並べる。今のタブ（aria-current）にも、設定の選んだタブと同じ下線を付ける */
+/* 振り返りのページ名とタブの置き場所（スクロールする本文の外）。本文と同じ左右の余白にそろえる */
+.reflection-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--content-pad-top) var(--content-pad-x) 0;
+}
+.reflection-head .page-title {
+  margin: 0;
+}
+.set-tabs.reflection-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.reflection-tabs .set-tab[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}

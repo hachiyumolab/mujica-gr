@@ -406,11 +406,20 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     void saveListen(attempt.listen);
   }
 
-  // キーボード操作（入力欄やボタンを操作中のときは、そちらを優先する）
+  // キーボード操作（入力欄や、キーボードで選んだボタンを操作中のときは、そちらを優先する）
   //   スペース：再生／一時停止　← →：5 秒戻る／進む　⌘← ⌘→（Windows は Ctrl）：前の曲／次の曲
   const keysRef = useRef({ toggle, next, prev, seek });
   keysRef.current = { toggle, next, prev, seek };
   useEffect(() => {
+    // 最後の操作がマウス（ポインター）だったか。Windows の WebView（Chromium）は、マウスで押したボタンにフォーカスを残すので、
+    // そのあとスペースを押すと、再生／一時停止ではなく、そのボタン（シャッフルなど）がもう一度押されてしまう。
+    // マウスで押したボタンにフォーカスがあるだけなら、スペースは再生／一時停止にする。
+    // キーボード（Tab）でボタンに移ってきたときだけ、スペースでそのボタンを押す（キーボードだけで使う人の操作は残す）
+    let pointerLast = false;
+    const onPointer = () => { pointerLast = true; };
+    const onTab = (e: KeyboardEvent) => { if (e.key === "Tab") pointerLast = false; };
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onTab, true);
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (e.repeat && e.code === "Space") return;
@@ -421,7 +430,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       if (document.querySelector("[aria-modal='true']")) return;
       const k = keysRef.current;
       const mod = e.metaKey || e.ctrlKey;
-      if (e.code === "Space" && !el?.closest("button, summary")) {
+      if (e.code === "Space" && (!el?.closest("button, summary") || pointerLast)) {
         e.preventDefault();
         k.toggle();
       } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -437,7 +446,11 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onTab, true);
+    };
   }, []);
 
   const duration = mediaDuration > 0 ? mediaDuration : (current?.durationSec ?? 0);

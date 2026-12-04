@@ -49,6 +49,11 @@ export function DopagakiQuick({ className }: { className: string }) {
     };
   }, [open]);
 
+  // オフにしたら、小窓も閉じた状態に戻す（次にオンにしたとき、開いたまま出てこないように）
+  useEffect(() => {
+    if (!preferences.enabled) setOpen(false);
+  }, [preferences.enabled]);
+
   if (!preferences.enabled) return null;
   const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
   const label = `D.P.G.K. の強さ（${limit ? "限界突破" : `${preferences.intensity}%`}）`;

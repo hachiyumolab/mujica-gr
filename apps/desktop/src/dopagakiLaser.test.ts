@@ -46,3 +46,18 @@ test("ホワイトアウトはすぐ立ち上がって引き、1.5 秒で消え�
   assert.equal(veilEnvelope(1500), 0);
   assert.deepEqual(rotate({ x: 1, y: 2, z: 3 }, front), { x: 1, y: 2, z: 3 });
 });
+
+test("入った直後のばらばらの向きは、1 秒に 3 回より速く切り替わらない（明滅の守る線）", async () => {
+  const { LASER_MS } = await import("./dopagakiSpace");
+  const { SCATTER_UNTIL } = await import("./dopagakiLaser");
+  // ばらばらだけが出ている間（パターンに移り始める前）の、1 本目の向きが変わった時刻を集める
+  const changes: number[] = [];
+  let before = beamsAt("fan", 0, 4, front, 7)[0].dir;
+  for (let age = 0.0005; age < SCATTER_UNTIL - 0.05; age += 0.0005) {
+    const dir = beamsAt("fan", age, 4, front, 7)[0].dir;
+    if (dir.x !== before.x || dir.y !== before.y || dir.z !== before.z) changes.push(age * LASER_MS);
+    before = dir;
+  }
+  const times = [0, ...changes];
+  for (let i = 1; i < times.length; i += 1) assert.ok(times[i] - times[i - 1] >= 1000 / 3, `${times[i] - times[i - 1]}ms ごとに切り替わっている`);
+});

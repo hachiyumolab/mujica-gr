@@ -31,6 +31,21 @@ export function replacePage<T>(h: History<T>, page: T): History<T> {
   return { stack, index: h.index };
 }
 
+// 無くなったページ（消したプレイリストなど）を、履歴から取り除く。「戻る」「進む」で、無いページに着かないように
+// （Finder も、消したフォルダーには戻らない）。今のページが無くなったときは、その手前に残っているページを今にする。
+// 取り除いたあとに同じページが続いたら、1 つにまとめる（「戻る」を押しても何も変わらない段を作らない）
+export function removePages<T>(h: History<T>, gone: (page: T) => boolean, same: (a: T, b: T) => boolean): History<T> {
+  const stack: T[] = [];
+  let index = 0;
+  h.stack.forEach((page, i) => {
+    if (!gone(page) && !(stack.length > 0 && same(stack[stack.length - 1], page))) stack.push(page);
+    // 今のページまでに残ったページのうち、最後のものを今にする
+    if (i === h.index) index = Math.max(0, stack.length - 1);
+  });
+  if (stack.length === 0) return h; // 全部が無くなることは無いが、念のため元のまま
+  return stack.length === h.stack.length ? h : { stack, index };
+}
+
 export function goBack<T>(h: History<T>): History<T> {
   return canGoBack(h) ? { stack: h.stack, index: h.index - 1 } : h;
 }

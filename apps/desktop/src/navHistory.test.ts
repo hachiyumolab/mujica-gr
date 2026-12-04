@@ -10,6 +10,7 @@ import {
   HISTORY_MAX,
   newHistory,
   pushPage,
+  removePages,
   replacePage,
 } from "./navHistory";
 
@@ -86,4 +87,41 @@ test("キー：⌘←（前の曲）や単なる [ ・ ← は、戻る・進む
   assert.equal(key({ key: "[" }), null);
   assert.equal(key({ key: "ArrowLeft" }), null); // 5 秒戻る
   assert.equal(key({ key: "[", metaKey: true, shiftKey: true }), null);
+});
+
+test("履歴：消したページは、戻る・進むの先から外れる", () => {
+  let h = newHistory("home");
+  h = pushPage(h, "pl:A", same);
+  h = pushPage(h, "playlists", same);
+  h = pushPage(h, "pl:B", same);
+  h = goBack(h); // いまは playlists。戻る先に pl:A、進む先に pl:B
+  h = removePages(h, (p) => p === "pl:A" || p === "pl:B", same);
+  assert.deepEqual(h.stack, ["home", "playlists"]);
+  assert.equal(currentOf(h), "playlists");
+  assert.equal(canGoForward(h), false);
+  assert.equal(currentOf(goBack(h)), "home");
+});
+
+test("履歴：今のページが消えたら、その手前のページが今になる", () => {
+  let h = newHistory("home");
+  h = pushPage(h, "albums", same);
+  h = pushPage(h, "pl:A", same);
+  h = removePages(h, (p) => p === "pl:A", same);
+  assert.equal(currentOf(h), "albums");
+  assert.equal(canGoForward(h), false);
+});
+
+test("履歴：取り除いたあとに同じページが続いたら 1 つにまとめる", () => {
+  let h = newHistory("home");
+  h = pushPage(h, "playlists", same);
+  h = pushPage(h, "pl:A", same);
+  h = pushPage(h, "playlists", same);
+  h = removePages(h, (p) => p === "pl:A", same);
+  assert.deepEqual(h.stack, ["home", "playlists"]);
+  assert.equal(currentOf(h), "playlists");
+});
+
+test("履歴：消すものが無ければ、そのまま", () => {
+  const h = pushPage(newHistory("home"), "albums", same);
+  assert.equal(removePages(h, () => false, same), h);
 });

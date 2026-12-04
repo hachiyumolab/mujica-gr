@@ -56,7 +56,9 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   const updateVolume = useCallback((smooth = false) => {
     window.clearInterval(volumeRamp.current);
     const audio = active.current;
-    if (!audio || mix.current) return;
+    // 重ねている最中（昇格したあと）は、音量はつなぎの計算が毎回決めるので、ここでは触らない。
+    // 予約しただけ（Dpgk-Remix の待ち時間など）のあいだは、鳴っている曲の音量を誰も動かしていないので、つまみの値をそのまま当てる
+    if (!audio || mix.current?.promoted) return;
     const expected = volumeFor(audio.getAttribute("src") ?? "");
     if (!smooth) {
       audio.volume = expected;
@@ -98,6 +100,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     } else {
       job.to.pause();
       job.to.volume = 0;
+      updateVolume(); // 予約のあいだに変えた音量を、鳴っている曲に当て直す
     }
   }, [preloadPrepared, updateVolume]);
 
@@ -213,6 +216,9 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
 
   const startCrossfade = useCallback((item: QueueItem, automatic: boolean,
     promote: (deck: HTMLAudioElement, src: string) => boolean, onFailure?: () => void): boolean => {
+    // Dpgk-Remix の予約中に、手で「次へ」などを押したとき：予約を取り消して、手で押したとき用の短いクロスフェードでつなぐ。
+    // （取り消さないと、ここで断られて、先読みした次の曲も捨てて読み直し、ブツッと切り替わっていた）
+    if (!automatic && mix.current && !mix.current.promoted) resetMix(false);
     const from = active.current;
     const candidate = prepared.current;
     const to = candidate?.deck;
