@@ -27,6 +27,14 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 | `QI_DRIVE_URL` | `http://127.0.0.1:9191` | Qi Drive Server のベース URL |
 | `MUJICA_FFMPEG` | `ffmpeg` | ダウンロード品質（`?quality=`）の変換に使う ffmpeg。Docker イメージには入っている。無いときは元の音質を返す |
 
+### サーバー機を再起動しても動くようにする
+
+サーバー機の起動直後は、Tailscale の IP がまだ無く、コンテナがポートを開けずに止まることがあります。`server/start-after-tailscale.sh` は、IP ができるのを待ってから（最長 5 分）起動し直します。`crontab -e` に次の行を足します。
+
+```
+@reboot /home/<ユーザー>/apps/mujica-gr-deploy/server/start-after-tailscale.sh >> /home/<ユーザー>/start-after-tailscale.log 2>&1
+```
+
 ## API（初期実装）
 
 - `GET /api/v1/health` — サービス確認
