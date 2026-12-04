@@ -159,3 +159,48 @@
 .app.medium .now-art-stage:has(.dopa-spectrum) .now-art {
   width: min(32vh, 56vw);
 }
+
+/* ===== 宇宙の背景（DopagakiGalaxy）。アプリの一番奥に敷き、手前のパネルだけを半透明にする。
+   濃さ --dopa-panel は、強さに合わせて 50%（弱）〜35%（最大）。小窓やメニューは透かさない ===== */
+.app:has(> .dopa-space) {
+  position: relative;
+  isolation: isolate; /* z-index: -1 の宇宙が、アプリの背景より手前・中身より奥に来るように */
+}
+.dopa-space {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.app:has(> .dopa-space) > .main {
+  background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
+}
+.app:not(.mobile):has(> .dopa-space) > .side {
+  background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
+}
+/* 本文の外にある見出し・ステータスバーは、パネルの濃さをそのまま見せる（本文の中で張り付く見出しは、透かさない） */
+.app:has(> .dopa-space) .topbar,
+.app:has(> .dopa-space) .content-head :is(.lib-browse-head, .lib-table th),
+.app:has(> .dopa-space) .content-foot .lib-statusbar {
+  background: transparent;
+}
+.app:has(> .dopa-space) .player .pl-surface {
+  background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px); /* ぼかしは、狭いプレーヤーだけ */
+}
+.app:has(> .dopa-space) .player .pl-artwork-backdrop {
+  background: color-mix(in srgb, var(--pl-artwork-base) var(--dopa-panel, 50%), transparent);
+}
+/* 再生画面：下の一覧と上のバーは隠して、宇宙とジャケットを見せる */
+.app:has(> .dopa-space) .main:has(> .now) > :is(.topbar, .content, .content-head, .content-foot) {
+  visibility: hidden;
+}
+.app:has(> .dopa-space) .now {
+  background: transparent;
+}
+.app:has(> .dopa-space) .now::after {
+  opacity: 0.3;
+}

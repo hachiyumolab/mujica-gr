@@ -7,7 +7,7 @@
 import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
-import { MAX_DOPAGAKI_INTENSITY, saveDopagaki, useDopagaki } from "../Dopagaki";
+import { MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY, saveDopagaki, useDopagaki } from "../Dopagaki";
 import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
 import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
@@ -265,7 +265,7 @@ function DopagakiSettings() {
       {preferences.enabled && (
         <label className="set-range">
           <span className="set-label">演出の強さ</span>
-          <input type="range" min={10} max={MAX_DOPAGAKI_INTENSITY} step={5} value={preferences.intensity}
+          <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5} value={preferences.intensity}
             aria-valuetext={`${preferences.intensity}%`}
             onChange={(event) => saveDopagaki({ ...preferences, intensity: event.currentTarget.valueAsNumber })} />
           <span className="set-range-value" aria-hidden="true">{preferences.intensity}%</span>
