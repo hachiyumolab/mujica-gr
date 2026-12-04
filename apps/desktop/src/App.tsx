@@ -24,6 +24,7 @@ import { useSwipe } from "./useSwipe";
 import { DopagakiEffects } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
 import { DopagakiTrail } from "./DopagakiTrail";
+import { DopagakiQuick } from "./DopagakiQuick";
 import { noteDopaNav } from "./dopagakiBus";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
@@ -415,6 +416,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             <span className="grow" />
             {/* 検索欄の置き場所（ライブラリが自分の検索欄をここに描く） */}
             <div className="topbar-slot" ref={setSearchSlot} />
+            {/* ドパガキUIスライダー（見た目の操作なので、明るさボタンの隣。ドパガキモードのときだけ出る） */}
+            <DopagakiQuick className="tgl" />
             <button
               className="tgl"
               onClick={handleThemeButton}
