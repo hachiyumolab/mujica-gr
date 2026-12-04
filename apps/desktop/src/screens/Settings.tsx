@@ -7,7 +7,8 @@
 import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
-import { THEMES, THEME_CHOICES, type ThemePref } from "../themes";
+import { MAX_DOPAGAKI_INTENSITY, saveDopagaki, useDopagaki } from "../Dopagaki";
+import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
 import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
@@ -47,11 +48,17 @@ const TABS: { key: SettingsTab; label: string }[] = [
   { key: "jobs", label: "取り込み状況" },
   { key: "sync", label: "この端末と同期" },
 ];
+const APPEARANCES: { value: ThemeAppearance; label: string }[] = [
+  { value: "system", label: "OS に合わせる" },
+  { value: "light", label: "ライト" },
+  { value: "dark", label: "ダーク" },
+];
 
 type Props = {
   tab: SettingsTab;
   onTab: (tab: SettingsTab) => void;
   themePref: ThemePref;
+  themeTone: ThemeTone;
   onChooseTheme: (pref: ThemePref) => void;
   artworkBackground: boolean;
   onChooseArtworkBackground: (enabled: boolean) => void;
@@ -65,7 +72,7 @@ type Props = {
 };
 
 export function Settings({
-  tab, onTab, themePref, onChooseTheme, artworkBackground, onChooseArtworkBackground,
+  tab, onTab, themePref, themeTone, onChooseTheme, artworkBackground, onChooseArtworkBackground,
   artworkBlur, onChooseArtworkBlur,
   playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl,
 }: Props) {
@@ -90,7 +97,7 @@ export function Settings({
       )}
       {tab === "display" && (
         <DisplaySettings
-          themePref={themePref} onChooseTheme={onChooseTheme}
+          themePref={themePref} themeTone={themeTone} onChooseTheme={onChooseTheme}
           artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
           artworkBlur={artworkBlur} onChooseArtworkBlur={onChooseArtworkBlur}
         />
@@ -149,14 +156,16 @@ function SettingSwitch({ label, description, enabled, onChange }: {
 // 「表示」のタブ：テーマ・表示の大きさ・ジャケット色の背景
 function DisplaySettings({
   themePref,
+  themeTone,
   onChooseTheme,
   artworkBackground,
   onChooseArtworkBackground,
   artworkBlur,
   onChooseArtworkBlur,
-}: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
+}: Pick<Props, "themePref" | "themeTone" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
   const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
   const themeRadioName = useId();
+  const appearanceRadioName = useId();
 
   // 表示の大きさを変える（保存して、アプリに反映する）
   function changeZoom(next: number) {
@@ -169,25 +178,39 @@ function DisplaySettings({
     <section className="screen settings" aria-label="表示設定">
       <div className="card set-card">
         <fieldset className="set-themes">
+          <legend className="set-label">明るさ</legend>
+          <div className="set-appearance">
+            {APPEARANCES.map(({ value, label }) => (
+              <label className="set-theme set-appearance-option" key={value}>
+                <input type="radio" name={appearanceRadioName} value={value}
+                  checked={themePref.appearance === value} onChange={() => onChooseTheme({ ...themePref, appearance: value })} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="set-themes">
           <legend className="set-label">テーマ</legend>
           <div className="set-theme-grid">
             {THEME_CHOICES.map((key) => (
               <label className="set-theme" key={key}>
-                <input type="radio" name={themeRadioName} value={key} checked={themePref === key} onChange={() => onChooseTheme(key)} />
+                <input type="radio" name={themeRadioName} value={key} checked={themePref.theme === key}
+                  onChange={() => onChooseTheme({ ...themePref, theme: key })} />
                 <span className="set-theme-card">
-                  <span className="set-theme-preview" data-theme-preview={key} data-tone={key === "system" ? undefined : THEMES[key].tone} aria-hidden="true">
+                  <span className="set-theme-preview" data-theme-preview="" data-theme={key} data-tone={themeTone} aria-hidden="true">
                     <span className="set-theme-preview-sidebar" />
                     <span className="set-theme-preview-content">
                       <span className="set-theme-preview-lines" />
                       <span className="set-theme-preview-play"><PlayIcon /></span>
                     </span>
                   </span>
-                  <span className="set-theme-name">{key === "system" ? "OS に合わせる" : THEMES[key].label}<CheckIcon /></span>
+                  <span className="set-theme-name">{THEMES[key]}<CheckIcon /></span>
                 </span>
               </label>
             ))}
           </div>
         </fieldset>
+        <DopagakiSettings />
 
         {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
         <div className="set-zoom" role="group" aria-label="表示の大きさ">
@@ -210,7 +233,7 @@ function DisplaySettings({
             enabled={artworkBackground}
             onChange={onChooseArtworkBackground}
           />
-          <label className="set-artwork-blur">
+          <label className="set-range">
             <span className="set-label">背景のぼかし</span>
             <input
               type="range"
@@ -221,11 +244,34 @@ function DisplaySettings({
               disabled={!artworkBackground}
               onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}
             />
-            <span className="set-artwork-blur-value" aria-hidden="true">{artworkBlur} px</span>
+            <span className="set-range-value" aria-hidden="true">{artworkBlur} px</span>
           </label>
         </div>
       </div>
     </section>
+  );
+}
+
+function DopagakiSettings() {
+  const preferences = useDopagaki();
+  return (
+    <div className="set-divider">
+      <SettingSwitch
+        label="ドパガキモード"
+        description="操作や再生中の音に合わせて光が動きます。"
+        enabled={preferences.enabled}
+        onChange={(enabled) => saveDopagaki({ ...preferences, enabled })}
+      />
+      {preferences.enabled && (
+        <label className="set-range">
+          <span className="set-label">演出の強さ</span>
+          <input type="range" min={10} max={MAX_DOPAGAKI_INTENSITY} step={5} value={preferences.intensity}
+            aria-valuetext={`${preferences.intensity}%`}
+            onChange={(event) => saveDopagaki({ ...preferences, intensity: event.currentTarget.valueAsNumber })} />
+          <span className="set-range-value" aria-hidden="true">{preferences.intensity}%</span>
+        </label>
+      )}
+    </div>
   );
 }
 

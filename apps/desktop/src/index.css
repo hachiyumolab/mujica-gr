@@ -101,8 +101,7 @@
 
 /* --- ダーク：アプリがテーマを設定する前は OS 設定を使う --- */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]),
-  [data-theme-preview="system"] {
+  :root:not([data-theme]) {
     --bg: #101010;
     --canvas: #070707;
     --surface: #181818;
@@ -142,7 +141,7 @@
   }
 }
 
-/* --- 暗いテーマの土台。Terminal とフォレストはこの上に専用の配色を重ねる --- */
+/* --- 暗いテーマの土台。各テーマはこの上に専用の配色を重ねる --- */
 [data-tone="dark"] {
   --bg: #101010;
   --canvas: #070707;
@@ -177,9 +176,11 @@
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
+:root[data-tone="light"] { color-scheme: light; }
+:root[data-tone="dark"] { color-scheme: dark; }
+
 /* --- ラテ：暖かい白と淡いグレー --- */
-:root[data-theme="latte"],
-[data-theme-preview="latte"] {
+[data-theme="latte"][data-tone="light"] {
   --bg: #fcfcfa;
   --canvas: #eae9e4;
   --surface: #f4f3ef;
@@ -193,9 +194,51 @@
   --text-faint: #616975;
 }
 
-/* --- Terminal：黒に近い面と、端末を思わせる明るい緑 --- */
-:root[data-theme="terminal"],
-[data-theme-preview="terminal"] {
+/* --- ラテのダーク：深煎りの茶とカラメル --- */
+[data-theme="latte"][data-tone="dark"] {
+  --bg: #201916;
+  --canvas: #150f0c;
+  --surface: #2d231e;
+  --surface-raised: #392c25;
+  --field: #3b2e26;
+  --border: #594538;
+  --control-border: #896c5b;
+  --text: #fbede2;
+  --text-muted: #d7bcaa;
+  --text-faint: #bfa391;
+  --text-on-accent-button: #2e1b0e;
+  --accent: #efb484;
+  --accent-hover: #ffc99c;
+  --accent-active: #ffd6b4;
+  --accent-soft: rgba(239, 180, 132, 0.18);
+  --focus: var(--accent);
+  --link: #f8c197;
+  --link-hover: #ffd6b4;
+  --info: var(--link);
+}
+
+/* --- Terminal：等幅文字と、端末を思わせる緑 --- */
+[data-theme="terminal"][data-tone="light"] {
+  --bg: #f6faf7;
+  --canvas: #deeae1;
+  --surface: #eaf3ed;
+  --surface-raised: #ffffff;
+  --field: #e0eee4;
+  --border: #c3d5c7;
+  --control-border: #819d88;
+  --hover: rgba(11, 93, 48, 0.08);
+  --text: #132c1c;
+  --text-muted: #3c5b45;
+  --text-faint: #4e6d57;
+  --accent: #14663a;
+  --accent-hover: #0e542f;
+  --accent-active: #0c4327;
+  --accent-soft: rgba(20, 102, 58, 0.12);
+  --focus: var(--accent);
+  --link: #145e36;
+  --link-hover: #0c4327;
+}
+[data-theme="terminal"][data-tone="dark"] {
   --bg: #0b100d;
   --canvas: #050805;
   --surface: #131b15;
@@ -225,8 +268,7 @@
 }
 
 /* --- オーシャン：氷色の面と深い海の青 --- */
-:root[data-theme="ocean"],
-[data-theme-preview="ocean"] {
+[data-theme="ocean"][data-tone="light"] {
   --bg: #f5fbff;
   --canvas: #d5eaf5;
   --surface: #e8f5fc;
@@ -246,10 +288,51 @@
   --link: #005d81;
   --link-hover: #004662;
 }
+[data-theme="ocean"][data-tone="dark"] {
+  --bg: #0d1b27;
+  --canvas: #080f19;
+  --surface: #142636;
+  --surface-raised: #1c3246;
+  --field: #1f3548;
+  --border: #33536c;
+  --control-border: #557d99;
+  --hover: rgba(138, 208, 247, 0.09);
+  --text: #e8f7ff;
+  --text-muted: #b7d4e5;
+  --text-faint: #97b8ca;
+  --text-on-accent-button: #09222e;
+  --accent: #79ccec;
+  --accent-hover: #9edff5;
+  --accent-active: #b9ebfc;
+  --accent-soft: rgba(121, 204, 236, 0.18);
+  --focus: var(--accent);
+  --link: #95ddf4;
+  --link-hover: #b9ebfc;
+  --info: var(--link);
+}
 
-/* --- フォレスト：暗いモスグリーンの面と若葉色 --- */
-:root[data-theme="forest"],
-[data-theme-preview="forest"] {
+/* --- フォレスト：苔の色と若葉色 --- */
+[data-theme="forest"][data-tone="light"] {
+  --bg: #fafbf2;
+  --canvas: #e3e8d5;
+  --surface: #f0f4e5;
+  --surface-raised: #fffffa;
+  --field: #e9eedb;
+  --border: #cdd6b8;
+  --control-border: #8e9e70;
+  --hover: rgba(56, 82, 26, 0.08);
+  --text: #273318;
+  --text-muted: #4b5b33;
+  --text-faint: #576a3c;
+  --accent: #456324;
+  --accent-hover: #37521b;
+  --accent-active: #2d4416;
+  --accent-soft: rgba(69, 99, 36, 0.13);
+  --focus: var(--accent);
+  --link: #415e21;
+  --link-hover: #2d4416;
+}
+[data-theme="forest"][data-tone="dark"] {
   --bg: #172419;
   --canvas: #101a12;
   --surface: #223326;

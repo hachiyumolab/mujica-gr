@@ -41,7 +41,7 @@
       .skin-card p { margin: 0; color: var(--text-muted); }
       .skin-card { --sample-accent: var(--accent); --sample-on-accent: var(--text-on-accent-button);
         --sample-border: var(--control-border); --sample-surface: var(--surface-raised); }
-      .skin-card[data-theme-preview="terminal"] { font-family: var(--font-mono); }
+      .skin-card[data-theme="terminal"] { font-family: var(--font-mono); }
       footer { margin-top: 36px; opacity: 0.45; font-size: 12px; }
     </style>
   </head>
@@ -92,22 +92,38 @@
       </div>
     </div>
 
-    <h2>追加テーマ</h2>
+    <h2>追加テーマのライトとダーク</h2>
     <div class="themes">
-      <section class="theme-card skin-card" data-theme-preview="latte" data-tone="light">
-        <h3>ラテ</h3><p>温かい白と淡いグレー</p>
+      <section class="theme-card skin-card" data-theme-preview data-theme="latte" data-tone="light">
+        <h3>ラテ · ライト</h3>
         <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
       </section>
-      <section class="theme-card skin-card" data-theme-preview="terminal" data-tone="dark">
-        <h3>Terminal</h3><p>黒緑と明るい緑、等幅文字</p>
+      <section class="theme-card skin-card" data-theme-preview data-theme="latte" data-tone="dark">
+        <h3>ラテ · ダーク</h3>
         <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
       </section>
-      <section class="theme-card skin-card" data-theme-preview="ocean" data-tone="light">
-        <h3>オーシャン</h3><p>氷色と深い海の青</p>
+      <section class="theme-card skin-card" data-theme-preview data-theme="terminal" data-tone="light">
+        <h3>Terminal · ライト</h3>
         <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
       </section>
-      <section class="theme-card skin-card" data-theme-preview="forest" data-tone="dark">
-        <h3>フォレスト</h3><p>暗いモスグリーンと若葉色</p>
+      <section class="theme-card skin-card" data-theme-preview data-theme="terminal" data-tone="dark">
+        <h3>Terminal · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="ocean" data-tone="light">
+        <h3>オーシャン · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="ocean" data-tone="dark">
+        <h3>オーシャン · ダーク</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="forest" data-tone="light">
+        <h3>フォレスト · ライト</h3>
+        <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
+      </section>
+      <section class="theme-card skin-card" data-theme-preview data-theme="forest" data-tone="dark">
+        <h3>フォレスト · ダーク</h3>
         <div class="sample-actions"><span class="sample-action sample-primary">再生</span><span class="sample-action">キュー</span></div>
       </section>
     </div>
