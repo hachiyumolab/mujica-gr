@@ -335,18 +335,31 @@ export function cachedProfile(src: string): AudioProfile | null {
   return profiles.get(src) ?? null;
 }
 
+// 解析している途中の曲（同じ曲を頼まれたら、新しく読まずに相乗りする）。
+// 読み込み（Tauri の invoke）は途中で止められないので、一時停止→再開のように、取り消してすぐ頼み直すと、
+// 最大 48MB を最後まで読んでは捨てて、また最初から読み直していた。相乗りなら 1 回で済む
+const inflight = new Map<string, { promise: Promise<AudioProfile | null>; waiters: Set<AbortSignal> }>();
+
 export function loadAudioProfile(src: string, duration: number, signal: AbortSignal): Promise<AudioProfile | null> {
   if (!src || duration > MAX_SECONDS || typeof OfflineAudioContext === "undefined") return Promise.resolve(null);
   if (profiles.has(src)) return Promise.resolve(cachedProfile(src));
+  const mine = (profile: AudioProfile | null) => (signal.aborted ? null : profile); // 頼んだ人が取り消していたら、結果は渡さない
+  const running = inflight.get(src);
+  if (running) {
+    running.waiters.add(signal);
+    return running.promise.then(mine);
+  }
+  const waiters = new Set([signal]);
+  const abandoned = () => [...waiters].every((s) => s.aborted); // 頼んだ全員が取り消したか
   // 先読みと選曲が重なっても、大きな音源を同時に何曲もデコードしない。
   const job = pending.then(async () => {
-    if (signal.aborted) return null;
+    if (abandoned()) return null;
     if (profiles.has(src)) return cachedProfile(src);
     try {
       const data = await readAudioForAnalysis(src, signal);
-      if (signal.aborted || !data || data.byteLength > MAX_BYTES) return null;
+      if (abandoned() || !data || data.byteLength > MAX_BYTES) return null;
       const audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
-      if (signal.aborted || audio.duration > MAX_SECONDS) return null;
+      if (abandoned() || audio.duration > MAX_SECONDS) return null;
       const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
       const profile = measureAudio(channels, audio.sampleRate);
       if (!src.startsWith("blob:")) {
@@ -360,8 +373,11 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
     } catch {
       // 壊れた音源・未対応の形式・切断時も、元のプレーヤーでは通常どおり再生を試す。
       return null;
+    } finally {
+      inflight.delete(src);
     }
   });
   pending = job;
-  return job;
+  inflight.set(src, { promise: job, waiters });
+  return job.then(mine);
 }
