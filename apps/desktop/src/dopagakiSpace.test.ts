@@ -34,7 +34,7 @@ test("スライダー 1 本で、すべての強さが弱から強へ少しず�
   assert.ok(before.shards > 0 && before.wave > 0); // 弱くても、少しは出る
   for (let value = 40; value <= 100; value += 5) {
     const now = dopaLevels(value);
-    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread"] as const) assert.ok(now[key] > before[key], key);
+    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread", "burstCount", "burstSpeed", "burstLife"] as const) assert.ok(now[key] > before[key], key);
     assert.ok(now.panel <= before.panel);
     before = now;
   }

@@ -53,6 +53,15 @@
   .player .meta span { color: var(--muted); display: block; font-size: 12px; }
   .note { color: var(--muted); font-size: 12px; }
   input[type=file] { display: none; }
+  /* プレイリストの欄（曲を運んで落とす先） */
+  .pls { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); min-height: 180px; border-radius: 10px; }
+  .pls.over { outline: 1px dashed var(--accent); outline-offset: 4px; }
+  .pls-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; padding: 0 4px 4px 12px; }
+  .side .pls-head button { width: auto; padding: 2px 9px; }
+  .pl { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: 10px; }
+  .pl span { color: var(--muted); font-size: 12px; }
+  .pl.over { background: var(--hover); box-shadow: inset 0 0 0 1px var(--accent); }
+  tbody tr { cursor: grab; }
   @media (max-width: 700px) { .app { grid-template: "main" minmax(0,1fr) "player" auto / minmax(0,1fr); } .side { display: none; } th:nth-child(3), td:nth-child(3) { display: none; } }
 </style>
 </head>
@@ -63,7 +72,12 @@
     <h1>Mujic@ GR</h1>
     <button id="tabList" class="on">曲</button>
     <button id="tabNow">再生画面</button>
-    <p class="note">本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。</p>
+    <div class="pls" id="pls">
+      <div class="pls-head">プレイリスト <button id="plAdd" title="新しいプレイリスト">＋</button></div>
+      <div class="pl">夜ドライブ<span>12</span></div>
+      <div class="pl">作業用<span>34</span></div>
+    </div>
+    <p class="note">曲の行をプレイリストへ運ぶと追加、空いた場所に落とすと新しく作ります。本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。</p>
   </nav>
   <main class="panel main" id="main">
     <div class="tools">
@@ -95,7 +109,7 @@ const songs = [["夜光列車","Aoi Tide","Neon Harbor","4:12"],["低重力ダ�
 function showList() {
   $("main").classList.remove("now"); $("tabList").classList.add("on"); $("tabNow").classList.remove("on");
   $("view").innerHTML = "<table><thead><tr><th>曲名</th><th>アーティスト</th><th>アルバム</th><th>時間</th></tr></thead><tbody>" +
-    Array.from({ length: 3 }, () => songs).flat().map((s) => `<tr><td>${s[0]}</td><td class="sub">${s[1]}</td><td class="sub">${s[2]}</td><td class="sub">${s[3]}</td></tr>`).join("") + "</tbody></table>";
+    Array.from({ length: 3 }, () => songs).flat().map((s) => `<tr draggable="true"><td>${s[0]}</td><td class="sub">${s[1]}</td><td class="sub">${s[2]}</td><td class="sub">${s[3]}</td></tr>`).join("") + "</tbody></table>";
 }
 function showNow() {
   $("main").classList.add("now"); $("tabNow").classList.add("on"); $("tabList").classList.remove("on");
@@ -285,8 +299,8 @@ else requestAnimationFrame(loop);
 (() => {
   const c = document.createElement("canvas"), g = c.getContext("2d");
   c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:50;pointer-events:none"; document.body.append(c);
-  let bits = [], owed = 0, last = null, frame = 0;
-  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(500, 950), size: b(1.7, 3.2), rate: b(0.12, 0.5), spread: b(10, 24) }; };
+  let bits = [], rings = [], owed = 0, last = null, frame = 0;
+  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(500, 950), size: b(1.7, 3.2), rate: b(0.12, 0.5), spread: b(10, 24), count: Math.round(b(70, 260)), speed: b(260, 620), blife: b(900, 1700), ring: b(0.55, 1) }; };
   function sparkle(x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.lineTo(Math.cos(q) * s * 2.4, Math.sin(q) * s * 2.4); g.lineTo(Math.cos(q + Math.PI / 4) * s * 0.45, Math.sin(q + Math.PI / 4) * s * 0.45); } g.closePath(); g.fill(); g.restore(); }
   function draw() {
     frame = 0; const t = performance.now(), d = Math.min(devicePixelRatio || 1, 1.5);
@@ -296,15 +310,17 @@ else requestAnimationFrame(loop);
     const style = getComputedStyle(document.documentElement), dark = style.getPropertyValue("--blend").trim() === "lighter";
     const colors = ["--pink", "--purple", "--accent", dark ? "--text" : "--pink"].map((n) => style.getPropertyValue(n).trim());
     g.globalCompositeOperation = dark ? "lighter" : "source-over";
+    rings = rings.filter((r) => t - r.born < 900);
+    for (const r of rings) { const age = Math.max(0, (t - r.born) / 900), e = 1 - (1 - age) ** 3; g.globalAlpha = (1 - age) * 0.8 * r.k; g.strokeStyle = colors[r.c]; g.lineWidth = 1 + (1 - age) * 5; g.beginPath(); g.arc(r.x, r.y, 6 + r.reach * e, 0, 6.283); g.stroke(); }
     for (const p of bits) {
-      const age = (t - p.born) / p.life, sec = (t - p.born) / 1000, x = p.x + p.vx * sec, y = p.y + p.vy * sec + 70 * sec * sec;
+      if (t < p.born) continue; const age = (t - p.born) / p.life, sec = (t - p.born) / 1000, tr = p.drag ? (1 - Math.exp(-p.drag * sec)) / p.drag : sec, x = p.x + p.vx * tr, y = p.y + p.vy * tr + (p.g ?? 70) * sec * sec;
       const shine = 0.3 + 0.7 * Math.abs(Math.sin(p.phase + sec * p.tw)), fade = age < 0.12 ? age / 0.12 : 1 - (age - 0.12) / 0.88, s = p.size * (1 - age * 0.4);
       g.fillStyle = colors[p.c];
       if (dark && p.size > 2) { const h = g.createRadialGradient(x, y, 0, x, y, s * 3.2); h.addColorStop(0, colors[p.c]); h.addColorStop(1, "transparent"); g.globalAlpha = fade * shine * 0.35; g.fillStyle = h; g.fillRect(x - s * 3.2, y - s * 3.2, s * 6.4, s * 6.4); g.fillStyle = colors[p.c]; }
       g.globalAlpha = fade * shine;
       if (p.star) sparkle(x, y, s, p.spin * sec); else { g.beginPath(); g.arc(x, y, s * 0.75, 0, 6.283); g.fill(); }
     }
-    if (bits.length) frame = requestAnimationFrame(draw);
+    if (bits.length || rings.length) frame = requestAnimationFrame(draw);
   }
   function move(x, y, t) {
     const l = level(), dist = last ? Math.hypot(x - last.x, y - last.y) : 0, el = last ? Math.max(8, t - last.t) / 1000 : 1;
@@ -318,12 +334,50 @@ else requestAnimationFrame(loop);
     last = { x, y, t };
     if (!frame && bits.length) frame = requestAnimationFrame(draw);
   }
+  // プレイリストに入れた・作ったときの「ぶわっ」（本体の DopagakiTrail と同じ）
+  const bit = (x, y, vx, vy, born, life, size) => ({ x, y, vx, vy, born, life, size, drag: 2.2, g: 210, star: Math.random() < 0.45, c: Math.floor(Math.random() * 4), tw: 8 + Math.random() * 18, phase: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 4 });
+  window.dopaBurst = (kind, row, px, py) => {
+    const t = performance.now(), l = level(), grand = kind === "create" ? 1.4 : 1, box = row && row.getBoundingClientRect();
+    const x = px ?? (box ? box.left + box.width / 2 : innerWidth / 2), y = py ?? (box ? box.top + box.height / 2 : innerHeight / 2);
+    for (let i = 0, n = Math.round(l.count * grand); i < n; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (Math.random() < 0.7 ? 1.1 : 2), sp = l.speed * grand * (0.25 + Math.random() ** 0.7 * 0.85); bits.push(bit(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 10, Math.cos(a) * sp, Math.sin(a) * sp, t + Math.random() * 120, l.blife * (0.5 + Math.random() * 0.7), l.size * (0.6 + Math.random() ** 2 * 1.6))); }
+    rings.push({ x, y, born: t, reach: 70 + 90 * grand * (l.speed / 620), c: 0, k: l.ring }, { x, y, born: t + 140, reach: 120 + 160 * grand * (l.speed / 620), c: 2, k: l.ring * 0.7 });
+    if (box) {
+      for (let i = 0, n = Math.round(l.count * 0.35 * grand); i < n; i++) { const al = Math.random(); bits.push(bit(box.left + box.width * al, box.top + box.height * (0.15 + Math.random() * 0.7), (Math.random() - 0.3) * 60, -20 - Math.random() * 70, t + 180 + al * 320, l.blife * (0.35 + Math.random() * 0.4), l.size * (0.5 + Math.random() * 0.9))); }
+      const st = getComputedStyle(document.documentElement), pink = st.getPropertyValue("--pink").trim(), accent = st.getPropertyValue("--accent").trim();
+      row.animate([{ boxShadow: `0 0 0 0 ${pink}, inset 0 0 0 1px ${accent}`, transform: "scale(1)" }, { boxShadow: `0 0 18px 4px ${pink}, inset 0 0 0 1px ${accent}`, transform: `scale(${1 + 0.05 * grand})`, offset: 0.25 }, { boxShadow: "0 0 0 0 transparent, inset 0 0 0 1px transparent", transform: "scale(1)" }], { duration: 560 + 300 * grand, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
+    }
+    if (bits.length > 900) bits.splice(0, bits.length - 900);
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
   addEventListener("pointermove", (e) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) move(e.clientX, e.clientY, performance.now()); });
   document.documentElement.addEventListener("pointerleave", () => { last = null; });
   if (new URLSearchParams(location.search).has("still")) { // 静止画の確認用に、弧を描いた跡を置く（古い粒から順に時間をずらす）
     const now = performance.now();
     for (let i = 0; i <= 40; i++) move(300 + i * 14, 560 - Math.sin(i / 13) * 220, now - (40 - i) * 12);
   }
+})();
+</script>
+<script>
+// 曲の行をプレイリストへ運ぶ（見本用の簡単な仕組み）
+(() => {
+  const pls = document.getElementById("pls");
+  let dragged = "";
+  document.addEventListener("dragstart", (e) => { const tr = e.target.closest?.("tbody tr"); if (!tr) return; dragged = tr.cells[0].textContent; e.dataTransfer.setData("text/plain", dragged); e.dataTransfer.effectAllowed = "copy"; });
+  const clearOver = () => { pls.classList.remove("over"); pls.querySelectorAll(".pl.over").forEach((r) => r.classList.remove("over")); };
+  pls.addEventListener("dragover", (e) => { if (!dragged) return; e.preventDefault(); clearOver(); const row = e.target.closest(".pl"); (row ?? pls).classList.add("over"); });
+  pls.addEventListener("dragleave", (e) => { if (!pls.contains(e.relatedTarget)) clearOver(); });
+  document.addEventListener("dragend", () => { clearOver(); dragged = ""; });
+  const addRow = (name, n) => { const row = document.createElement("div"); row.className = "pl"; row.innerHTML = `${name}<span>${n}</span>`; pls.append(row); return row; };
+  pls.addEventListener("drop", (e) => {
+    e.preventDefault(); clearOver(); if (!dragged) return;
+    const row = e.target.closest(".pl");
+    if (row) { const n = row.querySelector("span"); n.textContent = Number(n.textContent) + 1; window.dopaBurst("add", row, e.clientX, e.clientY); }
+    else { const made = addRow(dragged, 1); requestAnimationFrame(() => window.dopaBurst("create", made)); }
+    dragged = "";
+  });
+  let seq = 1;
+  document.getElementById("plAdd").onclick = () => { const made = addRow(`新しいプレイリスト ${seq++}`, 0); requestAnimationFrame(() => window.dopaBurst("create", made)); };
+  if (new URLSearchParams(location.search).has("burst")) setTimeout(() => window.dopaBurst("add", pls.querySelector(".pl"), 120, 330), 300);
 })();
 </script>
 </body>

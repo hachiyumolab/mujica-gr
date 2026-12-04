@@ -32,6 +32,9 @@ export function dopaLevels(intensity: number) {
     glitterSize: between(1.7, 3.2), // グリッターの大きさ
     glitterRate: between(0.12, 0.5), // 動いた距離 1px あたりの、グリッターの数
     glitterSpread: between(10, 24), // 軌跡の太さ（カーソルからどれだけ離れて生まれるか、px）
+    burstCount: Math.round(between(70, 260)), // プレイリストに入れたときに噴き上がるグリッターの数
+    burstSpeed: between(260, 620), // 噴き上がる勢い（1 秒あたり px）
+    burstLife: Math.round(between(900, 1700)), // 噴き上がったグリッターが残る時間（ミリ秒）
   };
 }
 

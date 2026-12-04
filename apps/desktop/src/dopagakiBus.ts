@@ -24,3 +24,24 @@ export function subscribeDopaFrames(listener: (frame: DopaFrame) => void): () =>
     listeners.delete(listener);
   };
 }
+
+// プレイリストに入れた・作ったときの「ぶわっ」を頼む口。描くのは DopagakiTrail（オフのときは誰も聞いていないので、何も起きない）
+export type DopaBurst = {
+  kind: "add" | "create"; // 既存のプレイリストに入れた／新しく作った
+  x?: number; // 噴き上げる場所（画面の座標）。無ければ行の中央
+  y?: number;
+  row?: Element | null; // 入ったプレイリストの行（光が走り、ポンと光る）
+};
+
+const burstListeners = new Set<(burst: DopaBurst) => void>();
+
+export function burstDopaGlitter(burst: DopaBurst): void {
+  burstListeners.forEach((listener) => listener(burst));
+}
+
+export function subscribeDopaBursts(listener: (burst: DopaBurst) => void): () => void {
+  burstListeners.add(listener);
+  return () => {
+    burstListeners.delete(listener);
+  };
+}
