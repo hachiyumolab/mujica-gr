@@ -30,19 +30,25 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
     window.setTimeout(() => setPopped(false), 900);
   }
 
-  // つまみを掴んでいる間、窓のどこへ動かしても追う。100 のまま右端を越えた分が、押し込んだ量
+  // つまみを掴んでいる間、窓のどこへ動かしても追う。100 のまま右端を越えた分が、押し込んだ量。
+  // 限界突破しても指を離すまでは見張り続ける（そのまま左へ戻して、また押し込めば、もう一度限界突破する）
   function down(event: PointerEvent<HTMLInputElement>) {
     release.current();
     const input = event.currentTarget;
+    let armed = true; // 押し込みで切り替えられる状態か（切り替えたら、右端より内側へ戻すまで切り替えない）
     const move = (e: globalThis.PointerEvent) => {
       const over = e.clientX - input.getBoundingClientRect().right;
+      if (over <= 0) armed = true;
       if (latest.current.intensity !== MAX_DOPAGAKI_INTENSITY || over <= 0) {
         setStretch(0);
         return;
       }
       if (over >= LIMIT_BREAK_PUSH) {
-        stop();
-        breakLimit();
+        setStretch(0);
+        if (armed) {
+          armed = false;
+          breakLimit();
+        }
         return;
       }
       setStretch(rubberBand(over));

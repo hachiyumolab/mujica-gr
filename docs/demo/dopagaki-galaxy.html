@@ -162,10 +162,12 @@ function setLimit(on) {
 }
 $("power").addEventListener("pointerdown", () => {
   const input = $("power"), label = $("powerLabel");
+  let armed = true; // 限界突破しても指を離すまで見張り、右端より内側へ戻したら、また押し込める
   const move = (e) => {
     const over = e.clientX - input.getBoundingClientRect().right + parseFloat(getComputedStyle(label).getPropertyValue("--overdrag") || 0);
+    if (over <= 0) armed = true;
     if (limit || input.value !== "100" || over <= 0) { label.style.setProperty("--overdrag", "0px"); label.classList.remove("pushing"); return; }
-    if (over >= LIMIT_PUSH) { stop(); setLimit(true); return; }
+    if (over >= LIMIT_PUSH) { label.style.setProperty("--overdrag", "0px"); label.classList.remove("pushing"); if (armed) { armed = false; setLimit(true); } return; }
     label.classList.add("pushing"); label.style.setProperty("--overdrag", rubber(over) + "px"); label.style.setProperty("--push", rubber(over) / 28);
   };
   const stop = () => { label.classList.remove("pushing"); label.style.setProperty("--overdrag", "0px"); removeEventListener("pointermove", move); removeEventListener("pointerup", stop); removeEventListener("pointercancel", stop); };
