@@ -468,6 +468,17 @@
   }
 }
 
+/* --- D.P.G.K.モードの演出の色を「色」として登録する。値が変わると、途中の色を通ってにじむように移る
+   （標準スキンで曲が替わったとき、ジャケットの色が前の曲から次の曲へ移る。dopagakiTint.ts の TINT_MS と同じ長さ） --- */
+@property --dopa-1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --dopa-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --dopa-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --dopa-1 2.4s ease-in-out, --dopa-2 2.4s ease-in-out, --dopa-3 2.4s ease-in-out;
+  }
+}
+
 /* --- 基本リセットとベース --- */
 * {
   box-sizing: border-box;

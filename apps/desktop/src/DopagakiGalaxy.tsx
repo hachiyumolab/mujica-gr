@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
 import { currentMotif, drawBackdrop, drawShard } from "./dopagakiBackdrop";
+import { TINT_MS, useArtworkTint } from "./dopagakiTint";
 import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type LaserPattern } from "./dopagakiLaser";
 import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
@@ -27,7 +28,8 @@ const SHARDS = Array.from({ length: 64 }, () => ({ angle: random() * 6.283, orbi
 export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   const active = useDopagakiActive();
   const { intensity } = useDopagaki();
-  const { isPlaying } = usePlayer();
+  const { isPlaying, current } = usePlayer();
+  useArtworkTint(active, current?.art ?? null); // 標準スキンでは、演出の色をジャケットの色にする
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const state = useRef({ intensity, isPlaying, nowOpen });
   state.current = { intensity, isPlaying, nowOpen };
@@ -63,6 +65,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let waves: { start: number; strength: number }[] = [];
     let burst = 0;
     let clock = 0;
+    let tintUntil = 0; // この時刻までは、色の移り変わりのために描き続ける
     let beat = false;
     let kick = 0; // 次に使う拍の強さ
     let drive = 0.5; // 曲のノリ（なめらかに追う）
@@ -196,7 +199,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         Math.abs(aim.yaw - view.yaw) + Math.abs(aim.pitch - view.pitch) > 0.003 ||
         Math.abs(goal.x - place.x) + Math.abs(goal.y - place.y) + Math.abs(goal.radius - place.radius) > 0.5 ||
         speed > 0.02 || Math.hypot(place.x - tail.x, place.y - tail.y) > 0.5 ||
-        charge > 0.01 || flash > 0.01 || drop !== null;
+        charge > 0.01 || flash > 0.01 || drop !== null ||
+        performance.now() < tintUntil; // 色がにじんで移っている間は、止まっていても描き続ける
 
       // 色はデザイントークンから読む（テーマを切り替えると、ここも変わる）
       const style = getComputedStyle(canvas);
@@ -490,7 +494,11 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     window.addEventListener("dragstart", carry);
     window.addEventListener("dragend", put);
     window.addEventListener("drop", put);
-    const themed = new MutationObserver(start);
+    // テーマや色（<html> の属性・style）が変わったら、色が移り終わるまで描き直す
+    const themed = new MutationObserver(() => {
+      tintUntil = performance.now() + TINT_MS + 200;
+      start();
+    });
     themed.observe(document.documentElement, { attributes: true });
     window.addEventListener("pointermove", point, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
