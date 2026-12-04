@@ -1,7 +1,8 @@
-// ドパガキUIスライダーをすぐ触れるボタン。見た目の操作なので、上のバーの明るさボタンの隣に置く。
-// ドパガキモードの再生画面では上のバーを隠すので、再生画面の右上にも同じものを置く。
-// ドパガキモードがオフのときは、ボタンごと出さない。押すと小さな窓が開き、スライダー（限界突破の押し込みも）を触れる。
-import { useEffect, useId, useRef, useState } from "react";
+// ドパガキUIスライダーをすぐ触れるボタン。「光の音量」なので、プレーヤーの右側、音量の隣に置く（どの画面でも見える）。
+// ドパガキモードがオフのときは、ボタンごと出さない。押すとボタンの上に小さな窓が開き、スライダー（限界突破の押し込みも）を触れる。
+// 窓はボタンの真ん中にそろえて開き、窓の右端に寄りすぎるときだけ左へずらす。スライダーの右に、限界突破で押し込む余白を残すため。
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useDopagaki } from "./Dopagaki";
 import { DopagakiSlider } from "./DopagakiSlider";
 import { MAX_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
@@ -12,6 +13,18 @@ export function DopagakiQuick({ className }: { className: string }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const byKey = useRef(false); // キーボードで開いたか
+  const [shift, setShift] = useState(0); // 窓を左へずらす量（px）
+
+  // 開いたら、窓が画面の右端から 24px 以上離れるようにずらす（押し込みの余白のため）
+  useLayoutEffect(() => {
+    if (!open) return;
+    const pop = wrap.current?.querySelector<HTMLElement>(".dopa-quick-pop");
+    const button = wrap.current?.querySelector("button")?.getBoundingClientRect();
+    if (!pop || !button) return;
+    const half = pop.offsetWidth / 2;
+    const center = button.left + button.width / 2;
+    setShift(Math.max(0, center + half - (window.innerWidth - 24)) + Math.min(0, center - half - 12));
+  }, [open]);
   const popId = useId();
 
   // 窓の外を押す・Esc で閉じる（Esc は再生画面を閉じる操作より先に受け、窓だけを閉じる）
@@ -50,7 +63,7 @@ export function DopagakiQuick({ className }: { className: string }) {
         <SparkleIcon />
       </button>
       {open && (
-        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="ドパガキUIスライダー">
+        <div id={popId} className="dopa-quick-pop" role="dialog" aria-label="ドパガキUIスライダー" style={{ "--shift": `${shift}px` } as CSSProperties}>
           <DopagakiSlider />
         </div>
       )}

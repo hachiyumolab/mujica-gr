@@ -372,7 +372,8 @@
   position: relative;
   display: inline-flex;
 }
-.dopa-quick-btn {
+.dopa-quick-btn,
+.pl-vol .dopa-quick-btn {
   color: var(--brand-pink);
 }
 .dopa-quick-btn.open {
@@ -384,8 +385,9 @@
 }
 .dopa-quick-pop {
   position: absolute;
-  top: calc(100% + var(--space-2));
-  right: 0;
+  bottom: calc(100% + var(--space-3));
+  left: 50%;
+  translate: calc(-50% - var(--shift, 0px)) 0;
   z-index: 80; /* 再生キュー（85）より奥、内容より手前 */
   width: 340px;
   padding: var(--space-5) var(--space-4) var(--space-3);
@@ -400,15 +402,5 @@
   grid-template-columns: max-content minmax(0, 1fr) 3.5em;
 }
 @keyframes dopa-quick-in {
-  from { opacity: 0; transform: translateY(-4px); }
-}
-/* 再生画面では右上に置く */
-.now-dopa {
-  position: absolute;
-  top: var(--space-5);
-  right: var(--space-6);
-  z-index: 3;
-}
-.now-dopa .now-close {
-  position: static;
+  from { opacity: 0; transform: translateY(4px); }
 }

@@ -7,6 +7,7 @@ import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
 import { QueuePanel } from "./QueuePanel";
+import { DopagakiQuick } from "../DopagakiQuick";
 import { PlayerArtworkBackground } from "./PlayerArtworkBackground";
 import { useSwipe } from "../useSwipe";
 import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
@@ -174,6 +175,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, a
         >
           <QueueIcon />
         </button>
+        {/* ドパガキUIスライダー（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
+        <DopagakiQuick className="pl-btn pl-mode" />
         <button
           type="button"
           className="pl-btn pl-mute"

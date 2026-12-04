@@ -7,7 +7,6 @@ import { usePlayer } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { BackIcon, NoteIcon } from "../icons";
 import { DopagakiSpectrum } from "../DopagakiSpectrum";
-import { DopagakiQuick } from "../DopagakiQuick";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -53,10 +52,6 @@ export function NowPlaying({ onClose }: Props) {
       <button type="button" className="now-close" onClick={onClose} aria-label="再生画面を閉じる" title="閉じる（Esc）">
         <BackIcon />
       </button>
-      {/* ドパガキモードの再生画面は上のバーを隠すので、ここにも同じボタンを置く（右上。ドパガキモードのときだけ出る） */}
-      <div className="now-dopa">
-        <DopagakiQuick className="now-close" />
-      </div>
 
       <div className="now-main">
         <div className="now-art-stage">
