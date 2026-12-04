@@ -64,7 +64,7 @@ button.home-card-art {
   color: var(--link-hover);
 }
 /* ホームの先頭のカードにだけ、CST の色を短い線で添える。 */
-:root:is([data-theme="light"], [data-theme="latte"]) .home-card:first-child .home-card-kind::before {
+:root[data-tone="light"]:is([data-theme="standard"], [data-theme="latte"]) .home-card:first-child .home-card-kind::before {
   content: "";
   display: block;
   width: var(--space-8);

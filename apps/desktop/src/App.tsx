@@ -21,9 +21,10 @@ import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
+import { DopagakiEffects } from "./Dopagaki";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
-import { THEMES, loadThemePref, saveThemePref, type ThemePref } from "./themes";
+import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -105,10 +106,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [artworkBlur, setArtworkBlur] = useState(loadPlayerArtworkBlur);
   const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
-  const theme = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
-  const themeTone = THEMES[theme].tone;
-  const customTheme = theme !== "light" && theme !== "dark";
-  const themeButtonLabel = customTheme ? "テーマを選ぶ" : "ライト/ダークを切り替え";
+  const { theme, appearance } = themePref;
+  const themeTone = appearance === "system" ? (osDark ? "dark" : "light") : appearance;
+  const themeButtonLabel = themeTone === "dark" ? "ライトに切り替え" : "ダークに切り替え";
   // サーバーにつながるか（つながらないときは、サイドバーの設定に赤い点を出す）
   const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking");
 
@@ -169,7 +169,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   useLayoutEffect(() => {
     const root = document.documentElement;
     const previous = root.dataset.theme;
-    if (previous === theme) return;
+    if (previous === theme && root.dataset.tone === themeTone) return;
 
     function applyTheme() {
       root.dataset.theme = theme;
@@ -211,16 +211,15 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  // テーマの選び方を変え、次に開いたときのために覚えておく（「OS に合わせる」は記録を消す）
+  // 配色と明るさを、次に開いたときのために覚えておく。
   function chooseTheme(pref: ThemePref) {
     setThemePref(pref);
     saveThemePref(pref);
   }
 
-  // 追加テーマを使っている間は、上部のボタンからテーマの一覧を開く。
+  // 上部のボタンでは、今の配色のまま明るさだけ切り替える。
   function handleThemeButton() {
-    if (customTheme) go("settings", "display");
-    else chooseTheme(theme === "dark" ? "light" : "dark");
+    chooseTheme({ theme, appearance: themeTone === "dark" ? "light" : "dark" });
   }
 
   function chooseArtworkBackground(enabled: boolean) {
@@ -350,6 +349,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   return (
     <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
       <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+        <DopagakiEffects page={place} nowOpen={nowOpen} />
         {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
         {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}
         {/* ===== サイドバー（音楽だけ。管理は設定の中） ===== */}
@@ -413,13 +413,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
               aria-label={themeButtonLabel}
               title={themeButtonLabel}
             >
-              {customTheme ? (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="4" />
-                  <path d="M12 3v18" />
-                  <path d="M12 3h5a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-5z" fill="currentColor" stroke="none" />
-                </svg>
-              ) : theme === "dark" ? (
+              {themeTone === "dark" ? (
                 <svg viewBox="0 0 24 24" fill="currentColor">
                   <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
                 </svg>
@@ -460,6 +454,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 tab={settingsTab}
                 onTab={(t) => go("settings", t)}
                 themePref={themePref}
+                themeTone={themeTone}
                 onChooseTheme={chooseTheme}
                 artworkBackground={artworkBackground}
                 onChooseArtworkBackground={chooseArtworkBackground}
