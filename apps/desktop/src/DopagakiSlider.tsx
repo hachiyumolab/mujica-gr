@@ -2,6 +2,7 @@
 // 100 で引っかかり（デテント）、押し込む間はゴムのように抵抗しながら少しだけ伸び（ラバーバンド）、
 // しきい値を越えると切り替わる（オーバードラッグ）。届かずに離すと元に戻る。
 // キーボードでは、100 で → を押すと限界突破、限界突破中に ← を押すと 100 に戻る。
+// 案内の文字は常には出さない。押し込んでいる間だけ、つまみの上に出す（触った人が手応えで気づく隠し要素にする）。
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { saveDopagaki, useDopagaki } from "./Dopagaki";
 import { LIMIT_BREAK_INTENSITY, LIMIT_BREAK_PUSH, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY, rubberBand } from "./dopagakiSpace";
@@ -69,7 +70,7 @@ export function DopagakiSlider() {
   const className = ["set-range", "dopa-range", limit && "dopa-limit", popped && "dopa-limit-pop", stretch > 0 && "dopa-pushing"].filter(Boolean).join(" ");
   return (
     <>
-      <label className={className} style={{ "--overdrag": `${stretch}px` } as CSSProperties}>
+      <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
         <span className="set-label">ドパガキUIスライダー</span>
         <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5}
           value={Math.min(MAX_DOPAGAKI_INTENSITY, preferences.intensity)}
@@ -82,12 +83,9 @@ export function DopagakiSlider() {
             saveDopagaki({ ...preferences, intensity: value });
           }} />
         <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${preferences.intensity}%`}</span>
+        {/* 押し込んでいる間だけ、つまみの上に小さく出す（ふだんは隠し要素。行の高さは変えない） */}
+        <span className="dopa-push-hint" aria-hidden="true">そのまま押し込むと限界突破</span>
       </label>
-      {(limit || preferences.intensity === MAX_DOPAGAKI_INTENSITY) && (
-        <p className="set-note dopa-range-hint" aria-live="polite">
-          {limit ? "限界突破中。左へ戻すと解除します。" : "さらに右へ押し込むと、限界突破します。"}
-        </p>
-      )}
     </>
   );
 }

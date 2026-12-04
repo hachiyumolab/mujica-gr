@@ -314,6 +314,25 @@
 @keyframes dopa-limit-pop {
   18% { transform: scale(1.05); filter: brightness(1.5); }
 }
-.dopa-range-hint {
-  margin: var(--space-1) 0 0;
+.dopa-range {
+  position: relative;
+}
+/* 押し込んでいる間だけ、つまみの上に浮かぶ案内。押し込むほど濃く、少し上がる */
+.dopa-push-hint {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--brand-pink);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+.dopa-pushing .dopa-push-hint {
+  opacity: calc(0.35 + var(--push, 0) * 0.65);
+  transform: translateY(calc(var(--push, 0) * -3px));
+  transition: none;
 }

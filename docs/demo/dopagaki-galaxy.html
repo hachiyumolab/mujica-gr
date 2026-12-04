@@ -41,7 +41,9 @@
   .limit-on #powerValue { font-weight: 800; color: transparent; background: linear-gradient(90deg, var(--accent), var(--purple), var(--pink)); -webkit-background-clip: text; background-clip: text; }
   .limit-pop { animation: limit-pop 800ms cubic-bezier(.2,.9,.3,1.3); }
   @keyframes limit-pop { 18% { transform: scale(1.08); filter: brightness(1.6); } }
-  #limitHint { font-size: 12px; color: var(--muted); }
+  #powerLabel { position: relative; }
+  #limitHint { position: absolute; right: 0; bottom: 100%; font-size: 11px; font-weight: 700; color: var(--pink); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 200ms; } /* 押し込んでいる間だけ出す */
+  .pushing #limitHint { opacity: calc(0.35 + var(--push, 0) * 0.65); transition: none; }
   .view { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px 16px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -96,11 +98,11 @@
       <div class="pl">夜ドライブ<span>12</span></div>
       <div class="pl">作業用<span>34</span></div>
     </div>
-    <p class="note">曲の行をプレイリストへ運ぶと追加、空いた場所に落とすと新しく作ります。本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「サビ入りを試す」を押すと、3 秒後に盛り上がりの入りの演出（溜め → 3D のレーザー・目に当たったときのホワイトアウト・横に伸びる光）が出ます。押すたびに、レーザーの出し方が変わります。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。スライダーを 100 にして、つまみをさらに右へ押し込むと「限界突破」になります（キーボードなら 100 で →）。左へ戻すと解除します。</p>
+    <p class="note">曲の行をプレイリストへ運ぶと追加、空いた場所に落とすと新しく作ります。本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「サビ入りを試す」を押すと、3 秒後に盛り上がりの入りの演出（溜め → 3D のレーザー・目に当たったときのホワイトアウト・横に伸びる光）が出ます。押すたびに、レーザーの出し方が変わります。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。隠し要素：スライダーを 100 にして、つまみをさらに右へ押し込むと「限界突破」になります（キーボードなら 100 で →）。左へ戻すと解除します。本体と同じく、画面には押し込んでいる間しか案内を出しません。</p>
   </nav>
   <main class="panel main" id="main">
     <div class="tools">
-      <label id="powerLabel">ドパガキUIスライダー <input id="power" type="range" min="35" max="100" step="5" value="65"><span id="powerValue">65</span></label><span id="limitHint" aria-live="polite"></span>
+      <label id="powerLabel">ドパガキUIスライダー <input id="power" type="range" min="35" max="100" step="5" value="65"><span id="powerValue">65</span><span id="limitHint" aria-hidden="true">そのまま押し込むと限界突破</span></label>
       <span id="alphaValue" hidden></span>
       <button id="theme">ライトにする</button>
     </div>
@@ -156,7 +158,6 @@ function setLimit(on) {
   limit = on; power = on ? 1.01 : $("power").value / 100;
   $("powerLabel").classList.toggle("limit-on", on); $("powerValue").textContent = on ? "100+" : $("power").value;
   $("power").setAttribute("aria-valuetext", on ? "限界突破" : $("power").value + "%");
-  $("limitHint").textContent = on ? "限界突破中。左へ戻すと解除します。" : $("power").value === "100" ? "さらに右へ押し込むと、限界突破します。" : "";
   if (on) { $("powerLabel").classList.remove("limit-pop"); void $("powerLabel").offsetWidth; $("powerLabel").classList.add("limit-pop"); }
 }
 $("power").addEventListener("pointerdown", () => {
@@ -165,7 +166,7 @@ $("power").addEventListener("pointerdown", () => {
     const over = e.clientX - input.getBoundingClientRect().right + parseFloat(getComputedStyle(label).getPropertyValue("--overdrag") || 0);
     if (limit || input.value !== "100" || over <= 0) { label.style.setProperty("--overdrag", "0px"); label.classList.remove("pushing"); return; }
     if (over >= LIMIT_PUSH) { stop(); setLimit(true); return; }
-    label.classList.add("pushing"); label.style.setProperty("--overdrag", rubber(over) + "px");
+    label.classList.add("pushing"); label.style.setProperty("--overdrag", rubber(over) + "px"); label.style.setProperty("--push", rubber(over) / 28);
   };
   const stop = () => { label.classList.remove("pushing"); label.style.setProperty("--overdrag", "0px"); removeEventListener("pointermove", move); removeEventListener("pointerup", stop); removeEventListener("pointercancel", stop); };
   addEventListener("pointermove", move); addEventListener("pointerup", stop); addEventListener("pointercancel", stop);
@@ -174,7 +175,7 @@ $("power").addEventListener("keydown", (e) => {
   if (!limit && $("power").value === "100" && ["ArrowRight", "ArrowUp", "End", "PageUp"].includes(e.key)) { e.preventDefault(); setLimit(true); }
   else if (limit && ["ArrowLeft", "ArrowDown", "Home", "PageDown"].includes(e.key)) { e.preventDefault(); setLimit(false); }
 });
-$("power").oninput = (e) => { if (limit && e.target.value === "100") return; if (limit) setLimit(false); power = e.target.value / 100; $("powerValue").textContent = e.target.value; $("limitHint").textContent = e.target.value === "100" ? "さらに右へ押し込むと、限界突破します。" : ""; const a = Math.round(50 - 15 * ratioOf()); document.documentElement.style.setProperty("--panel-alpha", a / 100); $("alphaValue").textContent = a + "%"; };
+$("power").oninput = (e) => { if (limit && e.target.value === "100") return; if (limit) setLimit(false); power = e.target.value / 100; $("powerValue").textContent = e.target.value; const a = Math.round(50 - 15 * ratioOf()); document.documentElement.style.setProperty("--panel-alpha", a / 100); $("alphaValue").textContent = a + "%"; };
 // マウスの位置で球体の向きを変える（窓から外れると正面へ戻る）
 const target = { yaw: 0, pitch: 0 }, look = { yaw: 0, pitch: 0 };
 // ばね：行きすぎてから戻る
