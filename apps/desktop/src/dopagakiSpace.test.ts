@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampIntensity, panelOpacity, projectPoint, viewAngles } from "./dopagakiSpace";
+import { clampIntensity, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
@@ -27,4 +27,43 @@ test("手前の点は、向きを変えると横へ動く", () => {
   const front = projectPoint(Math.PI / 2, Math.PI / 2, 100, { yaw: 0, pitch: 0 });
   assert.ok(Math.abs(front.x) < 1e-6 && front.depth > 0.99);
   assert.ok(projectPoint(Math.PI / 2, Math.PI / 2, 100, { yaw: 0.5, pitch: 0 }).x > 20);
+});
+
+test("スライダー 1 本で、すべての強さが弱から強へ少しずつ変わる", () => {
+  let before = dopaLevels(35);
+  assert.ok(before.shards > 0 && before.wave > 0); // 弱くても、少しは出る
+  for (let value = 40; value <= 100; value += 5) {
+    const now = dopaLevels(value);
+    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "trailLife", "trailWidth", "sparkRate"] as const) assert.ok(now[key] > before[key], key);
+    assert.ok(now.panel <= before.panel);
+    before = now;
+  }
+});
+
+test("球体はマウスの方へ寄り、時間で漂う。再生画面では控えめ", () => {
+  assert.deepEqual(sphereDrift({ yaw: 0, pitch: 0 }, 0, 1, false), { x: 0, y: 0 });
+  const right = sphereDrift({ yaw: 0.9, pitch: -0.65 }, 0, 1, false);
+  assert.ok(right.x > 0.5 && right.y < -0.3);
+  const behind = sphereDrift({ yaw: 0.9, pitch: -0.65 }, 0, 1, true);
+  assert.ok(behind.x < right.x && behind.x > 0);
+  assert.notEqual(sphereDrift({ yaw: 0, pitch: 0 }, 4000, 1, false).x, 0);
+});
+
+test("ばねは、行きすぎてから目標に落ち着く", () => {
+  const spring = { value: 0, speed: 0 };
+  let highest = 0;
+  for (let i = 0; i < 120; i += 1) {
+    springStep(spring, 100, 32);
+    highest = Math.max(highest, spring.value);
+  }
+  assert.ok(highest > 105 && highest < 150);
+  assert.ok(Math.abs(spring.value - 100) < 0.5);
+});
+
+test("コマが大きく飛んでも、ばねは暴れない。伸びには上限がある", () => {
+  const spring = { value: 0, speed: 0 };
+  for (let i = 0; i < 50; i += 1) springStep(spring, 100, 5000);
+  assert.ok(Math.abs(spring.value - 100) < 1);
+  assert.equal(stretchOf(0), 0);
+  assert.equal(stretchOf(100), 0.18);
 });

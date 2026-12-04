@@ -23,6 +23,7 @@ import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { DopagakiEffects } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
+import { DopagakiTrail } from "./DopagakiTrail";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
@@ -351,6 +352,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
       <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
         <DopagakiGalaxy nowOpen={nowOpen} />
+        <DopagakiTrail />
         <DopagakiEffects page={place} nowOpen={nowOpen} />
         {/* 透明にしたタイトルバーの帯。ここをつかんで、ウィンドウを動かせる（ダブルクリックで最大化） */}
         {TITLEBAR_OVERLAY && <div className="titlebar-drag" data-tauri-drag-region />}

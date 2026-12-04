@@ -157,3 +157,30 @@ test("本物のフェードアウトは、小さいところまでノイズと�
   near(slow.tailSilence, 20 * 20 / 60, 0.4);
   near(slow.outroSec, 20 * (40 - 6) / 60, 0.6);
 });
+
+// 曲のノリを測るためのテスト用の音。kick は 0.5 秒ごとの重い低音（120 BPM の四つ打ち）と、高い音のシャカシャカ
+function groove(kind: "kick" | "soft", seconds = 8) {
+  const samples = new Float32Array(seconds * sampleRate);
+  let seed = 3;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let k = 0; k < samples.length; k += 1) {
+    const t = k / sampleRate;
+    if (kind === "kick") {
+      const beat = t % 0.5;
+      samples[k] = 0.85 * Math.exp(-beat / 0.09) * Math.sin(2 * Math.PI * 55 * beat) + 0.12 * random();
+    } else {
+      samples[k] = 0.06 * (0.8 + 0.2 * Math.sin(2 * Math.PI * 0.25 * t)) * Math.sin(2 * Math.PI * 440 * t);
+    }
+  }
+  const result = measureAudio([samples, samples], sampleRate);
+  assert(result);
+  return result.motion.drive;
+}
+
+test("曲のノリ：四つ打ちの大きい曲は高く、静かな曲は低い（演出の動きの大きさに使う）", () => {
+  const kick = groove("kick");
+  const soft = groove("soft");
+  assert(kick > 0.65, `四つ打ち ${kick}`);
+  assert(soft < 0.25, `静か ${soft}`);
+  assert(kick <= 1 && soft >= 0);
+});

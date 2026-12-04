@@ -15,6 +15,25 @@ export const intensityRatio = (intensity: number) =>
 // パネルの濃さ（%）。強くするほど薄くして、宇宙を見せる
 export const panelOpacity = (intensity: number) => Math.round(PANEL_DENSE - (PANEL_DENSE - PANEL_THIN) * intensityRatio(intensity));
 
+// 「ドパガキUIスライダー」1 本の値から、すべての演出の強さを決める。
+// 途中の値で急に現れる演出は作らず、弱いときから少しずつ出て、強くするほど大きく・多くなる
+export function dopaLevels(intensity: number) {
+  const ratio = intensityRatio(intensity);
+  const between = (weak: number, strong: number) => weak + (strong - weak) * ratio;
+  return {
+    panel: panelOpacity(intensity), // パネルの濃さ（%）
+    nebula: between(0.6, 1), // 星雲の明るさ
+    sphere: between(0.55, 1), // 球体の濃さ
+    shards: Math.round(between(8, 64)), // 破片の数
+    wave: between(0.1, 0.45), // 衝撃波の濃さ
+    tilt: between(0.6, 1), // マウスで向きが変わる幅
+    drift: between(0.45, 1), // 球体の位置が動く幅
+    trailLife: Math.round(between(220, 520)), // マウスの軌跡が残る時間（ミリ秒）
+    trailWidth: between(2.5, 8), // 軌跡の太さ
+    sparkRate: between(0.015, 0.11), // 動いた距離 1px あたりの、きらめきの数
+  };
+}
+
 export type ViewAngles = { yaw: number; pitch: number };
 const MAX_YAW = 0.9; // 左右に振る角度（ラジアン）
 const MAX_PITCH = 0.65; // 上下に振る角度
@@ -36,3 +55,31 @@ export function projectPoint(phi: number, theta: number, length: number, angles:
   const perspective = length > 0 ? 1 + z / (length * 4.5) : 1;
   return { x: x * perspective, y: y * perspective, depth: length > 0 ? z / length : 0 };
 }
+
+// 球体を、本来の場所からどれだけ動かすか（球体の半径に対する割合）。
+// マウスの方へ寄り、clock（再生中だけ進む時間・ミリ秒）に合わせてゆっくり漂う。
+// 再生画面はジャケットの後ろに置くので、控えめにする
+export function sphereDrift(angles: ViewAngles, clock: number, drift: number, behindArt: boolean) {
+  const reach = drift * (behindArt ? 0.45 : 1);
+  return {
+    x: ((angles.yaw / MAX_YAW) * 0.9 + Math.sin(clock / 3100) * 0.45) * reach,
+    y: ((angles.pitch / MAX_PITCH) * 0.6 + Math.sin(clock / 2300) * 0.3) * reach,
+  };
+}
+
+export type Spring = { value: number; speed: number }; // speed は 1 秒あたり
+const STIFFNESS = 70; // ばねの強さ
+const DAMPING = 8; // 揺れの収まりやすさ（小さいほど、よく揺れる）
+
+// ばねで目標へ寄せる。少し行きすぎてから戻るので、重さがあるように見える。
+// コマが飛んでも暴れないように、細かく区切って進める
+export function springStep(spring: Spring, target: number, dtMs: number) {
+  for (let left = Math.min(dtMs, 100); left > 0; left -= 8) {
+    const dt = Math.min(8, left) / 1000;
+    spring.speed += ((target - spring.value) * STIFFNESS - spring.speed * DAMPING) * dt;
+    spring.value += spring.speed * dt;
+  }
+}
+
+// 速く動くほど、進む向きに伸びる（0〜0.18）。speed は 1 秒に半径の何倍進むか
+export const stretchOf = (speed: number) => Math.min(0.18, Math.max(0, speed - 0.15) * 0.12);

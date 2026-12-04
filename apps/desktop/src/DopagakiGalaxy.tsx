@@ -1,10 +1,11 @@
 // ドパガキモードの宇宙：アプリの一番奥に、星・星雲・音で歪む線の球体・破片を描き、手前のパネルを半透明にする。
-// 球体はマウスの位置に合わせて向きを変える。音は Dopagaki.tsx の描画ループから受け取る（再生の経路には触らない）。
+// 球体はマウスの位置に合わせて向きを変え、そちらへ寄っていく。再生中はゆっくり漂い、拍で弾かれる（ばねの動き）。
+// 動きの大きさは曲のノリ（audioProfile の drive）でも変わり、ドンシャン系は大きく、しんみり系は控えめになる。音は Dopagaki.tsx の描画ループから受け取る（再生の経路には触らない）。
 // 一時停止中は静止し、マウスで向きが変わるときだけ描き直す。窓が背面のときは描かない。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
-import { intensityRatio, panelOpacity, projectPoint, viewAngles, type ViewAngles } from "./dopagakiSpace";
+import { dopaLevels, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
 import { usePlayer } from "./player/PlayerContext";
 
@@ -34,7 +35,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   useEffect(() => {
     const app = canvasRef.current?.parentElement;
     if (!active || !app) return;
-    app.style.setProperty("--dopa-panel", `${panelOpacity(intensity)}%`);
+    app.style.setProperty("--dopa-panel", `${dopaLevels(intensity).panel}%`);
     return () => {
       app.style.removeProperty("--dopa-panel");
     };
@@ -51,10 +52,17 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     const target: ViewAngles = { yaw: 0, pitch: 0 };
     const view: ViewAngles = { yaw: 0, pitch: 0 };
     const place = { x: 0, y: 0, radius: 0 };
-    let waves: number[] = [];
+    const across = { value: 0, speed: 0 }; // 球体の位置（ばね）
+    const down = { value: 0, speed: 0 };
+    const tail = { x: 0, y: 0 }; // 破片の中心（少し遅れてついてくる）
+    let side = 1; // 拍で蹴る向き（左右交互）
+    let waves: { start: number; strength: number }[] = [];
     let burst = 0;
     let clock = 0;
     let beat = false;
+    let kick = 0; // 次に使う拍の強さ
+    let drive = 0.5; // 曲のノリ（なめらかに追う）
+    let driveTarget = 0.5;
     let frame = 0;
     let last = performance.now();
     let settling = true;
@@ -82,7 +90,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       }
       const { intensity: value, isPlaying: playing, nowOpen: now } = state.current;
       const power = value / 100;
-      const extra = intensityRatio(value);
+      const levelsNow = dopaLevels(value);
 
       // 音：急に落ちないよう、下がるときはゆっくり
       let moved = 0;
@@ -95,33 +103,61 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const bass = average(0, 6);
       const mid = average(8, 20);
       const high = average(22, SPECTRUM_BANDS);
-      if (playing) clock += dt * (0.4 + power * (0.5 + mid));
+      // 曲のノリ：ドンシャン系は大きく速く、しんみり系はゆったり控えめに
+      drive += (driveTarget - drive) * (1 - Math.exp(-dt / 1500));
+      const groove = 0.25 + 0.75 * drive;
+      if (playing) clock += dt * (0.4 + power * (0.5 + mid)) * (0.65 + 0.6 * drive);
+      const kicked = beat;
+      const hit = groove * (0.45 + 0.55 * kick); // この拍の効き（ノリと拍の強さで決まる）
       if (beat) {
         beat = false;
-        burst = 1;
-        if (value >= 70) waves.push(time);
+        kick = 0;
+        burst = Math.max(burst, hit);
+        waves.push({ start: time, strength: hit });
       }
       burst *= Math.exp(-dt / 220);
 
       // 向き：マウスの位置へ、なめらかに寄せる
       const ease = 1 - Math.exp(-dt / 180);
-      view.yaw += (target.yaw - view.yaw) * ease;
-      view.pitch += (target.pitch - view.pitch) * ease;
+      const aim = { yaw: target.yaw * levelsNow.tilt, pitch: target.pitch * levelsNow.tilt };
+      view.yaw += (aim.yaw - view.yaw) * ease;
+      view.pitch += (aim.pitch - view.pitch) * ease;
 
       // 球体の場所：再生画面ではジャケットの後ろ、一覧では内容の右下の奥に控えめに
       const art = now ? document.querySelector(".now .now-art")?.getBoundingClientRect() : undefined;
       const main = document.querySelector(".app > .main")?.getBoundingClientRect() ?? box;
-      const goal = art
+      const home = art
         ? { x: art.left - box.left + art.width / 2, y: art.top - box.top + art.height / 2, radius: art.width * 0.82 }
-        : { x: main.left - box.left + main.width * 0.76, y: main.top - box.top + main.height * 0.66, radius: Math.min(width, height) * 0.18 };
+        : { x: main.left - box.left + main.width * 0.7, y: main.top - box.top + main.height * 0.6, radius: Math.min(width, height) * 0.18 };
+      const offset = sphereDrift(view, clock, levelsNow.drift, Boolean(art));
+      const goal = { x: home.x + offset.x * home.radius, y: home.y + offset.y * home.radius, radius: home.radius };
       const follow = place.radius ? 1 - Math.exp(-dt / 200) : 1;
-      place.x += (goal.x - place.x) * follow;
-      place.y += (goal.y - place.y) * follow;
+      if (!place.radius) {
+        across.value = tail.x = goal.x;
+        down.value = tail.y = goal.y;
+      }
+      // 拍で左右交互に蹴り、ばねで戻る
+      if (kicked && playing) {
+        side = -side;
+        across.speed += side * goal.radius * 2.2 * levelsNow.drift * hit;
+        down.speed -= goal.radius * 1.3 * levelsNow.drift * hit;
+      }
+      springStep(across, goal.x, dt);
+      springStep(down, goal.y, dt);
+      place.x = across.value;
+      place.y = down.value;
+      tail.x += (place.x - tail.x) * (1 - Math.exp(-dt / 260));
+      tail.y += (place.y - tail.y) * (1 - Math.exp(-dt / 260));
+      const speed = Math.hypot(across.speed, down.speed) / Math.max(1, goal.radius);
+      const stretch = stretchOf(speed) * levelsNow.drift;
+      const heading = Math.atan2(down.speed, across.speed);
+      const lean = Math.max(-0.5, Math.min(0.5, across.speed / Math.max(1, goal.radius) / 4)); // 進む向きへ体を傾ける
       place.radius += (goal.radius - place.radius) * follow;
       settling =
         moved > 0 || waves.length > 0 || burst > 0.01 ||
-        Math.abs(target.yaw - view.yaw) + Math.abs(target.pitch - view.pitch) > 0.003 ||
-        Math.abs(goal.x - place.x) + Math.abs(goal.y - place.y) + Math.abs(goal.radius - place.radius) > 0.5;
+        Math.abs(aim.yaw - view.yaw) + Math.abs(aim.pitch - view.pitch) > 0.003 ||
+        Math.abs(goal.x - place.x) + Math.abs(goal.y - place.y) + Math.abs(goal.radius - place.radius) > 0.5 ||
+        speed > 0.02 || Math.hypot(place.x - tail.x, place.y - tail.y) > 0.5;
 
       // 色はデザイントークンから読む（テーマを切り替えると、ここも変わる）
       const style = getComputedStyle(canvas);
@@ -136,7 +172,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
 
       // 1. 星雲と星（向きに合わせて少しずれて、奥行きを出す）
-      const nebula = (dark ? 0.55 : 0.3) * (0.6 + extra * 0.4);
+      const nebula = (dark ? 0.55 : 0.3) * levelsNow.nebula;
       const big = Math.max(width, height);
       const swell = 1 + bass * 0.22 * power;
       glow(width * (0.18 + 0.05 * Math.sin(clock / 7000)) - view.yaw * 30, height * 0.22 - view.pitch * 20, big * 0.42 * swell, purple, nebula * 0.8);
@@ -153,8 +189,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       }
 
       // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
-      const presence = (0.55 + 0.45 * extra) * (art ? 1 : 0.6);
-      const radius = place.radius * (1 + bass * 0.16 * power);
+      const presence = levelsNow.sphere * (art ? 1 : 0.6);
+      const radius = place.radius * (1 + bass * 0.16 * power + burst * 0.09 * power);
       const spin = clock / 4200;
       glow(place.x, place.y, radius * 1.9, purple, presence * (0.14 + bass * 0.3 * power) * (dark ? 1 : 0.7));
       const points = Array.from({ length: LAT + 1 }, (_, i) => {
@@ -164,8 +200,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
           const theta = (Math.PI * 2 * j) / LON;
           const wobble = Math.sin(phi * 3 + clock / 520) * Math.cos(theta * 4 - clock / 610);
           const spike = (i * 7 + j * 3) % 11 === 0 ? high * 0.6 * Math.sin(phi) : 0;
-          const length = radius * (1 + power * (wobble * (0.07 + bass * 0.3) + band * 0.16 + spike));
-          const point = projectPoint(phi, theta + spin, length, view);
+          const length = radius * (1 + power * (wobble * (0.07 + bass * 0.3 * groove) + band * 0.16 + spike));
+          const point = projectPoint(phi, theta + spin, length, { yaw: view.yaw + lean, pitch: view.pitch });
           return { x: place.x + point.x, y: place.y + point.y, depth: point.depth };
         });
       });
@@ -174,6 +210,12 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       line.addColorStop(0.5, purple);
       line.addColorStop(1, pink);
       g.strokeStyle = line;
+      g.save();
+      g.translate(place.x, place.y);
+      g.rotate(heading);
+      g.scale(1 + stretch, 1 - stretch * 0.6);
+      g.rotate(-heading);
+      g.translate(-place.x, -place.y);
       for (const front of [false, true]) {
         g.globalAlpha = presence * (front ? 0.8 : 0.22);
         g.lineWidth = front ? 1.4 : 0.8;
@@ -190,16 +232,16 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         }
         g.stroke();
       }
+      g.restore();
 
       // 3. 破片：球体の周りを回り、拍で弾けて戻る
-      const shards = Math.round(SHARDS.length * Math.max(0, (power - 0.4) / 0.6));
-      for (let i = 0; i < shards; i += 1) {
+      for (let i = 0; i < Math.min(SHARDS.length, levelsNow.shards); i += 1) {
         const shard = SHARDS[i];
         const angle = shard.angle + clock / (5200 / shard.speed) + view.yaw * 0.6;
         const orbit = place.radius * (shard.orbit + burst * 0.75 * power * shard.speed);
         const size = 3 + shard.speed * 5 * (1 + burst);
         g.save();
-        g.translate(place.x + Math.cos(angle) * orbit, place.y + Math.sin(angle) * orbit * (0.42 + view.pitch * 0.3) + shard.lift * place.radius);
+        g.translate(tail.x + Math.cos(angle) * orbit, tail.y + Math.sin(angle) * orbit * (0.42 + view.pitch * 0.3) + shard.lift * place.radius);
         g.rotate(angle * 3);
         g.globalAlpha = Math.min(1, presence * (0.35 + 0.5 * shard.speed * (0.5 + burst * 0.5)));
         g.fillStyle = palette[shard.color];
@@ -212,11 +254,11 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.restore();
       }
 
-      // 衝撃波（強いときだけ。線なので、画面全体は明滅しない）
-      waves = waves.filter((start) => time - start < WAVE_MS);
-      for (const start of waves) {
+      // 衝撃波（線なので、画面全体は明滅しない）
+      waves = waves.filter((wave) => time - wave.start < WAVE_MS);
+      for (const { start, strength } of waves) {
         const progress = (time - start) / WAVE_MS;
-        g.globalAlpha = (1 - progress) * 0.45 * power;
+        g.globalAlpha = (1 - progress) * levelsNow.wave * strength;
         g.strokeStyle = pink;
         g.lineWidth = 2 + (1 - progress) * 4;
         g.beginPath();
@@ -253,7 +295,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     }
     const unsubscribe = subscribeDopaFrames((data) => {
       incoming.set(data.bands);
+      if (data.beat) kick = Math.max(kick, data.kick);
       beat ||= data.beat;
+      if (data.drive > 0) driveTarget = data.drive;
     });
     const resized = new ResizeObserver(() => {
       draw(performance.now(), FRAME_MS); // サイズを変えると canvas は消えるので、すぐ描き直す

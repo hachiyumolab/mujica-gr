@@ -264,7 +264,7 @@ function DopagakiSettings() {
       />
       {preferences.enabled && (
         <label className="set-range">
-          <span className="set-label">演出の強さ</span>
+          <span className="set-label">ドパガキUIスライダー</span>
           <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5} value={preferences.intensity}
             aria-valuetext={`${preferences.intensity}%`}
             onChange={(event) => saveDopagaki({ ...preferences, intensity: event.currentTarget.valueAsNumber })} />

@@ -104,7 +104,6 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     const layer = layerRef.current;
     if (!active || !layer) return;
     const effects = layer;
-    let lastTrail = 0;
     function click(event: MouseEvent) {
       const target = event.target instanceof Element ? event.target : null;
       const button = target?.closest("button, a, [role=button], [role=menuitem], [role=tab]");
@@ -115,7 +114,7 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       const point = atPoint(x, y);
       const power = strength.current;
       addEffect(effects, "dopa-ring", point);
-      if (power >= 0.55) addEffect(effects, "dopa-ring dopa-ring-echo", point);
+      addEffect(effects, "dopa-ring dopa-ring-echo", point);
       const rays = 3 + Math.round(power * 8);
       for (let i = 0; i < rays; i += 1) {
         const angle = (i + Math.random() * 0.65) / rays * 2 * Math.PI;
@@ -129,21 +128,9 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
         });
       }
     }
-    function move(event: MouseEvent) {
-      const power = strength.current;
-      if (!windowVisible() || (power < 0.55 && !event.buttons && event.type !== "dragover")) return;
-      const time = performance.now();
-      if (time - lastTrail < 70 - power * 44) return;
-      lastTrail = time;
-      addEffect(effects, "dopa-trail", atPoint(event.clientX, event.clientY));
-    }
     document.addEventListener("click", click, true);
-    document.addEventListener("pointermove", move, { passive: true });
-    document.addEventListener("dragover", move, { passive: true });
     return () => {
       document.removeEventListener("click", click, true);
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("dragover", move);
     };
   }, [active]);
 
@@ -181,12 +168,15 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       let energy = 0;
       let bass = 0;
       const frameData = silentFrame(time);
+      let volumes = 0;
       for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
         const src = deck.currentSrc;
         if (!src || deck.paused || deck.ended || deck.muted || deck.volume === 0 || deck.readyState < 2) continue;
         const profile = cachedProfile(src) ?? recent.get(src);
         if (profile) {
-          const { stepSeconds, level, bass: low, spectrum } = profile.motion;
+          const { stepSeconds, level, bass: low, spectrum, drive } = profile.motion;
+          frameData.drive += drive * deck.volume;
+          volumes += deck.volume;
           addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deck.volume, frameData.bands);
           const index = Math.floor(deck.currentTime / stepSeconds);
           energy += (level[index] ?? 0) * deck.volume;
@@ -203,6 +193,7 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           }).finally(() => { analyzing = false; });
         }
       }
+      if (volumes > 0) frameData.drive /= volumes; // 曲が重なっているときは、音量の割合で混ぜる
       const power = strength.current;
       shell.style.setProperty("--dopa-energy", String(Math.min(1, energy * (0.45 + 1.65 * power))));
       shell.style.setProperty("--dopa-bass", String(Math.min(1, bass * (0.4 + 1.7 * power))));
@@ -211,7 +202,8 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           bass - previousBass > 0.045 && time - lastPulse >= 390) {
         lastPulse = time;
         frameData.beat = true;
-        if (power >= 0.5) addEffect(effects, "dopa-bass-wave");
+        frameData.kick = Math.min(1, (bass - previousBass) / 0.3);
+        addEffect(effects, "dopa-bass-wave");
       }
       publishDopaFrame(frameData);
       bassAverage += (bass - bassAverage) * 0.14;

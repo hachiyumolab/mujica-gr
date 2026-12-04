@@ -31,6 +31,16 @@ export const OVERLAP_MIN = 1.5;
 export const OVERLAP_MAX = 10;
 const HARD_END_MAX = 3;
 
+// ===== ドパガキモードの「曲のノリ」（0〜1）=====
+// 音の大きさ・低音の多さ・低音の脈打ち方から決める。ドンシャン系ほど 1、しんみり系ほど 0 に近い。
+// 演出の動きの大きさだけに使い、再生には使わない
+const LOUD_FROM_DB = -22; // この大きさ以下は「静か」
+const LOUD_TO_DB = -10; // この大きさ以上は「大きい」
+const BASS_SHARE_FROM = 0.08; // 低音（150Hz 以下）が全体に占める割合
+const BASS_SHARE_TO = 0.4;
+const PUNCH_FROM = 0.05; // 低音が 0.125 秒ごとにどれだけ跳ねるか
+const PUNCH_TO = 0.4;
+
 export type AudioProfile = {
   levelDb: number; // 曲の代表音量（無音と小さい部分を除いた RMS）
   peak: number;
@@ -41,12 +51,41 @@ export type AudioProfile = {
   introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
   outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
   audibleSec: number; // 音が鳴っている長さ（秒）
-  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array; spectrum: Spectrum };
+  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array; spectrum: Spectrum; drive: number };
 };
 
 const gain = (db: number) => 10 ** (db / 20);
 const level = (power: number) => Math.max(MIN_DB, 10 * Math.log10(power));
 const mean = (powers: readonly number[]) => powers.reduce((sum, power) => sum + power, 0) / powers.length;
+const between = (value: number, from: number, to: number) => Math.max(0, Math.min(1, (value - from) / (to - from)));
+
+// 曲のノリ（0〜1）。鳴っている区間（gate 以上）だけで測る
+function driveOf(powers: readonly number[], bassPowers: readonly number[], levelDb: number, gate: number): number {
+  let total = 0;
+  let low = 0;
+  let jumps = 0;
+  let lows = 0;
+  let count = 0;
+  let before = -1;
+  for (let i = 0; i < powers.length; i += 1) {
+    if (powers[i] < gate) {
+      before = -1;
+      continue;
+    }
+    const amplitude = Math.sqrt(bassPowers[i]);
+    total += powers[i];
+    low += bassPowers[i];
+    lows += amplitude;
+    count += 1;
+    if (before >= 0) jumps += Math.abs(amplitude - before);
+    before = amplitude;
+  }
+  if (!count || !total) return 0;
+  const loud = between(levelDb, LOUD_FROM_DB, LOUD_TO_DB);
+  const share = between(low / total, BASS_SHARE_FROM, BASS_SHARE_TO);
+  const punch = lows > 0 ? between(jumps / lows, PUNCH_FROM, PUNCH_TO) : 0;
+  return 0.3 * loud + 0.35 * share + 0.35 * punch;
+}
 
 // チャンネルごとに二乗してから平均する。左右が逆位相でも音を無音と取り違えない。
 // 無音と相対的に小さな区間を除いた RMS を使い、曲の中で音量を変え続けない。
@@ -164,6 +203,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
       level: Float32Array.from(powers, visualLevel),
       bass: Float32Array.from(bassPowers, visualLevel),
       spectrum: spectrum.finish(),
+      drive: driveOf(powers, bassPowers, levelDb, gate),
     },
   };
 }

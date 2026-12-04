@@ -67,19 +67,6 @@
   to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--angle)) scaleX(.25); }
 }
 
-.dopa-trail {
-  width: calc(3px + var(--dopa-strength) * 6px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--fx-2);
-  box-shadow: 0 0 10px 2px var(--fx-3);
-  animation: dopa-trail 460ms ease-out both;
-}
-@keyframes dopa-trail {
-  from { opacity: calc(.32 + var(--dopa-strength) * .42); transform: translate(-50%, -50%) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -50%) scale(.2); }
-}
-
 .dopa-sweep {
   inset: 0;
   background: linear-gradient(112deg, transparent 42%, var(--fx-2) 52%, var(--fx-1) 56%, transparent 66%);
@@ -203,4 +190,14 @@
 }
 .app:has(> .dopa-space) .now::after {
   opacity: 0.3;
+}
+
+/* マウスの軌跡（DopagakiTrail）。一番手前に描き、入力は下へ通す */
+.dopa-pointer-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 66;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
