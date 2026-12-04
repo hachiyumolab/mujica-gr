@@ -1,0 +1,49 @@
+# 引き継ぎ：Nebula スキンと、ジャケット色の標準（Claude → Codex、2026-12-04）
+
+Claude がレート制限で止まったら、Codex がここから続ける。会話はすべて日本語。開発ルールは `CLAUDE.md`。
+
+## 前提（開いている PR。マージはちぃの指示を待つ）
+
+順番にマージする：#98 → #99 → #100 → この作業の PR。
+
+| PR | ブランチ | 中身 |
+|---|---|---|
+| #98 | `feat/skin-signatures` | ラテ・Terminal・フォレストの塗り直しと「印」（`skins.css`） |
+| #99 | `feat/dopa-skins` | D.P.G.K.モードのスキンごとの着せ替え（`dopagakiBackdrop.ts`、`--dopa-1〜3`）と、画面の名前（D.P.G.K.モード、Dpgk-Remix） |
+| #100 | `feat/dpgk-remix` | 曲のつなぎ方 Dpgk-Remix（`player/beat.ts`・`remix.ts`） |
+
+作業フォルダ：`/home/vscode/projects/mujica-gr-dopagaki`（`/home/vscode/projects/mujica-gr` は Codex の未コミットの変更があるので触らない）。
+Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-tools/npm/bin/npm-cli.js`（`apps/desktop` で `tsc --noEmit`・`test`・`run build`）。
+
+## ちぃの依頼（原文の要点）
+
+1. 今の「標準」スキンを、Groove か宇宙系かネオン系の名前にして、D.P.G.K.モードがオフでも宇宙っぽい外観にする。
+2. 新しく「標準」を作る。D.P.G.K.モードがオフのときは今の標準の色そのまま。オンのときは、標準だけ、球体・ビームなどの演出の色を**再生中のジャケットの色**から取る。
+3. 曲が替わるとき、アプリの色が前の曲の色から次の曲の色へ、パッと変わらず**にじむように**移る。
+
+## 決めたこと（Claude の判断。ちぃが変えたければ変える）
+
+- 宇宙系のスキンの名前は **Nebula（ネビュラ）**、テーマの id は `nebula`。名前は `themes.ts` の `THEMES` だけで変えられる。
+- 「標準」の id `standard` はそのまま（保存してある設定は今の標準のまま）。Nebula は新しく足す。
+- ジャケット色は、D.P.G.K.モードの演出の色 `--dopa-1〜3` だけに使う（文字やボタンの `--accent` は変えない。コントラストを守るため）。
+- にじむ移り変わりは、`--dopa-1〜3` を CSS の `@property`（`syntax: "<color>"`）で登録し、`transition` で数秒かけて変える。canvas は毎フレーム計算済みの色を読むので、途中の色で描かれる。
+
+## 手順と進み具合
+
+- [x] 1. ブランチ `feat/nebula-skin`（#100 の上）を切り、この引き継ぎ書を書く
+- [ ] 2. Nebula スキン：`themes.ts` に `nebula`、`index.css` にライト／ダークの色、`skins.css` に印（オフでも星と星雲がうっすら見える背景）、`--dopa-*` は宇宙の色。`dopagakiBackdrop.ts` の `motifOf("nebula")` は宇宙
+- [ ] 3. ジャケットの色を取る：`player/artworkPalette.ts`（新規）。画像を小さく描いて色を集め、鮮やかで明るさの違う 3 色を選ぶ（純粋な関数はテストする）。読めない画像（CORS など）は null → ブランドの色に戻す
+- [ ] 4. 標準 × D.P.G.K.モードのときだけ、3 の色を `<html>` の `--dopa-1〜3` に入れる（`Dopagaki.tsx` か新しい小さな部品）。`@property` で色の変数を登録し、`transition` でにじませる
+- [ ] 5. 確認：型チェック・テスト・ビルド。偽のデータの本体（下）で、Nebula のライト／ダーク、標準 × オンでジャケット色が出るか撮る
+- [ ] 6. 仕様書（`docs/dopa-spec.md`・`docs/design.md`）、`CHANGELOG.md`、用語集を更新し、コミット・push・PR（base は `feat/dpgk-remix`）
+
+## 確認用の環境（この端末だけ）
+
+- 触れる画面：`/tmp/claude-1000/s/763464394914/scratchpad/play.sh` でビルドし、偽のサーバーを差し込んだものを `http://localhost:8766/` で出す（`python3 -m http.server 8766` を `scratchpad/play` で動かす）。
+- URL の指定：`?skin=standard|nebula|…&tone=dark|light&dopa=0|1&act=trail|queue|playback|songs`。
+- 撮影は Windows の Chrome（headless）。`--virtual-time-budget` で待つ。
+
+## 気をつけること
+
+- 色は生の hex を直書きしない（トークン経由）。ジャケットから取った色は値なので、`<html>` の style に入れてよい。
+- コミットメッセージは 1 行の日本語。main に直接コミットしない。push と PR はちぃの許可済み、マージは指示を待つ。
