@@ -20,12 +20,13 @@ export function ConfirmDialog({ title, message, confirmLabel, tone = "danger", o
   useEffect(() => {
     cancelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault(); // 選択の解除など、ほかの Esc の処理に渡さない
       onCancel();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // 再生画面が window で Esc を受け取る前に、まず確認画面を閉じる。
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
 
   return (

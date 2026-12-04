@@ -38,7 +38,7 @@ export function dopaLevels(intensity: number) {
     panel: panelOpacity(intensity), // パネルの濃さ（%）
     nebula: between(0.6, 1), // 星雲の明るさ
     sphere: between(0.55, 1), // 球体の濃さ
-    shards: Math.round(between(8, 64)), // 破片の数
+    shards: Math.round(boost(between(8, 64), 1.55)), // 破片の数
     wave: between(0.1, 0.45), // 衝撃波の濃さ
     tilt: between(0.6, 1), // マウスで向きが変わる幅
     drift: between(0.45, 1), // 球体の位置が動く幅
@@ -80,7 +80,7 @@ export function projectPoint(phi: number, theta: number, length: number, angles:
 }
 
 // 球体を、本来の場所からどれだけ動かすか（球体の半径に対する割合）。
-// マウスの方へ寄り、clock（再生中だけ進む時間・ミリ秒）に合わせてゆっくり漂う。
+// マウスの方へ寄り、演出の時計（ミリ秒）に合わせてゆっくり漂う。
 // 再生画面はジャケットの後ろに置くので、控えめにする
 export function sphereDrift(angles: ViewAngles, clock: number, drift: number, behindArt: boolean) {
   const reach = drift * (behindArt ? 0.45 : 1);

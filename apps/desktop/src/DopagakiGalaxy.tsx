@@ -1,12 +1,13 @@
 // ドパガキモードの宇宙：アプリの一番奥に、星・星雲・音で歪む線の球体・破片を描き、手前のパネルを半透明にする。
-// 球体はマウスの位置に合わせて向きを変え、そちらへ寄っていく。再生中はゆっくり漂い、拍で弾かれる（ばねの動き）。
+// 背景の主役はマウスに合わせて向きを変え、再生中は拍で弾かれる（ばねの動き）。
 // 動きの大きさは曲のノリ（audioProfile の drive）でも変わり、ドンシャン系は大きく、しんみり系は控えめになる。音は Dopagaki.tsx の描画ループから受け取る（再生の経路には触らない）。
-// 一時停止中は静止し、マウスで向きが変わるときだけ描き直す。窓が背面のときは描かない。
+// 一時停止中も、窓が見える間は背景をゆっくり動かす。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
 import { currentMotif, drawBackdrop, drawShard } from "./dopagakiBackdrop";
-import { TINT_MS, useArtworkTint } from "./dopagakiTint";
+import { drawLimitRibbons, themedCenter } from "./dopagakiCenter";
+import { useArtworkTint } from "./dopagakiTint";
 import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type LaserPattern } from "./dopagakiLaser";
 import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
@@ -15,7 +16,9 @@ import { usePlayer } from "./player/PlayerContext";
 const LAT = 14;
 const LON = 26;
 const FRAME_MS = 32; // 約 30 コマ
+const IDLE_FRAME_MS = 64; // 音が止まっている間は約 15 コマ
 const WAVE_MS = 900;
+const LIMIT_OPEN_MS = 1300; // 限界突破で帯が広がり、定位置に戻るまで
 
 // 毎回同じ並びになる乱数（描き直すたびに星が飛ばないように）
 function seeded(seed: number) {
@@ -23,7 +26,7 @@ function seeded(seed: number) {
 }
 const random = seeded(7);
 const STARS = Array.from({ length: 200 }, () => ({ x: random(), y: random(), z: 0.25 + random() * 0.75, phase: random() * 6.3 }));
-const SHARDS = Array.from({ length: 64 }, () => ({ angle: random() * 6.283, orbit: 1.3 + random() * 0.85, lift: (random() - 0.5) * 0.9, speed: 0.4 + random() * 0.9, color: Math.floor(random() * 3) }));
+const SHARDS = Array.from({ length: 100 }, () => ({ angle: random() * 6.283, orbit: 1.3 + random() * 0.85, lift: (random() - 0.5) * 0.9, speed: 0.4 + random() * 0.9, color: Math.floor(random() * 3) }));
 
 export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   const active = useDopagakiActive();
@@ -33,7 +36,6 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const state = useRef({ intensity, isPlaying, nowOpen });
   state.current = { intensity, isPlaying, nowOpen };
-  const wake = useRef<() => void>(() => {});
   const veilRef = useRef<HTMLDivElement>(null);
   const dimRef = useRef<HTMLDivElement>(null);
 
@@ -65,7 +67,6 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let waves: { start: number; strength: number }[] = [];
     let burst = 0;
     let clock = 0;
-    let tintUntil = 0; // この時刻までは、色の移り変わりのために描き続ける
     let beat = false;
     let kick = 0; // 次に使う拍の強さ
     let drive = 0.5; // 曲のノリ（なめらかに追う）
@@ -82,10 +83,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let flash = 0; // 星雲が明るくなる余韻
     let frame = 0;
     let last = performance.now();
-    let settling = true;
-
-    // 別ウィンドウが手前に来ても、表示中の宇宙アニメーションは続ける。
-    const visible = () => !document.hidden;
+    let limitStarted: number | null = null;
 
     function glow(x: number, y: number, radius: number, color: string, alpha: number) {
       const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
@@ -109,13 +107,15 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const { intensity: value, isPlaying: playing, nowOpen: now } = state.current;
       const power = value / 100;
       const levelsNow = dopaLevels(value);
+      limitStarted = levelsNow.limit ? limitStarted ?? time : null;
+      const limitAge = limitStarted === null ? 1 : Math.max(0, Math.min(1, (time - limitStarted) / LIMIT_OPEN_MS));
+      const opening = Math.sin(Math.PI * limitAge) ** 1.6;
 
       // 音：急に落ちないよう、下がるときはゆっくり
-      let moved = 0;
+      const decay = 0.84 ** (dt / FRAME_MS);
       for (let b = 0; b < SPECTRUM_BANDS; b += 1) {
-        const next = Math.max(playing ? incoming[b] : 0, levels[b] * 0.84);
+        const next = Math.max(playing ? incoming[b] : 0, levels[b] * decay);
         levels[b] = next < 0.005 ? 0 : next;
-        moved += levels[b];
       }
       const average = (from: number, to: number) => levels.subarray(from, to).reduce((sum, v) => sum + v, 0) / (to - from);
       const bass = average(0, 6);
@@ -124,17 +124,17 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       // 曲のノリ：ドンシャン系は大きく速く、しんみり系はゆったり控えめに
       drive += (driveTarget - drive) * (1 - Math.exp(-dt / 1500));
       const groove = 0.25 + 0.75 * drive;
-      if (playing) clock += dt * (0.4 + power * (0.5 + mid)) * (0.65 + 0.6 * drive);
-      const kicked = beat;
+      clock += dt * (playing ? (0.4 + power * (0.5 + mid)) * (0.65 + 0.6 * drive) : 0.34);
+      const kicked = playing && beat;
       const hit = groove * (0.45 + 0.55 * kick); // この拍の効き（ノリと拍の強さで決まる）
-      if (beat) {
-        beat = false;
-        kick = 0;
+      beat = false;
+      kick = 0;
+      if (kicked) {
         burst = Math.max(burst, hit);
         waves.push({ start: time, strength: hit });
         beats += 1;
         // 限界突破：盛り上がりの入りでなくても、16 拍ごとに小さなレーザーを出す（ホワイトアウトはしない）
-        if (levelsNow.limit && playing && !drop && beats % 16 === 0) {
+        if (levelsNow.limit && !drop && beats % 16 === 0) {
           drop = { start: time, strength: 0.35, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null, mini: true };
           drops += 1;
         }
@@ -178,7 +178,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         down.value = tail.y = goal.y;
       }
       // 拍で左右交互に蹴り、ばねで戻る
-      if (kicked && playing) {
+      if (kicked) {
         side = -side;
         across.speed += side * goal.radius * 2.2 * levelsNow.drift * hit;
         down.speed -= goal.radius * 1.3 * levelsNow.drift * hit;
@@ -195,13 +195,6 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const heading = Math.atan2(down.speed, across.speed);
       const lean = Math.max(-0.5, Math.min(0.5, across.speed / Math.max(1, goal.radius) / 4)); // 進む向きへ体を傾ける
       place.radius += (goal.radius - place.radius) * follow;
-      settling =
-        moved > 0 || waves.length > 0 || burst > 0.01 ||
-        Math.abs(aim.yaw - view.yaw) + Math.abs(aim.pitch - view.pitch) > 0.003 ||
-        Math.abs(goal.x - place.x) + Math.abs(goal.y - place.y) + Math.abs(goal.radius - place.radius) > 0.5 ||
-        speed > 0.02 || Math.hypot(place.x - tail.x, place.y - tail.y) > 0.5 ||
-        charge > 0.01 || flash > 0.01 || drop !== null ||
-        performance.now() < tintUntil; // 色がにじんで移っている間は、止まっていても描き続ける
 
       // 色はデザイントークンから読む（テーマを切り替えると、ここも変わる）
       const style = getComputedStyle(canvas);
@@ -218,7 +211,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       shake *= Math.exp(-dt / 180);
       punch *= Math.exp(-dt / 320);
       if (levelsNow.limit) {
-        if (kicked && playing) shake = Math.max(shake, hit);
+        if (kicked) shake = Math.max(shake, hit);
         const zoom = 1 + 0.08 * punch;
         g.translate(width / 2 + Math.sin(time * 0.09) * shake * 6, height / 2 + Math.cos(time * 0.113) * shake * 6);
         g.scale(zoom, zoom);
@@ -306,12 +299,13 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const dim = dimRef.current;
       if (dim) dim.style.opacity = charge > 0.01 ? String(charge * levelsNow.blackout * (dark ? 1 : 0.5) * (dragging ? 0.4 : 1)) : "0";
 
-      // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
+      // 2. 主役：スキンごとに形を変える。標準の球体は低音で歪み、高音でとげが立つ。
       const presence = levelsNow.sphere * (art ? 1 : 0.6);
       const radius = place.radius * (1 + bass * 0.16 * power + burst * 0.09 * power - charge * 0.14 * power);
       const spin = clock / 4200;
       glow(place.x, place.y, radius * 1.9, purple, presence * (0.14 + bass * 0.3 * power) * (dark ? 1 : 0.7));
-      const points = Array.from({ length: LAT + 1 }, (_, i) => {
+      const form = themedCenter(document.documentElement.dataset.theme, clock, bass * power, view);
+      const points = form ? [] : Array.from({ length: LAT + 1 }, (_, i) => {
         const phi = (Math.PI * i) / LAT;
         const band = levels[Math.min(SPECTRUM_BANDS - 1, Math.floor(((LAT - i) / LAT) * (SPECTRUM_BANDS - 1)))];
         return Array.from({ length: LON }, (_, j) => {
@@ -327,6 +321,13 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       line.addColorStop(0, accent);
       line.addColorStop(0.5, purple);
       line.addColorStop(1, pink);
+      if (levelsNow.limit) {
+        g.save();
+        g.translate(place.x, place.y);
+        g.scale(radius, radius);
+        drawLimitRibbons(g, clock, burst, opening, palette, dark);
+        g.restore();
+      }
       g.strokeStyle = line;
       g.save();
       g.translate(place.x, place.y);
@@ -334,8 +335,17 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       g.scale(1 + stretch, 1 - stretch * 0.6);
       g.rotate(-heading);
       g.translate(-place.x, -place.y);
-      // 球体の線を引く（front が真なら手前側、偽なら奥側）
-      const strokeSphere = (front: boolean) => {
+      // 主役の線を引く（front が真なら手前側、偽なら奥側）
+      const strokeCenter = (front: boolean) => {
+        if (form) {
+          g.save();
+          g.translate(place.x, place.y);
+          g.scale(radius, radius);
+          g.lineWidth /= radius;
+          g.stroke(front ? form.front : form.back);
+          g.restore();
+          return;
+        }
         g.beginPath();
         for (let i = 0; i <= LAT; i += 1) {
           for (let j = 0; j < LON; j += 1) {
@@ -365,7 +375,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
           g.translate(dx, dy);
           g.strokeStyle = stroke;
           g.globalAlpha = alpha;
-          strokeSphere(true);
+          strokeCenter(true);
           g.restore();
         }
         g.strokeStyle = line;
@@ -373,7 +383,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       for (const front of [false, true]) {
         g.globalAlpha = presence * (front ? 0.8 : 0.22);
         g.lineWidth = front ? 1.4 : 0.8;
-        strokeSphere(front);
+        strokeCenter(front);
       }
       g.restore();
 
@@ -393,15 +403,19 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       }
 
       // 衝撃波（線なので、画面全体は明滅しない）
-      waves = waves.filter((wave) => time - wave.start < WAVE_MS);
+      const echoes = levelsNow.limit ? 3 : 1;
+      waves = waves.filter((wave) => time - wave.start < WAVE_MS + (echoes - 1) * 120);
       for (const { start, strength } of waves) {
-        const progress = (time - start) / WAVE_MS;
-        g.globalAlpha = (1 - progress) * levelsNow.wave * strength;
-        g.strokeStyle = pink;
-        g.lineWidth = 2 + (1 - progress) * 4;
-        g.beginPath();
-        g.arc(place.x, place.y, place.radius * (1.2 + progress * 3.2), 0, Math.PI * 2);
-        g.stroke();
+        for (let echo = 0; echo < echoes; echo += 1) {
+          const progress = (time - start - echo * 120) / WAVE_MS;
+          if (progress < 0 || progress >= 1) continue;
+          g.globalAlpha = (1 - progress) * levelsNow.wave * strength / (1 + echo * 0.6);
+          g.strokeStyle = echo === 0 ? pink : palette[echo - 1];
+          g.lineWidth = 2 + (1 - progress) * 4;
+          g.beginPath();
+          g.arc(place.x, place.y, place.radius * (1.2 + progress * 3.2), 0, Math.PI * 2);
+          g.stroke();
+        }
       }
 
       // 限界突破：入りの直後、横の帯がずれる（グリッチ）。背景の絵をずらすだけで、明るさは変えない
@@ -450,28 +464,25 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
 
     function loop(time: number) {
       frame = 0;
-      if (!visible()) return;
-      if (time - last >= FRAME_MS) {
+      if (document.hidden) return;
+      if (time - last >= (state.current.isPlaying ? FRAME_MS : IDLE_FRAME_MS)) {
         const dt = Math.min(80, time - last);
         last = time;
         draw(time, dt);
-        if (!state.current.isPlaying && !settling) return; // 静止したら、描くのをやめる
       }
       frame = window.requestAnimationFrame(loop);
     }
-    function start() {
-      settling = true;
-      if (!frame && visible()) frame = window.requestAnimationFrame(loop);
+    function syncVisibility() {
+      window.cancelAnimationFrame(frame);
+      last = performance.now();
+      frame = document.hidden ? 0 : window.requestAnimationFrame(loop);
     }
-    wake.current = start;
 
     function point(event: PointerEvent) {
       Object.assign(target, viewAngles(event.clientX, event.clientY, window.innerWidth, window.innerHeight));
-      start();
     }
     function leave() {
       target.yaw = target.pitch = 0;
-      start();
     }
     const unsubscribe = subscribeDopaFrames((data) => {
       incoming.set(data.bands);
@@ -482,8 +493,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       chargeTarget = data.charge;
     });
     const resized = new ResizeObserver(() => {
-      draw(performance.now(), FRAME_MS); // サイズを変えると canvas は消えるので、すぐ描き直す
-      start();
+      if (!document.hidden) draw(performance.now(), FRAME_MS);
     });
     resized.observe(canvas);
     const carry = () => {
@@ -495,37 +505,24 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     window.addEventListener("dragstart", carry);
     window.addEventListener("dragend", put);
     window.addEventListener("drop", put);
-    // テーマや色（<html> の属性・style）が変わったら、色が移り終わるまで描き直す
-    const themed = new MutationObserver(() => {
-      tintUntil = performance.now() + TINT_MS + 200;
-      start();
-    });
-    themed.observe(document.documentElement, { attributes: true });
     window.addEventListener("pointermove", point, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
-    window.addEventListener("focus", start);
-    document.addEventListener("visibilitychange", start);
-    start();
+    window.addEventListener("blur", leave); // 他のアプリを触っている間は向きを正面に戻す
+    document.addEventListener("visibilitychange", syncVisibility);
+    syncVisibility();
     return () => {
-      wake.current = () => {};
       window.cancelAnimationFrame(frame);
       unsubscribe();
       resized.disconnect();
-      themed.disconnect();
       window.removeEventListener("pointermove", point);
       window.removeEventListener("dragstart", carry);
       window.removeEventListener("dragend", put);
       window.removeEventListener("drop", put);
       document.documentElement.removeEventListener("pointerleave", leave);
-      window.removeEventListener("focus", start);
-      document.removeEventListener("visibilitychange", start);
+      window.removeEventListener("blur", leave);
+      document.removeEventListener("visibilitychange", syncVisibility);
     };
   }, [active]);
-
-  // 再生の開始・一時停止、再生画面の開閉、強さの変更で描き直す
-  useEffect(() => {
-    wake.current();
-  }, [isPlaying, nowOpen, intensity]);
 
   return active ? (
     <>

@@ -44,15 +44,19 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
       e.preventDefault(); // この Esc は使った（ほかの「Esc で閉じる・外す」に重ねて効かせない）
       onClose();
     };
+    const onScroll = (e: Event) => {
+      // プレイリストが多いときは、メニューの中を最後までスクロールできるようにする。
+      if (e.target !== ref.current) onClose();
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onClose);
-    document.addEventListener("scroll", onClose, true);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onClose);
-      document.removeEventListener("scroll", onClose, true);
+      document.removeEventListener("scroll", onScroll, true);
     };
   }, [onClose]);
 

@@ -21,7 +21,7 @@ import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
-import { DopagakiEffects } from "./Dopagaki";
+import { DopagakiEffects, useDopagakiEnabled } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
 import { DopagakiTrail } from "./DopagakiTrail";
 import { noteDopaNav } from "./dopagakiBus";
@@ -157,6 +157,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   }, [isMobile, isMedium, isWide]);
 
   const railVisual = (isWide && collapsed) || (isMedium && !drawerOpen); // アイコンレール表示か
+  const dpgkEnabled = useDopagakiEnabled();
   const overlayOpen = drawerOpen && (isMedium || isMobile); // 暗幕付きオーバーレイ表示中か
   const appClass = [
     "app",
@@ -369,7 +370,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
   return (
     <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
-      <div className={appClass} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+      <div className={appClass} data-dpgk={dpgkEnabled ? "on" : undefined} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
         <DopagakiGalaxy nowOpen={nowOpen} />
         <DopagakiTrail />
         <DopagakiEffects page={place} nowOpen={nowOpen} />
@@ -495,7 +496,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-foot" ref={setFootSlot} />
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
-          {nowOpen && <NowPlaying onClose={closeNow} />}
+          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={isWide && !railVisual} />}
         </div>
 
         {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}

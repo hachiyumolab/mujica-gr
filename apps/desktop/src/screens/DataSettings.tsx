@@ -15,8 +15,10 @@ import {
   type DownloadQuality,
 } from "../library/smartDownload";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ChoiceSelect } from "./ChoiceSelect";
 
 const QUALITIES: DownloadQuality[] = ["original", "standard", "saver"];
+const CAP_OPTIONS = SMART_CAPS_GB.map((gb) => ({ id: String(gb), label: `${gb} GB` }));
 
 // ライブラリの画面に、保存した曲の一覧を読み直してもらう
 const announceChanged = () => window.dispatchEvent(new Event("mujica:offline-changed"));
@@ -109,21 +111,14 @@ export function DataSettings() {
         </label>
         {prefs.smart && (
           <>
-            <label className="set-pref-row">
-              <span className="set-label">容量の上限</span>
-              <select
-                className="set-select"
-                value={prefs.smartCapGb}
-                onChange={(event) => {
-                  const cap = SMART_CAPS_GB.find((gb) => String(gb) === event.currentTarget.value);
-                  if (cap !== undefined) setDownloadPreferences({ ...prefs, smartCapGb: cap });
-                }}
-              >
-                {SMART_CAPS_GB.map((gb) => (
-                  <option key={gb} value={gb}>{gb} GB</option>
-                ))}
-              </select>
-            </label>
+            <ChoiceSelect
+              className="set-pref-row" labelClassName="set-label" label="容量の上限"
+              value={String(prefs.smartCapGb)} options={CAP_OPTIONS}
+              onChange={(value) => {
+                const cap = SMART_CAPS_GB.find((gb) => String(gb) === value);
+                if (cap !== undefined) setDownloadPreferences({ ...prefs, smartCapGb: cap });
+              }}
+            />
             {entries && (
               <div className="set-pref-row">
                 <div className="set-switch-copy">

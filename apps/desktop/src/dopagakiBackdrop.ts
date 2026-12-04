@@ -40,7 +40,7 @@ export type Backdrop = {
   g: CanvasRenderingContext2D;
   width: number;
   height: number;
-  clock: number; // 一時停止中は止まる時計（ミリ秒）
+  clock: number; // 停止中はゆっくり進む演出の時計（ミリ秒）
   yaw: number; // マウスによる向き（奥行きのずれに使う）
   pitch: number;
   bass: number; // 0〜1 くらいの低音

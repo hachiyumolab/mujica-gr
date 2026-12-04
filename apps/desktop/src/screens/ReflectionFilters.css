@@ -1,4 +1,4 @@
-/* Candle Witch の Picker と Ledge:Book の DatePicker を Mujica のトークンに合わせる。 */
+/* 振り返りの日付フィルター。 */
 .reflection-field {
   display: inline-flex;
   align-items: center;
@@ -27,15 +27,9 @@
   border-color: var(--accent);
 }
 
-.reflection-field [role="combobox"] {
-  min-width: 110px;
-  justify-content: space-between;
-}
-
 .reflection-filter-trigger svg,
 .reflection-calendar-title svg,
-.reflection-calendar-nav svg,
-.reflection-option-panel svg {
+.reflection-calendar-nav svg {
   width: 16px;
   height: 16px;
   flex: none;
@@ -50,7 +44,6 @@
   transform: rotate(-90deg);
 }
 
-.reflection-option-panel,
 .reflection-calendar {
   position: fixed;
   overflow: auto;
@@ -61,32 +54,6 @@
   background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow-md);
-}
-
-.reflection-option-panel {
-  z-index: 90;
-  padding: var(--space-1);
-}
-
-.reflection-option-panel [role="option"] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: 7px var(--space-2);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.reflection-option-panel [role="option"][data-active="true"] {
-  background: var(--hover);
-}
-
-.reflection-option-panel [role="option"][aria-selected="true"],
-.reflection-option-panel [role="option"][aria-selected="true"] > svg {
-  color: var(--link-hover);
-  font-weight: 600;
 }
 
 .reflection-calendar {
