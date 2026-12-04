@@ -420,7 +420,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       if (document.querySelector("[aria-modal='true']")) return;
       const k = keysRef.current;
       const mod = e.metaKey || e.ctrlKey;
-      if (e.code === "Space" && !el?.closest("button")) {
+      if (e.code === "Space" && !el?.closest("button, summary")) {
         e.preventDefault();
         k.toggle();
       } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {

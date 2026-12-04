@@ -27,7 +27,7 @@ export function DataSettings() {
   const [confirm, setConfirm] = useState<"redownload" | "clear-smart" | "clear-all" | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const switchId = useId();
+  const id = useId();
 
   async function reload() {
     setEntries(await offlineEntries().catch(() => null));
@@ -62,96 +62,95 @@ export function DataSettings() {
   }
 
   return (
-    <section className="screen settings" aria-label="データの設定">
-      {/* ===== ダウンロード品質 ===== */}
-      <div className="card set-card">
-        <div className="set-head">
-          <h2>ダウンロード品質</h2>
-          <p>端末に保存するときの品質です。ストリーミング再生は、いつも元の音質です。</p>
-        </div>
-        <div className="set-quality" role="radiogroup" aria-label="ダウンロード品質">
+    <div className="set-stack">
+      <section className="set-section">
+        <h2 id={`${id}-quality`}>ダウンロード品質</h2>
+        <p className="set-note">端末への保存に適用します。ストリーミングでは元の音質で再生します。</p>
+        <div className="set-pref-list" role="group" aria-labelledby={`${id}-quality`}>
           {QUALITIES.map((q) => (
-            <button
-              key={q}
-              type="button"
-              role="radio"
-              aria-checked={prefs.quality === q}
-              className={prefs.quality === q ? "set-quality-option on" : "set-quality-option"}
-              onClick={() => setDownloadPreferences({ ...prefs, quality: q })}
-            >
-              <span className="set-quality-name">{QUALITY_LABELS[q]}</span>
-              <span className="set-quality-size">100 曲で約 {sizeText(estimateBytesPerSong(q) * 100)}</span>
-            </button>
+            <label key={q} className="set-pref-row set-quality-option">
+              <span className="set-quality-name">
+                <input
+                  type="radio"
+                  name={`${id}-quality-choice`}
+                  checked={prefs.quality === q}
+                  onChange={() => setDownloadPreferences({ ...prefs, quality: q })}
+                />
+                <span className="set-label">{QUALITY_LABELS[q]}</span>
+              </span>
+              <span className="set-note">100 曲で約 {sizeText(estimateBytesPerSong(q) * 100)}</span>
+            </label>
           ))}
         </div>
         {otherQuality.length > 0 && (
-          <div className="set-foot">
+          <div className="set-row">
             <span className="set-note">保存済みの {otherQuality.length} 曲は、ほかの品質で保存されています。</span>
             <button type="button" className="btn" disabled={busy} onClick={() => setConfirm("redownload")}>
               この品質で入れ直す…
             </button>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* ===== スマートダウンロード ===== */}
-      <div className="card set-card">
-        <label className="set-switch">
+      <section className="set-pref-list" aria-label="スマートダウンロード">
+        <label className="set-pref-row set-switch">
           <span className="set-switch-copy">
-            <span className="set-label" id={switchId}>スマートダウンロード</span>
-            <span className="set-switch-description">
+            <span className="set-label" id={`${id}-smart`}>スマートダウンロード</span>
+            <span className="set-switch-description" id={`${id}-smart-description`}>
               再生中の曲の続きを 3 曲先まで保存し、30 日聴いていない自動の保存は消します。自分で保存した曲は消しません。
             </span>
           </span>
           <span className="set-switch-control">
-            <input type="checkbox" role="switch" checked={prefs.smart} aria-labelledby={switchId}
+            <input type="checkbox" role="switch" checked={prefs.smart}
+              aria-labelledby={`${id}-smart`} aria-describedby={`${id}-smart-description`}
               onChange={(e) => setDownloadPreferences({ ...prefs, smart: e.currentTarget.checked })} />
             <span aria-hidden="true" className="set-switch-track" />
           </span>
         </label>
         {prefs.smart && (
-          <div className="set-divider set-smart">
-            <div className="set-row-inline">
+          <>
+            <label className="set-pref-row">
               <span className="set-label">容量の上限</span>
-              <div className="seg" role="radiogroup" aria-label="自動で保存する容量の上限">
+              <select
+                className="set-select"
+                value={prefs.smartCapGb}
+                onChange={(event) => {
+                  const cap = SMART_CAPS_GB.find((gb) => String(gb) === event.currentTarget.value);
+                  if (cap !== undefined) setDownloadPreferences({ ...prefs, smartCapGb: cap });
+                }}
+              >
                 {SMART_CAPS_GB.map((gb) => (
-                  <button key={gb} type="button" role="radio" aria-checked={prefs.smartCapGb === gb}
-                    className={prefs.smartCapGb === gb ? "on" : ""}
-                    onClick={() => setDownloadPreferences({ ...prefs, smartCapGb: gb })}>
-                    {gb} GB
-                  </button>
+                  <option key={gb} value={gb}>{gb} GB</option>
                 ))}
-              </div>
-            </div>
+              </select>
+            </label>
             {entries && (
-              <div className="set-row-inline">
-                <span className="set-label">自動で保存した曲</span>
-                <span className="set-usage">{smart.length} 曲・{sizeText(total(smart))}／上限 {prefs.smartCapGb} GB</span>
+              <div className="set-pref-row">
+                <div className="set-switch-copy">
+                  <span className="set-label">自動で保存した曲</span>
+                  <span className="set-note">{smart.length} 曲 · {sizeText(total(smart))}</span>
+                </div>
                 {smart.length > 0 && (
                   <button type="button" className="link" disabled={busy} onClick={() => setConfirm("clear-smart")}>すべて消す…</button>
                 )}
               </div>
             )}
-          </div>
+          </>
         )}
-      </div>
+      </section>
 
-      {/* ===== 端末に保存した曲 ===== */}
-      <div className="card set-card">
-        <div className="set-head">
+      <section className="set-section">
+        <div className="set-section-heading">
           <h2>端末に保存した曲</h2>
-          <p>消しても、Mujica の曲や Qi Drive のファイルは消えません。</p>
-        </div>
-        <div className="set-status">
-          <span>
-            {entries === null ? "この環境では確認できません（アプリで開くと分かります）" : `${entries.length} 曲・${sizeText(total(entries))}`}
-          </span>
           {entries && entries.length > 0 && (
             <button type="button" className="link" disabled={busy} onClick={() => setConfirm("clear-all")}>すべて消す…</button>
           )}
         </div>
+        <p className="set-note">
+          {entries === null ? "保存した曲の件数と容量はアプリで確認できます。" : `${entries.length} 曲 · ${sizeText(total(entries))}`}
+        </p>
         {message && <p className="set-msg" role="status">{message}</p>}
-      </div>
+      </section>
 
       {confirm === "redownload" && (
         <ConfirmDialog
@@ -184,6 +183,6 @@ export function DataSettings() {
           onCancel={() => setConfirm(null)}
         />
       )}
-    </section>
+    </div>
   );
 }
