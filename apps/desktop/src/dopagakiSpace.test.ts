@@ -34,7 +34,7 @@ test("スライダー 1 本で、すべての強さが弱から強へ少しず�
   assert.ok(before.shards > 0 && before.wave > 0); // 弱くても、少しは出る
   for (let value = 40; value <= 100; value += 5) {
     const now = dopaLevels(value);
-    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread", "burstCount", "burstSpeed", "burstLife", "laser", "flare"] as const) assert.ok(now[key] > before[key], key);
+    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread", "burstCount", "burstSpeed", "burstLife", "laser", "flare", "veil", "blackout"] as const) assert.ok(now[key] > before[key], key);
     assert.ok(now.panel <= before.panel);
     before = now;
   }
@@ -82,4 +82,8 @@ test("レーザーは扇が開き、左右の発射口は鏡写しに動く", ()
   const left = laserAngles(0.37, -1, 4);
   const right = laserAngles(0.37, 1, 4);
   left.forEach((angle, k) => assert.ok(Math.abs(angle + right[right.length - 1 - k]) < 1e-9));
+});
+
+test("ホワイトアウトは、いちばん強くても 6 割まで", () => {
+  assert.ok(dopaLevels(100).veil <= 0.6);
 });

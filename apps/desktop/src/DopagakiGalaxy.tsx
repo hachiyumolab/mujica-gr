@@ -5,7 +5,8 @@
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
-import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, laserAngles, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
+import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type LaserPattern } from "./dopagakiLaser";
+import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
 import { usePlayer } from "./player/PlayerContext";
 
@@ -30,6 +31,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   const state = useRef({ intensity, isPlaying, nowOpen });
   state.current = { intensity, isPlaying, nowOpen };
   const wake = useRef<() => void>(() => {});
+  const veilRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
 
   // パネルの濃さを、アプリ全体に伝える
   useEffect(() => {
@@ -64,7 +67,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let drive = 0.5; // 曲のノリ（なめらかに追う）
     let driveTarget = 0.5;
     let pendingDrop = 0; // 届いた盛り上がりの入り（次に描くときに放つ）
-    let drop: { start: number; strength: number } | null = null;
+    let drop: { start: number; strength: number; pattern: LaserPattern; seed: number; hit: { time: number; x: number; y: number } | null } | null = null;
+    let drops = 0; // これまでの入りの数（パターンを順番に変える）
+    let dragging = false; // 曲などを運んでいる最中（ホワイトアウトを弱める）
     let charge = 0; // 溜めの度合い（なめらかに追う）
     let chargeTarget = 0;
     let flash = 0; // 星雲が明るくなる余韻
@@ -127,7 +132,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const released = playing ? pendingDrop : 0;
       pendingDrop = 0;
       if (released > 0) {
-        drop = { start: time, strength: released };
+        drop = { start: time, strength: released, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null };
+        drops += 1;
         flash = released;
         burst = Math.max(burst, 1.4);
         charge = 0;
@@ -210,34 +216,59 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.fill();
       }
 
-      // 盛り上がりの入りのレーザー：画面の下の 3 か所から扇状に出て、左右に振る（球体より奥）
+      // 盛り上がりの入りのレーザー（3D）：発射口は固定で、出し方を入りのたびに変える。球体と一緒に回る（球体より奥に描く）
       const laserAge = drop ? (time - drop.start) / LASER_MS : 1;
       const beam = drop ? dropEnvelope(laserAge) * drop.strength * levelsNow.laser * (dark ? 1 : 0.4) : 0; // ライトでは、文字の邪魔をしないよう淡く
-      if (beam > 0.003) {
-        const reach = Math.hypot(width, height) * 1.1;
+      if (drop && beam > 0.003) {
+        const unitPx = place.radius; // 3D の 1 は、球体の半径
         g.lineCap = "round";
-        [-1, 0, 1].forEach((emitter, e) => {
-          const ox = width * (0.5 + emitter * 0.34);
-          const oy = height + 6;
-          glow(ox, oy, 110, palette[e], beam * 0.6); // 発射口のにじみ（もやに当たった光）
-          laserAngles(laserAge, emitter, levelsNow.laserBeams).forEach((angle, k) => {
-            const ex = ox + Math.sin(angle) * reach;
-            const ey = oy - Math.cos(angle) * reach;
-            const fade = g.createLinearGradient(ox, oy, ex, ey); // 遠くほど薄く
-            fade.addColorStop(0, palette[(e + k) % 3]);
-            fade.addColorStop(1, "transparent");
-            g.strokeStyle = fade;
-            for (const [lineWidth, alpha] of [[9, 0.14], [1.6, 0.85]]) {
-              g.globalAlpha = beam * alpha;
-              g.lineWidth = lineWidth;
-              g.beginPath();
-              g.moveTo(ox, oy);
-              g.lineTo(ex, ey);
-              g.stroke();
-            }
-          });
-        });
+        for (const ray of beamsAt(drop.pattern, laserAge, levelsNow.laserBeams, view, drop.seed)) {
+          const line = segment(ray);
+          if (!line || ray.weight < 0.01) continue;
+          const ax = place.x + line.from.x * unitPx;
+          const ay = place.y + line.from.y * unitPx;
+          const bx = place.x + line.to.x * unitPx;
+          const by = place.y + line.to.y * unitPx;
+          const color = palette[ray.color];
+          glow(ax, ay, 46 * line.from.scale, color, beam * 0.35 * ray.weight); // 発射口のにじみ（もやに当たった光）
+          // 奥へ向かう光は遠くほど薄く、こちらへ向かう光は手前ほど太く
+          const fade = g.createLinearGradient(ax, ay, bx, by);
+          fade.addColorStop(0, color);
+          fade.addColorStop(1, line.toward ? color : "transparent");
+          g.strokeStyle = fade;
+          const thick = Math.min(4, Math.sqrt((line.from.scale + line.to.scale) / 2));
+          for (const [lineWidth, alpha] of [[9, 0.14], [1.6, 0.85]]) {
+            g.globalAlpha = beam * alpha * ray.weight;
+            g.lineWidth = lineWidth * thick;
+            g.beginPath();
+            g.moveTo(ax, ay);
+            g.lineTo(bx, by);
+            g.stroke();
+          }
+        }
+        // 目に当たる 1 本：当たった瞬間に、その場所からホワイトアウトを始める（入りごとに 1 回だけ）
+        if (!drop.hit && laserAge >= HIT_AGE) {
+          const scan = scanBeam(HIT_AGE, view);
+          const line = scan && segment(scan);
+          drop.hit = {
+            time,
+            x: box.left + (line ? place.x + line.to.x * place.radius : width / 2),
+            y: box.top + (line ? place.y + line.to.y * place.radius : height / 2),
+          };
+        }
       }
+      // ホワイトアウト（ダークは白からピンク・紫へにじむ光、ライトは色のにじみ）と、直前のブラックアウト。画面の一番手前に重ねる
+      const veil = veilRef.current;
+      if (veil) {
+        const amount = drop?.hit ? veilEnvelope(time - drop.hit.time) * drop.strength * levelsNow.veil * (dragging ? 0.4 : 1) : 0;
+        veil.style.opacity = amount > 0.003 ? String(Math.min(0.6, amount)) : "0";
+        if (drop?.hit) {
+          veil.style.setProperty("--veil-x", `${Math.round(Math.max(0, Math.min(window.innerWidth, drop.hit.x)))}px`);
+          veil.style.setProperty("--veil-y", `${Math.round(Math.max(0, Math.min(window.innerHeight, drop.hit.y)))}px`);
+        }
+      }
+      const dim = dimRef.current;
+      if (dim) dim.style.opacity = charge > 0.01 ? String(charge * levelsNow.blackout * (dark ? 1 : 0.5) * (dragging ? 0.4 : 1)) : "0";
 
       // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
       const presence = levelsNow.sphere * (art ? 1 : 0.6);
@@ -382,6 +413,15 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       start();
     });
     resized.observe(canvas);
+    const carry = () => {
+      dragging = true;
+    };
+    const put = () => {
+      dragging = false;
+    };
+    window.addEventListener("dragstart", carry);
+    window.addEventListener("dragend", put);
+    window.addEventListener("drop", put);
     const themed = new MutationObserver(start);
     themed.observe(document.documentElement, { attributes: true });
     window.addEventListener("pointermove", point, { passive: true });
@@ -396,6 +436,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       resized.disconnect();
       themed.disconnect();
       window.removeEventListener("pointermove", point);
+      window.removeEventListener("dragstart", carry);
+      window.removeEventListener("dragend", put);
+      window.removeEventListener("drop", put);
       document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("focus", start);
       document.removeEventListener("visibilitychange", start);
@@ -407,5 +450,11 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     wake.current();
   }, [isPlaying, nowOpen, intensity]);
 
-  return active ? <canvas ref={canvasRef} className="dopa-space" aria-hidden="true" /> : null;
+  return active ? (
+    <>
+      <canvas ref={canvasRef} className="dopa-space" aria-hidden="true" />
+      <div ref={dimRef} className="dopa-dim" aria-hidden="true" />
+      <div ref={veilRef} className="dopa-veil" aria-hidden="true" />
+    </>
+  ) : null;
 }

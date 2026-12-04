@@ -246,3 +246,38 @@
   box-shadow: 0 0 16px color-mix(in srgb, var(--brand-pink) 60%, transparent);
   pointer-events: none;
 }
+
+/* 盛り上がりの入り：レーザーが目に当たったときのホワイトアウトと、直前のブラックアウト（DopagakiGalaxy が濃さを決める）。
+   画面全体を明るくするのは入りに 1 回だけで、最大 6 割。赤一色にはしない */
+.dopa-dim,
+.dopa-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  opacity: 0;
+  pointer-events: none;
+}
+.dopa-dim {
+  background: var(--text); /* ライト：文字の色（暗い）で暗くする */
+}
+:root[data-tone="dark"] .dopa-dim {
+  background: var(--canvas);
+}
+.dopa-veil {
+  /* ライト：白は見えないので、ピンクと紫のにじみ */
+  background: radial-gradient(circle at var(--veil-x, 50%) var(--veil-y, 50%),
+    color-mix(in srgb, var(--brand-pink) 70%, transparent) 0%,
+    color-mix(in srgb, var(--brand-purple) 40%, transparent) 35%,
+    transparent 80%);
+}
+:root[data-tone="dark"] .dopa-veil {
+  /* ダーク：当たった点は白く飛び、ピンク・紫へにじんで、画面全体も少し明るくなる */
+  background:
+    radial-gradient(circle at var(--veil-x, 50%) var(--veil-y, 50%),
+      var(--text) 0%,
+      color-mix(in srgb, var(--brand-pink) 65%, var(--text)) 14%,
+      color-mix(in srgb, var(--brand-purple) 45%, transparent) 45%,
+      transparent 85%),
+    color-mix(in srgb, var(--text) 22%, transparent);
+  mix-blend-mode: screen;
+}

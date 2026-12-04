@@ -38,6 +38,8 @@ export function dopaLevels(intensity: number) {
     laser: between(0.35, 1), // 盛り上がりの入りのレーザーの濃さ
     laserBeams: Math.round(between(3, 6)), // 発射口 1 つあたりのレーザーの本数
     flare: between(0.4, 1), // 盛り上がりの入りの、横に伸びる光（レンズフレア）の濃さ
+    veil: between(0.3, 0.6), // レーザーが目に当たったときのホワイトアウトの濃さ（最大 6 割まで）
+    blackout: between(0.2, 0.45), // 盛り上がりの入りの直前に、画面を暗くする濃さ
   };
 }
 

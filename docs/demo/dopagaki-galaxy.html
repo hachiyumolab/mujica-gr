@@ -62,6 +62,12 @@
   .pl span { color: var(--muted); font-size: 12px; }
   /* 予兆：落とせる行が磁石のように寄ってきて、縁が脈打つ */
   .pl.over { background: var(--hover); transform: translateX(4px) scale(1.02); box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--pink); transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.4); animation: hint 700ms ease-in-out infinite alternate; }
+  /* 盛り上がりの入り：ホワイトアウト（最大 6 割・入りに 1 回）と、直前のブラックアウト */
+  .veil, .dim { position: fixed; inset: 0; z-index: 55; opacity: 0; pointer-events: none; }
+  .dim { background: var(--text); }
+  :root:not([data-theme="light"]) .dim { background: var(--bg); }
+  .veil { background: radial-gradient(circle at var(--vx, 50%) var(--vy, 50%), color-mix(in srgb, var(--pink) 70%, transparent) 0%, color-mix(in srgb, var(--purple) 40%, transparent) 35%, transparent 80%); }
+  :root:not([data-theme="light"]) .veil { background: radial-gradient(circle at var(--vx, 50%) var(--vy, 50%), var(--text) 0%, color-mix(in srgb, var(--pink) 65%, var(--text)) 14%, color-mix(in srgb, var(--purple) 45%, transparent) 45%, transparent 85%), color-mix(in srgb, var(--text) 22%, transparent); mix-blend-mode: screen; }
   @keyframes hint { to { box-shadow: 0 0 0 1px var(--pink), 0 0 28px var(--accent); } }
   .dopa-flyer { position: fixed; left: 0; top: 0; z-index: 60; max-width: 220px; padding: 6px 14px; overflow: hidden; border-radius: 999px; color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; background: rgba(var(--panel-rgb), .9); box-shadow: 0 0 0 1px var(--accent), 0 8px 26px var(--purple); pointer-events: none; }
   .dopa-badge { position: fixed; z-index: 60; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; background: linear-gradient(90deg, var(--accent), var(--purple), var(--pink)); box-shadow: 0 0 16px var(--pink); pointer-events: none; }
@@ -71,6 +77,8 @@
 </head>
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
+<div class="dim" id="dim" aria-hidden="true"></div>
+<div class="veil" id="veil" aria-hidden="true"></div>
 <div class="app">
   <nav class="panel side">
     <h1>Mujic@ GR</h1>
@@ -81,7 +89,7 @@
       <div class="pl">夜ドライブ<span>12</span></div>
       <div class="pl">作業用<span>34</span></div>
     </div>
-    <p class="note">曲の行をプレイリストへ運ぶと追加、空いた場所に落とすと新しく作ります。本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「サビ入りを試す」で、盛り上がりの入りの演出（溜め → レーザーと横に伸びる光）を見られます。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。</p>
+    <p class="note">曲の行をプレイリストへ運ぶと追加、空いた場所に落とすと新しく作ります。本体のドパガキモードに合わせた見本です。音を鳴らさなくても、仮の音で動きます。マウスを動かすと球体の向きと位置が変わります。「サビ入りを試す」を押すと、3 秒後に盛り上がりの入りの演出（溜め → 3D のレーザー・目に当たったときのホワイトアウト・横に伸びる光）が出ます。押すたびに、レーザーの出し方が変わります。「曲のノリ」で、ドンシャン系としんみり系の動きの違いを比べられます（本体は曲を解析して自動で決めます）。</p>
   </nav>
   <main class="panel main" id="main">
     <div class="tools">
@@ -129,7 +137,11 @@ $("mood").onclick = () => {
   $("mood").textContent = drive > 0.5 ? "曲のノリ：ドンシャン" : "曲のノリ：しんみり";
   if ($("trackName").textContent.startsWith("仮の音")) $("status").textContent = drive > 0.5 ? "120 BPM の動きを再現中" : "70 BPM の静かな曲を再現中";
 };
-$("drop").onclick = () => { const t = performance.now(); chargeFrom = t; chargeEnd = pendingDropAt = t + 700; }; // 0.7 秒溜めてから放つ
+$("drop").onclick = () => {
+  if (pendingDropAt) return; const t = performance.now(); chargeFrom = t + 2300; chargeEnd = pendingDropAt = t + 3000; // 3 秒後に放つ（最後の 0.7 秒で溜める）
+  let left = 3; $("drop").textContent = `${left}…`;
+  const tick = setInterval(() => { left--; if (left > 0) $("drop").textContent = `${left}…`; else { clearInterval(tick); $("drop").textContent = "サビ入りを試す"; } }, 1000);
+};
 $("power").oninput = (e) => { power = e.target.value / 100; $("powerValue").textContent = e.target.value; const a = Math.round(50 - 15 * ratioOf()); document.documentElement.style.setProperty("--panel-alpha", a / 100); $("alphaValue").textContent = a + "%"; };
 // マウスの位置で球体の向きを変える（窓から外れると正面へ戻る）
 const target = { yaw: 0, pitch: 0 }, look = { yaw: 0, pitch: 0 };
@@ -198,7 +210,38 @@ let drive = 1;
 let dropStart = -1e9, dropStrength = 0, charge = 0, chargeFrom = 0, chargeEnd = 0, pendingDropAt = 0, flash = 0, jumpKick = 0, shortAvg = 0, longAvg = 0;
 const envelope = (a) => a < 0 || a >= 1 ? 0 : a < 0.04 ? a / 0.04 : (1 - (a - 0.04) / 0.96) ** 1.6;
 const laserAngles = (age, e, n) => { const open = 1 - (1 - Math.min(1, Math.max(0, age) * 5)) ** 3, spread = 0.12 + 0.95 * open, sweep = Math.sin(age * Math.PI * 4) * 0.35 * open, side = e === 0 ? 0.5 : -e; return Array.from({ length: n }, (_, k) => -e * 0.25 + sweep * side + (n > 1 ? k / (n - 1) - 0.5 : 0) * spread); };
-function startDrop(t, strength) { dropStart = t; dropStrength = strength; flash = strength; burst = Math.max(burst, 1.4); charge = 0; jumpKick = strength; waves.push(t); }
+let dropPattern = "fan", dropSeed = 1, dropHit = null, drops = 0;
+function startDrop(t, strength) { dropStart = t; dropStrength = strength; flash = strength; burst = Math.max(burst, 1.4); charge = 0; jumpKick = strength; waves.push(t); dropPattern = ["fan", "scissors", "tunnel"][drops % 3]; dropSeed = drops * 13.7 + 1; dropHit = null; drops++; }
+// ===== 3D のレーザー（本体の dopagakiLaser.ts と同じ計算）。単位は球体の半径。x 右・y 下・z 手前 =====
+const CAM = 6, NEAR = CAM * 0.85, HIT = 0.06;
+const unit3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
+const RIGS = { floor: [{ x: -2.6, y: 2.4, z: -0.6 }, { x: 0, y: 2.6, z: -0.8 }, { x: 2.6, y: 2.4, z: -0.6 }], wings: [{ x: -3.4, y: -1.6, z: -1.2 }, { x: 3.4, y: -1.6, z: -1.2 }], ring: Array.from({ length: 6 }, (_, i) => ({ x: Math.cos(i / 6 * Math.PI * 2) * 2.4, y: Math.sin(i / 6 * Math.PI * 2) * 2.4, z: -2.2 })) };
+function rot3(v, a) { let { x, y, z } = v; [x, z] = [x * Math.cos(a.yaw) + z * Math.sin(a.yaw), z * Math.cos(a.yaw) - x * Math.sin(a.yaw)]; [y, z] = [y * Math.cos(a.pitch) + z * Math.sin(a.pitch), z * Math.cos(a.pitch) - y * Math.sin(a.pitch)]; return { x, y, z }; }
+const proj3 = (v) => v.z >= NEAR ? null : { x: v.x * CAM / (CAM - v.z), y: v.y * CAM / (CAM - v.z), scale: CAM / (CAM - v.z) };
+const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+function patternBeams(p, age, n) {
+  const out = [];
+  if (p === "fan") RIGS.floor.forEach((o, e) => laserAngles(age, e - 1, n).forEach((a, k) => out.push({ o, d: unit3({ x: Math.sin(a), y: -Math.cos(a), z: -0.35 + 0.3 * Math.sin(age * Math.PI * 2 + e) }), c: (e + k) % 3, w: 1 })));
+  else if (p === "scissors") { const cross = Math.sin(age * Math.PI * 3) * 0.45; RIGS.wings.forEach((o, e) => { const side = e === 0 ? 1 : -1, to = Math.atan2(-o.y, -o.x); for (let k = 0; k < n; k++) { const a = to + side * cross + (n > 1 ? k / (n - 1) - 0.5 : 0) * 0.7; out.push({ o, d: unit3({ x: Math.cos(a), y: Math.sin(a), z: -0.15 }), c: (e * 2 + k) % 3, w: 1 }); } }); }
+  else { const per = Math.max(1, Math.round(n / 2)), turn = age * Math.PI * 1.4; RIGS.ring.forEach((o, e) => { for (let k = 0; k < per; k++) { const a = e / 6 * Math.PI * 2 + turn + k / per * 0.5; out.push({ o, d: unit3({ x: Math.cos(a) * 0.45, y: Math.sin(a) * 0.45, z: 1 }), c: (e + k) % 3, w: 1 }); } }); }
+  return out;
+}
+function scatterBeams(age, n, seed) { const step = Math.floor(age / 0.04); return [...RIGS.floor, ...RIGS.wings].flatMap((o, e) => Array.from({ length: n }, (_, k) => { const r = (m) => hash(seed + step * 7 + e * 3 + m, k); return { o, d: unit3({ x: r(1) * 2 - 1, y: -0.3 - r(2), z: r(3) * 1.1 - 0.5 }), c: (e + k) % 3, w: 1 }; })); }
+function scanBeam(age, a) { if (age >= 0.2) return null; const o = rot3(RIGS.floor[1], a), to = unit3({ x: -o.x, y: -o.y, z: CAM - o.z }), ac = unit3({ x: to.z, y: 0, z: -to.x }), sw = Math.tan(Math.max(-1.2, Math.min(1.2, (age - HIT) * 9))); return { o, d: unit3({ x: to.x + ac.x * sw, y: to.y + ac.y * sw, z: to.z + ac.z * sw }), c: 0, w: 1 - age / 0.2 }; }
+function beamsAt(p, age, n, a, seed) {
+  const blend = Math.max(0, Math.min(1, (age - 0.15) / 0.1)), out = [];
+  if (blend > 0) patternBeams(p, age, n).forEach((b) => out.push({ ...b, w: b.w * blend }));
+  if (blend < 1) scatterBeams(age, n, seed).forEach((b) => out.push({ ...b, w: b.w * (1 - blend) }));
+  const turned = out.map((b) => ({ ...b, o: rot3(b.o, a), d: rot3(b.d, a) })), sc = scanBeam(age, a); if (sc) turned.push(sc); return turned;
+}
+function segment3(b) {
+  if (b.o.z >= NEAR) return null; const e = { x: b.o.x + b.d.x * 16, y: b.o.y + b.d.y * 16, z: b.o.z + b.d.z * 16 };
+  if (e.z >= NEAR) { const q = (NEAR - 0.001 - b.o.z) / (e.z - b.o.z); e.x = b.o.x + (e.x - b.o.x) * q; e.y = b.o.y + (e.y - b.o.y) * q; e.z = NEAR - 0.001; }
+  const from = proj3(b.o), to = proj3(e); return from && to ? { from, to, toward: e.z > b.o.z } : null;
+}
+const veilEnvelope = (ms) => ms < 0 || ms >= 1500 ? 0 : ms < 90 ? ms / 90 : Math.exp(-(ms - 90) / 380);
+let dragging = false;
+addEventListener("dragstart", () => { dragging = true; }); addEventListener("dragend", () => { dragging = false; }); addEventListener("drop", () => { dragging = false; });
 let waves = [], bassAverage = 0, previousBass = 0, lastBeat = -1e9, burst = 0, clock = 0, cx = 0, cy = 0, radius = 0;
 
 function resize() { const d = Math.min(window.devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); }
@@ -219,7 +262,7 @@ function draw(t, dt) {
   bassAverage += (bass - bassAverage) * 0.1; previousBass = bass; burst *= Math.exp(-dt / 220);
   const all = avg(0, 32); shortAvg += (all - shortAvg) * (1 - Math.exp(-dt / 400)); longAvg += (all - longAvg) * (1 - Math.exp(-dt / 3000));
   if (media && moving && shortAvg - longAvg > 0.12 && t - dropStart > 8000) startDrop(t, Math.min(1, 0.4 + (shortAvg - longAvg) * 3));
-  const chargeNow = moving && t < chargeEnd ? (t - chargeFrom) / (chargeEnd - chargeFrom) : 0; charge += (chargeNow - charge) * (1 - Math.exp(-dt / 120));
+  const chargeNow = moving && t >= chargeFrom && t < chargeEnd ? (t - chargeFrom) / (chargeEnd - chargeFrom) : 0; charge += (chargeNow - charge) * (1 - Math.exp(-dt / 120));
   if (pendingDropAt && t >= pendingDropAt) { pendingDropAt = 0; startDrop(t, 1); }
   flash *= Math.exp(-dt / 1200); if (moving) clock += dt * charge * 1.5;
 
@@ -250,15 +293,25 @@ function draw(t, dt) {
   const speed = Math.hypot(sx.s, sy.s) / Math.max(1, tr), stretch = Math.min(0.18, Math.max(0, speed - 0.15) * 0.12) * between(0.45, 1), heading = Math.atan2(sy.s, sx.s), lean = Math.max(-0.5, Math.min(0.5, sx.s / Math.max(1, tr) / 4));
   const presence = between(0.55, 1) * (now ? 1 : 0.6);
   const palette = [colors.accent, colors.purple, colors.pink];
-  // 盛り上がりの入りのレーザー：画面の下の 3 か所から扇状に出て、左右に振る（球体より奥）
-  const la = (t - dropStart) / 3400, beam = envelope(la) * dropStrength * between(0.35, 1) * (colors.blend === "lighter" ? 1 : 0.4);
+  // 盛り上がりの入りのレーザー（3D）：発射口は固定で、出し方を入りのたびに変える。球体と一緒に回る
+  const la = (t - dropStart) / 3400, dark = colors.blend === "lighter", beam = envelope(la) * dropStrength * between(0.35, 1) * (dark ? 1 : 0.4);
   if (beam > 0.003) {
-    const far = Math.hypot(W, H) * 1.1, n = Math.round(between(3, 6)); g.lineCap = "round";
-    [-1, 0, 1].forEach((e, i) => { const ox = W * (0.5 + e * 0.34), oy = H + 6; glow(ox, oy, 110, palette[i], beam * 0.6);
-      laserAngles(la, e, n).forEach((a, k) => { const ex = ox + Math.sin(a) * far, ey = oy - Math.cos(a) * far, f = g.createLinearGradient(ox, oy, ex, ey); f.addColorStop(0, palette[(i + k) % 3]); f.addColorStop(1, "transparent"); g.strokeStyle = f;
-        for (const [w, al] of [[9, 0.14], [1.6, 0.85]]) { g.globalAlpha = beam * al; g.lineWidth = w; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ex, ey); g.stroke(); } }); });
+    g.lineCap = "round";
+    for (const ray of beamsAt(dropPattern, la, Math.round(between(3, 6)), look, dropSeed)) {
+      const ln = segment3(ray); if (!ln || ray.w < 0.01) continue;
+      const ax = cx + ln.from.x * radius, ay = cy + ln.from.y * radius, bx = cx + ln.to.x * radius, by = cy + ln.to.y * radius, col = palette[ray.c];
+      glow(ax, ay, 46 * ln.from.scale, col, beam * 0.35 * ray.w);
+      const f = g.createLinearGradient(ax, ay, bx, by); f.addColorStop(0, col); f.addColorStop(1, ln.toward ? col : "transparent"); g.strokeStyle = f;
+      const thick = Math.min(4, Math.sqrt((ln.from.scale + ln.to.scale) / 2));
+      for (const [w, al] of [[9, 0.14], [1.6, 0.85]]) { g.globalAlpha = beam * al * ray.w; g.lineWidth = w * thick; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+    }
+    if (!dropHit && la >= HIT) { const sc = scanBeam(HIT, look), ln = sc && segment3(sc); dropHit = { t, x: ln ? cx + ln.to.x * radius : W / 2, y: ln ? cy + ln.to.y * radius : H / 2 }; }
   }
-
+  // ホワイトアウトとブラックアウト（画面の一番手前）
+  const vAmount = dropHit ? veilEnvelope(t - dropHit.t) * dropStrength * between(0.3, 0.6) * (dragging ? 0.4 : 1) : 0;
+  $("veil").style.opacity = vAmount > 0.003 ? Math.min(0.6, vAmount) : 0;
+  if (dropHit) { $("veil").style.setProperty("--vx", Math.max(0, Math.min(W, dropHit.x)) + "px"); $("veil").style.setProperty("--vy", Math.max(0, Math.min(H, dropHit.y)) + "px"); }
+  $("dim").style.opacity = charge > 0.01 ? charge * between(0.2, 0.45) * (dark ? 1 : 0.5) * (dragging ? 0.4 : 1) : 0;
   if (presence > 0) {
     // 2. 主役：線の球体。低音で歪み、高音でとげが立つ
     const R = radius * (1 + bass * 0.16 * power - charge * 0.14 * power), spin = clock / 4200;
@@ -325,7 +378,7 @@ if (params.get("power")) { $("power").value = params.get("power"); $("power").di
 readColors(); resize(); params.get("view") === "now" ? showNow() : showList();
 // 静止画の撮影用：決めた時刻まで進めた 1 コマを描く
 if (params.get("mx")) { target.yaw = across(+params.get("mx"), 1) * 0.9; target.pitch = across(+params.get("my"), 1) * 0.65; }
-if (params.has("still")) { for (let t = 0; t <= 3040; t += 40) { last = t; readLevels(t); if (params.has("drop") && t === 2600) startDrop(t, 1); draw(t, 40); } }
+if (params.has("still")) { for (let t = 0; t <= 3040; t += 40) { last = t; readLevels(t); if (params.has("drop") && t === Math.round((3040 - Number(params.get("dropms") || 440)) / 40) * 40) startDrop(t, 1); draw(t, 40); } }
 else requestAnimationFrame(loop);
 </script>
 <script>
