@@ -2,6 +2,15 @@
 
 export const MIN_DOPAGAKI_INTENSITY = 35;
 export const MAX_DOPAGAKI_INTENSITY = 100;
+export const LIMIT_BREAK_INTENSITY = 101; // 限界突破（100 で、さらに右へ押し込むと切り替わる）
+export const LIMIT_BREAK_PUSH = 72; // 限界突破に必要な押し込み（スライダーの右端から px）
+const RUBBER_MAX = 28; // 押し込んだときに伸びる上限（px）
+
+// ゴムのように、押し込むほど伸びにくくなる（ラバーバンド）
+export const rubberBand = (over: number) => (over > 0 ? RUBBER_MAX * (1 - Math.exp(-over / 60)) : 0);
+
+// 保存された強さを読む。限界突破（101）はそのまま、それ以外は 35〜100 の 5 刻みにそろえる
+export const normalizeIntensity = (value: number) => (value === LIMIT_BREAK_INTENSITY ? value : clampIntensity(value));
 const PANEL_DENSE = 50; // いちばん弱いときのパネルの濃さ（%）
 const PANEL_THIN = 35; // いちばん強いときの濃さ（%）
 
@@ -20,7 +29,12 @@ export const panelOpacity = (intensity: number) => Math.round(PANEL_DENSE - (PAN
 export function dopaLevels(intensity: number) {
   const ratio = intensityRatio(intensity);
   const between = (weak: number, strong: number) => weak + (strong - weak) * ratio;
+  // 限界突破：量と勢いの上限を外す。ただし守る線（1 秒に 3 回を超える明滅をしない・赤の全画面点滅をしない・
+  // 画面全体を明るくするのは入りに 1 回だけ）は変えない。ホワイトアウトも 1 回のまま、濃さだけ 8 割まで
+  const limit = intensity > MAX_DOPAGAKI_INTENSITY;
+  const boost = (value: number, times: number) => (limit ? value * times : value);
   return {
+    limit,
     panel: panelOpacity(intensity), // パネルの濃さ（%）
     nebula: between(0.6, 1), // 星雲の明るさ
     sphere: between(0.55, 1), // 球体の濃さ
@@ -30,15 +44,15 @@ export function dopaLevels(intensity: number) {
     drift: between(0.45, 1), // 球体の位置が動く幅
     glitterLife: Math.round(between(500, 950)), // マウスの軌跡のグリッターが残る時間（ミリ秒）
     glitterSize: between(1.7, 3.2), // グリッターの大きさ
-    glitterRate: between(0.12, 0.5), // 動いた距離 1px あたりの、グリッターの数
+    glitterRate: boost(between(0.12, 0.5), 1.6), // 動いた距離 1px あたりの、グリッターの数
     glitterSpread: between(10, 24), // 軌跡の太さ（カーソルからどれだけ離れて生まれるか、px）
-    burstCount: Math.round(between(70, 260)), // プレイリストに入れたときに噴き上がるグリッターの数
-    burstSpeed: between(260, 620), // 噴き上がる勢い（1 秒あたり px）
+    burstCount: Math.round(boost(between(70, 260), 2)), // プレイリストに入れたときに噴き上がるグリッターの数
+    burstSpeed: boost(between(260, 620), 1.25), // 噴き上がる勢い（1 秒あたり px）
     burstLife: Math.round(between(900, 1700)), // 噴き上がったグリッターが残る時間（ミリ秒）
     laser: between(0.35, 1), // 盛り上がりの入りのレーザーの濃さ
-    laserBeams: Math.round(between(3, 6)), // 発射口 1 つあたりのレーザーの本数
+    laserBeams: Math.round(boost(between(3, 6), 2)), // 発射口 1 つあたりのレーザーの本数
     flare: between(0.4, 1), // 盛り上がりの入りの、横に伸びる光（レンズフレア）の濃さ
-    veil: between(0.3, 0.6), // レーザーが目に当たったときのホワイトアウトの濃さ（最大 6 割まで）
+    veil: limit ? 0.8 : between(0.3, 0.6), // レーザーが目に当たったときのホワイトアウトの濃さ（最大 6 割まで）
     blackout: between(0.2, 0.45), // 盛り上がりの入りの直前に、画面を暗くする濃さ
   };
 }

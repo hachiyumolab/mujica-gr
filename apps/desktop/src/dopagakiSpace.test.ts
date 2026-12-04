@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
+import { normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
@@ -86,4 +86,23 @@ test("レーザーは扇が開き、左右の発射口は鏡写しに動く", ()
 
 test("ホワイトアウトは、いちばん強くても 6 割まで", () => {
   assert.ok(dopaLevels(100).veil <= 0.6);
+});
+
+test("限界突破（101）は、量と勢いが 100 より上。ホワイトアウトは 8 割まで", () => {
+  const top = dopaLevels(100);
+  const beyond = dopaLevels(LIMIT_BREAK_INTENSITY);
+  assert.equal(top.limit, false);
+  assert.equal(beyond.limit, true);
+  for (const key of ["burstCount", "glitterRate", "laserBeams", "burstSpeed", "veil"] as const) assert.ok(beyond[key] > top[key], key);
+  assert.ok(beyond.veil <= 0.8);
+  assert.equal(normalizeIntensity(101), 101);
+  assert.equal(normalizeIntensity(130), 100);
+  assert.equal(normalizeIntensity(10), 35);
+});
+
+test("押し込むと、ゴムのように伸びにくくなる", () => {
+  assert.equal(rubberBand(0), 0);
+  assert.ok(rubberBand(30) > rubberBand(10));
+  assert.ok(rubberBand(60) - rubberBand(30) < rubberBand(30) - rubberBand(0));
+  assert.ok(rubberBand(1000) < 30);
 });

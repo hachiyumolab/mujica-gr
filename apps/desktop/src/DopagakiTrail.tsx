@@ -18,12 +18,13 @@ type Glitter = {
   life: number; // 消えるまで（ミリ秒）
   size: number;
   star: boolean; // 十字の星か、丸い粒か
-  color: number; // 0〜2 はテーマの色、3 は白い光（ダークだけ）
+  color: number; // 0〜2 はテーマの色、3 は白い光（ダークだけ）、4・5 は限界突破の虹色
   twinkle: number; // 瞬きの速さ
   phase: number;
   spin: number;
 };
-const MAX_GLITTER = 900; // 噴き上げのときも含めた上限
+const MAX_GLITTER = 1400;
+const RAINBOW = [0, 4, 5, 2, 1]; // 限界突破の軌跡は、ピンク → 黄 → 緑 → 水色 → 紫の順に並べる // 噴き上げのときも含めた上限
 const GRAVITY = 70; // 軌跡の粒が落ちる加速（1 秒あたり px）
 const RING_MS = 900;
 const SCAN_MS = 520;
@@ -45,6 +46,7 @@ export function DopagakiTrail() {
     let glitter: Glitter[] = [];
     let rings: Ring[] = [];
     let owed = 0; // まだこぼしていない粒の端数
+    let rainbow = 0; // 虹色の何番目まで使ったか
     let last: { x: number; y: number; time: number } | null = null;
     let frame = 0;
 
@@ -81,7 +83,8 @@ export function DopagakiTrail() {
       scans = scans.filter((scan) => time - scan.born < SCAN_MS);
       const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
-      const colors = ["--brand-pink", "--brand-purple", "--accent", dark ? "--text" : "--brand-pink"].map((name) => style.getPropertyValue(name).trim());
+      // 0〜3 はいつもの色、4・5 は限界突破の虹色に足す色
+      const colors = ["--brand-pink", "--brand-purple", "--accent", dark ? "--text" : "--brand-pink", "--warning", "--success"].map((name) => style.getPropertyValue(name).trim());
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
       // 新しい行が開くときの光の線：真ん中から左右へ伸びて消える
       for (const scan of scans) {
@@ -171,7 +174,7 @@ export function DopagakiTrail() {
           life: level.glitterLife * (0.55 + Math.random() * 0.75),
           size: level.glitterSize * (0.45 + Math.random() ** 2 * 1.1),
           star: Math.random() < 0.38,
-          color: Math.floor(Math.random() * 4),
+          color: level.limit ? RAINBOW[(rainbow++ >> 1) % RAINBOW.length] : Math.floor(Math.random() * 4),
           twinkle: 9 + Math.random() * 16,
           phase: Math.random() * Math.PI,
           spin: (Math.random() - 0.5) * 3,
@@ -188,7 +191,7 @@ export function DopagakiTrail() {
         drag: 2.2,
         gravity: 210,
         star: Math.random() < 0.45,
-        color: Math.floor(Math.random() * 4),
+        color: Math.floor(Math.random() * (dopaLevels(strength.current).limit ? 6 : 4)),
         twinkle: 8 + Math.random() * 18,
         phase: Math.random() * Math.PI,
         spin: (Math.random() - 0.5) * 4,

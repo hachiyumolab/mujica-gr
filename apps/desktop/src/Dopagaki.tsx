@@ -4,7 +4,7 @@ import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/aud
 import { usePlayer } from "./player/PlayerContext";
 import { addSpectrumAt } from "./player/spectrum";
 import { publishDopaFrame, silentFrame } from "./dopagakiBus";
-import { clampIntensity, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
+import { normalizeIntensity, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
 
 const KEY = "mujica.dopagaki";
@@ -25,7 +25,7 @@ function loadPreferences(): DopagakiPreferences {
     if (saved === "extra") return { enabled: true, intensity: 100 };
     const parsed = JSON.parse(saved ?? "null") as Partial<DopagakiPreferences> | null;
     if (typeof parsed?.enabled === "boolean" && typeof parsed.intensity === "number") {
-      return { enabled: parsed.enabled, intensity: clampIntensity(parsed.intensity) };
+      return { enabled: parsed.enabled, intensity: normalizeIntensity(parsed.intensity) };
     }
   } catch {
     // 保存値が読めなければ、初回と同じ設定で開く。

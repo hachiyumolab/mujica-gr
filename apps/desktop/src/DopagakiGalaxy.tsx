@@ -67,7 +67,10 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let drive = 0.5; // 曲のノリ（なめらかに追う）
     let driveTarget = 0.5;
     let pendingDrop = 0; // 届いた盛り上がりの入り（次に描くときに放つ）
-    let drop: { start: number; strength: number; pattern: LaserPattern; seed: number; hit: { time: number; x: number; y: number } | null } | null = null;
+    let drop: { start: number; strength: number; pattern: LaserPattern; seed: number; hit: { time: number; x: number; y: number } | null; mini: boolean } | null = null;
+    let beats = 0; // 拍の数（限界突破の小さなレーザーを 16 拍ごとに出す）
+    let shake = 0; // 背景の揺れ（限界突破）
+    let punch = 0; // 入りでぐっと寄せる量（限界突破）
     let drops = 0; // これまでの入りの数（パターンを順番に変える）
     let dragging = false; // 曲などを運んでいる最中（ホワイトアウトを弱める）
     let charge = 0; // 溜めの度合い（なめらかに追う）
@@ -124,6 +127,12 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         kick = 0;
         burst = Math.max(burst, hit);
         waves.push({ start: time, strength: hit });
+        beats += 1;
+        // 限界突破：盛り上がりの入りでなくても、16 拍ごとに小さなレーザーを出す（ホワイトアウトはしない）
+        if (levelsNow.limit && playing && !drop && beats % 16 === 0) {
+          drop = { start: time, strength: 0.35, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null, mini: true };
+          drops += 1;
+        }
       }
       burst *= Math.exp(-dt / 220);
 
@@ -132,8 +141,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const released = playing ? pendingDrop : 0;
       pendingDrop = 0;
       if (released > 0) {
-        drop = { start: time, strength: released, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null };
+        drop = { start: time, strength: released, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null, mini: false };
         drops += 1;
+        punch = released;
         flash = released;
         burst = Math.max(burst, 1.4);
         charge = 0;
@@ -197,6 +207,16 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       g.globalCompositeOperation = "source-over";
       g.clearRect(0, 0, width, height);
+      // 限界突破：背景だけを拍で揺らし、入りでぐっと寄せる（ボタンや一覧は動かさないので、押す場所はずれない）
+      shake *= Math.exp(-dt / 180);
+      punch *= Math.exp(-dt / 320);
+      if (levelsNow.limit) {
+        if (kicked && playing) shake = Math.max(shake, hit);
+        const zoom = 1 + 0.08 * punch;
+        g.translate(width / 2 + Math.sin(time * 0.09) * shake * 6, height / 2 + Math.cos(time * 0.113) * shake * 6);
+        g.scale(zoom, zoom);
+        g.translate(-width / 2, -height / 2);
+      }
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
 
       // 1. 星雲と星（向きに合わせて少しずれて、奥行きを出す）
@@ -206,14 +226,24 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       glow(width * (0.18 + 0.05 * Math.sin(clock / 7000)) - view.yaw * 30, height * 0.22 - view.pitch * 20, big * 0.42 * swell, purple, nebula * 0.8);
       glow(width * 0.86 - view.yaw * 45, height * (0.3 + 0.07 * Math.sin(clock / 5300)), big * 0.34 * swell, pink, nebula * 0.55);
       glow(width * (0.55 + 0.08 * Math.sin(clock / 6100)), height * 0.95 - view.pitch * 30, big * 0.46 * swell, accent, nebula * 0.7);
-      g.fillStyle = dark ? token("--text") : purple;
+      g.fillStyle = g.strokeStyle = dark ? token("--text") : purple;
+      // 限界突破：入りの直後、星が光の筋になって手前へ流れる（ワープ）
+      const warp = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 1400) ** 2 : 0;
       for (const star of STARS) {
-        const x = (((star.x + clock * 0.0000045 * star.z - view.yaw * 0.02 * star.z) % 1) + 1) % 1;
-        const y = (((star.y - view.pitch * 0.02 * star.z) % 1) + 1) % 1;
+        const x = ((((star.x + clock * 0.0000045 * star.z - view.yaw * 0.02 * star.z) % 1) + 1) % 1) * width;
+        const y = ((((star.y - view.pitch * 0.02 * star.z) % 1) + 1) % 1) * height;
         g.globalAlpha = Math.min(1, (0.25 + 0.45 * star.z) * (0.75 + 0.25 * Math.sin(clock / 900 + star.phase) * (1 + high)));
         g.beginPath();
-        g.arc(x * width, y * height, star.z * (0.9 + high * power * 0.9), 0, Math.PI * 2);
-        g.fill();
+        if (warp > 0.01) {
+          const reach = warp * (0.12 + 0.4 * star.z);
+          g.lineWidth = star.z * 1.3;
+          g.moveTo(x, y);
+          g.lineTo(x + (x - width / 2) * reach, y + (y - height / 2) * reach);
+          g.stroke();
+        } else {
+          g.arc(x, y, star.z * (0.9 + high * power * 0.9), 0, Math.PI * 2);
+          g.fill();
+        }
       }
 
       // 盛り上がりの入りのレーザー（3D）：発射口は固定で、出し方を入りのたびに変える。球体と一緒に回る（球体より奥に描く）
@@ -247,7 +277,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
           }
         }
         // 目に当たる 1 本：当たった瞬間に、その場所からホワイトアウトを始める（入りごとに 1 回だけ）
-        if (!drop.hit && laserAge >= HIT_AGE) {
+        if (!drop.hit && !drop.mini && laserAge >= HIT_AGE) {
           const scan = scanBeam(HIT_AGE, view);
           const line = scan && segment(scan);
           drop.hit = {
@@ -261,7 +291,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const veil = veilRef.current;
       if (veil) {
         const amount = drop?.hit ? veilEnvelope(time - drop.hit.time) * drop.strength * levelsNow.veil * (dragging ? 0.4 : 1) : 0;
-        veil.style.opacity = amount > 0.003 ? String(Math.min(0.6, amount)) : "0";
+        veil.style.opacity = amount > 0.003 ? String(Math.min(levelsNow.veil, amount)) : "0";
         if (drop?.hit) {
           veil.style.setProperty("--veil-x", `${Math.round(Math.max(0, Math.min(window.innerWidth, drop.hit.x)))}px`);
           veil.style.setProperty("--veil-y", `${Math.round(Math.max(0, Math.min(window.innerHeight, drop.hit.y)))}px`);
@@ -298,9 +328,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       g.scale(1 + stretch, 1 - stretch * 0.6);
       g.rotate(-heading);
       g.translate(-place.x, -place.y);
-      for (const front of [false, true]) {
-        g.globalAlpha = presence * (front ? 0.8 : 0.22);
-        g.lineWidth = front ? 1.4 : 0.8;
+      // 球体の線を引く（front が真なら手前側、偽なら奥側）
+      const strokeSphere = (front: boolean) => {
         g.beginPath();
         for (let i = 0; i <= LAT; i += 1) {
           for (let j = 0; j < LON; j += 1) {
@@ -313,6 +342,32 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
           }
         }
         g.stroke();
+      };
+      // 限界突破：遅れてついてくる残像、拍で青とピンクにずれる色（色収差）、入りで左右に分裂して戻る
+      if (levelsNow.limit) {
+        const ghosts: [number, number, string | CanvasGradient, number][] = [[tail.x - place.x, tail.y - place.y, line, presence * 0.2]];
+        const shift = Math.min(1, burst) * 7;
+        if (shift > 0.4) ghosts.push([shift, 0, accent, presence * 0.35 * Math.min(1, burst)], [-shift, 0, pink, presence * 0.35 * Math.min(1, burst)]);
+        const split = drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 600) : 0;
+        if (split > 0) {
+          const gap = place.radius * 0.5 * split ** 2;
+          ghosts.push([gap, 0, line, 0.4 * split], [-gap, 0, line, 0.4 * split]);
+        }
+        g.lineWidth = 1.1;
+        for (const [dx, dy, stroke, alpha] of ghosts) {
+          g.save();
+          g.translate(dx, dy);
+          g.strokeStyle = stroke;
+          g.globalAlpha = alpha;
+          strokeSphere(true);
+          g.restore();
+        }
+        g.strokeStyle = line;
+      }
+      for (const front of [false, true]) {
+        g.globalAlpha = presence * (front ? 0.8 : 0.22);
+        g.lineWidth = front ? 1.4 : 0.8;
+        strokeSphere(front);
       }
       g.restore();
 
@@ -348,10 +403,27 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.stroke();
       }
 
+      // 限界突破：入りの直後、横の帯がずれる（グリッチ）。背景の絵をずらすだけで、明るさは変えない
+      const glitch = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 380) : 0;
+      if (glitch > 0) {
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalCompositeOperation = "source-over";
+        g.globalAlpha = 1;
+        const bands = 3 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < bands; i += 1) {
+          const tall = Math.round((6 + Math.random() * 28) * ratio);
+          const top = Math.floor(Math.random() * Math.max(1, canvas.height - tall));
+          const shift = Math.round((Math.random() - 0.5) * 90 * glitch * ratio);
+          g.drawImage(canvas, 0, top, canvas.width, tall, shift, top, canvas.width, tall);
+        }
+        g.restore();
+      }
+
       // 盛り上がりの入りの、横に伸びる光（プリズムのように色が分かれたレンズフレア）。
       // 画面全体は光らせず、球体の中心に 1 回だけ。光の軸の延長に、淡い光の玉（ゴースト）が並ぶ
       const flareAge = drop ? (time - drop.start) / FLARE_MS : 1;
-      const flare = drop && flareAge < 1 ? (1 - flareAge) ** 2 * drop.strength * levelsNow.flare : 0;
+      const flare = drop && !drop.mini && flareAge < 1 ? (1 - flareAge) ** 2 * drop.strength * levelsNow.flare : 0;
       if (flare > 0.003) {
         const half = width * 0.48 * (0.7 + 0.3 * flareAge);
         const core = dark ? token("--text") : purple;
