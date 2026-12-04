@@ -23,6 +23,7 @@ import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
+import { THEMES, loadThemePref, saveThemePref, type ThemePref } from "./themes";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -64,22 +65,6 @@ const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間
 const IS_MAC = /Mac/i.test(navigator.platform); // ショートカットの表示を Mac／Windows で切り替える
 // macOS のアプリでは、タイトルバーを透明にして（tauri.conf.json の titleBarStyle: Overlay）、信号機のボタンを土台の上に置く
 const TITLEBAR_OVERLAY = IS_MAC && isTauri();
-const THEME_KEY = "mujica.theme"; // 自分で選んだライト／ダーク（無ければ OS の設定に従う）
-
-// テーマの選び方：OS に合わせる／いつもライト／いつもダーク
-export type ThemePref = "system" | "light" | "dark";
-
-// 保存したテーマの選び方を読む。無ければ（読めなければ）OS に合わせる
-function loadThemePref(): ThemePref {
-  try {
-    const saved = window.localStorage.getItem(THEME_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch {
-    // 読めない環境では OS の設定に従う
-  }
-  return "system";
-}
-
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const THEME_FADE_MS = 220;
 
@@ -120,7 +105,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [artworkBlur, setArtworkBlur] = useState(loadPlayerArtworkBlur);
   const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
-  const theme: "light" | "dark" = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
+  const theme = themePref === "system" ? (osDark ? "dark" : "light") : themePref;
+  const themeTone = THEMES[theme].tone;
+  const customTheme = theme !== "light" && theme !== "dark";
+  const themeButtonLabel = customTheme ? "テーマを選ぶ" : "ライト/ダークを切り替え";
   // サーバーにつながるか（つながらないときは、サイドバーの設定に赤い点を出す）
   const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking");
 
@@ -182,8 +170,14 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     const root = document.documentElement;
     const previous = root.dataset.theme;
     if (previous === theme) return;
-    if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+
+    function applyTheme() {
       root.dataset.theme = theme;
+      root.dataset.tone = themeTone;
+    }
+
+    if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      applyTheme();
       return;
     }
 
@@ -191,7 +185,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     if (typeof document.startViewTransition === "function") {
       let cancelled = false;
       const transition = document.startViewTransition(() => {
-        if (!cancelled) root.dataset.theme = theme;
+        if (!cancelled) applyTheme();
       });
       return () => {
         cancelled = true;
@@ -201,13 +195,13 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
     // 古い WebView では、背景色と文字色を CSS で補間する
     root.classList.add("theme-fading");
-    root.dataset.theme = theme;
+    applyTheme();
     const timer = window.setTimeout(() => root.classList.remove("theme-fading"), THEME_FADE_MS);
     return () => {
       window.clearTimeout(timer);
       root.classList.remove("theme-fading");
     };
-  }, [theme]);
+  }, [theme, themeTone]);
 
   // OS のライト／ダークが変わったら追いかける（「OS に合わせる」のとき）
   useEffect(() => {
@@ -220,17 +214,13 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // テーマの選び方を変え、次に開いたときのために覚えておく（「OS に合わせる」は記録を消す）
   function chooseTheme(pref: ThemePref) {
     setThemePref(pref);
-    try {
-      if (pref === "system") window.localStorage.removeItem(THEME_KEY);
-      else window.localStorage.setItem(THEME_KEY, pref);
-    } catch {
-      // 保存できない環境では、この回だけの切り替えにする
-    }
+    saveThemePref(pref);
   }
 
-  // 上部のボタン：今見えているテーマの反対にする
-  function toggleTheme() {
-    chooseTheme(theme === "dark" ? "light" : "dark");
+  // 追加テーマを使っている間は、上部のボタンからテーマの一覧を開く。
+  function handleThemeButton() {
+    if (customTheme) go("settings", "display");
+    else chooseTheme(theme === "dark" ? "light" : "dark");
   }
 
   function chooseArtworkBackground(enabled: boolean) {
@@ -419,11 +409,17 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             <div className="topbar-slot" ref={setSearchSlot} />
             <button
               className="tgl"
-              onClick={toggleTheme}
-              aria-label="ライト/ダークを切り替え"
-              title="ライト/ダークを切り替え"
+              onClick={handleThemeButton}
+              aria-label={themeButtonLabel}
+              title={themeButtonLabel}
             >
-              {theme === "dark" ? (
+              {customTheme ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="4" />
+                  <path d="M12 3v18" />
+                  <path d="M12 3h5a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-5z" fill="currentColor" stroke="none" />
+                </svg>
+              ) : theme === "dark" ? (
                 <svg viewBox="0 0 24 24" fill="currentColor">
                   <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
                 </svg>

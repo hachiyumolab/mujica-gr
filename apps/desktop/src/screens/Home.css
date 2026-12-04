@@ -61,7 +61,17 @@ button.home-card-art {
 .home-card-kind {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--link-hover); /* 小さい文字なので、ライトでも読める濃さの青（--accent は薄くて、コントラスト比 2.5） */
+  color: var(--link-hover);
+}
+/* ホームの先頭のカードにだけ、CST の色を短い線で添える。 */
+:root:is([data-theme="light"], [data-theme="latte"]) .home-card:first-child .home-card-kind::before {
+  content: "";
+  display: block;
+  width: var(--space-8);
+  height: 2px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--brand-gradient);
 }
 .home-card-title {
   font-size: var(--text-lg);

@@ -77,9 +77,108 @@
   font-size: var(--text-sm);
 }
 
-/* テーマの切り替えは、中身の幅だけにする（カードいっぱいに伸ばさない） */
-.set-card .seg {
-  align-self: flex-start;
+.set-themes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-themes legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.set-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  gap: var(--space-3);
+}
+.set-theme {
+  position: relative;
+  cursor: pointer;
+}
+.set-theme input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+}
+.set-theme-card {
+  display: block;
+  height: 100%;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+.set-theme:hover .set-theme-card,
+.set-theme input:checked + .set-theme-card {
+  border-color: var(--accent);
+}
+.set-theme input:focus-visible + .set-theme-card {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.set-theme-preview {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--space-1);
+  height: 58px;
+  padding: var(--space-2);
+  background: var(--canvas);
+}
+.set-theme-preview-sidebar,
+.set-theme-preview-content {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.set-theme-preview-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg);
+}
+.set-theme-preview-lines {
+  width: 34%;
+  height: 5px;
+  align-self: start;
+  margin-top: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  box-shadow: 0 9px 0 -1px var(--text-muted);
+}
+.set-theme-preview-play {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--text-on-accent-button);
+}
+.set-theme-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+.set-theme-name svg,
+.set-theme-preview-play svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.set-theme-name svg {
+  color: var(--accent);
+  visibility: hidden;
+}
+.set-theme input:checked + .set-theme-card .set-theme-name svg {
+  visibility: visible;
 }
 
 /* キーボード操作の一覧 */

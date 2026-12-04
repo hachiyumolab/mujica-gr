@@ -7,7 +7,7 @@
 import { useEffect, useId, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
-import type { ThemePref } from "../App";
+import { THEMES, THEME_CHOICES, type ThemePref } from "../themes";
 import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
@@ -17,13 +17,7 @@ import { DataSettings } from "./DataSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
-
-// テーマの選び方の表示名
-const THEMES: { key: ThemePref; label: string }[] = [
-  { key: "system", label: "OS に合わせる" },
-  { key: "light", label: "ライト" },
-  { key: "dark", label: "ダーク" },
-];
+import { CheckIcon, PlayIcon } from "../icons";
 
 // キーボード操作の一覧（PlayerContext・Library・TrackMenu で受け付けているもの）
 const SHORTCUTS: { keys: string[]; label: string }[] = [
@@ -162,6 +156,7 @@ function DisplaySettings({
   onChooseArtworkBlur,
 }: Pick<Props, "themePref" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
   const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
+  const themeRadioName = useId();
 
   // 表示の大きさを変える（保存して、アプリに反映する）
   function changeZoom(next: number) {
@@ -173,21 +168,26 @@ function DisplaySettings({
   return (
     <section className="screen settings" aria-label="表示設定">
       <div className="card set-card">
-        <span className="set-label">テーマ</span>
-        <div className="seg" role="radiogroup" aria-label="テーマ">
-          {THEMES.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="radio"
-              aria-checked={themePref === t.key}
-              className={themePref === t.key ? "on" : ""}
-              onClick={() => onChooseTheme(t.key)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <fieldset className="set-themes">
+          <legend className="set-label">テーマ</legend>
+          <div className="set-theme-grid">
+            {THEME_CHOICES.map((key) => (
+              <label className="set-theme" key={key}>
+                <input type="radio" name={themeRadioName} value={key} checked={themePref === key} onChange={() => onChooseTheme(key)} />
+                <span className="set-theme-card">
+                  <span className="set-theme-preview" data-theme-preview={key} data-tone={key === "system" ? undefined : THEMES[key].tone} aria-hidden="true">
+                    <span className="set-theme-preview-sidebar" />
+                    <span className="set-theme-preview-content">
+                      <span className="set-theme-preview-lines" />
+                      <span className="set-theme-preview-play"><PlayIcon /></span>
+                    </span>
+                  </span>
+                  <span className="set-theme-name">{key === "system" ? "OS に合わせる" : THEMES[key].label}<CheckIcon /></span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         {/* 文字と部品の大きさ（⌘＋ ⌘− ⌘0 と同じ。ここからも変えられるように） */}
         <div className="set-zoom" role="group" aria-label="表示の大きさ">
