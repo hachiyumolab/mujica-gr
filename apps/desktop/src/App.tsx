@@ -18,7 +18,7 @@ import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
 import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
-import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, replacePage } from "./navHistory";
+import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { DopagakiEffects } from "./Dopagaki";
@@ -84,7 +84,7 @@ function App() {
 }
 
 function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: string) => void }) {
-  const { reload, synced } = useLibrary();
+  const { reload, synced, playlists, loading } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
@@ -294,6 +294,21 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     },
     [rememberScroll],
   );
+  // プレイリストが消えたら（このアプリで消した・ほかの端末で消した）、そのページを戻る・進むの履歴から外す。
+  // 読み込み中は一覧がそろっていないので比べない。前の一覧にあって、今の一覧に無いものだけを消えたとみなす
+  const knownPlaylists = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    const now = new Set(playlists.map((p) => p.id));
+    const before = knownPlaylists.current;
+    knownPlaylists.current = now;
+    if (!before) return;
+    const gone = [...before].filter((id) => !now.has(id));
+    if (gone.length === 0) return;
+    const views = new Set(gone.map((id) => `pl:${id}`));
+    setNav((h) => removePages(h, (p) => views.has(p.screen), samePlace));
+  }, [playlists, loading]);
+
   const backEnabled = canGoBack(nav);
   const forwardEnabled = canGoForward(nav);
 

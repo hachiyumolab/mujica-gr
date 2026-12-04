@@ -2545,7 +2545,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <h2>{emptyLibrary.title}</h2>
           {emptyLibrary.body && <p>{emptyLibrary.body}</p>}
           {deviceOnly && <button type="button" className="btn" onClick={() => setLibraryScope("all")}>すべて表示</button>}
-          {!playlistIndex && !search && !playlist && !deviceOnly && baseUrl && (
+          {/* 開いていたプレイリストが無いとき（ほかの端末で消したなど）は、プレイリストの一覧へ */}
+          {!playlist && source.startsWith("pl:") && (
+            <button type="button" className="btn" onClick={() => setSource("playlists", { replace: true })}>プレイリストの一覧へ</button>
+          )}
+          {!playlistIndex && !search && !playlist && !source.startsWith("pl:") && !deviceOnly && baseUrl && (
             <button type="button" className="btn primary" onClick={onOpenQiDrive}>
               Qi Drive を開く
             </button>
