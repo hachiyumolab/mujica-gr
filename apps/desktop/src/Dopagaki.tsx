@@ -1,0 +1,233 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
+import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/audioProfile";
+import { usePlayer } from "./player/PlayerContext";
+import "./Dopagaki.css";
+
+const KEY = "mujica.dopagaki";
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const DEFAULT_INTENSITY = 65;
+export const MAX_DOPAGAKI_INTENSITY = 100;
+
+type DopagakiPreferences = { enabled: boolean; intensity: number };
+const listeners = new Set<() => void>();
+
+function loadPreferences(): DopagakiPreferences {
+  const fallback = { enabled: false, intensity: DEFAULT_INTENSITY };
+  try {
+    const saved = localStorage.getItem(KEY);
+    // 以前の3段階は近い強さに引き継ぐ。
+    if (saved === "normal") return { enabled: true, intensity: 35 };
+    if (saved === "extra") return { enabled: true, intensity: 100 };
+    const parsed = JSON.parse(saved ?? "null") as Partial<DopagakiPreferences> | null;
+    if (typeof parsed?.enabled === "boolean" && typeof parsed.intensity === "number") {
+      return { enabled: parsed.enabled, intensity: Math.max(10, Math.min(100, Math.round(parsed.intensity / 5) * 5)) };
+    }
+  } catch {
+    // 保存値が読めなければ、初回と同じ設定で開く。
+  }
+  return fallback;
+}
+
+let preferences = loadPreferences();
+export function saveDopagaki(next: DopagakiPreferences) {
+  preferences = next;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    // 保存できなくても現在の画面には反映する。
+  }
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useDopagaki() {
+  return useSyncExternalStore(subscribe, () => preferences);
+}
+
+function addEffect(layer: HTMLElement, className: string, styles: Record<string, string> = {}) {
+  // 連打やドラッグ中も、残像が増え続けないようにする。
+  if (layer.childElementCount >= 84) return;
+  const effect = document.createElement("span");
+  effect.className = className;
+  for (const [name, value] of Object.entries(styles)) effect.style.setProperty(name, value);
+  effect.addEventListener("animationend", () => effect.remove(), { once: true });
+  layer.append(effect);
+}
+
+function atPoint(x: number, y: number) {
+  return { left: `${x}px`, top: `${y}px` };
+}
+
+function windowVisible() {
+  return !document.hidden && document.hasFocus();
+}
+
+export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
+  const { enabled, intensity } = useDopagaki();
+  const { current, isPlaying } = usePlayer();
+  const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION).matches);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const strength = useRef(intensity / 100);
+  strength.current = intensity / 100;
+  const active = enabled && !reduced;
+  const trackId = current?.id;
+  const previous = useRef({ page, nowOpen, trackId });
+
+  useEffect(() => {
+    const media = window.matchMedia(REDUCED_MOTION);
+    const update = () => setReduced(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!active || !layer) return;
+    const effects = layer;
+    let lastTrail = 0;
+    function click(event: MouseEvent) {
+      const target = event.target instanceof Element ? event.target : null;
+      const button = target?.closest("button, a, [role=button], [role=menuitem], [role=tab]");
+      if (!button || button.matches(':disabled, [aria-disabled="true"]') || !windowVisible()) return;
+      const box = button.getBoundingClientRect();
+      const x = event.detail === 0 ? box.left + box.width / 2 : event.clientX;
+      const y = event.detail === 0 ? box.top + box.height / 2 : event.clientY;
+      const point = atPoint(x, y);
+      const power = strength.current;
+      addEffect(effects, "dopa-ring", point);
+      if (power >= 0.55) addEffect(effects, "dopa-ring dopa-ring-echo", point);
+      const rays = 3 + Math.round(power * 8);
+      for (let i = 0; i < rays; i += 1) {
+        const angle = (i + Math.random() * 0.65) / rays * 2 * Math.PI;
+        const distance = (16 + 68 * power) * (0.65 + Math.random() * 0.4);
+        addEffect(effects, "dopa-spark", {
+          ...point,
+          "--dx": `${Math.cos(angle) * distance}px`,
+          "--dy": `${Math.sin(angle) * distance}px`,
+          "--angle": `${angle}rad`,
+          "--ray-color": `var(--fx-${i % 3 + 1})`,
+        });
+      }
+    }
+    function move(event: MouseEvent) {
+      const power = strength.current;
+      if (!windowVisible() || (power < 0.55 && !event.buttons && event.type !== "dragover")) return;
+      const time = performance.now();
+      if (time - lastTrail < 70 - power * 44) return;
+      lastTrail = time;
+      addEffect(effects, "dopa-trail", atPoint(event.clientX, event.clientY));
+    }
+    document.addEventListener("click", click, true);
+    document.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("dragover", move, { passive: true });
+    return () => {
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("dragover", move);
+    };
+  }, [active]);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { page, nowOpen, trackId };
+    const layer = layerRef.current;
+    if (!active || !layer || !windowVisible()) return;
+    if (nowOpen && !before.nowOpen) addEffect(layer, "dopa-spotlight");
+    else if (trackId && before.trackId !== trackId) addEffect(layer, "dopa-sweep dopa-sweep-track");
+    else if (before.page !== page || before.nowOpen !== nowOpen) addEffect(layer, "dopa-sweep");
+  }, [active, page, nowOpen, trackId]);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    const app = layer?.parentElement;
+    if (!active || !isPlaying || !layer || !app) return;
+    const effects = layer;
+    const shell = app;
+    // 音を読み直す場合もオートミックスと同じ計測・待ち行列を使う。
+    // 演出から audio の src、音量、出力経路は変更しない。
+    const recent = new Map<string, AudioProfile | null>();
+    const controller = new AbortController();
+    let analyzing = false;
+    let frame = 0;
+    let sampledAt = 0;
+    let lastPulse = -Infinity;
+    let bassAverage = 0;
+    let previousBass = 0;
+
+    function render(time: number) {
+      frame = window.requestAnimationFrame(render);
+      if (time - sampledAt < 42) return;
+      sampledAt = time;
+      let energy = 0;
+      let bass = 0;
+      for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
+        const src = deck.currentSrc;
+        if (!src || deck.paused || deck.ended || deck.muted || deck.volume === 0 || deck.readyState < 2) continue;
+        const profile = cachedProfile(src) ?? recent.get(src);
+        if (profile) {
+          const { stepSeconds, level, bass: low } = profile.motion;
+          const index = Math.floor(deck.currentTime / stepSeconds);
+          energy += (level[index] ?? 0) * deck.volume;
+          bass += (low[index] ?? 0) * deck.volume;
+        } else if (!recent.has(src) && !analyzing && Number.isFinite(deck.duration)) {
+          analyzing = true;
+          void loadAudioProfile(src, deck.duration, controller.signal).then((result) => {
+            if (controller.signal.aborted) return;
+            if (recent.size >= 6) {
+              const oldest = recent.keys().next().value;
+              if (oldest !== undefined) recent.delete(oldest);
+            }
+            recent.set(src, result);
+          }).finally(() => { analyzing = false; });
+        }
+      }
+      const power = strength.current;
+      shell.style.setProperty("--dopa-energy", String(Math.min(1, energy * (0.45 + 1.65 * power))));
+      shell.style.setProperty("--dopa-bass", String(Math.min(1, bass * (0.4 + 1.7 * power))));
+      // 低音が直前より立ち上がったときだけ光の輪を出す。連続した強い明滅は避ける。
+      if (power >= 0.5 && bass > 0.1 && bass > bassAverage * 1.25 &&
+          bass - previousBass > 0.045 && time - lastPulse >= 390) {
+        lastPulse = time;
+        addEffect(effects, "dopa-bass-wave");
+      }
+      bassAverage += (bass - bassAverage) * 0.14;
+      previousBass = bass;
+    }
+    function clearLevels() {
+      shell.style.removeProperty("--dopa-energy");
+      shell.style.removeProperty("--dopa-bass");
+    }
+    function syncVisibility() {
+      window.cancelAnimationFrame(frame);
+      if (windowVisible()) frame = window.requestAnimationFrame(render);
+      else clearLevels();
+    }
+    document.addEventListener("visibilitychange", syncVisibility);
+    window.addEventListener("focus", syncVisibility);
+    window.addEventListener("blur", syncVisibility);
+    syncVisibility();
+    return () => {
+      controller.abort();
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("focus", syncVisibility);
+      window.removeEventListener("blur", syncVisibility);
+      clearLevels();
+    };
+  }, [active, isPlaying]);
+
+  if (!active) return null;
+  return (
+    <div className="dopa-layer" data-dopa-strength={intensity} ref={layerRef}
+      style={{ "--dopa-strength": intensity / 100 } as CSSProperties} aria-hidden="true">
+      <div className="dopa-ambient" />
+      <div className="dopa-floor" />
+    </div>
+  );
+}

@@ -282,7 +282,7 @@
   --play-fill: var(--accent-hover);
 }
 /* 円の縁にだけ CST グラデーションを使い、記号の背後は濃い青で統一する。 */
-:root:is([data-theme="light"], [data-theme="latte"]) .pl-play:not(:disabled) {
+:root[data-tone="light"]:is([data-theme="standard"], [data-theme="latte"]) .pl-play:not(:disabled) {
   border: 2px solid transparent;
   background: linear-gradient(var(--play-fill), var(--play-fill)) padding-box,
     var(--brand-gradient) border-box;
