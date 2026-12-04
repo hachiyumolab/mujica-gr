@@ -179,61 +179,73 @@
 :root[data-tone="light"] { color-scheme: light; }
 :root[data-tone="dark"] { color-scheme: dark; }
 
-/* --- ラテ：暖かい白と淡いグレー --- */
+/* --- ラテ：明るいミルク色と、深煎りの茶・カラメル --- */
 [data-theme="latte"][data-tone="light"] {
-  --bg: #fcfcfa;
-  --canvas: #eae9e4;
-  --surface: #f4f3ef;
-  --field: #eeede9;
-  --border: #deddd7;
-  --control-border: #b7b9b5;
-  --hover: rgba(35, 42, 51, 0.055);
-  --scrim: rgba(24, 30, 38, 0.42);
-  --text: #22262c;
-  --text-muted: #4e5661;
-  --text-faint: #616975;
+  --bg: #fffdf9;
+  --canvas: #eee5d9;
+  --surface: #f7f1e8;
+  --surface-raised: #fffefa;
+  --field: #f0e8de;
+  --border: #d9cbbb;
+  --control-border: #a98f78;
+  --hover: rgba(73, 47, 30, 0.07);
+  --scrim: rgba(37, 26, 18, 0.44);
+  --text: #2b241e;
+  --text-muted: #55483d;
+  --text-faint: #6d5d50;
+  --accent: #815336;
+  --accent-hover: #70452b;
+  --accent-active: #5d3823;
+  --accent-soft: rgba(129, 83, 54, 0.12);
+  --focus: #815336;
+  --link: #75482d;
+  --link-hover: #5d3823;
+  --text-on-accent-button: #ffffff;
+  --shadow-control: 0 2px 4px rgba(62, 39, 24, 0.22);
 }
 
 /* --- ラテのダーク：深煎りの茶とカラメル --- */
 [data-theme="latte"][data-tone="dark"] {
-  --bg: #201916;
-  --canvas: #150f0c;
-  --surface: #2d231e;
-  --surface-raised: #392c25;
-  --field: #3b2e26;
-  --border: #594538;
-  --control-border: #896c5b;
-  --text: #fbede2;
-  --text-muted: #d7bcaa;
-  --text-faint: #bfa391;
-  --text-on-accent-button: #2e1b0e;
-  --accent: #efb484;
-  --accent-hover: #ffc99c;
-  --accent-active: #ffd6b4;
-  --accent-soft: rgba(239, 180, 132, 0.18);
+  --bg: #1c1713;
+  --canvas: #100d0a;
+  --surface: #28201a;
+  --surface-raised: #342920;
+  --field: #30251d;
+  --border: #514033;
+  --control-border: #785d47;
+  --hover: rgba(255, 236, 214, 0.07);
+  --text: #fbf1e6;
+  --text-muted: #d7c2ad;
+  --text-faint: #b9a18b;
+  --text-on-accent-button: #2b1b10;
+  --accent: #e8b77f;
+  --accent-hover: #f2c995;
+  --accent-active: #ffdbad;
+  --accent-soft: rgba(232, 183, 127, 0.18);
   --focus: var(--accent);
-  --link: #f8c197;
-  --link-hover: #ffd6b4;
+  --link: #f0c795;
+  --link-hover: #ffdbad;
   --info: var(--link);
 }
 
 /* --- Terminal：等幅文字と、端末を思わせる緑 --- */
 [data-theme="terminal"][data-tone="light"] {
-  --bg: #f6faf7;
-  --canvas: #deeae1;
-  --surface: #eaf3ed;
+  --bg: #fbfcf9;
+  --canvas: #e5ebe4;
+  --surface: #f0f4ef;
   --surface-raised: #ffffff;
-  --field: #e0eee4;
-  --border: #c3d5c7;
-  --control-border: #819d88;
-  --hover: rgba(11, 93, 48, 0.08);
-  --text: #132c1c;
-  --text-muted: #3c5b45;
-  --text-faint: #4e6d57;
-  --accent: #14663a;
-  --accent-hover: #0e542f;
-  --accent-active: #0c4327;
-  --accent-soft: rgba(20, 102, 58, 0.12);
+  --field: #e7eee7;
+  --border: #c6d2c7;
+  --control-border: #829486;
+  --hover: rgba(25, 74, 44, 0.075);
+  --text: #18251c;
+  --text-muted: #405448;
+  --text-faint: #586a5e;
+  --text-on-accent-button: #ffffff;
+  --accent: #17633a;
+  --accent-hover: #10542f;
+  --accent-active: #0c4326;
+  --accent-soft: rgba(23, 99, 58, 0.12);
   --focus: var(--accent);
   --link: #145e36;
   --link-hover: #0c4327;
@@ -241,24 +253,24 @@
 [data-theme="terminal"][data-tone="dark"] {
   --bg: #0b100d;
   --canvas: #050805;
-  --surface: #131b15;
-  --surface-raised: #19271e;
-  --field: #18241b;
-  --border: #344b3b;
-  --control-border: #59745f;
-  --hover: rgba(168, 245, 190, 0.09);
-  --text: #ddf9e4;
-  --text-muted: #aed1b7;
-  --text-faint: #86a992;
+  --surface: #141b16;
+  --surface-raised: #1c271f;
+  --field: #19241c;
+  --border: #34483a;
+  --control-border: #5b7562;
+  --hover: rgba(168, 245, 190, 0.08);
+  --text: #e5f4e8;
+  --text-muted: #b7d1bc;
+  --text-faint: #91ad98;
   --text-on-accent-button: #092814;
-  --accent: #6fe494;
-  --accent-hover: #9cf1b1;
-  --accent-active: #bdf8ca;
-  --accent-soft: rgba(111, 228, 148, 0.16);
-  --focus: #6fe494;
-  --link: #8bf2ad;
-  --link-hover: #bdf8ca;
-  --info: #8bf2ad;
+  --accent: #71d695;
+  --accent-hover: #91e6aa;
+  --accent-active: #b0f0c1;
+  --accent-soft: rgba(113, 214, 149, 0.16);
+  --focus: #71d695;
+  --link: #8be4a7;
+  --link-hover: #b0f0c1;
+  --info: #8be4a7;
 }
 :root[data-theme="terminal"] {
   --font-sans: ui-monospace, SFMono-Regular, Menlo, Consolas, "Hiragino Sans", "Noto Sans JP", monospace;
@@ -269,90 +281,93 @@
 
 /* --- オーシャン：氷色の面と深い海の青 --- */
 [data-theme="ocean"][data-tone="light"] {
-  --bg: #f5fbff;
-  --canvas: #d5eaf5;
-  --surface: #e8f5fc;
-  --field: #ddecf6;
-  --border: #bdd6e5;
-  --control-border: #7ba7bc;
-  --hover: rgba(16, 72, 100, 0.08);
-  --scrim: rgba(13, 42, 59, 0.42);
-  --text: #102b3a;
-  --text-muted: #345a70;
-  --text-faint: #426578;
-  --accent: #00688e;
-  --accent-hover: #005373;
-  --accent-active: #00415c;
-  --accent-soft: rgba(0, 104, 142, 0.12);
-  --focus: #00688e;
-  --link: #005d81;
-  --link-hover: #004662;
+  --bg: #fbfdff;
+  --canvas: #dfeaf0;
+  --surface: #eff6fa;
+  --surface-raised: #ffffff;
+  --field: #e6f0f5;
+  --border: #c5d7e1;
+  --control-border: #7898a9;
+  --hover: rgba(19, 67, 90, 0.075);
+  --scrim: rgba(12, 35, 49, 0.44);
+  --text: #172b36;
+  --text-muted: #3d5968;
+  --text-faint: #58717e;
+  --text-on-accent-button: #ffffff;
+  --accent: #075e7b;
+  --accent-hover: #064d66;
+  --accent-active: #043c51;
+  --accent-soft: rgba(7, 94, 123, 0.12);
+  --focus: #075e7b;
+  --link: #075572;
+  --link-hover: #043c51;
 }
 [data-theme="ocean"][data-tone="dark"] {
-  --bg: #0d1b27;
-  --canvas: #080f19;
-  --surface: #142636;
-  --surface-raised: #1c3246;
-  --field: #1f3548;
-  --border: #33536c;
-  --control-border: #557d99;
-  --hover: rgba(138, 208, 247, 0.09);
-  --text: #e8f7ff;
-  --text-muted: #b7d4e5;
-  --text-faint: #97b8ca;
-  --text-on-accent-button: #09222e;
-  --accent: #79ccec;
-  --accent-hover: #9edff5;
-  --accent-active: #b9ebfc;
-  --accent-soft: rgba(121, 204, 236, 0.18);
+  --bg: #0d1a22;
+  --canvas: #071116;
+  --surface: #14242d;
+  --surface-raised: #1c303a;
+  --field: #1b303a;
+  --border: #35505d;
+  --control-border: #587987;
+  --hover: rgba(164, 218, 237, 0.085);
+  --text: #edf7fa;
+  --text-muted: #bfd5dd;
+  --text-faint: #9cb9c4;
+  --text-on-accent-button: #06242b;
+  --accent: #78c6d7;
+  --accent-hover: #94d5e2;
+  --accent-active: #b0e1e9;
+  --accent-soft: rgba(120, 198, 215, 0.18);
   --focus: var(--accent);
-  --link: #95ddf4;
-  --link-hover: #b9ebfc;
+  --link: #96d8e5;
+  --link-hover: #b0e1e9;
   --info: var(--link);
 }
 
 /* --- フォレスト：苔の色と若葉色 --- */
 [data-theme="forest"][data-tone="light"] {
-  --bg: #fafbf2;
-  --canvas: #e3e8d5;
-  --surface: #f0f4e5;
-  --surface-raised: #fffffa;
-  --field: #e9eedb;
-  --border: #cdd6b8;
-  --control-border: #8e9e70;
-  --hover: rgba(56, 82, 26, 0.08);
-  --text: #273318;
-  --text-muted: #4b5b33;
-  --text-faint: #576a3c;
-  --accent: #456324;
-  --accent-hover: #37521b;
-  --accent-active: #2d4416;
-  --accent-soft: rgba(69, 99, 36, 0.13);
+  --bg: #fcfdf9;
+  --canvas: #e7eadf;
+  --surface: #f2f4eb;
+  --surface-raised: #ffffff;
+  --field: #e9eddf;
+  --border: #ccd4bd;
+  --control-border: #84916e;
+  --hover: rgba(48, 71, 30, 0.075);
+  --text: #202a1b;
+  --text-muted: #45513b;
+  --text-faint: #5d6a50;
+  --text-on-accent-button: #ffffff;
+  --accent: #49652d;
+  --accent-hover: #3b5424;
+  --accent-active: #2e431b;
+  --accent-soft: rgba(73, 101, 45, 0.13);
   --focus: var(--accent);
   --link: #415e21;
   --link-hover: #2d4416;
 }
 [data-theme="forest"][data-tone="dark"] {
-  --bg: #172419;
-  --canvas: #101a12;
-  --surface: #223326;
-  --surface-raised: #2a3d2f;
-  --field: #29392b;
-  --border: #3c5542;
-  --control-border: #688271;
-  --hover: rgba(231, 241, 208, 0.09);
-  --text: #f4f6e9;
-  --text-muted: #c4d0b9;
-  --text-faint: #adbea5;
-  --text-on-accent-button: #233314;
-  --accent: #bbd983;
-  --accent-hover: #d3e6a3;
-  --accent-active: #e4f0b9;
-  --accent-soft: rgba(187, 217, 131, 0.18);
-  --focus: #bbd983;
-  --link: #cce99a;
-  --link-hover: #e4f0b9;
-  --info: #cce99a;
+  --bg: #151e16;
+  --canvas: #0b120d;
+  --surface: #202c22;
+  --surface-raised: #2a382c;
+  --field: #263329;
+  --border: #3f5543;
+  --control-border: #69806d;
+  --hover: rgba(225, 241, 203, 0.085);
+  --text: #f1f5e9;
+  --text-muted: #c8d4bf;
+  --text-faint: #a8b99f;
+  --text-on-accent-button: #1b2b14;
+  --accent: #b4d482;
+  --accent-hover: #c9e39d;
+  --accent-active: #d9edb2;
+  --accent-soft: rgba(180, 212, 130, 0.18);
+  --focus: #b4d482;
+  --link: #c2df91;
+  --link-hover: #d9edb2;
+  --info: #c2df91;
 }
 
 /* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
