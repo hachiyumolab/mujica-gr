@@ -35,7 +35,7 @@ Node は `/tmp/mujica-gr-ui-tools/node/bin`、npm は `node /tmp/mujica-gr-ui-to
 - [x] 3. ジャケットの色を取る：`player/artworkPalette.ts`（新規）。画像を小さく描いて色を集め、鮮やかで明るさの違う 3 色を選ぶ（純粋な関数はテストする）。読めない画像（CORS など）は null → ブランドの色に戻す
 - [x] 4. 標準 × D.P.G.K.モードのときだけ、3 の色を `<html>` の `--dopa-1〜3` に入れる（`Dopagaki.tsx` か新しい小さな部品）。`@property` で色の変数を登録し、`transition` でにじませる
 - [x] 5. 確認：型チェック・テスト・ビルド。偽のデータの本体（下）で、Nebula のライト／ダーク、標準 × オンでジャケット色が出るか撮る
-- [ ] 6. 仕様書（`docs/dopa-spec.md`・`docs/design.md`）、`CHANGELOG.md`、用語集を更新し、コミット・push・PR（base は `feat/dpgk-remix`）
+- [x] 6. 仕様書（`docs/dopa-spec.md`・`docs/design.md`）、`CHANGELOG.md`、用語集を更新し、コミット・push・PR（base は `feat/dpgk-remix`）
 
 ## 確認用の環境（この端末だけ）
 
