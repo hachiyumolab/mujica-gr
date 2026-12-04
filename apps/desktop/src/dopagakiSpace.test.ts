@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampIntensity, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
+import { clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
@@ -34,7 +34,7 @@ test("スライダー 1 本で、すべての強さが弱から強へ少しず�
   assert.ok(before.shards > 0 && before.wave > 0); // 弱くても、少しは出る
   for (let value = 40; value <= 100; value += 5) {
     const now = dopaLevels(value);
-    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread", "burstCount", "burstSpeed", "burstLife"] as const) assert.ok(now[key] > before[key], key);
+    for (const key of ["nebula", "sphere", "shards", "wave", "tilt", "drift", "glitterLife", "glitterSize", "glitterRate", "glitterSpread", "burstCount", "burstSpeed", "burstLife", "laser", "flare"] as const) assert.ok(now[key] > before[key], key);
     assert.ok(now.panel <= before.panel);
     before = now;
   }
@@ -66,4 +66,20 @@ test("コマが大きく飛んでも、ばねは暴れない。伸びには上�
   assert.ok(Math.abs(spring.value - 100) < 1);
   assert.equal(stretchOf(0), 0);
   assert.equal(stretchOf(100), 0.18);
+});
+
+test("盛り上がりの入りの光は、一瞬で立ち上がってゆっくり消える。レーザーの本数もスライダーで増える", () => {
+  assert.equal(dropEnvelope(0), 0);
+  assert.ok(dropEnvelope(0.04) > 0.99);
+  assert.ok(dropEnvelope(0.5) < dropEnvelope(0.2));
+  assert.equal(dropEnvelope(1), 0);
+  assert.ok(dopaLevels(100).laserBeams > dopaLevels(35).laserBeams);
+});
+
+test("レーザーは扇が開き、左右の発射口は鏡写しに動く", () => {
+  const width = (angles: number[]) => angles[angles.length - 1] - angles[0];
+  assert.ok(width(laserAngles(0.3, 0, 5)) > width(laserAngles(0, 0, 5)) * 3);
+  const left = laserAngles(0.37, -1, 4);
+  const right = laserAngles(0.37, 1, 4);
+  left.forEach((angle, k) => assert.ok(Math.abs(angle + right[right.length - 1 - k]) < 1e-9));
 });

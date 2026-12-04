@@ -35,6 +35,9 @@ export function dopaLevels(intensity: number) {
     burstCount: Math.round(between(70, 260)), // プレイリストに入れたときに噴き上がるグリッターの数
     burstSpeed: between(260, 620), // 噴き上がる勢い（1 秒あたり px）
     burstLife: Math.round(between(900, 1700)), // 噴き上がったグリッターが残る時間（ミリ秒）
+    laser: between(0.35, 1), // 盛り上がりの入りのレーザーの濃さ
+    laserBeams: Math.round(between(3, 6)), // 発射口 1 つあたりのレーザーの本数
+    flare: between(0.4, 1), // 盛り上がりの入りの、横に伸びる光（レンズフレア）の濃さ
   };
 }
 
@@ -87,3 +90,24 @@ export function springStep(spring: Spring, target: number, dtMs: number) {
 
 // 速く動くほど、進む向きに伸びる（0〜0.18）。speed は 1 秒に半径の何倍進むか
 export const stretchOf = (speed: number) => Math.min(0.18, Math.max(0, speed - 0.15) * 0.12);
+
+// ===== 盛り上がりの入り（サビ入り・ドロップ）の光 =====
+export const LASER_MS = 3400; // レーザーが出ている長さ
+export const FLARE_MS = 1100; // 横に伸びる光が消えるまで
+
+// 光の出方（0〜1）。一瞬で立ち上がり、ゆっくり消える。age は 0〜1
+export function dropEnvelope(age: number) {
+  if (age < 0 || age >= 1) return 0;
+  return age < 0.04 ? age / 0.04 : (1 - (age - 0.04) / 0.96) ** 1.6;
+}
+
+// レーザーの向き（真上が 0、右が正のラジアン）。扇が一気に開き、左右に 2 往復振る。
+// emitter は発射口の位置で -1（左）・0（中央）・1（右）。左右の発射口は鏡写しに動いて、光が交差する
+export function laserAngles(age: number, emitter: number, count: number): number[] {
+  const open = 1 - (1 - Math.min(1, Math.max(0, age) * 5)) ** 3;
+  const spread = 0.12 + 0.95 * open;
+  const sweep = Math.sin(age * Math.PI * 4) * 0.35 * open;
+  const lean = -emitter * 0.25; // 外側の発射口は、内側へ向ける
+  const side = emitter === 0 ? 0.5 : -emitter;
+  return Array.from({ length: count }, (_, k) => lean + sweep * side + (count > 1 ? k / (count - 1) - 0.5 : 0) * spread);
+}

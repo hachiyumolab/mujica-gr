@@ -8,9 +8,11 @@ export type DopaFrame = {
   beat: boolean; // この瞬間に拍（低音の立ち上がり）があった
   kick: number; // 拍の強さ（0〜1。拍がないときは 0）
   drive: number; // 鳴っている曲のノリ（0〜1。ドンシャン系ほど大きい）
+  impact: number; // この瞬間に盛り上がりの入り（サビ入り・ドロップ）が来た強さ（0〜1。来ていなければ 0）
+  charge: number; // 盛り上がりの入りが近づいている度合い（0〜1。直前に溜めを作るため）
 };
 
-export const silentFrame = (time: number): DopaFrame => ({ time, bands: new Float32Array(SPECTRUM_BANDS), beat: false, kick: 0, drive: 0 });
+export const silentFrame = (time: number): DopaFrame => ({ time, bands: new Float32Array(SPECTRUM_BANDS), beat: false, kick: 0, drive: 0, impact: 0, charge: 0 });
 
 const listeners = new Set<(frame: DopaFrame) => void>();
 
@@ -30,7 +32,9 @@ export type DopaBurst = {
   kind: "add" | "create"; // 既存のプレイリストに入れた／新しく作った
   x?: number; // 噴き上げる場所（画面の座標）。無ければ行の中央
   y?: number;
-  row?: Element | null; // 入ったプレイリストの行（光が走り、ポンと光る）
+  row?: Element | null; // 入ったプレイリストの行（受け止めて弾み、光る）
+  label?: string; // 運んだもの（曲・アルバムなど）の名前。カードにして、行へ吸い込ませる
+  count?: number; // 増えた曲の数（0 なら、すでに入っていた）
 };
 
 const burstListeners = new Set<(burst: DopaBurst) => void>();

@@ -1,6 +1,6 @@
 // ドパガキモードのグリッター：マウスの軌跡と、プレイリストに入れた・作ったときの「ぶわっ」。
 // 軌跡は、カーソルの通ったあとに粒をこぼす。粒は大きさ・形・色がばらばらで、瞬きながら少し舞って落ち、消える。線は引かない。
-// プレイリストに入れると、落とした場所から粒が噴き上がり、光の輪が広がり、入った行を粒が走って、行がポンと光る。
+// プレイリストに入れると、運んだものが行へ吸い込まれ、行が受け止めて弾み、グリッターが舞う（詳しくは burst）。
 // 画面の一番手前に描くが、クリックは下の部品に通す。粒が消えきったら描くのをやめる。ドラッグ中（dragover）も出す。
 import { useEffect, useRef } from "react";
 import { useDopagaki, useDopagakiActive } from "./Dopagaki";
@@ -26,6 +26,7 @@ type Glitter = {
 const MAX_GLITTER = 900; // 噴き上げのときも含めた上限
 const GRAVITY = 70; // 軌跡の粒が落ちる加速（1 秒あたり px）
 const RING_MS = 900;
+const SCAN_MS = 520;
 type Ring = { x: number; y: number; born: number; reach: number; color: number; strength: number };
 
 export function DopagakiTrail() {
@@ -77,10 +78,23 @@ export function DopagakiTrail() {
       g.clearRect(0, 0, width, height);
       glitter = glitter.filter((bit) => time - bit.born < bit.life);
       rings = rings.filter((ring) => time - ring.born < RING_MS);
+      scans = scans.filter((scan) => time - scan.born < SCAN_MS);
       const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
       const colors = ["--brand-pink", "--brand-purple", "--accent", dark ? "--text" : "--brand-pink"].map((name) => style.getPropertyValue(name).trim());
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
+      // 新しい行が開くときの光の線：真ん中から左右へ伸びて消える
+      for (const scan of scans) {
+        const age = Math.max(0, (time - scan.born) / SCAN_MS);
+        const half = (scan.width / 2) * (1 - (1 - Math.min(1, age * 2.2)) ** 3);
+        const line = g.createLinearGradient(scan.x - half, 0, scan.x + half, 0);
+        line.addColorStop(0, "transparent");
+        line.addColorStop(0.5, colors[3]);
+        line.addColorStop(1, "transparent");
+        g.globalAlpha = 1 - age;
+        g.fillStyle = line;
+        g.fillRect(scan.x - half, scan.y - 1.5, half * 2, 3);
+      }
       // 光の輪：細くなりながら広がって消える
       for (const ring of rings) {
         const age = Math.max(0, (time - ring.born) / RING_MS);
@@ -120,7 +134,7 @@ export function DopagakiTrail() {
           g.fill();
         }
       }
-      if (glitter.length || rings.length) frame = window.requestAnimationFrame(draw);
+      if (glitter.length || rings.length || scans.length) frame = window.requestAnimationFrame(draw);
     }
 
     function move(event: MouseEvent) {
@@ -181,23 +195,99 @@ export function DopagakiTrail() {
       };
     }
 
-    // プレイリストに入れた・作ったときの「ぶわっ」
+    const floating = new Set<HTMLElement>(); // 飛んでいるカードと、浮かんでいるバッジ（外すときに片付ける）
+    let scans: { x: number; y: number; width: number; born: number }[] = []; // 新しい行が開くときの、横に走る光
+
+    // 文字の部品を、画面の一番手前に一時的に置く
+    function overlay(className: string, text: string) {
+      const element = document.createElement("div");
+      element.className = className;
+      element.textContent = text;
+      element.setAttribute("aria-hidden", "true");
+      document.body.append(element);
+      floating.add(element);
+      return element;
+    }
+
+    // 行のアイコンの真ん中（無ければ行の真ん中）
+    function anchorOf(row: Element | null | undefined) {
+      const box = (row?.querySelector(".ic") ?? row)?.getBoundingClientRect();
+      return box && box.width > 0 ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
+    }
+
+    // プレイリストに入れた・作ったときの演出。予兆（運んでいる間に行が寄ってきて光る）は Dopagaki.css。
+    // 1. 吸い込み：運んだものの名前のカードが、弧を描いて、だんだん速く行のアイコンへ吸い込まれる
+    // 2. 受け止め：行がむにっと受け止めて弾み、光る。「+3 曲」のバッジが浮かぶ（作ったときは、行が光の線から開く）
+    // 3. 余韻：吸い込まれたところからグリッターが舞い、光の輪が広がり、行を粒が走る
     function burst(request: DopaBurst) {
       if (document.hidden) return;
+      const to = anchorOf(request.row) ?? { x: request.x ?? window.innerWidth / 2, y: request.y ?? window.innerHeight / 2 };
+      const from = { x: request.x ?? to.x, y: request.y ?? to.y };
+      const distance = Math.hypot(to.x - from.x, to.y - from.y);
+      if (request.label && distance > 12) {
+        const ms = Math.min(560, 280 + distance * 0.5);
+        fly(request.label, from, to, ms);
+        window.setTimeout(() => arrive(request, to), ms);
+      } else {
+        arrive(request, to);
+      }
+    }
+
+    function fly(label: string, from: { x: number; y: number }, to: { x: number; y: number }, ms: number) {
+      const card = overlay("dopa-flyer", label);
+      // 弧：途中を上へ持ち上げる（2 次ベジェ曲線）
+      const lift = Math.min(120, 40 + Math.hypot(to.x - from.x, to.y - from.y) * 0.35);
+      const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - lift };
+      const pointAt = (t: number) => ({
+        x: (1 - t) ** 2 * from.x + 2 * (1 - t) * t * control.x + t * t * to.x,
+        y: (1 - t) ** 2 * from.y + 2 * (1 - t) * t * control.y + t * t * to.y,
+      });
+      const frames = Array.from({ length: 9 }, (_, i) => {
+        const t = i / 8;
+        const { x, y } = pointAt(t);
+        return {
+          transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${1 - 0.85 * t ** 1.6}) rotate(${-10 * t}deg)`,
+          opacity: t < 0.85 ? 1 : 1 - (t - 0.85) / 0.15,
+        };
+      });
+      // だんだん速く（吸い込まれる）
+      const motion = card.animate(frames, { duration: ms, easing: "cubic-bezier(0.55, 0, 0.75, 0.35)", fill: "forwards" });
+      const done = () => {
+        card.remove();
+        floating.delete(card);
+      };
+      motion.onfinish = done;
+      window.setTimeout(done, ms + 200); // 動きが止められても、カードを残さない
+      // 飛んだ跡に、細かいグリッターをこぼす
       const time = performance.now();
       const level = dopaLevels(strength.current);
-      const grand = request.kind === "create" ? 1.4 : 1; // 作ったときは、もっと派手に
-      const box = request.row?.getBoundingClientRect();
-      const x = request.x ?? (box ? box.left + box.width / 2 : window.innerWidth / 2);
-      const y = request.y ?? (box ? box.top + box.height / 2 : window.innerHeight / 2);
-      // 1. 噴き上げ：上向きを多めに、全方向へ。強いものは高く、弱いものはその場で舞う
+      for (let i = 0; i < 18; i += 1) {
+        const t = i / 17;
+        const { x, y } = pointAt(t);
+        glitter.push(bit(x, y, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, time + ms * Math.sqrt(t) * 0.95, level.glitterLife * 0.8, level.glitterSize * (0.5 + Math.random() * 0.6)));
+      }
+      if (!frame) frame = window.requestAnimationFrame(draw);
+    }
+
+    function arrive(request: DopaBurst, fallback: { x: number; y: number }) {
+      const time = performance.now();
+      const level = dopaLevels(strength.current);
+      const row = request.row && request.row.isConnected ? request.row : null;
+      const grand = request.kind === "create" ? 1.4 : request.count === 0 ? 0.35 : 1; // 作ったときは派手に、すでに入っていたなら控えめに
+      const at = anchorOf(row) ?? fallback;
+      const box = row?.getBoundingClientRect();
+      const style = getComputedStyle(canvas);
+      const pink = style.getPropertyValue("--brand-pink").trim();
+      const accent = style.getPropertyValue("--accent").trim();
+
+      // 余韻：グリッターが舞い上がる（上向きを多めに、全方向へ）
       const count = Math.round(level.burstCount * grand);
       for (let i = 0; i < count; i += 1) {
         const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * (Math.random() < 0.7 ? 1.1 : 2);
         const speed = level.burstSpeed * grand * (0.25 + Math.random() ** 0.7 * 0.85);
         glitter.push(bit(
-          x + (Math.random() - 0.5) * 10,
-          y + (Math.random() - 0.5) * 10,
+          at.x + (Math.random() - 0.5) * 10,
+          at.y + (Math.random() - 0.5) * 10,
           Math.cos(angle) * speed,
           Math.sin(angle) * speed,
           time + Math.random() * 120, // 一度に出さず、少しずつあふれさせる
@@ -205,11 +295,12 @@ export function DopagakiTrail() {
           level.glitterSize * (0.6 + Math.random() ** 2 * 1.6),
         ));
       }
-      // 2. 光の輪（2 重。2 つめは少し遅れて大きく）
-      rings.push({ x, y, born: time, reach: 70 + 90 * grand * (level.burstSpeed / 620), color: 0, strength: level.sphere });
-      rings.push({ x, y, born: time + 140, reach: 120 + 160 * grand * (level.burstSpeed / 620), color: 2, strength: level.sphere * 0.7 });
-      // 3. 入った行を、粒が左から右へ走る
-      if (box && box.width > 0) {
+      // 光の輪（2 重。2 つめは少し遅れて大きく）
+      rings.push({ x: at.x, y: at.y, born: time, reach: (70 + 90 * grand * (level.burstSpeed / 620)) * Math.min(1, grand + 0.3), color: 0, strength: level.sphere });
+      rings.push({ x: at.x, y: at.y, born: time + 140, reach: (120 + 160 * grand * (level.burstSpeed / 620)) * Math.min(1, grand + 0.3), color: 2, strength: level.sphere * 0.7 });
+
+      if (box && box.width > 0 && row) {
+        // 行を、粒が左から右へ走る
         const runners = Math.round(level.burstCount * 0.35 * grand);
         for (let i = 0; i < runners; i += 1) {
           const along = Math.random();
@@ -218,23 +309,55 @@ export function DopagakiTrail() {
             box.top + box.height * (0.15 + Math.random() * 0.7),
             (Math.random() - 0.3) * 60,
             -20 - Math.random() * 70,
-            time + 180 + along * 320,
+            time + 120 + along * 320,
             level.burstLife * (0.35 + Math.random() * 0.4),
             level.glitterSize * (0.5 + Math.random() * 0.9),
           ));
         }
-        // 4. 行がポンと光る（テーマの色で、外へ広がる光）
-        const style = getComputedStyle(canvas);
-        const pink = style.getPropertyValue("--brand-pink").trim();
-        const accent = style.getPropertyValue("--accent").trim();
-        request.row?.animate?.(
+        if (request.kind === "create") {
+          // 新しい行は、横に走る光の線から上下に開く
+          scans.push({ x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width + 40, born: time });
+          row.animate(
+            [
+              { clipPath: "inset(50% 0 50% 0 round 10px)", filter: "brightness(2.2)" },
+              { clipPath: "inset(0 0 0 0 round 10px)", filter: "brightness(1)" },
+            ],
+            { duration: 340, delay: 120, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)", fill: "backwards" },
+          );
+        }
+        // 受け止め：つぶれて、伸びて、落ち着く（ばねの弾み）。縁が光る
+        const squash = 0.14 * Math.min(1, grand);
+        row.animate(
           [
-            { boxShadow: `0 0 0 0 ${pink}, inset 0 0 0 1px ${accent}`, transform: "scale(1)" },
-            { boxShadow: `0 0 18px 4px ${pink}, inset 0 0 0 1px ${accent}`, transform: `scale(${1 + 0.05 * grand})`, offset: 0.25 },
-            { boxShadow: "0 0 0 0 transparent, inset 0 0 0 1px transparent", transform: "scale(1)" },
+            { transform: "scale(1, 1)", boxShadow: `0 0 0 0 ${pink}, inset 0 0 0 1px ${accent}` },
+            { transform: `scale(${1 + squash * 0.45}, ${1 - squash})`, boxShadow: `0 0 22px 4px ${pink}, inset 0 0 0 1px ${accent}`, offset: 0.16 },
+            { transform: `scale(${1 - squash * 0.15}, ${1 + squash * 0.45})`, offset: 0.4 },
+            { transform: `scale(${1 + squash * 0.05}, ${1 - squash * 0.1})`, offset: 0.64 },
+            { transform: "scale(1, 1)", boxShadow: "0 0 0 0 transparent, inset 0 0 0 1px transparent" },
           ],
-          { duration: 560 + 300 * grand, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" },
+          { duration: 700 + 200 * grand, delay: request.kind === "create" ? 300 : 0, easing: "ease-out" },
         );
+        // 「+3 曲」のバッジが、行の右から浮かんで消える
+        const added = request.count ?? 0;
+        const text = request.kind === "create" ? (added > 0 ? `NEW ・ ${added} 曲` : "NEW") : added > 0 ? `+${added} 曲` : "追加済み";
+        const badge = overlay("dopa-badge", text);
+        badge.style.left = `${box.right - 8}px`;
+        badge.style.top = `${box.top + box.height / 2}px`;
+        const rise = badge.animate(
+          [
+            { opacity: 0, transform: "translate(-100%, -50%) scale(0.6)" },
+            { opacity: 1, transform: "translate(-100%, -95%) scale(1.1)", offset: 0.16 },
+            { opacity: 1, transform: "translate(-100%, -125%) scale(1)", offset: 0.7 },
+            { opacity: 0, transform: "translate(-100%, -175%) scale(0.96)" },
+          ],
+          { duration: 1400, delay: request.kind === "create" ? 300 : 80, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)", fill: "both" },
+        );
+        const gone = () => {
+          badge.remove();
+          floating.delete(badge);
+        };
+        rise.onfinish = gone;
+        window.setTimeout(gone, 2000);
       }
       if (glitter.length > MAX_GLITTER) glitter.splice(0, glitter.length - MAX_GLITTER);
       if (!frame) frame = window.requestAnimationFrame(draw);
@@ -243,6 +366,7 @@ export function DopagakiTrail() {
     function clear() {
       glitter = [];
       rings = [];
+      scans = [];
       last = null;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, canvas.width, canvas.height);
@@ -259,6 +383,7 @@ export function DopagakiTrail() {
     return () => {
       window.cancelAnimationFrame(frame);
       unsubscribe();
+      floating.forEach((element) => element.remove());
       document.removeEventListener("pointermove", move);
       document.removeEventListener("dragover", move);
       document.documentElement.removeEventListener("pointerleave", leave);

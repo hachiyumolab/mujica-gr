@@ -9,6 +9,7 @@ import "./Dopagaki.css";
 
 const KEY = "mujica.dopagaki";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const CHARGE_SECONDS = 0.7; // 盛り上がりの入りの、この秒数前から溜める
 const DEFAULT_INTENSITY = 65;
 export { MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY };
 
@@ -160,6 +161,7 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     let lastPulse = -Infinity;
     let bassAverage = 0;
     let previousBass = 0;
+    const lastTimes = new WeakMap<HTMLAudioElement, number>(); // 前の回に見た再生位置（盛り上がりの入りを通り過ぎたかを見る）
 
     function render(time: number) {
       frame = window.requestAnimationFrame(render);
@@ -177,6 +179,18 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           const { stepSeconds, level, bass: low, spectrum, drive } = profile.motion;
           frameData.drive += drive * deck.volume;
           volumes += deck.volume;
+          // 盛り上がりの入り：通り過ぎた瞬間に放ち、近づいている間は溜める（シークで飛び越えたときは数えない）
+          const before = lastTimes.get(deck);
+          const position = deck.currentTime;
+          lastTimes.set(deck, position);
+          for (const impact of profile.motion.impacts) {
+            const ahead = impact.time - position;
+            if (before !== undefined && impact.time > before && ahead <= 0 && position - before < 1) {
+              frameData.impact = Math.max(frameData.impact, impact.strength * deck.volume);
+            } else if (ahead > 0 && ahead < CHARGE_SECONDS) {
+              frameData.charge = Math.max(frameData.charge, (1 - ahead / CHARGE_SECONDS) * impact.strength * deck.volume);
+            }
+          }
           addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deck.volume, frameData.bands);
           const index = Math.floor(deck.currentTime / stepSeconds);
           energy += (level[index] ?? 0) * deck.volume;

@@ -98,7 +98,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       setNewName("");
       setNewTracks([]);
       setCreating(false);
-      celebrateCreated(created.id);
+      celebrateCreated(created.id, created.name, ids.length);
       if (ids.length) {
         // 曲を運んで作ったときは、今のページのまま（ミュージックと同じ）
         notify(`プレイリスト「${created.name}」を作って、${ids.length} 曲を入れました`);
@@ -114,12 +114,12 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
 
   // ドパガキモード：新しくできたプレイリストの行から、グリッターを噴き上げる（行が並ぶのを待ってから）
-  function celebrateCreated(id: string) {
+  function celebrateCreated(id: string, name: string, count: number) {
     const point = droppedAt.current;
     droppedAt.current = null;
     window.setTimeout(() => {
       const row = document.querySelector(`.side [data-playlist-id="${CSS.escape(id)}"]`);
-      burstDopaGlitter({ kind: "create", row, ...(row ? {} : point ?? {}) });
+      burstDopaGlitter({ kind: "create", row, label: point ? name : undefined, count, ...(point ?? {}) });
     }, 60);
   }
 
@@ -209,9 +209,15 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     if (!dragged) return;
     const row = e.currentTarget; // 待っている間に出来事の中身は変わるので、先に控える
     const point = { x: e.clientX, y: e.clientY };
+    const before = playlists.find((p) => p.id === id)?.track_ids.length;
     try {
       notify(await addToPlaylist(id, dragged.ids));
-      burstDopaGlitter({ kind: "add", row, ...point });
+      // 増えた曲の数は、並び直した行の「（N 曲）」から読む（読めなければ、運んだ曲の数）
+      window.setTimeout(() => {
+        const after = Number(row.querySelector(".nav-pl")?.getAttribute("title")?.match(/（(\d+) 曲）$/)?.[1]);
+        const count = before !== undefined && Number.isFinite(after) ? Math.max(0, after - before) : dragged.ids.length;
+        burstDopaGlitter({ kind: "add", row, label: dragged.label, count, ...point });
+      }, 40);
     } catch (err) {
       notify(`追加できませんでした：${String(err)}`);
     }

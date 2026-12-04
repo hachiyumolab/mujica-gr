@@ -184,3 +184,23 @@ test("曲のノリ：四つ打ちの大きい曲は高く、静かな曲は低�
   assert(soft < 0.25, `静か ${soft}`);
   assert(kick <= 1 && soft >= 0);
 });
+
+test("盛り上がりの入り：静かなところから急に大きくなる瞬間を見つける（鳴り始め・一定の曲・ゆっくり大きくなる曲は数えない）", () => {
+  const drop = build([[10, -24], [10, 0]]).motion.impacts;
+  assert.equal(drop.length, 1);
+  near(drop[0].time, 10, 0.25);
+  assert(drop[0].strength > 0.7);
+  assert.equal(build([[20, 0]]).motion.impacts.length, 0);
+  assert.equal(build([[3, null], [15, 0]]).motion.impacts.length, 0);
+  assert.equal(build([[20, -24, 0]]).motion.impacts.length, 0);
+  const small = build([[10, -8], [10, 0]]).motion.impacts;
+  assert.equal(small.length, 1);
+  assert(small[0].strength < drop[0].strength);
+});
+
+test("盛り上がりの入りは、近すぎるものを 1 つにまとめる", () => {
+  const twice = build([[8, -24], [2, 0], [1, -24], [9, 0], [8, -24], [10, 0]]).motion.impacts;
+  assert.equal(twice.length, 2);
+  near(twice[0].time, 8, 0.25);
+  near(twice[1].time, 28, 0.25);
+});
