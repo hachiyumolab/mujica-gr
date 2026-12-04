@@ -11,7 +11,7 @@ const UP_KEYS = ["ArrowRight", "ArrowUp", "End", "PageUp"];
 const DOWN_KEYS = ["ArrowLeft", "ArrowDown", "Home", "PageDown"];
 
 // 画面のラベルは「何を調整するか」だけを書き、「スライダー」とは書かない（見ればスライダーと分かるため）。
-// 設定ではすぐ上に「ドパガキモード」のスイッチがあるので「強さ」。
+// 設定ではすぐ上に「D.P.G.K.モード」のスイッチがあるので「強さ」。
 // プレーヤーの窓（compact）は、音量のバーと同じく文字のラベルを出さず、読み上げ用の名前だけ付ける
 export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
   const preferences = useDopagaki();
@@ -76,7 +76,7 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
         {!compact && <span className="set-label">強さ</span>}
         <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5}
-          aria-label={compact ? "ドパガキの強さ" : undefined}
+          aria-label={compact ? "D.P.G.K. の強さ" : undefined}
           value={Math.min(MAX_DOPAGAKI_INTENSITY, preferences.intensity)}
           aria-valuetext={limit ? "限界突破" : `${preferences.intensity}%`}
           onPointerDown={down}

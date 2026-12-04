@@ -260,8 +260,8 @@ function DopagakiSettings() {
   return (
     <div className="set-divider">
       <SettingSwitch
-        label="ドパガキモード"
-        description="操作や再生中の音に合わせて光が動きます。"
+        label="D.P.G.K.モード"
+        description="Dopamine・Pulse・Glitter・Kick。操作や再生中の音に合わせて光が動きます。"
         enabled={preferences.enabled}
         onChange={(enabled) => saveDopagaki({ ...preferences, enabled })}
       />
