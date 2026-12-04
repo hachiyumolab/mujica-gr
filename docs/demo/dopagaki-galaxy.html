@@ -286,7 +286,7 @@ else requestAnimationFrame(loop);
   const c = document.createElement("canvas"), g = c.getContext("2d");
   c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:50;pointer-events:none"; document.body.append(c);
   let bits = [], owed = 0, last = null, frame = 0;
-  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(500, 950), size: b(1.6, 3), rate: b(0.07, 0.3) }; };
+  const level = () => { const k = Math.max(0, Math.min(1, (document.getElementById("power").value - 35) / 65)), b = (a, z) => a + (z - a) * k; return { life: b(500, 950), size: b(1.7, 3.2), rate: b(0.12, 0.5), spread: b(10, 24) }; };
   function sparkle(x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2; g.lineTo(Math.cos(q) * s * 2.4, Math.sin(q) * s * 2.4); g.lineTo(Math.cos(q + Math.PI / 4) * s * 0.45, Math.sin(q + Math.PI / 4) * s * 0.45); } g.closePath(); g.fill(); g.restore(); }
   function draw() {
     frame = 0; const t = performance.now(), d = Math.min(devicePixelRatio || 1, 1.5);
@@ -311,9 +311,9 @@ else requestAnimationFrame(loop);
     const px = last ? Math.max(-400, Math.min(400, (x - last.x) / el)) * 0.12 : 0, py = last ? Math.max(-400, Math.min(400, (y - last.y) / el)) * 0.12 : 0;
     owed += Math.min(80, dist) * l.rate; const n = Math.floor(owed); let i = 0;
     while (owed >= 1) {
-      owed--; const k = n ? (i++ + Math.random()) / n : 1, a = Math.random() * 6.283, sc = 6 + Math.random() * 30;
-      bits.push({ x: last ? last.x + (x - last.x) * k + (Math.random() - 0.5) * 8 : x, y: last ? last.y + (y - last.y) * k + (Math.random() - 0.5) * 8 : y, vx: Math.cos(a) * sc + px, vy: Math.sin(a) * sc + py - 12, born: t, life: l.life * (0.55 + Math.random() * 0.75), size: l.size * (0.45 + Math.random() ** 2 * 1.1), star: Math.random() < 0.38, c: Math.floor(Math.random() * 4), tw: 9 + Math.random() * 16, phase: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 3 });
-      if (bits.length > 280) bits.shift();
+      owed--; const k = n ? (i++ + Math.random()) / n : 1, a = Math.random() * 6.283, sc = 14 + Math.random() * 46, o = Math.random() * 6.283, away = l.spread * Math.sqrt(Math.random());
+      bits.push({ x: (last ? last.x + (x - last.x) * k : x) + Math.cos(o) * away, y: (last ? last.y + (y - last.y) * k : y) + Math.sin(o) * away, vx: Math.cos(a) * sc + px, vy: Math.sin(a) * sc + py - 12, born: t, life: l.life * (0.55 + Math.random() * 0.75), size: l.size * (0.45 + Math.random() ** 2 * 1.1), star: Math.random() < 0.38, c: Math.floor(Math.random() * 4), tw: 9 + Math.random() * 16, phase: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 3 });
+      if (bits.length > 420) bits.shift();
     }
     last = { x, y, t };
     if (!frame && bits.length) frame = requestAnimationFrame(draw);

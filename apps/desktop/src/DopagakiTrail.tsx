@@ -19,7 +19,7 @@ type Glitter = {
   phase: number;
   spin: number;
 };
-const MAX_GLITTER = 280;
+const MAX_GLITTER = 420;
 const GRAVITY = 70; // 1 秒あたりの落ちる加速（px）
 
 export function DopagakiTrail() {
@@ -122,10 +122,12 @@ export function DopagakiTrail() {
         const along = count > 0 ? (index + Math.random()) / count : 1;
         index += 1;
         const angle = Math.random() * Math.PI * 2;
-        const scatter = 6 + Math.random() * 30;
+        const scatter = 14 + Math.random() * 46; // 外へ散る速さ
+        const offset = Math.random() * Math.PI * 2; // 生まれる場所を、カーソルのまわりに広げる（太い帯になる）
+        const away = level.glitterSpread * Math.sqrt(Math.random());
         glitter.push({
-          x: last ? last.x + (x - last.x) * along + (Math.random() - 0.5) * 8 : x,
-          y: last ? last.y + (y - last.y) * along + (Math.random() - 0.5) * 8 : y,
+          x: (last ? last.x + (x - last.x) * along : x) + Math.cos(offset) * away,
+          y: (last ? last.y + (y - last.y) * along : y) + Math.sin(offset) * away,
           vx: Math.cos(angle) * scatter + pushX,
           vy: Math.sin(angle) * scatter + pushY - 12,
           born: time,

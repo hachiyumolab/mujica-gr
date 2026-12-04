@@ -29,8 +29,9 @@ export function dopaLevels(intensity: number) {
     tilt: between(0.6, 1), // マウスで向きが変わる幅
     drift: between(0.45, 1), // 球体の位置が動く幅
     glitterLife: Math.round(between(500, 950)), // マウスの軌跡のグリッターが残る時間（ミリ秒）
-    glitterSize: between(1.6, 3), // グリッターの大きさ
-    glitterRate: between(0.07, 0.3), // 動いた距離 1px あたりの、グリッターの数
+    glitterSize: between(1.7, 3.2), // グリッターの大きさ
+    glitterRate: between(0.12, 0.5), // 動いた距離 1px あたりの、グリッターの数
+    glitterSpread: between(10, 24), // 軌跡の太さ（カーソルからどれだけ離れて生まれるか、px）
   };
 }
 
