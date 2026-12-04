@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
 import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/audioProfile";
 import { usePlayer } from "./player/PlayerContext";
+import { addSpectrumAt } from "./player/spectrum";
+import { publishDopaFrame, silentFrame } from "./dopagakiBus";
 import "./Dopagaki.css";
 
 const KEY = "mujica.dopagaki";
@@ -67,17 +69,9 @@ function windowVisible() {
   return !document.hidden && document.hasFocus();
 }
 
-export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
-  const { enabled, intensity } = useDopagaki();
-  const { current, isPlaying } = usePlayer();
+// OS の「視差効果を減らす」がオンかどうか（切り替えにも追従する）
+function useReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia(REDUCED_MOTION).matches);
-  const layerRef = useRef<HTMLDivElement>(null);
-  const strength = useRef(intensity / 100);
-  strength.current = intensity / 100;
-  const active = enabled && !reduced;
-  const trackId = current?.id;
-  const previous = useRef({ page, nowOpen, trackId });
-
   useEffect(() => {
     const media = window.matchMedia(REDUCED_MOTION);
     const update = () => setReduced(media.matches);
@@ -85,6 +79,25 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     update();
     return () => media.removeEventListener("change", update);
   }, []);
+  return reduced;
+}
+
+// 演出を出してよいか（オンで、視差効果を減らす設定でない）
+export function useDopagakiActive() {
+  const { enabled } = useDopagaki();
+  const reduced = useReducedMotion();
+  return enabled && !reduced;
+}
+
+export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
+  const { intensity } = useDopagaki();
+  const { current, isPlaying } = usePlayer();
+  const layerRef = useRef<HTMLDivElement>(null);
+  const strength = useRef(intensity / 100);
+  strength.current = intensity / 100;
+  const active = useDopagakiActive();
+  const trackId = current?.id;
+  const previous = useRef({ page, nowOpen, trackId });
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -166,12 +179,14 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       sampledAt = time;
       let energy = 0;
       let bass = 0;
+      const frameData = silentFrame(time);
       for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
         const src = deck.currentSrc;
         if (!src || deck.paused || deck.ended || deck.muted || deck.volume === 0 || deck.readyState < 2) continue;
         const profile = cachedProfile(src) ?? recent.get(src);
         if (profile) {
-          const { stepSeconds, level, bass: low } = profile.motion;
+          const { stepSeconds, level, bass: low, spectrum } = profile.motion;
+          addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deck.volume, frameData.bands);
           const index = Math.floor(deck.currentTime / stepSeconds);
           energy += (level[index] ?? 0) * deck.volume;
           bass += (low[index] ?? 0) * deck.volume;
@@ -191,17 +206,20 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       shell.style.setProperty("--dopa-energy", String(Math.min(1, energy * (0.45 + 1.65 * power))));
       shell.style.setProperty("--dopa-bass", String(Math.min(1, bass * (0.4 + 1.7 * power))));
       // 低音が直前より立ち上がったときだけ光の輪を出す。連続した強い明滅は避ける。
-      if (power >= 0.5 && bass > 0.1 && bass > bassAverage * 1.25 &&
+      if (bass > 0.1 && bass > bassAverage * 1.25 &&
           bass - previousBass > 0.045 && time - lastPulse >= 390) {
         lastPulse = time;
-        addEffect(effects, "dopa-bass-wave");
+        frameData.beat = true;
+        if (power >= 0.5) addEffect(effects, "dopa-bass-wave");
       }
+      publishDopaFrame(frameData);
       bassAverage += (bass - bassAverage) * 0.14;
       previousBass = bass;
     }
     function clearLevels() {
       shell.style.removeProperty("--dopa-energy");
       shell.style.removeProperty("--dopa-bass");
+      publishDopaFrame(silentFrame(performance.now()));
     }
     function syncVisibility() {
       window.cancelAnimationFrame(frame);

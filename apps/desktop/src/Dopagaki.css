@@ -132,3 +132,30 @@
 @media (prefers-reduced-motion: reduce) {
   .dopa-layer { display: none; }
 }
+
+/* 円形スペクトラム（再生画面）。ジャケットを円にして、その外側に線を描く。
+   大きさと位置は DopagakiSpectrum.tsx の ART_RATIO（1.48 倍）と合わせる */
+.dopa-spectrum {
+  position: absolute;
+  top: -24%;
+  left: -24%;
+  width: 148%;
+  height: 148%;
+  pointer-events: none;
+}
+.now-art-stage:has(.dopa-spectrum) {
+  margin: min(9vh, 8vw, 90px); /* 線と波紋が、曲の情報に重ならないように場所を空ける */
+}
+.now-art-stage:has(.dopa-spectrum) .now-art {
+  position: relative;
+  width: min(36vh, 34vw, 360px);
+  border-radius: 50%;
+}
+.app.mobile .now-art-stage:has(.dopa-spectrum),
+.app.medium .now-art-stage:has(.dopa-spectrum) {
+  margin: min(8vh, 13vw);
+}
+.app.mobile .now-art-stage:has(.dopa-spectrum) .now-art,
+.app.medium .now-art-stage:has(.dopa-spectrum) .now-art {
+  width: min(32vh, 56vw);
+}

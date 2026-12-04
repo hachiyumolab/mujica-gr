@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { spectrumCollector, type Spectrum } from "./spectrum";
 
 const BLOCK_SECONDS = 0.125;
 const SILENCE_DB = -62;
@@ -40,7 +41,7 @@ export type AudioProfile = {
   introSec: number; // 鳴り始めてから、しっかり鳴るまで（秒。だんだん大きくなる始まり方なら長い）
   outroSec: number; // しっかり鳴らなくなってから、音が消えるまで（秒。だんだん小さくなる終わり方なら長い）
   audibleSec: number; // 音が鳴っている長さ（秒）
-  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array };
+  motion: { stepSeconds: number; level: Float32Array; bass: Float32Array; spectrum: Spectrum };
 };
 
 const gain = (db: number) => 10 ** (db / 20);
@@ -55,6 +56,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
   const block = Math.max(1, Math.round(sampleRate * BLOCK_SECONDS));
   const powers: number[] = [];
   const bassPowers: number[] = [];
+  const spectrum = spectrumCollector(sampleRate);
   // 演出が使う低音の動きも同じ音源から計測する。ミックス用の音量計算には影響させない。
   const bassAlpha = 1 - Math.exp(-2 * Math.PI * 150 / sampleRate);
   const low = new Float64Array(channels.length);
@@ -75,6 +77,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
       }
       low[channel] = bass;
     }
+    spectrum.add(channels, start, end);
     const size = (end - start) * channels.length;
     powers.push(power / size);
     bassPowers.push(bassPower / size);
@@ -160,6 +163,7 @@ export function measureAudio(channels: Float32Array[], sampleRate: number): Audi
       stepSeconds: block / sampleRate,
       level: Float32Array.from(powers, visualLevel),
       bass: Float32Array.from(bassPowers, visualLevel),
+      spectrum: spectrum.finish(),
     },
   };
 }
