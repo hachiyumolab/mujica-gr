@@ -134,7 +134,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
 
   const nextPosition = mode.repeat === "one" ? null : stepOrder(pos, queueLength, 1, mode.repeat === "all");
   const nextItem = nextPosition === null ? null : queueRef.current[orderRef.current[nextPosition]] ?? null;
-  const { startCrossfade, resetMix, setTrackVolume } = useAudioEffects({
+  const { startCrossfade, startSkip, resetMix, setTrackVolume, noteSeek, mixPending, finishMix } = useAudioEffects({
     active: audioRef, first: firstAudioRef, second: secondAudioRef, current, currentSrc, next: nextItem, preferences, volume,
   });
 
@@ -200,22 +200,22 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     attemptRef.current.sample = { pos: audio.currentTime, at: performance.now() };
   }, []);
 
+  // 順番の p 番目の曲へ、2 曲を重ねながら移る。automatic：曲の終わりに向けた自動のつなぎ／そうでなければ「次の曲」を押したとき
   const crossfadeAt = useCallback((p: number, automatic: boolean): boolean => {
     const item = queueRef.current[orderRef.current[p]];
     if (!item) return false;
     const oldPosition = posRef.current;
-    const fallback = automatic ? undefined : () => {
-      if (posRef.current === oldPosition && queueRef.current[orderRef.current[p]] === item) loadAt(p);
-    };
-    return startCrossfade(item, automatic, (audio, src) => {
+    const promote = (audio: HTMLAudioElement, src: string) => {
       if (posRef.current !== oldPosition || queueRef.current[orderRef.current[p]] !== item) return false;
       audioRef.current = audio;
       selectTrack(p, item, src, audio.currentTime, audio.duration);
       onPlaying(audio);
       setIsPlaying(true);
       return true;
-    }, fallback);
-  }, [loadAt, onPlaying, selectTrack, startCrossfade]);
+    };
+    if (automatic) return startCrossfade(item, promote);
+    return startSkip(item, promote, () => loadAt(p));
+  }, [loadAt, onPlaying, selectTrack, startCrossfade, startSkip]);
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
   const playQueue = useCallback(
@@ -256,11 +256,13 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
     if (!audio || posRef.current < 0) return;
-    resetMix();
+    resetMix(); // 次の曲を重ねている途中なら、やめて、今の曲の中で動かす
     if (attemptRef.current) attemptRef.current.sample = undefined;
-    audio.currentTime = clampSeek(sec, audio.duration);
+    const position = clampSeek(sec, audio.duration);
+    noteSeek(audio, position); // 曲の終わり近くへ動かしたとき、すぐには次の曲を重ね始めないように
+    audio.currentTime = position;
     setElapsed(audio.currentTime);
-  }, [resetMix]);
+  }, [noteSeek, resetMix]);
 
   // 次の曲（すべてリピートなら、最後の次は最初へ）
   const next = useCallback(() => {
@@ -369,6 +371,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   // 曲の終わり：1 曲リピートならもう一度。そうでなければ次へ。最後の曲なら、頭に戻して止まる
   function onEnded() {
     attemptRef.current = null;
+    if (finishMix()) return; // 次の曲を重ねている途中で前の曲が終わった：そのまま次の曲に切り替える
     const { repeat } = modeRef.current;
     if (repeat === "one") {
       seek(0);
@@ -522,6 +525,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     onPlaying: (e) => { if (e.currentTarget === audioRef.current) onPlaying(e.currentTarget); },
     onPause: (e) => {
       if (e.currentTarget !== audioRef.current || !e.currentTarget.paused) return;
+      if (e.currentTarget.ended && mixPending()) return; // 曲の終わりの「停止」。重ねている次の曲は止めない（onEnded で引き継ぐ）
       resetMix();
       setIsPlaying(false);
       stopSampling();

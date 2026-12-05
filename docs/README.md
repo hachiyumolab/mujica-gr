@@ -1,5 +1,6 @@
 # ドキュメント案内
 
+- [こだわりと自慢ポイント（Desktop 版）](highlights.md) — 紹介文や PR に使う、実装してある機能の一覧。
 - [要件定義](requirements.md) — 何を作るか、対応 OS、MVP と後続機能。
 - [再生の振り返りと発見の仕様](listening-spec.md) — 再生履歴、時期ごとのプレイリスト、おすすめ再生の画面と保存。
 - [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / Qi Drive の役割、DB、API。

@@ -547,3 +547,18 @@ a:hover {
   color: var(--link-hover);
   text-decoration: underline;
 }
+
+/* --- 曲を重ねるつなぎで、画面の「再生中」が次の曲に入れ替わる瞬間（useAudioEffects.ts の markHandoff。長さは HANDOFF_FADE_MS） --- */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-mix-handoff] :is(.player .pl-art, .player .pl-meta, .now-art-stage, .now-info) {
+    animation: mix-handoff 0.7s ease-out;
+  }
+}
+@keyframes mix-handoff {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
