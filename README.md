@@ -48,6 +48,7 @@ cargo run --manifest-path server/Cargo.toml
 
 ## ドキュメント
 
+- [こだわりと自慢ポイント（Desktop 版）](docs/highlights.md)
 - [ドキュメント案内](docs/README.md)
 - [要件](docs/requirements.md)
 - [アーキテクチャ](docs/architecture.md)
