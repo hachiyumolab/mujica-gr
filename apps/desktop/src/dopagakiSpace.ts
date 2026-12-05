@@ -9,14 +9,24 @@ const RUBBER_MAX = 28; // 押し込んだときに伸びる上限（px）
 // ゴムのように、押し込むほど伸びにくくなる（ラバーバンド）
 export const rubberBand = (over: number) => (over > 0 ? RUBBER_MAX * (1 - Math.exp(-over / 60)) : 0);
 
-// 保存された強さを読む。限界突破（101）はそのまま、それ以外は 35〜100 の 5 刻みにそろえる
+// 画面に出す数字は 10〜100%（5 刻み）。中で使う強さは 35〜100 のまま（35 より弱いと演出がほとんど見えないため）。
+// 利用者には「いちばん弱い＝10%」と見せる
+export const MIN_SHOWN = 10;
+export const SHOWN_STEP = 5;
+export const shownIntensity = (value: number) => {
+  const shown = MIN_SHOWN + ((value - MIN_DOPAGAKI_INTENSITY) * (MAX_DOPAGAKI_INTENSITY - MIN_SHOWN)) / (MAX_DOPAGAKI_INTENSITY - MIN_DOPAGAKI_INTENSITY);
+  return Math.max(MIN_SHOWN, Math.min(MAX_DOPAGAKI_INTENSITY, Math.round(shown / SHOWN_STEP) * SHOWN_STEP));
+};
+export const intensityFromShown = (shown: number) =>
+  MIN_DOPAGAKI_INTENSITY + ((shown - MIN_SHOWN) * (MAX_DOPAGAKI_INTENSITY - MIN_DOPAGAKI_INTENSITY)) / (MAX_DOPAGAKI_INTENSITY - MIN_SHOWN);
+
+// 保存された強さを読む。限界突破（101）はそのまま、それ以外は画面の目盛りにそろえる
 export const normalizeIntensity = (value: number) => (value === LIMIT_BREAK_INTENSITY ? value : clampIntensity(value));
 const PANEL_DENSE = 50; // いちばん弱いときのパネルの濃さ（%）
 const PANEL_THIN = 35; // いちばん強いときの濃さ（%）
 const PANEL_HYPER = 28; // 限界突破の濃さ（%）。奥の宇宙をもっと見せる
 
-export const clampIntensity = (value: number) =>
-  Math.max(MIN_DOPAGAKI_INTENSITY, Math.min(MAX_DOPAGAKI_INTENSITY, Math.round(value / 5) * 5));
+export const clampIntensity = (value: number) => intensityFromShown(shownIntensity(value));
 
 // 強さの範囲の中の位置（0〜1）
 export const intensityRatio = (intensity: number) =>

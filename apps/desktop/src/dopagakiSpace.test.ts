@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { automixKindOf, pressKindOf, normalizeIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
+import { automixKindOf, pressKindOf, normalizeIntensity, intensityFromShown, shownIntensity, rubberBand, LIMIT_BREAK_INTENSITY, clampIntensity, dropEnvelope, laserAngles, dopaLevels, panelOpacity, projectPoint, sphereDrift, springStep, stretchOf, viewAngles } from "./dopagakiSpace";
 
 test("強さは 35〜100 の 5 刻みにそろえる（以前の低い値は 35 になる）", () => {
   assert.equal(clampIntensity(10), 35);
-  assert.equal(clampIntensity(67), 65);
   assert.equal(clampIntensity(130), 100);
+  // 中の強さは、画面の目盛り（10〜100% の 5 刻み）にそろう
+  assert.equal(shownIntensity(35), 10);
+  assert.equal(shownIntensity(100), 100);
+  assert.equal(shownIntensity(65), 50);
+  assert.equal(intensityFromShown(10), 35);
+  assert.equal(intensityFromShown(100), 100);
+  for (let shown = 10; shown <= 100; shown += 5) assert.equal(shownIntensity(intensityFromShown(shown)), shown);
 });
 
 test("パネルの濃さは、弱いと 50%、最大で 35%", () => {
