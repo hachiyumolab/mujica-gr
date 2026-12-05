@@ -1,7 +1,10 @@
 // ジャケット画像から、演出に使う 3 色を取り出す。標準スキンの D.P.G.K.モードで、球体・ビーム・星雲の色にする。
 // プレーヤーの「ジャケットの色を淡く重ねる」（PlayerArtworkBackground）は画像をぼかして見せるだけなので、
 // canvas に描く演出のために、同じ画像を小さく描いて色の値を測る。
-// サーバーの画像が読めない（CORS で画素を読めない）・色の無い画像（白黒）なら null（呼び出し側がスキンの色に戻す）。
+// サーバーのジャケットは、画面から直接読むと CORS で画素を読めない（サーバーが読ませてよいと知らせていない）ので、
+// アプリ（Tauri）では Rust 側に取ってきてもらい、手元の画像として測る。色の無い画像（白黒）・読めない画像なら null
+// （呼び出し側がスキンの色に戻す）。
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type Palette = readonly [string, string, string];
 
@@ -70,30 +73,53 @@ export function pickPalette(pixels: ArrayLike<number>, dark: boolean): Palette |
   const base = picked[0];
   for (const shift of [-45, 45]) if (picked.length < 3) picked.push({ hue: (base.hue + shift + 360) % 360, saturation: base.saturation });
   const lightness = dark ? 0.62 : 0.46;
-  return picked.map(({ hue, saturation }) => hslHex(hue, Math.max(0.55, Math.min(0.95, saturation + 0.15)), lightness)) as unknown as Palette;
+  // 鮮やかさは 8 割以上にする（ジャケットのくすんだ色のままだと、標準の色との違いがわかりにくい）
+  return picked.map(({ hue, saturation }) => hslHex(hue, Math.max(0.8, Math.min(1, saturation + 0.3)), lightness)) as unknown as Palette;
 }
 
 // 測った結果を覚える（同じジャケットは測り直さない）
 const cache = new Map<string, Palette | null>();
 const MAX_CACHE = 48;
 
+// サーバーのジャケットの URL（…/api/v1/library/tracks/<曲ID>/cover）
+const SERVER_COVER = /^(https?:\/\/[^?#]+)\/api\/v1\/library\/tracks\/([^/?#]+)\/cover$/;
+
 /** ジャケットの URL から 3 色を測る。読めなければ null */
-export function loadArtworkPalette(src: string, dark: boolean): Promise<Palette | null> {
+export async function loadArtworkPalette(src: string, dark: boolean): Promise<Palette | null> {
   const key = `${dark ? "d" : "l"}:${src}`;
-  if (cache.has(key)) return Promise.resolve(cache.get(key) ?? null);
+  if (cache.has(key)) return cache.get(key) ?? null;
+  const server = isTauri() ? SERVER_COVER.exec(src) : null;
+  if (!server) return measure(src, key, dark);
+  // アプリでは、Rust 側に画像の中身を取ってきてもらい、手元の画像（blob:）にして測る
+  let local: string | null = null;
+  try {
+    const data = await invoke<ArrayBuffer>("mujica_cover_for_palette", { baseUrl: server[1], id: decodeURIComponent(server[2]) });
+    local = URL.createObjectURL(new Blob([data]));
+    return await measure(local, key, dark);
+  } catch {
+    return remember(key, null); // 取れなかった（サーバーにつながらない・画像でない）
+  } finally {
+    if (local) URL.revokeObjectURL(local);
+  }
+}
+
+function remember(key: string, palette: Palette | null): Palette | null {
+  if (cache.size >= MAX_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, palette);
+  return palette;
+}
+
+// 画像を読み込み、小さく描いて色を測る
+function measure(src: string, key: string, dark: boolean): Promise<Palette | null> {
   return new Promise((resolve) => {
     const image = new Image();
     // 別のサーバーの画像は、CORS の許可があれば画素を読める（許可が無ければ読み込みに失敗するので、null）
     if (!/^(blob:|data:)/.test(src)) image.crossOrigin = "anonymous";
     image.decoding = "async";
-    const done = (palette: Palette | null) => {
-      if (cache.size >= MAX_CACHE) {
-        const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
-      }
-      cache.set(key, palette);
-      resolve(palette);
-    };
+    const done = (palette: Palette | null) => resolve(remember(key, palette));
     image.onload = () => {
       try {
         const canvas = document.createElement("canvas");

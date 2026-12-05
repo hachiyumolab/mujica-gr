@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useDopagaki } from "./Dopagaki";
 import { DopagakiSlider } from "./DopagakiSlider";
-import { MAX_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
+import { MAX_DOPAGAKI_INTENSITY, shownIntensity } from "./dopagakiSpace";
 import { SparkleIcon } from "./icons";
 
 export function DopagakiQuick({ className }: { className: string }) {
@@ -76,7 +76,7 @@ export function DopagakiQuick({ className }: { className: string }) {
 
   if (!preferences.enabled) return null;
   const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
-  const label = `D.P.G.K. の強さ（${limit ? "限界突破" : `${preferences.intensity}%`}）`;
+  const label = `D.P.G.K. の強さ（${limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}）`;
   return (
     <div className="dopa-quick">
       <button ref={button} type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit"].filter(Boolean).join(" ")}

@@ -101,9 +101,9 @@ export function themedCenter(theme: string | undefined, clock: number, bass: num
 // 限界突破の光帯は立体の周りを連続して流れる。拍では帯が広がり、全面を点滅させない。
 export function drawLimitRibbons(
   g: CanvasRenderingContext2D, clock: number, kick: number, opening: number,
-  colors: readonly string[], dark: boolean,
+  colors: readonly string[], dark: boolean, count = 4, // count：光の帯の数（限界突破でさらに増やす）
 ) {
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     const angle = clock / (3200 + 520 * i) * (i % 2 ? -1 : 1) + i * 1.71;
     const radius = 1.22 + i * 0.2 + opening * (0.68 + i * 0.17) + Math.min(1, kick) * 0.33;
     const tint = colors[i % colors.length];

@@ -5,7 +5,7 @@
 // 案内の文字は常には出さない。押し込んでいる間だけ、つまみの上に出す（触った人が手応えで気づく隠し要素にする）。
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { saveDopagaki, useDopagaki } from "./Dopagaki";
-import { LIMIT_BREAK_INTENSITY, LIMIT_BREAK_PUSH, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY, rubberBand } from "./dopagakiSpace";
+import { LIMIT_BREAK_INTENSITY, LIMIT_BREAK_PUSH, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY, rubberBand, intensityFromShown, shownIntensity, MIN_SHOWN, SHOWN_STEP } from "./dopagakiSpace";
 
 const UP_KEYS = ["ArrowRight", "ArrowUp", "End", "PageUp"];
 const DOWN_KEYS = ["ArrowLeft", "ArrowDown", "Home", "PageDown"];
@@ -82,18 +82,18 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
     <>
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
         {!compact && <span className="set-label">強さ</span>}
-        <input type="range" min={MIN_DOPAGAKI_INTENSITY} max={MAX_DOPAGAKI_INTENSITY} step={5}
+        <input type="range" min={MIN_SHOWN} max={MAX_DOPAGAKI_INTENSITY} step={SHOWN_STEP}
           aria-label={compact ? "D.P.G.K. の強さ" : undefined}
-          value={Math.min(MAX_DOPAGAKI_INTENSITY, preferences.intensity)}
-          aria-valuetext={limit ? "限界突破" : `${preferences.intensity}%`}
+          value={shownIntensity(preferences.intensity)}
+          aria-valuetext={limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}
           onPointerDown={down}
           onKeyDown={key}
           onChange={(event) => {
-            const value = event.currentTarget.valueAsNumber;
-            if (limit && value === MAX_DOPAGAKI_INTENSITY) return; // 限界突破中に 100 のまま触っても、解除しない
-            saveDopagaki({ ...preferences, intensity: value });
+            const shown = event.currentTarget.valueAsNumber;
+            if (limit && shown === MAX_DOPAGAKI_INTENSITY) return; // 限界突破中に 100 のまま触っても、解除しない
+            saveDopagaki({ ...preferences, intensity: intensityFromShown(shown) });
           }} />
-        <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${preferences.intensity}%`}</span>
+        <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${shownIntensity(preferences.intensity)}%`}</span>
         {/* 押し込んでいる間だけ、つまみの上に小さく出す（ふだんは隠し要素。行の高さは変えない） */}
         <span className="dopa-push-hint" aria-hidden="true">そのまま押し込むと限界突破</span>
       </label>

@@ -5,6 +5,7 @@
   position: absolute;
   inset: 0; /* プレーヤーは内容のパネルの外にあるので、高さを引かない */
   z-index: 30;
+  container: now / inline-size; /* 中の大きさを、この画面の幅（cqw）から決める */
   overflow: hidden;
   background: var(--bg);
   animation: now-in 0.2s ease;
@@ -70,8 +71,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(24px, 5vw, 64px);
-  padding: var(--space-12) clamp(24px, 6vw, 80px);
+  --now-gap: clamp(24px, 5vw, 64px); /* ジャケットと曲の情報のあいだ */
+  --now-pad: clamp(24px, 6vw, 80px); /* 左右の余白 */
+  gap: var(--now-gap);
+  padding: var(--space-12) var(--now-pad);
 }
 /* ジャケットの置き場所（ドパガキモードでは、周りに円形スペクトラムを重ねる） */
 .now-art-stage {

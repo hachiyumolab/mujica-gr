@@ -160,8 +160,8 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     const sinking = new WeakMap<Element, Animation>();
     function depthOf(button: Element) {
       const box = button.getBoundingClientRect();
-      // 小さいボタンは 8%（限界突破は 12%）まで、大きいボタンは 6px ぶんだけ沈む
-      return Math.min(0.08 + (strength.current > 1 ? 0.04 : 0), 6 / Math.max(24, box.width, box.height)) * (0.6 + 0.4 * Math.min(1, strength.current));
+      // 小さいボタンは 8%（100 以上は 12%）まで、大きいボタンは 6px ぶんだけ沈む
+      return Math.min(0.08 + (strength.current >= 1 ? 0.04 : 0), 6 / Math.max(24, box.width, box.height)) * (0.6 + 0.4 * Math.min(1, strength.current));
     }
     function pressable(target: EventTarget | null) {
       const button = target instanceof Element ? target.closest("button, a, [role=button], [role=menuitem], [role=tab]") : null;

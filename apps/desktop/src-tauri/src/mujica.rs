@@ -360,6 +360,40 @@ pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String>
     Ok(data)
 }
 
+/// 色を測るためのジャケット画像の上限（ふつうは数百 KB）
+pub const COVER_PALETTE_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// ジャケット画像の中身を取る（`GET .../cover`）。D.P.G.K.モードの演出の色を、画面側で測るために使う。
+/// 画面（WebView）から直接読むと、サーバーが「ほかの画面に画素を読ませてよい」という知らせ（CORS）を付けていないため、
+/// 画像は表示できても、色を読むことは拒まれる。ここ（Rust）からの取得には、その制限が無い
+pub async fn cover_for_palette(base: &str, id: &str) -> Result<Vec<u8>, String> {
+    let route = format!("/api/v1/library/tracks/{}/cover", checked_id(id)?);
+    let url = build_url(base, &route, &[])?;
+    let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(format!("ジャケットを取得できません（HTTP {}）", response.status()));
+    }
+    let is_image = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("image/"));
+    if !is_image {
+        return Err("ジャケットの画像ではありません".into());
+    }
+    if response.content_length().is_some_and(|length| length > COVER_PALETTE_MAX_BYTES as u64) {
+        return Err("ジャケットの画像が大きすぎます".into());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
+        if chunk.len() > COVER_PALETTE_MAX_BYTES - data.len() {
+            return Err("ジャケットの画像が大きすぎます".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
 /// 曲の音声を端末に保存する（`GET .../audio` の中身を、`dir` に `<曲ID>.<拡張子>` として書く）。
 /// 途中で失敗しても中途半端なファイルは残らない（`.part` に書いてから名前を変える）。
 pub async fn download_track(base: &str, id: &str, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
@@ -794,6 +828,11 @@ mod tests {
 
     // 1 回だけ応答する、テスト用の小さな HTTP サーバー。音声の代わりに body を、16KB ずつ少し間をあけて送る
     fn serve_once(body: Vec<u8>) -> String {
+        serve_once_as(body, "audio/mpeg")
+    }
+
+    // serve_once と同じ。応答の種類（Content-Type）を選べる
+    fn serve_once_as(body: Vec<u8>, content_type: &'static str) -> String {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -802,7 +841,7 @@ mod tests {
             let mut request = [0u8; 4096];
             let _ = stream.read(&mut request);
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             let _ = stream.write_all(head.as_bytes());
@@ -909,5 +948,15 @@ mod tests {
         assert_eq!(files, vec!["same.mp3".to_string()], "完成したファイルが 1 つだけ。書きかけは残らない");
         let saved = std::fs::read(dir.path().join("same.mp3")).unwrap();
         assert!(saved == first || saved == second, "どちらか一方の、壊れていない中身");
+    }
+
+    #[test]
+    fn cover_for_palette_returns_the_image_and_refuses_what_is_not_an_image() {
+        let image: Vec<u8> = (0..5_000u32).map(|i| (i % 253) as u8).collect();
+        let base = serve_once_as(image.clone(), "image/jpeg");
+        assert_eq!(tauri::async_runtime::block_on(cover_for_palette(&base, "t1")).unwrap(), image);
+        let base = serve_once_as(b"<html>".to_vec(), "text/html");
+        assert!(tauri::async_runtime::block_on(cover_for_palette(&base, "t1")).is_err());
+        assert!(tauri::async_runtime::block_on(cover_for_palette("http://127.0.0.1:9", "../x")).is_err());
     }
 }

@@ -57,7 +57,7 @@ export function DopagakiSpectrum() {
       gradient.addColorStop(1, high);
 
       const power = intensityRatio(strength.current);
-      const limit = strength.current > MAX_DOPAGAKI_INTENSITY;
+      const limit = strength.current >= MAX_DOPAGAKI_INTENSITY; // 100 から、以前の限界突破と同じ伸び方
       const center = size / 2;
       const radius = art * 0.53;
       // 描画の縁に光の太さぶん余白を残す。狭い画面でも強さによる差は保つ。
