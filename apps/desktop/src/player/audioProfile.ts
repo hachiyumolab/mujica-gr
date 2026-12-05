@@ -26,11 +26,18 @@ const NOISE_MIN_SECONDS = 2;
 // 終わり方は、最後の音のかたまりだけで見る。終わりの手前に 0.5 秒以上の無音（間）があれば、そこより後ろだけ
 // （「ジャン」と最後に一音鳴らす曲の手前の間を、消え際と取り違えないように）
 const GAP_SECONDS = 0.5;
-// 重ねる長さ：前の曲がだんだん小さくなって終わるときは、その長さだけ（1.5〜10 秒）。
-// 急に切れて終わるときは、次の曲の始まり方に合わせて 1.5〜3 秒（長く重ねると濁るため）
-export const OVERLAP_MIN = 1.5;
+// 重ねる長さ（実際の曲を聴き比べて決めた。2026-12-05）：
+//   前の曲がだんだん小さくなって終わるときは、消え際の長さ（6〜10 秒）。
+//   急に切れて終わるときは 6〜8 秒（次の曲がゆっくり始まるほど長く）
+export const FADE_OUT_SECONDS = 1.5; // 消え際がこれ以上なら「だんだん小さくなって終わる曲」
+export const OVERLAP_MIN = 6;
 export const OVERLAP_MAX = 10;
-const HARD_END_MAX = 3;
+export const HARD_END_MAX = 8;
+// 音量の上げ下げの形（crossfadeVolumes の指数）。前の曲は締めをほぼそのまま聞かせて、最後の 1 秒あまりで引かせる。
+// 次の曲は、その下に静かに入ってから立ち上がる。
+// （前は急に終わる曲を 1.5 秒で下げていて、最後の一音ごと「スンッ」と落ちて聞こえた）
+const FROM_SHAPE = 3.5;
+const TO_SHAPE = 1.9;
 
 // ===== ドパガキモードの「曲のノリ」（0〜1）=====
 // 音の大きさ・低音の多さ・低音の脈打ち方から決める。ドンシャン系ほど 1、しんみり系ほど 0 に近い。
@@ -268,31 +275,43 @@ export function normalizedVolume(volume: number, profile: AudioProfile | null): 
 
 // 2 曲のつなぎ方を、波形から決める（決まった秒数ではない）。
 //   ・前の曲の終わりの無音と、次の曲の始まりの無音は、長さに関係なく飛ばす（無音どうしを重ねない）
-//   ・前の曲がだんだん小さくなって終わるなら、その長さだけ重ねる。前の曲は自分の音で小さくなっていくので、音量はぎりぎりまで下げない
-//   ・前の曲が急に切れて終わるなら、短く（次の曲の始まり方に合わせて 1.5〜3 秒）重ね、前の曲を下げながら次の曲を上げる
+//   ・前の曲がだんだん小さくなって終わるなら、その長さ（6〜10 秒）を重ねる
+//   ・前の曲が急に切れて終わるなら 6〜8 秒。次の曲がだんだん大きくなって始まるほど長くする
 //   ・どちらの曲の、鳴っている長さの半分より長くは重ねない（とても短い曲を、まるごと重ねてしまわないように）
-export function planCrossfade(from: AudioProfile, to: AudioProfile, fromVolume: number, toVolume: number) {
-  const fadesOut = from.outroSec >= OVERLAP_MIN;
+export function planCrossfade(from: AudioProfile, to: AudioProfile) {
+  const fadesOut = from.outroSec >= FADE_OUT_SECONDS;
   const wanted = fadesOut
-    ? Math.min(OVERLAP_MAX, from.outroSec)
-    : Math.min(HARD_END_MAX, Math.max(OVERLAP_MIN, to.introSec));
+    ? Math.max(OVERLAP_MIN, Math.min(OVERLAP_MAX, from.outroSec))
+    : Math.min(HARD_END_MAX, OVERLAP_MIN + to.introSec);
   const fadeSeconds = Math.max(0, Math.min(wanted, from.audibleSec / 2, to.audibleSec / 2));
-  // 次の曲が大きいときはゆっくり立ち上げ、小さいときは早めに聞こえるようにする。
-  const balanceDb = to.headDb - from.tailDb + 20 * Math.log10((toVolume || 1) / (fromVolume || 1));
-  let shape = Math.min(1.65, Math.max(0.62, 2 ** (balanceDb / 32)));
-  // 次の曲がだんだん大きくなって始まるなら、もともと小さい始まりなので、早めに上げる
-  if (to.introSec >= 2) shape = Math.min(shape, 0.8);
   return {
     fadeSeconds,
-    shape,
-    // 前の曲の下げ方：自分でだんだん小さくなる曲は、終わり近くまで音量を保つ（二重に下げると、つなぎが弱く聞こえる）
-    fromShape: fadesOut ? 2.5 : 1,
+    shape: TO_SHAPE,
+    fromShape: FROM_SHAPE,
     skipHead: Math.max(0, to.headSilence - 0.05),
     skipTail: Math.max(0, from.tailSilence - 0.05),
   };
 }
 
 // 重ねている途中の 2 曲の音量。progress は 0〜1。shape は次の曲の上げ方、fromShape は前の曲の下げ方（大きいほど、終わり近くまで保つ）
+// 重ねている途中で、音の主役が次の曲に入れ替わったか（次の曲の音量の形が、前の曲に追いついたか）。
+// 画面の曲名・ジャケット・再生位置は、この時点で次の曲に切り替える。
+// 音量のつまみや曲ごとの補正ではなく形だけで決める（消音中でも、同じ時点で切り替わる）
+export function leadChanged(progress: number, shape: number, fromShape: number): boolean {
+  const { from, to } = crossfadeVolumes(progress, shape, 1, 1, 0, 0, fromShape);
+  return to >= from - 1e-9;
+}
+
+export const SEEK_FADE_MIN = 0.5; // シークのあと、これより短くしか重ねられないなら、重ねずに最後まで鳴らす
+
+// 再生位置を動かして、重なりの区間（曲の終わりの手前）に入ったときに、重ねてよい長さ（秒）。
+// 動かした先からすぐ重ね始めると、「曲の終盤を選んだのに、次の曲になる」ので、まず今の曲を聞かせて、残りの後ろ半分で重ねる。
+// remainingAtSeek は、動かした位置から曲の終わりまでの長さ。区間の外なら、いつもの長さ
+export function fadeAfterSeek(fadeSeconds: number, skipTail: number, remainingAtSeek: number): number {
+  if (remainingAtSeek > skipTail + fadeSeconds) return fadeSeconds;
+  return Math.max(0, (remainingAtSeek - skipTail) / 2);
+}
+
 export function crossfadeVolumes(progress: number, shape: number, fromLevel: number, toLevel: number, fromPeak: number, toPeak: number, fromShape = 1) {
   const from = fromLevel * Math.cos(progress ** fromShape * Math.PI / 2);
   const to = toLevel * Math.sin(progress ** shape * Math.PI / 2);

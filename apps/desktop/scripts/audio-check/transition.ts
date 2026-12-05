@@ -17,11 +17,11 @@ const pb = measureAudio([b.left, b.right], RATE);
 if (!pa || !pb) throw new Error("音が無い曲です");
 const va = normalizedVolume(VOLUME, pa);
 const vb = normalizedVolume(VOLUME, pb);
-const plan = planCrossfade(pa, pb, va, vb);
+const plan = planCrossfade(pa, pb);
 const f = (x: number) => x.toFixed(1);
 console.log(`前の曲：終わりの無音 ${f(pa.tailSilence)} 秒／消え際 ${f(pa.outroSec)} 秒`);
 console.log(`次の曲：始まりの無音 ${f(pb.headSilence)} 秒／しっかり鳴るまで ${f(pb.introSec)} 秒`);
-console.log(`→ ${f(plan.fadeSeconds)} 秒重ねる（${plan.fromShape > 1 ? "前の曲が自分で消えていくのに合わせる" : "前の曲が急に終わるので短く"}）`);
+console.log(`→ ${f(plan.fadeSeconds)} 秒重ねる（${pa.outroSec >= 1.5 ? "前の曲が自分で消えていくのに合わせる" : "前の曲は急に終わる"}）`);
 
 // アプリと同じ：残りが「終わりの無音＋重ねる長さ」になったら重ね始め、次の曲は鳴り始めから流す
 const durationA = a.left.length / RATE;

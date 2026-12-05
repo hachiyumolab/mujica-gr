@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OVERLAP_MAX, OVERLAP_MIN, crossfadeVolumes, measureAudio, normalizedVolume, planCrossfade } from "./audioProfile";
+import { FADE_OUT_SECONDS, HARD_END_MAX, OVERLAP_MAX, OVERLAP_MIN, crossfadeVolumes, fadeAfterSeek, leadChanged, measureAudio, normalizedVolume, planCrossfade } from "./audioProfile";
 
 const sampleRate = 8000;
 
@@ -75,41 +75,42 @@ test("終わりに 5 秒の無音がある曲：無音は長さに関係なく�
   const to = song({ head: 2, body: 20 }); // 2 秒の無音から始まる
   near(from.tailSilence, 5, 0.15);
   near(to.headSilence, 2, 0.15);
-  const plan = planCrossfade(from, to, 1, 1);
+  const plan = planCrossfade(from, to);
   near(plan.skipTail, 4.95, 0.15); // 前の曲は、音が消えるところで重ね終わる
   near(plan.skipHead, 1.95, 0.15); // 次の曲は、音が鳴り始めるところから流す
 });
 
-test("だんだん小さくなって終わる曲：その長さだけ重ね、前の曲の音量は終わり近くまで保つ", () => {
+test("だんだん小さくなって終わる曲：消え際が短くても 6 秒は重ね、前の曲の音量は終わり近くまで保つ", () => {
   const from = song({ body: 20, fadeOut: 8 }); // 8 秒かけて 60 dB 小さくなって消えていく
   const to = song({ body: 20 });
   // 消え際＝しっかり鳴らなくなる（-6 dB、約 0.8 秒後）から、音として数えなくなる（-40 dB、約 5.3 秒後）まで＝約 4.5 秒。
   // それより後のごく小さい余韻は、次の曲がしっかり鳴っているあいだなので、重ねずに終わらせてよい
   near(from.outroSec, 8 * (40 - 6) / 60, 0.5);
-  const plan = planCrossfade(from, to, 1, 1);
-  near(plan.fadeSeconds, from.outroSec, 0.01);
-  assert.equal(plan.fromShape, 2.5);
-  // 重ね始めて半分の時点でも、前の曲は大きく残っている（二重に下げない）
-  assert(crossfadeVolumes(0.5, plan.shape, 1, 1, 0.5, 0.5, plan.fromShape).from > 0.9);
+  const plan = planCrossfade(from, to);
+  near(plan.fadeSeconds, OVERLAP_MIN, 0.01);
+  // 重ね始めて半分の時点でも、前の曲はほぼそのまま聞こえる（二重に下げない）
+  assert(crossfadeVolumes(0.5, plan.shape, 1, 1, 0.5, 0.5, plan.fromShape).from > 0.95);
 });
 
-test("急に切れて終わる曲：短く重ねる。次の曲がだんだん大きくなって始まるなら少し長く（最大 3 秒）", () => {
+test("急に切れて終わる曲：6〜8 秒重ね、締めはほぼそのまま聞かせる。次の曲がゆっくり始まるほど長い", () => {
   const hardEnd = song({ body: 20 });
   const hardStart = song({ body: 20 });
   const softStart = song({ fadeIn: 6, body: 20 });
-  assert(hardEnd.outroSec < OVERLAP_MIN, `急に切れる曲の消え際は短い: ${hardEnd.outroSec}`);
-  near(planCrossfade(hardEnd, hardStart, 1, 1).fadeSeconds, OVERLAP_MIN, 0.01);
-  near(planCrossfade(hardEnd, softStart, 1, 1).fadeSeconds, 3, 0.01);
-  assert.equal(planCrossfade(hardEnd, hardStart, 1, 1).fromShape, 1);
-  // だんだん大きくなって始まる曲は、早めに上げる
-  assert(planCrossfade(hardEnd, softStart, 1, 1).shape <= 0.8);
+  assert(hardEnd.outroSec < FADE_OUT_SECONDS, `急に切れる曲の消え際は短い: ${hardEnd.outroSec}`);
+  const plan = planCrossfade(hardEnd, hardStart);
+  near(plan.fadeSeconds, OVERLAP_MIN, 0.15);
+  near(planCrossfade(hardEnd, softStart).fadeSeconds, HARD_END_MAX, 0.01);
+  const at = (p: number) => crossfadeVolumes(p, plan.shape, 1, 1, 0.4, 0.4, plan.fromShape);
+  assert(at(0.75).from > 0.8, "残り 1.5 秒でも、前の曲の締めは大きいまま");
+  assert(at(0.5).to < 0.45, "次の曲は、はじめは下に静かに入る");
+  assert(at(1).from < 0.001 && at(1).to > 0.99);
 });
 
 test("重ねる長さは 10 秒まで。とても短い曲は、鳴っている長さの半分まで", () => {
   const longFade = song({ body: 30, fadeOut: 20 });
-  near(planCrossfade(longFade, song({ body: 30 }), 1, 1).fadeSeconds, OVERLAP_MAX, 0.01);
+  near(planCrossfade(longFade, song({ body: 30 })).fadeSeconds, OVERLAP_MAX, 0.01);
   const short = song({ body: 2 });
-  assert(planCrossfade(longFade, short, 1, 1).fadeSeconds <= 1.01);
+  assert(planCrossfade(longFade, short).fadeSeconds <= 1.01);
 });
 
 test("重ねても振り切れず、普通の重ね方は音量の合計が保たれる", () => {
@@ -126,22 +127,20 @@ test("曲の途中の無音は、終わりや始まりと取り違えない", ()
   near(withBreak.tailSilence, 0, 0.15);
   near(withBreak.audibleSec, 23, 0.2); // 途中の無音も、曲の中として数える
   near(withBreak.levelDb, plain.levelDb, 0.5); // 途中の無音で、代表音量は小さくならない
-  assert(withBreak.outroSec < OVERLAP_MIN, "途中の無音を、消え際と取り違えない");
+  assert(withBreak.outroSec < FADE_OUT_SECONDS, "途中の無音を、消え際と取り違えない");
 });
 
-test("最後に一音鳴らす曲（手前に 2 秒の間）：間を消え際と取り違えず、急に終わる曲として短く重ねる", () => {
+test("最後に一音鳴らす曲（手前に 2 秒の間）：間を消え際と取り違えず、急に終わる曲として扱う", () => {
   const fakeEnding = build([[20, 0], [2, null], [0.5, 0], [0.5, 0, -45]]);
-  assert(fakeEnding.outroSec < OVERLAP_MIN, `消え際は最後の一音のぶんだけ: ${fakeEnding.outroSec}`);
-  const plan = planCrossfade(fakeEnding, song({ body: 20 }), 1, 1);
-  assert.equal(plan.fromShape, 1);
-  near(plan.fadeSeconds, OVERLAP_MIN, 0.01);
+  assert(fakeEnding.outroSec < FADE_OUT_SECONDS, `消え際は最後の一音のぶんだけ: ${fakeEnding.outroSec}`);
+  near(planCrossfade(fakeEnding, song({ body: 20 })).fadeSeconds, OVERLAP_MIN, 0.15);
 });
 
 test("終わりの 10 秒がほぼ一定の小さなノイズ：無音と同じに全部飛ばす（ノイズの大きさに関係なく）", () => {
   for (const noiseDb of [-35, -50]) {
     const hiss = build([[20, 0], [10, noiseDb, noiseDb, true]]);
     near(hiss.tailSilence, 10, 0.4);
-    assert(hiss.outroSec < OVERLAP_MIN, `ノイズを消え際と取り違えない（${noiseDb} dB）: ${hiss.outroSec}`);
+    assert(hiss.outroSec < FADE_OUT_SECONDS, `ノイズを消え際と取り違えない（${noiseDb} dB）: ${hiss.outroSec}`);
   }
   // 始まりのノイズも同じ
   near(build([[6, -35, -35, true], [20, 0]]).headSilence, 6, 0.4);
@@ -223,3 +222,23 @@ test("拍：四つ打ちの曲からテンポを測り、拍の無い曲は拍�
   assert(flat);
   assert(!flat.beat || flat.beat.confidence < 0.25, `拍の無い音の確かさ ${flat.beat?.confidence}`);
 });
+
+test("画面の切り替えは、音の主役が入れ替わるとき（自動のつなぎは終わりの手前、左右対称なら真ん中）", () => {
+  const plan = planCrossfade(song({ body: 20 }), song({ body: 20 }));
+  const at = (shape: number, fromShape: number) => {
+    let p = 0;
+    while (p < 1 && !leadChanged(p, shape, fromShape)) p += 0.001;
+    return p;
+  };
+  near(at(plan.shape, plan.fromShape), 0.767, 0.01);
+  near(at(1, 1), 0.5, 0.002);
+  assert(!leadChanged(0, plan.shape, plan.fromShape) && leadChanged(1, plan.shape, plan.fromShape));
+});
+
+test("再生位置を重なりの区間へ動かしたら、まず今の曲を聞かせて、残りの後ろ半分で重ねる", () => {
+  assert.equal(fadeAfterSeek(6, 0, 40), 6); // 区間の外へ動かした：いつもの長さ
+  assert.equal(fadeAfterSeek(6, 0, 4), 2); // 残り 4 秒の位置：はじめの 2 秒は今の曲だけ
+  assert.equal(fadeAfterSeek(6, 2, 5), 1.5); // 終わりの無音 2 秒は数えない
+  assert.equal(fadeAfterSeek(6, 3, 2), 0); // 無音の中へ動かした：重ねない
+});
+
