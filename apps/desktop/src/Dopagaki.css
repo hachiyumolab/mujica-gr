@@ -132,13 +132,17 @@
   height: calc(100% + 2 * var(--spectrum-bleed));
   pointer-events: none;
 }
+/* 線を長く伸ばせるよう、外側の余白を広めに取る。ただし、画面の幅（cqw）に合わせて縮める */
 .now-art-stage:has(.dopa-spectrum) {
-  --spectrum-bleed: min(22vh, 14vw, 176px); /* 線を長く伸ばせるよう、外側の余白を広めに取る */
+  --spectrum-bleed: min(22vh, 12cqw, 176px);
   margin: var(--spectrum-bleed);
 }
+/* ジャケットの大きさは、曲の情報に 300px を残してから、残りの幅で決める（最大 360px・最小 160px）。
+   決めずに置くと、線の余白に幅を取られて、曲名が数文字ずつで折り返していた */
 .now-art-stage:has(.dopa-spectrum) .now-art {
+  --now-info-min: 300px;
   position: relative;
-  width: min(36vh, 34vw, 360px);
+  width: max(160px, min(36vh, 360px, 100cqw - 2 * var(--spectrum-bleed) - 2 * var(--now-pad, 0px) - var(--now-gap, 0px) - var(--now-info-min)));
   border-radius: 50%;
 }
 .app.mobile .now-art-stage:has(.dopa-spectrum),

@@ -25,6 +25,12 @@ async fn mujica_audio_for_analysis(base_url: String, id: String) -> Result<tauri
     mujica::audio_for_analysis(&base_url, &id).await.map(tauri::ipc::Response::new)
 }
 
+// D.P.G.K.モードの演出の色を測るため、ジャケット画像の中身を渡す（画面からは CORS で画素を読めないため）
+#[tauri::command]
+async fn mujica_cover_for_palette(base_url: String, id: String) -> Result<tauri::ipc::Response, String> {
+    mujica::cover_for_palette(&base_url, &id).await.map(tauri::ipc::Response::new)
+}
+
 // オフライン保存・取り込み済み音源は、プレーヤーが再生を許可された同じ範囲だけを読む。
 #[tauri::command]
 async fn local_audio_for_analysis(app: tauri::AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
@@ -503,6 +509,7 @@ pub fn run() {
             mujica_import_job_action,
             mujica_download_track,
             mujica_audio_for_analysis,
+            mujica_cover_for_palette,
             local_audio_for_analysis,
             mujica_cancel_downloads,
             mujica_reset_download_cancel,
