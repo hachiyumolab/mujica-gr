@@ -13,6 +13,7 @@ export const rubberBand = (over: number) => (over > 0 ? RUBBER_MAX * (1 - Math.e
 export const normalizeIntensity = (value: number) => (value === LIMIT_BREAK_INTENSITY ? value : clampIntensity(value));
 const PANEL_DENSE = 50; // いちばん弱いときのパネルの濃さ（%）
 const PANEL_THIN = 35; // いちばん強いときの濃さ（%）
+const PANEL_HYPER = 28; // 限界突破の濃さ（%）。奥の宇宙をもっと見せる
 
 export const clampIntensity = (value: number) =>
   Math.max(MIN_DOPAGAKI_INTENSITY, Math.min(MAX_DOPAGAKI_INTENSITY, Math.round(value / 5) * 5));
@@ -29,13 +30,25 @@ export const panelOpacity = (intensity: number) => Math.round(PANEL_DENSE - (PAN
 export function dopaLevels(intensity: number) {
   const ratio = intensityRatio(intensity);
   const between = (weak: number, strong: number) => weak + (strong - weak) * ratio;
-  // 限界突破：量と勢いの上限を外す。ただし守る線（1 秒に 3 回を超える明滅をしない・赤の全画面点滅をしない・
-  // 画面全体を明るくするのは入りに 1 回だけ）は変えない。ホワイトアウトも 1 回のまま、濃さだけ 8 割まで
-  const limit = intensity > MAX_DOPAGAKI_INTENSITY;
-  const boost = (value: number, times: number) => (limit ? value * times : value);
+  // 100：量と勢いの上限を外し、残像・色収差・光の帯・ワープ・グリッチなどを足す（以前の「限界突破」と同じ派手さ）。
+  // 限界突破（100 で、さらに押し込む）：その上をいく。量を 1.6 倍にし、揺れ・残像・光の帯・ワープなどを大きく・長くする。
+  // どちらも守る線（1 秒に 3 回を超える明滅をしない・赤の全画面点滅をしない・画面全体を明るくするのは入りに 1 回だけ）は変えない。
+  // ホワイトアウトは 100 でも 6 割まで、限界突破だけ 8 割まで
+  const limit = intensity >= MAX_DOPAGAKI_INTENSITY;
+  const hyper = intensity > MAX_DOPAGAKI_INTENSITY;
+  const boost = (value: number, times: number) => (hyper ? value * times * 1.6 : limit ? value * times : value);
   return {
-    limit,
-    panel: panelOpacity(intensity), // パネルの濃さ（%）
+    limit, // 100 以上：派手な演出を足す
+    hyper, // 限界突破：さらに大きく・長く
+    panel: hyper ? PANEL_HYPER : panelOpacity(intensity), // パネルの濃さ（%）
+    shake: hyper ? 14 : 6, // 拍で背景を揺らす幅（px）
+    punch: hyper ? 0.14 : 0.08, // 盛り上がりの入りで、背景をぐっと寄せる大きさ
+    chroma: hyper ? 14 : 7, // 拍で色がずれる幅（色収差、px）
+    echoes: hyper ? 5 : limit ? 3 : 1, // 衝撃波の輪の数
+    ribbons: hyper ? 7 : 4, // 主役の周りを走る光の帯の数
+    warpMs: hyper ? 2200 : 1400, // 入りの直後、星が光の筋になって流れる長さ
+    glitchMs: hyper ? 600 : 380, // 入りの直後、横の帯がずれる長さ
+    miniEvery: hyper ? 8 : 16, // 入りでなくても、この拍ごとに小さなレーザーを出す（ホワイトアウトはしない）
     nebula: between(0.6, 1), // 星雲の明るさ
     sphere: between(0.55, 1), // 球体の濃さ
     shards: Math.round(boost(between(8, 64), 1.55)), // 破片の数
@@ -52,7 +65,7 @@ export function dopaLevels(intensity: number) {
     laser: between(0.35, 1), // 盛り上がりの入りのレーザーの濃さ
     laserBeams: Math.round(boost(between(3, 6), 2)), // 発射口 1 つあたりのレーザーの本数
     flare: between(0.4, 1), // 盛り上がりの入りの、横に伸びる光（レンズフレア）の濃さ
-    veil: limit ? 0.8 : between(0.3, 0.6), // レーザーが目に当たったときのホワイトアウトの濃さ（最大 6 割まで）
+    veil: hyper ? 0.8 : between(0.3, 0.6), // レーザーが目に当たったときのホワイトアウトの濃さ（100 でも 6 割まで。限界突破だけ 8 割）
     blackout: between(0.2, 0.45), // 盛り上がりの入りの直前に、画面を暗くする濃さ
   };
 }

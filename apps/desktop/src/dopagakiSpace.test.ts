@@ -88,13 +88,17 @@ test("ホワイトアウトは、いちばん強くても 6 割まで", () => {
   assert.ok(dopaLevels(100).veil <= 0.6);
 });
 
-test("限界突破（101）は、量と勢いが 100 より上。ホワイトアウトは 8 割まで", () => {
+test("100 で派手な演出が加わり、限界突破（101）はその上をいく。ホワイトアウトは 100 で 6 割・限界突破で 8 割まで", () => {
+  const before = dopaLevels(95);
   const top = dopaLevels(100);
   const beyond = dopaLevels(LIMIT_BREAK_INTENSITY);
-  assert.equal(top.limit, false);
-  assert.equal(beyond.limit, true);
-  for (const key of ["burstCount", "glitterRate", "laserBeams", "burstSpeed", "veil"] as const) assert.ok(beyond[key] > top[key], key);
-  assert.ok(beyond.veil <= 0.8);
+  assert.equal(before.limit, false);
+  assert.equal(top.limit, true);
+  assert.equal(top.hyper, false);
+  assert.equal(beyond.hyper, true);
+  for (const key of ["burstCount", "glitterRate", "laserBeams", "burstSpeed", "veil", "shards", "shake", "punch", "chroma", "echoes", "ribbons", "warpMs", "glitchMs"] as const) assert.ok(beyond[key] > top[key], key);
+  assert.ok(beyond.miniEvery < top.miniEvery && beyond.panel < top.panel);
+  assert.ok(top.veil <= 0.6 && beyond.veil <= 0.8);
   assert.equal(normalizeIntensity(101), 101);
   assert.equal(normalizeIntensity(130), 100);
   assert.equal(normalizeIntensity(10), 35);

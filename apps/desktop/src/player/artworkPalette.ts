@@ -73,7 +73,8 @@ export function pickPalette(pixels: ArrayLike<number>, dark: boolean): Palette |
   const base = picked[0];
   for (const shift of [-45, 45]) if (picked.length < 3) picked.push({ hue: (base.hue + shift + 360) % 360, saturation: base.saturation });
   const lightness = dark ? 0.62 : 0.46;
-  return picked.map(({ hue, saturation }) => hslHex(hue, Math.max(0.55, Math.min(0.95, saturation + 0.15)), lightness)) as unknown as Palette;
+  // 鮮やかさは 8 割以上にする（ジャケットのくすんだ色のままだと、標準の色との違いがわかりにくい）
+  return picked.map(({ hue, saturation }) => hslHex(hue, Math.max(0.8, Math.min(1, saturation + 0.3)), lightness)) as unknown as Palette;
 }
 
 // 測った結果を覚える（同じジャケットは測り直さない）

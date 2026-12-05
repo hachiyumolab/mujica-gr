@@ -84,6 +84,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let frame = 0;
     let last = performance.now();
     let limitStarted: number | null = null;
+    let limitStage = 0; // 0：ふつう、1：100、2：限界突破
 
     function glow(x: number, y: number, radius: number, color: string, alpha: number) {
       const gradient = g.createRadialGradient(x, y, 0, x, y, radius);
@@ -107,7 +108,12 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const { intensity: value, isPlaying: playing, nowOpen: now } = state.current;
       const power = value / 100;
       const levelsNow = dopaLevels(value);
-      limitStarted = levelsNow.limit ? limitStarted ?? time : null;
+      // 光の帯が広がって戻る演出は、100 に上げたときと、限界突破に入ったときの、それぞれ 1 回
+      const stage = levelsNow.hyper ? 2 : levelsNow.limit ? 1 : 0;
+      if (stage !== limitStage) {
+        limitStarted = stage ? time : null;
+        limitStage = stage;
+      }
       const limitAge = limitStarted === null ? 1 : Math.max(0, Math.min(1, (time - limitStarted) / LIMIT_OPEN_MS));
       const opening = Math.sin(Math.PI * limitAge) ** 1.6;
 
@@ -134,7 +140,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         waves.push({ start: time, strength: hit });
         beats += 1;
         // 限界突破：盛り上がりの入りでなくても、16 拍ごとに小さなレーザーを出す（ホワイトアウトはしない）
-        if (levelsNow.limit && !drop && beats % 16 === 0) {
+        if (levelsNow.limit && !drop && beats % levelsNow.miniEvery === 0) {
           drop = { start: time, strength: 0.35, pattern: LASER_PATTERNS[drops % LASER_PATTERNS.length], seed: drops * 13.7 + 1, hit: null, mini: true };
           drops += 1;
         }
@@ -212,8 +218,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       punch *= Math.exp(-dt / 320);
       if (levelsNow.limit) {
         if (kicked) shake = Math.max(shake, hit);
-        const zoom = 1 + 0.08 * punch;
-        g.translate(width / 2 + Math.sin(time * 0.09) * shake * 6, height / 2 + Math.cos(time * 0.113) * shake * 6);
+        const zoom = 1 + levelsNow.punch * punch;
+        g.translate(width / 2 + Math.sin(time * 0.09) * shake * levelsNow.shake, height / 2 + Math.cos(time * 0.113) * shake * levelsNow.shake);
         g.scale(zoom, zoom);
         g.translate(-width / 2, -height / 2);
       }
@@ -227,7 +233,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       glow(width * 0.86 - view.yaw * 45, height * (0.3 + 0.07 * Math.sin(clock / 5300)), big * 0.34 * swell, pink, nebula * 0.55);
       glow(width * (0.55 + 0.08 * Math.sin(clock / 6100)), height * 0.95 - view.pitch * 30, big * 0.46 * swell, accent, nebula * 0.7);
       // 限界突破：入りの直後、星が光の筋になって手前へ流れる（ワープ）。どのスキンでも共通
-      const warp = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 1400) ** 2 : 0;
+      const warp = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / levelsNow.warpMs) ** 2 : 0;
       if (warp > 0.01) {
         g.strokeStyle = dark ? token("--text") : purple;
         for (const star of STARS) {
@@ -325,7 +331,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.save();
         g.translate(place.x, place.y);
         g.scale(radius, radius);
-        drawLimitRibbons(g, clock, burst, opening, palette, dark);
+        drawLimitRibbons(g, clock, burst, opening, palette, dark, levelsNow.ribbons);
         g.restore();
       }
       g.strokeStyle = line;
@@ -362,7 +368,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       // 限界突破：遅れてついてくる残像、拍で青とピンクにずれる色（色収差）、入りで左右に分裂して戻る
       if (levelsNow.limit) {
         const ghosts: [number, number, string | CanvasGradient, number][] = [[tail.x - place.x, tail.y - place.y, line, presence * 0.2]];
-        const shift = Math.min(1, burst) * 7;
+        const shift = Math.min(1, burst) * levelsNow.chroma;
         if (shift > 0.4) ghosts.push([shift, 0, accent, presence * 0.35 * Math.min(1, burst)], [-shift, 0, pink, presence * 0.35 * Math.min(1, burst)]);
         const split = drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 600) : 0;
         if (split > 0) {
@@ -403,7 +409,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       }
 
       // 衝撃波（線なので、画面全体は明滅しない）
-      const echoes = levelsNow.limit ? 3 : 1;
+      const echoes = levelsNow.echoes;
       waves = waves.filter((wave) => time - wave.start < WAVE_MS + (echoes - 1) * 120);
       for (const { start, strength } of waves) {
         for (let echo = 0; echo < echoes; echo += 1) {
@@ -419,7 +425,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       }
 
       // 限界突破：入りの直後、横の帯がずれる（グリッチ）。背景の絵をずらすだけで、明るさは変えない
-      const glitch = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / 380) : 0;
+      const glitch = levelsNow.limit && drop && !drop.mini ? Math.max(0, 1 - (time - drop.start) / levelsNow.glitchMs) : 0;
       if (glitch > 0) {
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
