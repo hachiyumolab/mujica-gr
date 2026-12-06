@@ -46,8 +46,9 @@ const remixSide = (profile: AudioProfile): RemixSide => ({
 
 type Options = {
   active: RefObject<HTMLAudioElement | null>;
-  first: RefObject<HTMLAudioElement | null>;
-  second: RefObject<HTMLAudioElement | null>;
+  firstFx: RefObject<HTMLAudioElement | null>;
+  secondFx: RefObject<HTMLAudioElement | null>;
+  chooseDeck: (src: string, except?: HTMLAudioElement | null) => HTMLAudioElement | null;
   current: QueueItem | null;
   currentSrc: string;
   next: QueueItem | null;
@@ -71,7 +72,7 @@ export function releaseAudio(audio: HTMLAudioElement, keepUrl?: string) {
   if (src.startsWith("blob:") && src !== keepUrl) URL.revokeObjectURL(src);
 }
 
-export function useAudioEffects({ active, first, second, current, currentSrc, next, preferences, volume }: Options) {
+export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current, currentSrc, next, preferences, volume }: Options) {
   const measured = useRef<{ src: string; profile: AudioProfile } | null>(null);
   const prepared = useRef<Prepared | null>(null);
   const mix = useRef<Mix | null>(null);
@@ -113,7 +114,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   const preloadPrepared = useCallback(() => {
     const candidate = prepared.current;
     if (!candidate || mix.current || candidate.deck) return;
-    const deck = active.current === first.current ? second.current : first.current;
+    const deck = chooseDeck(candidate.src, active.current);
     if (!deck) return;
     releaseAudio(deck, candidate.src);
     candidate.deck = deck;
@@ -122,7 +123,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     prepareSource(deck, candidate.src);
     deck.src = candidate.src;
     deck.load();
-  }, [active, first, second]);
+  }, [active, chooseDeck]);
 
   const resetMix = useCallback((preload = true) => {
     const job = mix.current;
@@ -151,8 +152,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   }, [preferences.transition, resetMix]);
   // DJ の技の作業場所：2 つの再生器を登録し、Dpgk-Remix を選んでいるあいだは通す準備をする
   useEffect(() => {
-    if (first.current && second.current) registerDecks(first.current, second.current);
-  }, [first, second]);
+    if (firstFx.current && secondFx.current) registerDecks(firstFx.current, secondFx.current);
+  }, [firstFx, secondFx]);
   useEffect(() => { wantFx(preferences.transition && preferences.remix); }, [preferences.transition, preferences.remix]);
 
   const { normalize, transition } = preferences;
@@ -195,15 +196,15 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   }, [active, current, next, transition, preloadPrepared, resetMix]);
 
   useEffect(() => {
-    const firstDeck = first.current;
-    const secondDeck = second.current;
+    const firstDeck = firstFx.current;
+    const secondDeck = secondFx.current;
     return () => {
       resetMix(false);
       window.clearInterval(volumeRamp.current);
       if (firstDeck) releaseAudio(firstDeck);
       if (secondDeck) releaseAudio(secondDeck);
     };
-  }, [first, second, resetMix]);
+  }, [firstFx, secondFx, resetMix]);
 
   // 重ねている途中で、画面の「再生中」を次の曲に切り替える。切り替えられなければ（並びが変わったなど）、重ねるのをやめる
   const takeOver = useCallback((job: Mix, candidate: Prepared, profile: AudioProfile,
@@ -350,7 +351,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     const toProfile = candidate.profile;
     const mark = seekMark.current?.src === fromSrc ? seekMark.current : null;
     // Dpgk-Remix（DJ の技が使えるとき）：選んだ技の時間割で始める。始める位置を過ぎていたら、オートミックスでつなぐ
-    const fx = latest.current.remix && fxReady();
+    const fx = latest.current.remix && fxReady(from, to);
     if (fx) {
       const key = `${fromSrc}→${candidate.src}`;
       if (fxPlan.current?.key !== key) {
@@ -431,16 +432,24 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     if (!latest.current.transition || !active.current || active.current.paused || active.current.ended) return false;
     resetMix(false); // 重ねている途中なら終わらせる（連打したら、いま画面に出ている曲から次へ重ねる）
     const from = active.current;
-    const to = from === first.current ? second.current : first.current;
-    if (!from || from.paused || !from.getAttribute("src") || !to) return false;
+    if (!from || from.paused || !from.getAttribute("src")) return false;
     const candidate = prepared.current;
-    const ready = candidate?.item === item && candidate.deck === to && to.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+    const ready = candidate?.item === item && candidate.deck && candidate.deck !== from &&
+      candidate.deck.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
       ? candidate : null;
     const src = ready?.src ?? item.src();
+    const to = ready?.deck ?? chooseDeck(src, from);
+    if (!to) {
+      if (src.startsWith("blob:")) URL.revokeObjectURL(src);
+      return false;
+    }
     const profile = ready?.profile ?? cachedProfile(src);
     window.clearInterval(volumeRamp.current);
     if (!ready) {
-      if (candidate?.deck === to) candidate.deck = null; // 先読みが使っていた再生器を、こちらで使う
+      if (candidate?.deck) {
+        if (candidate.deck !== to && candidate.deck !== from) releaseAudio(candidate.deck);
+        candidate.deck = null;
+      }
       releaseAudio(to, src);
       to.preload = "auto";
       prepareSource(to, src);
@@ -454,7 +463,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     const fromSrc = from.getAttribute("src") ?? "";
     const fromLevel = deckLevel(from);
     // Dpgk-Remix（DJ の技が使えるとき）：押した瞬間に短い技を掛け、次の曲は技の時間割で鳴らす
-    if (latest.current.remix && fxReady()) {
+    if (latest.current.remix && fxReady(from, to)) {
       const beat = cachedProfile(fromSrc)?.beat;
       const tl = planSkip({ recent: recentFx.current, random: Math.random },
         beat && beat.confidence >= MIN_CONFIDENCE ? 60 / beat.bpm : null);
@@ -517,7 +526,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
       resetMix(); // 前の曲を止める。次の曲が鳴らせない知らせは、再生器のエラーから出る
     });
     return true;
-  }, [active, first, second, resetMix, volumeFor]);
+  }, [active, chooseDeck, resetMix, volumeFor]);
 
   // 再生位置を動かした（シーク）ことを覚える。duration が分からないあいだは覚えない
   const noteSeek = useCallback((audio: HTMLAudioElement, position: number) => {
@@ -539,6 +548,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
 
   const setTrackVolume = useCallback((deck: HTMLAudioElement, src: string) => {
     seekMark.current = null; // 曲を読み込み直したら、前の位置の覚えは使わない
+    // 音源に合う再生器を選び直した結果、先読み中の再生器を上書きすることがある。
+    if (prepared.current?.deck === deck) prepared.current.deck = null;
     window.clearInterval(volumeRamp.current);
     setDeckVolume(deck, volumeFor(src));
   }, [volumeFor]);

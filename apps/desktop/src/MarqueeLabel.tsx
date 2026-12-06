@@ -1,67 +1,89 @@
-// 長くて切れている名前を、横に流して、最後まで読めるようにする（マーキー）。
-//   ・切れていないときは流さない。切れているときも、流していないあいだは「…」で切る
-//   ・少し待ってから一定の速さで流し、端で止まって戻る（行ったり来たり）
-//   ・OS の「視差効果を減らす」がオンのときは流さない（CSS 側で止める）
-// 流し始めるきっかけは 2 とおり：
-//   ・ふだん（auto なし）：マウスを乗せたとき・キーボードで選んだときだけ（サイドバーの一覧や表など。全部が一斉に動くとうるさく、
-//     表では、目で探して比べるのをじゃまする）。乗せたかどうかは、いちばん近いサイドバーの項目（.nav）か表のセル（td）、
-//     どちらも無ければ親で見る。表では、読もうとしているセルだけが流れる
-//   ・auto：切れていれば、いつも流す（プレーヤーの曲名など、目で追うのが 1 か所のとき）
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+// 長い名前だけ、先頭で少し止めてから一定の速さで左へ流す。
+import { useLayoutEffect, useRef, useState } from "react";
 
-const SPEED = 30; // 流れる速さ（px／秒）。読みながら追える速さ
-const MOVE_SHARE = 0.6; // 1 往復の片道のうち、動いている時間の割合（残りは、端で止まって読む時間）
+const SPEED = 34; // px／秒
+const PAUSE_MS = 2400;
+const GAP = 28; // 末尾と、次に流れてくる先頭の間隔
 
 type Props = {
   text: string;
   className?: string;
   auto?: boolean;
-  title?: string; // 乗せたときの説明（流さない設定のときも、全体を読めるように）
+  title?: string;
 };
 
 export function MarqueeLabel({ text, className = "lbl", auto = false, title }: Props) {
-  const ref = useRef<HTMLSpanElement>(null);
-  // 切れているときの、流す長さ（px）。切れていなければ 0
-  const [shift, setShift] = useState(0);
+  const label = useRef<HTMLSpanElement>(null);
+  const strip = useRef<HTMLSpanElement>(null);
+  const original = useRef<HTMLSpanElement>(null);
+  const [distance, setDistance] = useState(0);
 
-  // auto：切れているかを、文字や幅が変わるたびに測る
-  useEffect(() => {
-    const el = ref.current;
-    if (!auto || !el) return;
-    const measure = () => setShift(Math.max(0, Math.ceil(el.scrollWidth - el.clientWidth)));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+  useLayoutEffect(() => {
+    const el = label.current;
+    const content = original.current;
+    const host = el?.closest<HTMLElement>(".nav, td, .lib-album") ?? el?.parentElement;
+    if (!el || !content || !host || !strip.current?.animate) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const measure = () => {
+      const width = content.offsetWidth;
+      setDistance(el.clientWidth > 0 && width > el.clientWidth ? width + GAP : 0);
+    };
+    let observer: ResizeObserver | undefined;
+    let hovered = host.matches(":hover");
+    let focused = host.matches(":focus-visible") || !!host.querySelector(":focus-visible");
+    const sync = () => {
+      if (!motion.matches && (auto || hovered || focused)) {
+        measure();
+        observer ??= new ResizeObserver(measure);
+        observer.observe(el);
+      } else {
+        observer?.disconnect();
+        setDistance(0);
+      }
+    };
+    const enter = () => { hovered = true; sync(); };
+    const leave = () => { hovered = false; sync(); };
+    const focus = (event: FocusEvent) => {
+      focused = event.target instanceof Element && event.target.matches(":focus-visible");
+      sync();
+    };
+    const blur = () => { focused = false; sync(); };
+    if (!auto) {
+      host.addEventListener("pointerenter", enter);
+      host.addEventListener("pointerleave", leave);
+      host.addEventListener("focusin", focus);
+      host.addEventListener("focusout", blur);
+    }
+    motion.addEventListener("change", sync);
+    sync();
+    return () => {
+      observer?.disconnect();
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("pointerleave", leave);
+      host.removeEventListener("focusin", focus);
+      host.removeEventListener("focusout", blur);
+      motion.removeEventListener("change", sync);
+    };
   }, [auto, text]);
 
-  useEffect(() => {
-    if (auto) return;
-    const el = ref.current;
-    const host = el?.closest<HTMLElement>(".nav, td") ?? el?.parentElement;
-    if (!el || !host) return;
-    // 乗せたときに測る（幅は、サイドバーの開閉や名前の変更で変わるので、そのたびに測り直す）
-    const measure = () => setShift(Math.max(0, Math.ceil(el.scrollWidth - el.clientWidth)));
-    const reset = () => setShift(0);
-    host.addEventListener("pointerenter", measure);
-    host.addEventListener("focus", measure);
-    host.addEventListener("pointerleave", reset);
-    host.addEventListener("blur", reset);
-    return () => {
-      host.removeEventListener("pointerenter", measure);
-      host.removeEventListener("focus", measure);
-      host.removeEventListener("pointerleave", reset);
-      host.removeEventListener("blur", reset);
-    };
-  }, [auto]);
+  useLayoutEffect(() => {
+    if (!distance || !strip.current?.animate) return;
+    const duration = PAUSE_MS + distance * 1000 / SPEED;
+    // 2つ目の先頭が頭出し位置に来たところで周回する。文字列が右に戻る動きは入れない。
+    const animation = strip.current.animate([
+      { transform: "translateX(0)" },
+      { transform: "translateX(0)", offset: PAUSE_MS / duration },
+      { transform: `translateX(calc(-100% - ${GAP}px))` },
+    ], { duration, iterations: Infinity });
+    return () => animation.cancel();
+  }, [distance, text]);
 
-  const style = shift > 0
-    ? ({ "--marquee-shift": `-${shift}px`, "--marquee-dur": `${(shift / SPEED / MOVE_SHARE).toFixed(2)}s` } as CSSProperties)
-    : undefined;
   return (
-    <span ref={ref} className={[className, "marquee", shift > 0 && "on", auto && "auto"].filter(Boolean).join(" ")} style={style} title={title}>
-      <span className="marquee-text">{text}</span>
+    <span ref={label} className={`${className} marquee${distance ? " on" : ""}`} title={title ?? text}>
+      <span ref={strip} className="marquee-strip">
+        <span ref={original}>{text}</span>
+        {distance > 0 && <span className="marquee-copy" style={{ marginLeft: GAP }} aria-hidden="true">{text}</span>}
+      </span>
     </span>
   );
 }

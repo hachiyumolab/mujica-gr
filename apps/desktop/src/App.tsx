@@ -28,6 +28,8 @@ import { noteDopaNav } from "./dopagakiBus";
 import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
+import { albumKeyOf } from "./screens/homeData";
+import { toTrack } from "./screens/libraryData";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -41,6 +43,7 @@ type Place = {
   tab: SettingsTab;
   album: string | null;
   artist: string | null;
+  includeTrackArtist?: boolean;
   genre: string | null;
   reflectionTab?: ReflectionTab;
 };
@@ -54,13 +57,14 @@ function samePlace(a: Place, b: Place): boolean {
     (a.screen !== "reflection" || (a.reflectionTab ?? "history") === (b.reflectionTab ?? "history")) &&
     a.album === b.album &&
     a.artist === b.artist &&
+    !!a.includeTrackArtist === !!b.includeTrackArtist &&
     a.genre === b.genre
   );
 }
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab" | "includeTrackArtist">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
 };
 
@@ -84,7 +88,7 @@ function App() {
 }
 
 function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: string) => void }) {
-  const { reload, synced, playlists, loading } = useLibrary();
+  const { reload, synced, playlists, loading, byId } = useLibrary();
   const [collapsed, setCollapsed] = useState(false); // サイドバー：全開↔レール（その場で切替）
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
@@ -99,7 +103,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [footSlot, setFootSlot] = useState<HTMLElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // 全体の通知（取り込みの完了など）
   // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
-  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
+  const [reveal, setReveal] = useState<{ id: string; n: number; detail?: true } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
   const closeNow = useCallback(() => setNowOpen(false), []);
@@ -246,7 +250,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
   const scrollKey = screen === "settings" ? `settings:${settingsTab}`
     : screen === "reflection" ? `reflection:${place.reflectionTab ?? "history"}`
-    : [screen, place.album, place.artist, place.genre].join("|");
+    : [screen, place.album, place.artist, place.genre, !!place.includeTrackArtist].join("|");
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
 
@@ -282,6 +286,17 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     },
     [rememberScroll],
   );
+
+  function openTrackDetail(kind: "artist" | "album", id: string) {
+    const entry = byId.get(id);
+    if (!entry) return;
+    const track = toTrack(entry.track);
+    if (kind === "album") onView("albums", { detail: { album: albumKeyOf(track) } });
+    else onView("artists", { detail: { artist: track.artist, includeTrackArtist: true } });
+    setNowOpen(false);
+    setDrawerOpen(false);
+    setReveal((r) => ({ id: track.id, n: (r?.n ?? 0) + 1, detail: true }));
+  }
 
   // 戻る・進む（ボタン・キー・マウスのボタンから）
   const navigate = useCallback(
@@ -496,7 +511,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-foot" ref={setFootSlot} />
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
-          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={isWide && !railVisual} />}
+          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={isWide && !railVisual}
+            onOpenTrackDetail={openTrackDetail} />}
         </div>
 
         {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}
@@ -505,6 +521,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           artworkBackground={artworkBackground}
           artworkBlur={artworkBlur}
           onToggleNow={() => setNowOpen((v) => !v)}
+          onOpenTrackDetail={openTrackDetail}
           onReveal={(id) => {
             // 設定を見ているときだけ、曲の一覧へ移る（ライブラリを見ているときは、今のページのまま曲の場所を見せる）
             if (screen === "settings") go("songs");

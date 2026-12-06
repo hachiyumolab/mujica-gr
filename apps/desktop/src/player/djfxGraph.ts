@@ -1,12 +1,5 @@
-// 2 つの再生器（<audio>）の音を、DJ の技の作業場所（AudioWorklet、djfx.worklet.ts）に通す。
-//
-// 気をつけること（教科書 8 章の CORS と同じ話）：
-//   ・Web Audio に通した音は、相手が「読んでよい」と知らせて（CORS）いないと、無音になる。
-//     いちど通した再生器は元に戻せないので、通すのは「これから鳴らす音が全部 CORS で読める」と分かってから。
-//   ・CORS で読むには、再生器の crossOrigin を、音を読み込む前に "anonymous" にしておく（prepareSource）。
-//     付けたまま、知らせの無いサーバーの音を読むと、読み込みに失敗する。なので、サーバーに確かめて（probe）から付ける。
-//     確かめ終わる前に読み込んだ音は CORS で読んでいないので、その音が再生器から無くなるまでは通さない。
-//   ・Tauri のオフライン保存（asset://）は、Tauri が知らせを付けて返すので、そのまま読める。
+// DJ の技専用の再生器（<audio>）を AudioWorklet に通す。Web Audio に接続した再生器は
+// 元の出力に戻せず、CORS で読めない音は無音になる。通常再生用の再生器とは分けて使う。
 //
 // 通したあとは、再生器の音量（volume）は 1 のままにして、音量は作業場所で掛ける（setDeckVolume）。
 import workletUrl from "./djfx.worklet.ts?worker&url";
@@ -49,13 +42,22 @@ export function corsCapable(src: string): boolean | null {
 
 /** 再生器に音を読み込ませる直前に呼ぶ。CORS で読める場所なら、CORS で読む */
 export function prepareSource(deck: HTMLAudioElement, src: string): void {
-  const capable = corsCapable(src) === true && (SERVER_AUDIO.test(src) || LOCAL_FILE.test(src));
+  const capable = decks.includes(deck) && (SERVER_AUDIO.test(src) || LOCAL_FILE.test(src));
   deck.crossOrigin = capable ? "anonymous" : null;
 }
 
-/** 再生器を登録する（PlayerContext が 1 回だけ呼ぶ） */
+/** 音を読み込む前に、DJ の技専用の再生器へ渡せるかを決める。CORS の確認中は通常再生する。 */
+export function canUseFxSource(src: string): boolean {
+  return wanted && corsCapable(src) === true;
+}
+
+/** DJ の技専用の再生器を登録する */
 export function registerDecks(first: HTMLAudioElement, second: HTMLAudioElement): void {
   if (decks.includes(first) && decks.includes(second)) return;
+  if (graph) {
+    void graph.context.close().catch(() => {});
+    graph = null;
+  }
   decks = [first, second];
   for (const deck of decks) {
     deck.addEventListener("loadstart", () => {
@@ -70,6 +72,7 @@ export function registerDecks(first: HTMLAudioElement, second: HTMLAudioElement)
       void route();
     });
   }
+  void route();
 }
 
 /** Dpgk-Remix を選んでいるか。選んだら、通せる時になったら通す */
@@ -89,39 +92,40 @@ async function route(): Promise<void> {
   if (graph || building || !wanted || decks.length !== 2) return;
   if (typeof AudioContext === "undefined" || typeof AudioWorkletNode === "undefined") return;
   // どちらの再生器も、空か、CORS で読んだ音を持っていること
-  for (const deck of decks) {
-    const src = deck.getAttribute("src");
-    if (src && corsLoad.get(deck) !== true) return;
-  }
+  const pair = decks;
+  const sourcesReady = () => pair.every((deck) => !deck.getAttribute("src") || corsLoad.get(deck) === true);
+  if (!sourcesReady()) return;
   building = true;
+  let context: AudioContext | undefined;
   try {
-    const context = new AudioContext({ latencyHint: "playback" });
+    const fxContext = new AudioContext({ latencyHint: "playback" });
+    context = fxContext;
     // 再生の操作の直後（ここに来るのと同じ流れ）に動かし始める。部品の読み込みを待ってからだと、操作のきっかけが切れることがある
     const resumed = context.state === "running" ? Promise.resolve() : context.resume().catch(() => {});
     await context.audioWorklet.addModule(workletUrl);
     // 操作のきっかけが無いと、動かす（resume）の返事がずっと来ないことがある。少し待って、だめなら次の再生のときにやり直す
     if (context.state !== "running") await Promise.race([resumed, wait(RESUME_WAIT_MS)]);
     // 動いていない作業場所に通すと、音が出なくなる。動かせなければ、通さず次の機会に
-    if (context.state !== "running") {
-      void context.close();
-      return;
-    }
+    if (context.state !== "running" || !wanted || decks !== pair || !sourcesReady()) return;
     const node = new AudioWorkletNode(context, "mujica-djfx", { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2] });
     node.port.onmessage = (event: MessageEvent<FxReport>) => noteReport(event.data);
     node.connect(context.destination);
-    graph = { context, node };
-    decks.forEach((deck, index) => {
+    pair.forEach((deck, index) => {
       const level = levels.get(deck) ?? deck.volume;
-      send({ type: "volume", deck: index, value: level });
-      context.createMediaElementSource(deck).connect(node, 0, index);
+      node.port.postMessage({ type: "volume", deck: index, value: level } satisfies FxCommand);
+      fxContext.createMediaElementSource(deck).connect(node, 0, index);
       deck.volume = 1;
     });
-    context.addEventListener("statechange", () => {
-      if (context.state !== "running" && decks.some((deck) => !deck.paused)) void context.resume().catch(() => {});
+    graph = { context, node };
+    fxContext.addEventListener("statechange", () => {
+      if (graph?.context === fxContext && fxContext.state !== "running" && pair.some((deck) => !deck.paused)) {
+        void fxContext.resume().catch(() => {});
+      }
     });
   } catch {
     // 作業場所が作れない環境では、今までどおり再生器だけで鳴らす
   } finally {
+    if (context && graph?.context !== context) void context.close().catch(() => {});
     building = false;
   }
 }
@@ -140,8 +144,8 @@ function noteReport(report: FxReport): void {
 }
 
 /** DJ の技を掛けられる状態か */
-export function fxReady(): boolean {
-  return !!graph && graph.context.state === "running";
+export function fxReady(from: HTMLAudioElement, to: HTMLAudioElement): boolean {
+  return !!graph && graph.context.state === "running" && decks.includes(from) && decks.includes(to);
 }
 
 /** 再生器の音量を決める。作業場所に通していれば作業場所で、そうでなければ再生器で掛ける */

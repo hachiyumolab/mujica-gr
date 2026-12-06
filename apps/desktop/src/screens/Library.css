@@ -244,6 +244,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lib-head-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lib-head-sub {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -689,6 +694,7 @@
 }
 .lib-album-title,
 .lib-album-sub {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
