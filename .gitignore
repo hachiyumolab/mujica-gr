@@ -42,3 +42,8 @@ target/
 Thumbs.db
 .vscode/
 .idea/
+
+# === 画面の写真（自分の音楽・サーバーが写るので、コミットしない） ===
+スクリーンショット*
+Screenshot*
+Screen Shot*

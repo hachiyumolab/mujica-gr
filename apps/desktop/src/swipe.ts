@@ -30,7 +30,7 @@ export function playerSwipeAxis(deltaX: number, deltaY: number): "horizontal" | 
 }
 
 // 横の動きの合計から、指の向きを決める。
-// macOS の標準（ナチュラルなスクロール）では、指を右へ動かすと deltaX は負になる（Safari の「戻る」と同じ向き）
+// macOS の標準（ナチュラルなスクロール）では、指を右へ動かすと deltaX は負になる（OS の「戻る」と同じ向き）
 export function swipeDirection(totalDeltaX: number): SwipeDir {
   return totalDeltaX < 0 ? "right" : "left";
 }

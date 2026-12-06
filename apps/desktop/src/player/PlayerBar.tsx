@@ -29,7 +29,7 @@ type Props = {
 
 export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, artworkBlur }: Props) {
   const p = usePlayer();
-  // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲。ミュージックのミニプレーヤーと同じ）
+  // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲）
   const barRef = useRef<HTMLElement>(null);
   const [slide, setSlide] = useState<TrackSlide | null>(null);
   const finishSlide = useCallback((finished: TrackSlide) => {

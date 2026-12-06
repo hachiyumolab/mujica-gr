@@ -313,7 +313,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const backEnabled = canGoBack(nav);
   const forwardEnabled = canGoForward(nav);
 
-  // 内容のパネルで 2 本指を横に払うと、戻る・進む（Safari や Finder と同じ。指を右へ＝戻る）
+  // 内容のパネルで 2 本指を横に払うと、戻る・進む（OS の「戻る」と同じ向き。指を右へ＝戻る）
   const mainRef = useRef<HTMLDivElement>(null);
   const mainSwipe = useSwipe(mainRef, {
     enabled: true,
@@ -419,7 +419,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
-            {/* 戻る・進む（Web ブラウザや Apple Music と同じ、上のバーの左端） */}
+            {/* 戻る・進む（定番の場所、上のバーの左端） */}
             <div className="nav-hist">
               <button type="button" disabled={!backEnabled} onClick={() => navigate("back")} aria-label="前のページへ戻る" title={`前のページへ戻る（${IS_MAC ? "⌘[" : "Alt＋←"}）`}>
                 <BackIcon />

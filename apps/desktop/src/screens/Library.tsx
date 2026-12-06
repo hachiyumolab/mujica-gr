@@ -732,7 +732,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           } }
         : null;
 
-  // 大きさを、⌘ / Ctrl＋ホイールと、トラックパッドのピンチでも変える（写真アプリや Finder と同じ）。
+  // 大きさを、⌘ / Ctrl＋ホイールと、トラックパッドのピンチでも変える（デスクトップの定番の操作）。
   // Mac の WebView（WebKit）はピンチを gesture のイベントで、ほかは Ctrl 付きのホイールで知らせるので、両方を受ける
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -821,8 +821,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }, [active, showGrid, shownIds, source]);
 
   // 選んだプレイリストを、キーで削除する（確認の窓を出す。曲そのものは消えない）。
-  //   Mac：⌘⌫（Finder の「ゴミ箱に入れる」と同じ。⌫ だけでは、うっかり押したときにも反応するため ⌘ と組み合わせる）
-  //   Windows：Delete（エクスプローラーなどと同じ）
+  //   Mac：⌘⌫（macOS の「ゴミ箱に入れる」と同じ。⌫ だけでは、うっかり押したときにも反応するため ⌘ と組み合わせる）
+  //   Windows：Delete（Windows の定番）
   // 1 つだけ選んでいるときも効く。マイブーム・マイベストは消せないので、選んでいても数えない
   useEffect(() => {
     if (!active || groupKind !== "playlists" || selectedTiles.size === 0) return;
@@ -950,7 +950,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }
 
   // 行のクリック：⌘ なら選ぶ／外す、Shift なら起点からここまでを選ぶ、何も押していなければその 1 曲だけを選ぶ。
-  // 再生はダブルクリック（か Enter、行頭の再生ボタン）。曲の一覧の定番の操作（Apple Music・Spotify・foobar2000 など）に合わせている
+  // 再生はダブルクリック（か Enter、行頭の再生ボタン）。曲の一覧の定番の操作に合わせている
   function clickRow(e: MouseEvent, id: string) {
     if (e.metaKey || e.ctrlKey) {
       setSelected((cur) => {
@@ -1670,7 +1670,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const tileStyle = tileKind === null ? undefined : ({ "--tile-min": `${tileSize[tileKind]}px` } as CSSProperties);
 
   // 並び順（ページ名のすぐ右）。下に並ぶ中身の設定なので、中身の見出しの横に置く。
-  // メニューは「何で並べるか」と「向き」の 2 段（Finder や Apple Music と同じ）
+  // メニューは「何で並べるか」と「向き」の 2 段（デスクトップの定番）
   type Choice = { label: string; checked: boolean; pick: () => void };
   const sortModel: { button: string; keys: Choice[]; dirs: Choice[] } | null = (() => {
     if (groupKind) {

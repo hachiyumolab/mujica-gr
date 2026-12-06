@@ -21,7 +21,7 @@ function moveMonth(date: Date, amount: number) {
   return new Date(year, month, Math.min(date.getDate(), last));
 }
 
-// Ledge:Book の DatePicker の年月移動、曜日と前後月の日を含む７列の格子を使用。
+// 日付選択は、年月の移動と、曜日と前後の月の日を含む７列の格子。
 function calendarWeeks(cursor: Date) {
   const year = cursor.getFullYear();
   const month = cursor.getMonth();

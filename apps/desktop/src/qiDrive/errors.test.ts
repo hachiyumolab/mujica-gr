@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { isConnectionError } from "./errors.ts";
 
 test("つながらないエラー：Rust 側の「接続できません」の文を見分ける", () => {
-  assert.equal(isConnectionError("Mujica API に接続できません: error sending request for url (http://100.85.48.21:3920/api/v1/health)"), true);
+  assert.equal(isConnectionError("Mujica API に接続できません: error sending request for url (http://100.64.0.1:3920/api/v1/health)"), true);
   assert.equal(isConnectionError("Error: Mujica API に接続できません: timed out"), true);
 });
 

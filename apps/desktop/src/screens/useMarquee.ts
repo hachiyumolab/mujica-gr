@@ -1,4 +1,4 @@
-// タイルの一覧で、何も無いところからドラッグして、四角で囲んだタイルを選ぶ（Finder や写真アプリと同じ操作）。
+// タイルの一覧で、何も無いところからドラッグして、四角で囲んだタイルを選ぶ（OS の範囲選択と同じ操作）。
 //   ・選べるタイルには data-tile-key="キー" を付けておく
 //   ・⌘ / Ctrl / Shift を押しながらドラッグすると、今の選択に足す
 //   ・ドラッグせずに何も無いところを押すと、選択を外す
@@ -124,7 +124,7 @@ export function useMarquee(options: Options) {
   }
 
   // 押し始めは、一覧を囲むスクロールの範囲（.content）全体で受ける。
-  // 一覧（.lib）だけで受けると、左右の余白から引いたときに始まらない（Finder は、アイコン以外ならどこからでも始められる）
+  // 一覧（.lib）だけで受けると、左右の余白から引いたときに始まらない（OS のファイル一覧は、アイコン以外ならどこからでも始められる）
   useEffect(() => {
     const scroller = options.rootRef.current?.closest<HTMLElement>(".content");
     if (!options.enabled || !scroller) return;
