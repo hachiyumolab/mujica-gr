@@ -81,6 +81,16 @@
   position: relative;
   flex: none;
 }
+/* ボタンと「次に再生」は留め、曲のジャケットと情報だけを指の動きに合わせる。 */
+@media (prefers-reduced-motion: no-preference) {
+  .now :is(.now-art-stage, .now-track-details) {
+    translate: var(--now-swipe-x, 0px) 0;
+    transition: translate 180ms cubic-bezier(.2,.75,.28,1);
+  }
+  .now[data-swiping] :is(.now-art-stage, .now-track-details) {
+    transition: none;
+  }
+}
 .now-art {
   width: min(42vh, 38vw, 420px);
   aspect-ratio: 1 / 1;
@@ -114,6 +124,11 @@
   max-width: 460px;
   max-height: 100%; /* 次に再生が長くても、画面の高さに収める（はみ出す分は、次に再生の一覧の中でスクロールする） */
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.now-track-details {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

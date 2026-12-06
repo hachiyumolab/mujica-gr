@@ -9,8 +9,8 @@ import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, Shuffle
 import { QueuePanel } from "./QueuePanel";
 import { DopagakiQuick } from "../DopagakiQuick";
 import { PlayerArtworkBackground } from "./PlayerArtworkBackground";
-import { useSwipe } from "../useSwipe";
 import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
+import { usePlayerSwipe } from "./usePlayerSwipe";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -29,23 +29,16 @@ type Props = {
 
 export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, artworkBlur }: Props) {
   const p = usePlayer();
-  // プレーヤーの上で 2 本指を横に払うと、曲送り（指を左へ＝次の曲、右へ＝前の曲。ミュージックのミニプレーヤーと同じ）
+  // プレーヤーの上で 2 本指を横に払うと、左で次の曲、右で前の曲へ直接移る。
   const barRef = useRef<HTMLElement>(null);
   const [slide, setSlide] = useState<TrackSlide | null>(null);
   const finishSlide = useCallback((finished: TrackSlide) => {
     setSlide((current) => current === finished ? null : current);
   }, []);
-  const swipe = useSwipe(barRef, {
-    enabled: true,
-    player: true,
-    canSwipe: (dir) => (dir === "left" ? p.hasNext : p.hasPrev),
-    onSwipe: (dir, before) => {
-      if (p.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setSlide({ dir, previous: p.current, previousError: p.error, before });
-      }
-      if (dir === "left") p.next();
-      else p.prev();
-    },
+  const swipe = usePlayerSwipe(barRef, p, (dir, before) => {
+    if (p.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setSlide({ dir, previous: p.current, previousError: p.error, before });
+    }
   });
   const { elapsed, duration, volume } = usePlayerLive();
   // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）

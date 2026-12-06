@@ -210,6 +210,8 @@
   --dpgk-popup-fill: 64%;
   --dpgk-popup-tint: color-mix(in srgb, var(--surface-raised) 92%, var(--dopa-2));
   --dpgk-popup-border: color-mix(in srgb, var(--border) 63%, var(--dopa-2));
+  --dpgk-control-surface: color-mix(in srgb, var(--dpgk-popup-tint) 52%, transparent);
+  --dpgk-control-hover: color-mix(in srgb, var(--dpgk-popup-tint) 72%, transparent);
 }
 :root[data-tone="dark"]:has(.app[data-dpgk="on"]) {
   --dpgk-popup-fill: 53%;
@@ -221,15 +223,102 @@
   -webkit-backdrop-filter: blur(10px) saturate(1.22);
   backdrop-filter: blur(10px) saturate(1.22);
 }
-:root:has(.app[data-dpgk="on"]) :is(.choice-trigger, .reflection-filter-trigger) {
-  background: color-mix(in srgb, var(--dpgk-popup-tint) 52%, transparent);
+/* ポータルにあるカレンダーの操作と、設定・上部バーの操作面に同じ半透明の色を使う。 */
+:root:has(.app[data-dpgk="on"]) :where(
+  .choice-trigger, .reflection-filter-trigger, .reflection-calendar-footer .btn, .topbar .tgl,
+  .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
+  .set-panel .set-theme-card, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
+) {
+  background-color: var(--dpgk-control-surface);
   border-color: var(--dpgk-popup-border);
 }
 :root:has(.app[data-dpgk="on"]) :is(.choice-trigger, .reflection-filter-trigger):is(:hover, [aria-expanded="true"]) {
   border-color: var(--dopa-2);
 }
+:root:has(.app[data-dpgk="on"]) :where(
+  .reflection-calendar-footer .btn, .topbar .tgl, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
+):hover:not(:disabled) {
+  background-color: var(--dpgk-control-hover);
+}
+.app[data-dpgk="on"] .set-panel .set-theme input:checked + .set-theme-card {
+  border-color: var(--accent);
+}
+.app[data-dpgk="on"] .set-panel .set-choices input:checked + span {
+  background-color: var(--dpgk-control-hover);
+  border-color: var(--dpgk-popup-border);
+}
+.app[data-dpgk="on"] .set-panel .set-switch-control input:checked + .set-switch-track {
+  background-color: color-mix(in srgb, var(--accent) 68%, transparent);
+  border-color: var(--accent);
+}
+
+/* つまみと操作範囲はネイティブ input のまま、レールの色だけアプリで描く。 */
+.app[data-dpgk="on"] .set-range-control {
+  --dpgk-range-color: var(--accent);
+  --dpgk-range-fill: color-mix(in srgb, var(--dpgk-range-color) 74%, transparent);
+  --dpgk-range-track: linear-gradient(to right,
+    var(--dpgk-range-fill) 0 var(--dpgk-range-position),
+    var(--dpgk-control-surface) var(--dpgk-range-position) 100%);
+  appearance: none;
+  -webkit-appearance: none;
+  block-size: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+.app[data-dpgk="on"] .dopa-limit .set-range-control {
+  --dpgk-range-color: var(--dopa-3);
+}
+.app[data-dpgk="on"] .set-range-control:disabled {
+  cursor: default;
+}
+.app[data-dpgk="on"] .set-range-control::-webkit-slider-runnable-track {
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--dpgk-range-track);
+  box-shadow: inset 0 0 0 1px var(--dpgk-popup-border);
+}
+.app[data-dpgk="on"] .set-range-control::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: -5px;
+  border: 1px solid var(--dpgk-range-color);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+}
+.app[data-dpgk="on"] .set-range-control::-moz-range-track {
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--dpgk-range-track);
+  box-shadow: inset 0 0 0 1px var(--dpgk-popup-border);
+}
+.app[data-dpgk="on"] .set-range-control::-moz-range-thumb {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 1px solid var(--dpgk-range-color);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+}
 :root:has(.app[data-dpgk="on"]) :is(.choice-options [data-active="true"], .menu .menu-item:hover:not(:disabled), .menu .menu-item:focus-visible) {
   background: color-mix(in srgb, var(--dopa-2) 16%, transparent);
+}
+
+/* ホームと振り返りでは面の色だけを透かす。ラテの泡の模様や、中のジャケット・文字には触れない。 */
+.app[data-dpgk="on"] {
+  --dpgk-card-fill: 75%;
+}
+.app[data-dpgk="on"] :is(.home-card, .listening-home-card, .myboom, .reflection-card) {
+  background-color: color-mix(in srgb, var(--surface) var(--dpgk-card-fill), transparent);
+}
+.app[data-dpgk="on"] :is(.home, .listening-home-card, .myboom, .reflection) .btn:not(.primary, .danger) {
+  background-color: color-mix(in srgb, var(--surface-raised) 58%, transparent);
+}
+.app[data-dpgk="on"] :is(.home, .listening-home-card, .myboom, .reflection) .btn:not(.primary, .danger):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--field) 76%, transparent);
+}
+/* カレンダー内の年リストは、下の日付と文字が重ならないよう外側の小窓より濃く残す。 */
+:root:has(.app[data-dpgk="on"]) .reflection-calendar-year-list {
+  background-color: color-mix(in srgb, var(--dpgk-popup-tint) 86%, transparent);
 }
 
 /* マウスの軌跡（DopagakiTrail）。一番手前に描き、入力は下へ通す */

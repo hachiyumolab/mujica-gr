@@ -1,7 +1,7 @@
 // 再生の順番（シャッフル・リピート）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder } from "./queue.ts";
+import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder } from "./queue.ts";
 
 // 決まった数を順に返す「乱数」（テストの結果を毎回同じにするため）
 function fixedRandom(values: number[]) {
@@ -42,6 +42,15 @@ test("曲送り：すべてリピートは端から反対の端へ回る", () =>
   assert.equal(stepOrder(2, 3, 1, true), 0);
   assert.equal(stepOrder(0, 3, -1, true), 2);
   assert.equal(stepOrder(0, 0, 1, true), null);
+});
+
+test("右スワイプ：前の位置に戻り、すべてリピートのときだけ先頭から末尾へ回る", () => {
+  assert.equal(previousTrackPosition(2, 4, "one"), 1);
+  assert.equal(previousTrackPosition(0, 4, "off"), null);
+  assert.equal(previousTrackPosition(0, 4, "one"), null);
+  assert.equal(previousTrackPosition(0, 4, "all"), 3);
+  assert.equal(previousTrackPosition(0, 1, "all"), null);
+  assert.equal(previousTrackPosition(-1, 4, "all"), null);
 });
 
 test("曲を外したあとの順番：外した添字を抜き、後ろを 1 つ詰める", () => {

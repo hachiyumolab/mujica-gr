@@ -78,14 +78,17 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
   }
 
   const className = ["set-range", "dopa-range", compact && "dopa-range-compact", limit && "dopa-limit", popped && "dopa-limit-pop", stretch > 0 && "dopa-pushing"].filter(Boolean).join(" ");
+  const displayed = shownIntensity(preferences.intensity);
+  const position = (displayed - MIN_SHOWN) / (MAX_DOPAGAKI_INTENSITY - MIN_SHOWN) * 100;
   return (
     <>
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(stretch / 28) } as CSSProperties}>
         {!compact && <span className="set-label">強さ</span>}
-        <input type="range" min={MIN_SHOWN} max={MAX_DOPAGAKI_INTENSITY} step={SHOWN_STEP}
+        <input type="range" className="set-range-control" min={MIN_SHOWN} max={MAX_DOPAGAKI_INTENSITY} step={SHOWN_STEP}
           aria-label={compact ? "D.P.G.K. の強さ" : undefined}
-          value={shownIntensity(preferences.intensity)}
-          aria-valuetext={limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}
+          value={displayed}
+          style={{ "--dpgk-range-position": `${position}%` } as CSSProperties}
+          aria-valuetext={limit ? "限界突破" : `${displayed}%`}
           onPointerDown={down}
           onKeyDown={key}
           onChange={(event) => {
@@ -93,7 +96,7 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
             if (limit && shown === MAX_DOPAGAKI_INTENSITY) return; // 限界突破中に 100 のまま触っても、解除しない
             saveDopagaki({ ...preferences, intensity: intensityFromShown(shown) });
           }} />
-        <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${shownIntensity(preferences.intensity)}%`}</span>
+        <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${displayed}%`}</span>
         {/* 押し込んでいる間だけ、つまみの上に小さく出す（ふだんは隠し要素。行の高さは変えない） */}
         <span className="dopa-push-hint" aria-hidden="true">そのまま押し込むと限界突破</span>
       </label>

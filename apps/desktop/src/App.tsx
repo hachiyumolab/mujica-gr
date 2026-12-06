@@ -316,7 +316,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 内容のパネルで 2 本指を横に払うと、戻る・進む（Safari や Finder と同じ。指を右へ＝戻る）
   const mainRef = useRef<HTMLDivElement>(null);
   const mainSwipe = useSwipe(mainRef, {
-    enabled: true,
+    enabled: !nowOpen,
     canSwipe: (dir) => (dir === "right" ? backEnabled : forwardEnabled),
     onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
   });
