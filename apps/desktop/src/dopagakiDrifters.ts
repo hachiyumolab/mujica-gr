@@ -2,7 +2,7 @@
 // 曲や再生の有無とは関係なく、いつも出る。数と間隔は、ドパガキの強さのゲージに合わせて増える。
 import { MAX_DOPAGAKI_INTENSITY, intensityRatio } from "./dopagakiSpace";
 
-export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "ufo" | "meteor" | "quarter" | "eighth" | "beamed" | "clef" | "bean" | "biscuit" | "heart" | "steam";
+export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "ufo" | "meteor" | "quarter" | "eighth" | "beamed" | "clef" | "bean" | "biscuit" | "heart" | "steam" | "jellyfish";
 export type Drifter = {
   kind: DrifterKind;
   start: number;
@@ -16,17 +16,17 @@ export type Drifter = {
 
 const KINDS = {
   standard: ["quarter", "eighth", "beamed", "clef"], // 音符：四分音符・八分音符・二連の八分音符・ト音記号
-  ocean: ["fish"],
+  ocean: ["fish", "jellyfish"],
   forest: ["bird", "leaf"],
   latte: ["bean", "biscuit", "heart", "steam"], // コーヒー豆・ビスケット・ラテアートのハート・湯気
   nebula: ["rocket", "meteor", "ufo", "meteor"], // ロケットは UFO と半分ずつ。流れ星は、これまでどおりの頻度
 } as const;
 const DURATION: Record<DrifterKind, number> = {
   fish: 5200, bird: 3600, leaf: 4800, rocket: 4000, ufo: 5200, meteor: 1700,
-  quarter: 4600, eighth: 4600, beamed: 4800, clef: 5200, bean: 4800, biscuit: 5000, heart: 5000, steam: 5400,
+  quarter: 4600, eighth: 4600, beamed: 4800, clef: 5200, bean: 4800, biscuit: 5000, heart: 5000, steam: 5400, jellyfish: 6200,
 };
 // 下からふわっと昇りながら揺れて消えるもの（音符と、ラテのもの）
-const FLOATING: readonly DrifterKind[] = ["quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam"];
+const FLOATING: readonly DrifterKind[] = ["quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam", "jellyfish"];
 const DEFAULT_INTENSITY = 65; // ドパガキの強さの初期値
 
 // ゲージに合わせた出方。強いほど、同時に出る数が増え、次が出るまでの間が短くなる。
@@ -83,10 +83,10 @@ function lines(g: CanvasRenderingContext2D, color: string) {
   g.lineJoin = "round";
 }
 
-// 昇るもの（音符・ラテのもの）：下からふわっと昇りながら左右に揺れ、透けて消える。線だけで描く。色はパレット（標準ではジャケットの色）から選ぶ。
+// 昇るもの（音符・ラテのもの・クラゲ）：下からふわっと昇りながら左右に揺れ、透けて消える。線だけで描く。色はパレット（標準ではジャケットの色）から選ぶ。
 function drawNote(
   g: CanvasRenderingContext2D, scene: Drifter, progress: number, fade: number,
-  width: number, height: number, size: number, color: string, dark: boolean,
+  width: number, height: number, size: number, color: string, dark: boolean, time: number,
 ) {
   const sway = Math.sin(progress * Math.PI * 2 + scene.y * 6.28);
   const x = scene.x * width + sway * width * 0.03;
@@ -186,6 +186,31 @@ function drawNote(
         g.moveTo(0, 0.55 * k);
         g.bezierCurveTo(-0.95 * k, -0.05 * k, -0.5 * k, -0.7 * k, 0, -0.25 * k);
         g.bezierCurveTo(0.5 * k, -0.7 * k, 0.95 * k, -0.05 * k, 0, 0.55 * k);
+        g.stroke();
+      }
+      break;
+    }
+    case "jellyfish": {
+      // クラゲ：脈打つ傘（波打つ縁）と、ゆらゆら揺れる足。すべて曲線
+      const pulse = 1 + 0.1 * Math.sin(time / 420 + scene.start);
+      g.scale(1 / pulse, pulse);
+      g.beginPath();
+      g.moveTo(-0.55, 0);
+      g.bezierCurveTo(-0.55, -0.66, 0.55, -0.66, 0.55, 0);
+      g.quadraticCurveTo(0.41, 0.14, 0.27, 0);
+      g.quadraticCurveTo(0.14, 0.14, 0, 0);
+      g.quadraticCurveTo(-0.14, 0.14, -0.27, 0);
+      g.quadraticCurveTo(-0.41, 0.14, -0.55, 0);
+      g.moveTo(-0.3, -0.22);
+      g.quadraticCurveTo(0, -0.42, 0.3, -0.22);
+      g.stroke();
+      for (let i = 0; i < 5; i += 1) {
+        const x0 = -0.4 + i * 0.2;
+        const sway = Math.sin(time / 520 + i * 1.3 + scene.start);
+        const long = i % 2 === 0 ? 1.2 : 0.85;
+        g.beginPath();
+        g.moveTo(x0, 0.06);
+        g.bezierCurveTo(x0 + 0.16 * sway, 0.06 + long * 0.35, x0 - 0.16 * sway, 0.06 + long * 0.7, x0 + 0.1 * sway, 0.06 + long);
         g.stroke();
       }
       break;
@@ -334,7 +359,7 @@ export function drawDrifter(
   const accent = colors[scene.tint] ?? colors[0];
 
   if (FLOATING.includes(scene.kind)) {
-    drawNote(g, scene, progress, fade, width, height, size, accent, dark);
+    drawNote(g, scene, progress, fade, width, height, size, accent, dark, time);
     return;
   }
 

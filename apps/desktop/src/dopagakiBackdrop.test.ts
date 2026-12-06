@@ -143,7 +143,7 @@ test("ラテでは、コーヒー豆・ビスケット・ハート・湯気が�
 });
 
 test("どのドリフターも、線だけで描く（塗らない）", () => {
-  const all = ["fish", "bird", "leaf", "rocket", "meteor", "ufo", "quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam"] as const;
+  const all = ["fish", "bird", "leaf", "rocket", "meteor", "ufo", "quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam", "jellyfish"] as const;
   for (const kind of all) {
     const drifter: Drifter = { kind, start: 0, duration: 4000, direction: 1, x: 0.5, y: 0.5, size: 30, tint: 1 };
     const { g, calls } = recorder();
@@ -151,4 +151,11 @@ test("どのドリフターも、線だけで描く（塗らない）", () => {
     assert.ok(calls.some((c) => c.name === "stroke"), `${kind}：線を描く`);
     assert.ok(!calls.some((c) => c.name === "fill" || c.name === "fillRect"), `${kind}：塗らない`);
   }
+});
+
+test("オーシャンでは、魚とクラゲが交互に出る", () => {
+  const at = createDrifters(() => 0);
+  const kinds = new Set<string>();
+  for (let time = 0; time < 60000; time += 100) for (const drifter of at("ocean", time, 100)) kinds.add(drifter.kind);
+  assert.deepEqual([...kinds].sort(), ["fish", "jellyfish"]);
 });
