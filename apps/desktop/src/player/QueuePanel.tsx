@@ -42,7 +42,7 @@ export function QueuePanel({ onClose }: Props) {
         <h2>再生キュー</h2>
         {p.repeat !== "off" && <span className="queue-tag">{p.repeat === "one" ? "1 曲リピート" : "リピート"}</span>}
         {/* 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）：これから流れる曲の「つなぎ方」なので、キューの一覧に置く
-            （iPhone のミュージックの AutoMix と同じ場所）。設定の「再生」と同じもので、どちらで変えても両方に反映される */}
+            （これから流れる曲の話なので、キューの上に置く）。設定の「再生」と同じもので、どちらで変えても両方に反映される */}
         <div className="queue-mix" role="group" aria-label="曲のつなぎ方">
           {MIX_MODES.map(({ value, label, description }) => (
             <button

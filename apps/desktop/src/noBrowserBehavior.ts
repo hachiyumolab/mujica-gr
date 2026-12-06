@@ -33,7 +33,7 @@ export function installNoBrowserBehavior(): () => void {
   const onWheel = (e: WheelEvent) => {
     if (e.ctrlKey) e.preventDefault();
   };
-  const onGesture = (e: Event) => e.preventDefault(); // Safari 系のピンチ操作
+  const onGesture = (e: Event) => e.preventDefault(); // WebKit のピンチ操作
 
   // ブラウザのショートカット
   const onKeyDown = (e: KeyboardEvent) => {
@@ -43,7 +43,7 @@ export function installNoBrowserBehavior(): () => void {
     if (mod && key === "a" && !isEditable(e.target)) e.preventDefault();
     // ⌘P 印刷／⌘S 保存／⌘U ソースの表示
     if (mod && (key === "p" || key === "s" || key === "u")) e.preventDefault();
-    // ⌘R・F5 の再読み込み（開発中は、ちぃが画面を読み直せるように残す）
+    // ⌘R・F5 の再読み込み（開発中は、開発者が画面を読み直せるように残す）
     if (!import.meta.env.DEV && ((mod && key === "r") || e.key === "F5")) e.preventDefault();
   };
 

@@ -32,7 +32,7 @@ export function replacePage<T>(h: History<T>, page: T): History<T> {
 }
 
 // 無くなったページ（消したプレイリストなど）を、履歴から取り除く。「戻る」「進む」で、無いページに着かないように
-// （Finder も、消したフォルダーには戻らない）。今のページが無くなったときは、その手前に残っているページを今にする。
+// （OS のファイル一覧も、消したフォルダーには戻らない）。今のページが無くなったときは、その手前に残っているページを今にする。
 // 取り除いたあとに同じページが続いたら、1 つにまとめる（「戻る」を押しても何も変わらない段を作らない）
 export function removePages<T>(h: History<T>, gone: (page: T) => boolean, same: (a: T, b: T) => boolean): History<T> {
   const stack: T[] = [];
@@ -55,7 +55,7 @@ export function goForward<T>(h: History<T>): History<T> {
 }
 
 // 押されたキーやボタンが「戻る」「進む」のどれか（どれでもなければ null）。
-//   Mac：⌘[ と ⌘]（Finder・Safari・Apple Music と同じ）  Windows：Alt＋← と Alt＋→（ブラウザと同じ）
+//   Mac：⌘[ と ⌘]（macOS の定番）  Windows：Alt＋← と Alt＋→（ブラウザと同じ）
 //   マウスの「戻る」「進む」ボタンは、別に button の 3 と 4 で受ける
 export function historyActionOf(
   e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,

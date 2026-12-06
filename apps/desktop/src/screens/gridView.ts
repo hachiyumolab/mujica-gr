@@ -4,7 +4,7 @@
 import type { Sort, SortKey } from "./libraryData";
 
 // ===== 並び順 =====
-// 並び順は「何で並べるか（key）」と「向き（dir）」の 2 つで決める（Finder や Apple Music と同じ）。
+// 並び順は「何で並べるか（key）」と「向き（dir）」の 2 つで決める（デスクトップの定番）。
 
 export type GridKind = "albums" | "artists" | "genres" | "playlists";
 export type GroupSortKey = "artist" | "name" | "added" | "count" | "plays";
@@ -168,7 +168,7 @@ export function writePref(key: string, value: unknown) {
 
 export const isTileSize = (v: unknown): v is number => typeof v === "number" && v >= TILE_MIN && v <= TILE_MAX;
 
-// 表のときの、行の左のジャケットの大きさ（下のスライダー・ピンチで変える。Finder のリスト表示の「アイコンのサイズ」と同じ）
+// 表のときの、行の左のジャケットの大きさ（下のスライダー・ピンチで変える。OS のリスト表示の「アイコンのサイズ」にあたる）
 export const THUMB_MIN = 32;
 export const THUMB_MAX = 80;
 export const isThumbSize = (v: unknown): v is number => typeof v === "number" && v >= THUMB_MIN && v <= THUMB_MAX;
@@ -200,7 +200,7 @@ export function boxFrom(a: { x: number; y: number }, b: { x: number; y: number }
   return { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) };
 }
 
-// 2 つの四角が重なっているか（少しでも触れていれば選ぶ。Finder と同じ）
+// 2 つの四角が重なっているか（少しでも触れていれば選ぶ。OS の範囲選択と同じ）
 export function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
@@ -208,7 +208,7 @@ export function overlaps(a: Box, b: Box): boolean {
 // ===== 狭い表で、どの補助列を出すか =====
 // 曲名（と、アルバムなどの名前）を最優先にし、表の実際の幅が足りなくなったら、読む頻度の低い補助列から省く。
 // CSS で隠す（display: none）だけでは、table-layout: fixed の表は隠した列の幅を取ったままになり、
-// 曲名が先に切れてしまう（WebKit・Chrome とも）。なので列そのものを描かない。width が 0（まだ測っていない）なら全部出す
+// 曲名が先に切れてしまう（WebView の種類によらず）。なので列そのものを描かない。width が 0（まだ測っていない）なら全部出す
 export function trackColumns(width: number) {
   const fits = (min: number) => width === 0 || width >= min;
   return { genre: fits(860), album: fits(720), artist: fits(540), time: fits(400), num: fits(320) };

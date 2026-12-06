@@ -504,7 +504,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   /* アプリの画面の文字は選べないようにする（行の Shift＋クリックなどで、文字が選択色に塗られないように）。
-     macOS の WebView（Safari と同じ WebKit）は -webkit- の付いた書き方しか効かないので、両方書く。 */
+     macOS の WebView（WebKit）は -webkit- の付いた書き方しか効かないので、両方書く。 */
   -webkit-user-select: none;
   user-select: none;
   /* 端までスクロールしたときの、ページ全体のゴムのような伸び縮みと、右クリック長押しの既定メニューも止める */

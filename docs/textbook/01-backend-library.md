@@ -61,7 +61,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 
 ## 5. タグ形式と限界
 
-タグ解析には [Lofty](https://docs.rs/lofty/latest/lofty/) を使います。初期実装では ID3、Vorbis Comments、MP4/iTunes metadata、RIFF INFO などから一般的な曲情報を読みます。読み取ったフィールドは title、artist、album artist、album、genre、year、track number、disc number です。
+タグ解析には [Lofty](https://docs.rs/lofty/latest/lofty/) を使います。初期実装では ID3、Vorbis Comments、MP4/MP4 のメタデータ、RIFF INFO などから一般的な曲情報を読みます。読み取ったフィールドは title、artist、album artist、album、genre、year、track number、disc number です。
 
 登録と再スキャンでは、埋め込みの JPEG または PNG から5 MiB 以下の表紙を優先して1枚保存します。
 

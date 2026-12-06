@@ -19,7 +19,7 @@ import { MarqueeLabel } from "./MarqueeLabel";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 
-// ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる（Apple Music のモバイルと同じ向き）。
+// ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
 const LIBRARY: { view: View; label: string; icon: ReactNode }[] = [
   { view: "artists", label: "アーティスト", icon: <ArtistIcon className="ic" /> },
@@ -101,7 +101,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       setCreating(false);
       celebrateCreated(created.id, created.name, ids.length);
       if (ids.length) {
-        // 曲を運んで作ったときは、今のページのまま（ミュージックと同じ）
+        // 曲を運んで作ったときは、今のページのまま（作業を中断させないため）
         notify(`プレイリスト「${created.name}」を作って、${ids.length} 曲を入れました`);
       } else {
         onView(`pl:${created.id}`);
@@ -176,7 +176,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
 
   // 何も無いところに落としたら、新しいプレイリストの名前の欄を出す。落としたものの名前（アルバム名など）を、選んだ状態で入れておく。
-  // そのまま Enter で作る・打ち直して Enter で作る・Esc でやめる（何も作らない）。ミュージックや Finder の「新規フォルダ」と同じ
+  // そのまま Enter で作る・打ち直して Enter で作る・Esc でやめる（何も作らない）。OS の「新規フォルダ」と同じ
   function dropToNew(e: DragEvent) {
     e.preventDefault();
     setDropNew(false);
@@ -376,7 +376,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           onDrop={dropToNew}
         >
           {/* 「ライブラリ」と同じ形の見出し（押せない文字）。その下の項目が、プレイリストの子だとわかるように。
-              右の「＋」で新しいプレイリストを作る（Apple のミュージックと同じ） */}
+              右の「＋」で新しいプレイリストを作る */}
           <div className="side-head side-head-pl">
             <span className="side-head-text">プレイリスト</span>
             <button type="button" className="side-add" disabled={loading} onClick={() => { droppedAt.current = null; setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
