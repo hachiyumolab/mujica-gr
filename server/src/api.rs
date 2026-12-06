@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderName, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -59,7 +59,45 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::playlists::router())
         .merge(crate::history::router())
         .merge(crate::imports::router())
+        .layer(axum::middleware::from_fn(allow_app_origin))
         .with_state(state)
+}
+
+/// 音・ジャケットを Web Audio で読んでよい画面（Mujic@ GR の窓）。
+/// macOS は tauri://localhost、Windows は http(s)://tauri.localhost、開発中は Vite の http://localhost:1420
+const APP_ORIGINS: &[&str] = &[
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "http://localhost:1420",
+];
+
+/// アプリの画面にだけ、読み出した中身を使ってよいと知らせる（CORS）。
+/// Desktop の DJ の技は、曲の音を Web Audio に通して加工する。この知らせが無いと、ブラウザーの決まりで音が無音にされる。
+/// ほかの Web サイト（Origin が違うもの）には知らせないので、これまでどおり中身は読めない。
+async fn allow_app_origin(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let reading = matches!(*request.method(), Method::GET | Method::HEAD);
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        .filter(|origin| reading && APP_ORIGINS.contains(origin))
+        .and_then(|origin| HeaderValue::from_str(origin).ok());
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    // 画面ごとに答えが変わるので、途中の置き場所（キャッシュ）が取り違えないようにする
+    headers.append(header::VARY, HeaderValue::from_static("Origin"));
+    if let Some(origin) = origin {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("Content-Range, Content-Length, Accept-Ranges"),
+        );
+    }
+    response
 }
 
 async fn health() -> Json<Health> {
@@ -955,6 +993,51 @@ mod tests {
         for path in ["", "/", "//", "a//b", "a/./b", "a/../b", "a\\b", "a\0b"] {
             assert!(normalize_source_path(path).is_err(), "{path:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn only_the_app_window_may_read_responses() {
+        use super::*;
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("catalog.sqlite");
+        database::initialize(&db).unwrap();
+        let state = AppState {
+            database_path: Arc::new(db),
+            qi_drive_url: Arc::from("http://127.0.0.1:9"),
+            http: Client::new(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, router(state)).await.unwrap() });
+        let client = Client::new();
+        let allowed = |origin: &'static str| {
+            let client = client.clone();
+            async move {
+                let response = client
+                    .get(format!("http://{address}/api/v1/health"))
+                    .header("Origin", origin)
+                    .send()
+                    .await
+                    .unwrap();
+                response
+                    .headers()
+                    .get("access-control-allow-origin")
+                    .map(|value| value.to_str().unwrap().to_owned())
+            }
+        };
+        // アプリの窓（macOS・Windows・開発中）には知らせる
+        assert_eq!(
+            allowed("tauri://localhost").await.as_deref(),
+            Some("tauri://localhost")
+        );
+        assert_eq!(
+            allowed("http://tauri.localhost").await.as_deref(),
+            Some("http://tauri.localhost")
+        );
+        // ほかの Web サイトには知らせない（中身は読めないまま）
+        assert_eq!(allowed("https://example.com").await, None);
+        assert_eq!(allowed("http://localhost:3000").await, None);
+        task.abort();
     }
 
     #[tokio::test]

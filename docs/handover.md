@@ -1,6 +1,15 @@
 # 引き継ぎ書（Mujic@ GR）
 
-## 000. 最新（2026-12-05 夜：AutoMix の作り直し。ブランチ `feat/automix-long-fade`）
+## 0000. 最新（2026-12-06：Dpgk-Remix に DJ の技。ブランチ `feat/dpgk-remix-effects`）
+
+- DJ の技 10 種類：`player/djfxEngine.ts`（1 サンプルずつの計算。AudioWorklet と試し音声の道具で共用）、`djfxPlan.ts`（選び方・時間割）、`djfx.worklet.ts`、`djfxGraph.ts`（再生器を作業場所に通す・CORS の確かめ・音量）。`useAudioEffects.ts` の `startFxMix` と `startSkip` から使う。仕様は `playback-spec.md` の「DJ の技」、解説は教科書 10 章。
+- 作業場所に通したあとは、再生器の `volume` は 1 のまま。音量は必ず `setDeckVolume`／`deckLevel` を使う（直接 `volume` を触ると二重に掛かる）。
+- サーバー：アプリの画面にだけ CORS を返す（`server/src/api.rs` の `allow_app_origin`）。**配備するまでは、サーバーの曲には技が掛からない**（今までのつなぎで鳴る）。オフライン保存の曲は配備なしで掛かる。
+- 確認：テスト（画面 296・サーバー 44）、試し音声 10 本、ブラウザー（自動のつなぎ・「次の曲」）。**Mac の実機（WebKit）での確認と、利用者が聴いて技を選ぶのはまだ。**
+- テンポ合わせ（再生の速さを変える）はしない。WebKit は AudioContext を通すと `preservesPitch` が効かず、音程が変わるため。
+- 注意：元の作業フォルダは main に切り替えた（それまで別の担当のブランチのままで、動いていたアプリが古いコードだった）。アプリを試してもらう前に、元の作業フォルダのブランチを確かめる。
+
+## 000. （2026-12-05 夜：AutoMix の作り直し。ブランチ `feat/automix-long-fade`）
 
 - AutoMix：急に終わる曲は 6〜8 秒、消える曲は 6〜10 秒。前の曲は締めを聞かせてから引く（`audioProfile.ts` の `planCrossfade`）。利用者が音を聴き比べて決めた。
 - 画面の「再生中」は、次の曲の音量が上回った時点で切り替える。終盤へのシークは、まず今の曲を聞かせて短く重ねる。「次の曲」は 2.5 秒で重ねる（`useAudioEffects.ts` の `startSkip`）。
