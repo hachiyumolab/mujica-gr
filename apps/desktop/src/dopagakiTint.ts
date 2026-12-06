@@ -21,11 +21,15 @@ function clear() {
 export function useArtworkTint(active: boolean, art: string | null) {
   const [look, setLook] = useState(readLook);
   useEffect(() => {
-    const watch = new MutationObserver(() => setLook((before) => {
+    const refresh = () => setLook((before) => {
       const now = readLook();
       return now.theme === before.theme && now.dark === before.dark ? before : now;
-    }));
+    });
+    const watch = new MutationObserver(refresh);
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-tone"] });
+    // 起動したとき、スキンは最初の描画のあとで付く（App の useLayoutEffect）。最初の描画では、まだ付いていないので「標準」と読んでしまい、
+    // 見張りを置くのは付けたあとなので、その変化も見逃す。見張りを置いた直後に、もう一度読み直す
+    refresh();
     return () => {
       watch.disconnect();
       clear();
