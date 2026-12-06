@@ -3,7 +3,10 @@ import type { RefObject } from "react";
 import type { QueueItem } from "./PlayerContext";
 import type { PlaybackPreferences } from "./playbackPreferences";
 import { SEEK_FADE_MIN, cachedProfile, crossfadeVolumes, fadeAfterSeek, leadChanged, loadAudioProfile, normalizedVolume, planCrossfade, type AudioProfile } from "./audioProfile";
-import { planRemix, type RemixPlan, type RemixSide } from "./remix";
+import { MIN_CONFIDENCE, planRemix, type RemixPlan, type RemixSide } from "./remix";
+import { cancelFx, deckLevel, fxReady, prepareSource, registerDecks, setDeckVolume, startFx, wantFx } from "./djfxGraph";
+import type { Technique } from "./djfxEngine";
+import { planFx, planSkip, type FxPlan, type FxSide } from "./djfxPlan";
 
 // Dpgk-Remix：つなぐ位置の、この秒数前になったら、ぴったりの時刻に始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）
 const REMIX_LEAD_SECONDS = 1.2;
@@ -15,6 +18,12 @@ const REMIX_SEEK_CLEARANCE = 3;
 const HANDOFF_FADE_MS = 700; // 表示を次の曲へ入れ替えるときの、ふわっとする長さ（index.css の mix-handoff と同じ）
 // 手で「次の曲」へ進むときに重ねる長さ。自動のつなぎ（6〜10 秒）より短く、押した手応えを残す
 export const SKIP_FADE_SECONDS = 2.5;
+// DJ の技：技が始まるこの秒数前に、始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）
+const FX_LEAD_SECONDS = 1.5;
+// 技の始まりの、この秒数前に作業場所へ知らせる（知らせが届くまでの余裕）
+const FX_NOTICE_SECONDS = 0.3;
+const RECENT_TECHNIQUES = 3;
+const FX_SKIP_DELAY = 0.03; // 「次の曲」を押してから技が始まるまで（作業場所へ知らせが届く余裕） // 「直前と同じ技は出さない」「大技のあとは控えめに」のために覚えておく数
 
 // 表示が次の曲に入れ替わったことを、画面全体に短いあいだ知らせる（ジャケットと曲名をふわっと出す）
 let handoffTimer = 0;
@@ -24,6 +33,12 @@ function markHandoff() {
   root.dataset.mixHandoff = "";
   handoffTimer = window.setTimeout(() => delete root.dataset.mixHandoff, HANDOFF_FADE_MS);
 }
+
+const fxSide = (profile: AudioProfile, duration: number): FxSide => ({
+  beat: profile.beat, headSilence: profile.headSilence, introSec: profile.introSec, outroSec: profile.outroSec,
+  audibleSec: profile.audibleSec, drive: profile.motion.drive, impacts: profile.motion.impacts, duration,
+  level: profile.motion.level, stepSeconds: profile.motion.stepSeconds,
+});
 
 const remixSide = (profile: AudioProfile): RemixSide => ({
   beat: profile.beat, headSilence: profile.headSilence, introSec: profile.introSec, outroSec: profile.outroSec, audibleSec: profile.audibleSec,
@@ -43,7 +58,9 @@ type Options = {
 type Prepared = { item: QueueItem; src: string; profile: AudioProfile; deck: HTMLAudioElement | null };
 // 重ねている 1 回分。running：2 曲の音量を動かしている。promoted：画面の「再生中」が次の曲に切り替わった。
 // wait：Dpgk-Remix の、始める時刻の予約。handoff：今すぐ「再生中」を次の曲に切り替える
-type Mix = { from: HTMLAudioElement; to: HTMLAudioElement; timer: number; promoted: boolean; running?: boolean; wait?: number; handoff?: () => boolean };
+// fx：DJ の技で重ねている（途中でやめるときは、作業場所の技もやめる）。cue：次の曲を鳴らし始める予約
+type Mix = { from: HTMLAudioElement; to: HTMLAudioElement; timer: number; promoted: boolean; running?: boolean; wait?: number;
+  handoff?: () => boolean; fx?: boolean; cue?: number };
 
 export function releaseAudio(audio: HTMLAudioElement, keepUrl?: string) {
   const src = audio.getAttribute("src");
@@ -60,6 +77,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   const mix = useRef<Mix | null>(null);
   const seekMark = useRef<{ src: string; remaining: number } | null>(null); // 最後に再生位置を動かした曲と、そこから終わりまでの長さ
   const volumeRamp = useRef(0);
+  const fxPlan = useRef<{ key: string; plan: FxPlan | null } | null>(null); // 同じ 2 曲のあいだは、選んだ技を変えない
+  const recentFx = useRef<Technique[]>([]);
   const latest = useRef({ ...preferences, volume });
   latest.current = { ...preferences, volume };
 
@@ -78,15 +97,15 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     if (!audio || mix.current?.running) return;
     const expected = volumeFor(audio.getAttribute("src") ?? "");
     if (!smooth) {
-      audio.volume = expected;
+      setDeckVolume(audio, expected);
       return;
     }
-    if (Math.abs(expected - audio.volume) < 0.002) return;
+    if (Math.abs(expected - deckLevel(audio)) < 0.002) return;
     const begin = performance.now();
-    const initial = audio.volume;
+    const initial = deckLevel(audio);
     volumeRamp.current = window.setInterval(() => {
       const progress = Math.min(1, (performance.now() - begin) / 200);
-      audio.volume = initial + (expected - initial) * progress;
+      setDeckVolume(audio, initial + (expected - initial) * progress);
       if (progress === 1) window.clearInterval(volumeRamp.current);
     }, 20);
   }, [active, volumeFor]);
@@ -99,7 +118,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     releaseAudio(deck, candidate.src);
     candidate.deck = deck;
     deck.preload = "auto";
-    deck.volume = 0;
+    setDeckVolume(deck, 0);
+    prepareSource(deck, candidate.src);
     deck.src = candidate.src;
     deck.load();
   }, [active, first, second]);
@@ -110,13 +130,15 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     mix.current = null;
     window.clearInterval(job.timer);
     window.clearTimeout(job.wait);
+    window.clearTimeout(job.cue);
+    if (job.fx) cancelFx(); // 途中でやめた（最後まで鳴らし終えたときは、fx を外してから呼ぶ）
     if (job.promoted) {
       releaseAudio(job.from);
       updateVolume();
       if (preload) preloadPrepared();
     } else {
       job.to.pause();
-      job.to.volume = 0;
+      setDeckVolume(job.to, 0);
       updateVolume(); // 予約のあいだに変えた音量を、鳴っている曲に当て直す
     }
   }, [preloadPrepared, updateVolume]);
@@ -127,6 +149,11 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   useEffect(() => {
     if (!preferences.transition) resetMix();
   }, [preferences.transition, resetMix]);
+  // DJ の技の作業場所：2 つの再生器を登録し、Dpgk-Remix を選んでいるあいだは通す準備をする
+  useEffect(() => {
+    if (first.current && second.current) registerDecks(first.current, second.current);
+  }, [first, second]);
+  useEffect(() => { wantFx(preferences.transition && preferences.remix); }, [preferences.transition, preferences.remix]);
 
   const { normalize, transition } = preferences;
   useEffect(() => {
@@ -200,7 +227,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     const toProfile = candidate.profile;
     const job: Mix = { from, to, timer: 0, promoted: false };
     mix.current = job;
-    to.volume = 0;
+    setDeckVolume(to, 0);
     to.currentTime = remix.toAt; // 先に位置を合わせて、読み込ませておく
     const delay = Math.max(0, ((remix.fromAt - from.currentTime) / (from.playbackRate || 1)) * 1000);
     job.wait = window.setTimeout(() => {
@@ -232,8 +259,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
           const progress = Math.min(1, elapsed / remix.seconds);
           const loudness = crossfadeVolumes(progress, 1, volumeFor(fromSrc, fromProfile), volumeFor(candidate.src, toProfile),
             fromProfile.peak, toProfile.peak, 1);
-          from.volume = loudness.from;
-          to.volume = loudness.to;
+          setDeckVolume(from, loudness.from);
+          setDeckVolume(to, loudness.to);
           if (!job.promoted && (progress === 1 || leadChanged(progress, 1, 1)) && !job.handoff?.()) return;
           if (progress === 1) resetMix();
         }, 20);
@@ -242,6 +269,69 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
         resetMix();
         onFailure?.();
       });
+    }, delay);
+    return true;
+  }, [resetMix, takeOver, volumeFor]);
+
+  // Dpgk-Remix の DJ の技：前の曲が plan.fromAt に来る瞬間（切り替えの瞬間）を軸に、作業場所（djfxGraph）で技を掛ける。
+  // 次の曲は timeline.toEntry の時刻に plan.toStart から鳴らし、画面は plan.handoff の時刻に次の曲へ切り替える
+  const startFxMix = useCallback((plan: FxPlan, from: HTMLAudioElement, to: HTMLAudioElement, candidate: Prepared,
+    fromSrc: string, fromProfile: AudioProfile, promote: (deck: HTMLAudioElement, src: string) => boolean): boolean => {
+    window.clearInterval(volumeRamp.current);
+    const tl = plan.timeline;
+    const toProfile = candidate.profile;
+    const first = Math.min(tl.fxStart, tl.toEntry); // 切り替えの瞬間から見て、いちばん早く何かが起きる時刻
+    const job: Mix = { from, to, timer: 0, promoted: false, fx: true };
+    mix.current = job;
+    setDeckVolume(to, 0);
+    to.currentTime = plan.toStart; // 先に位置を合わせて、読み込ませておく
+    const rate = from.playbackRate || 1;
+    const delay = Math.max(0, ((plan.fromAt + first - FX_NOTICE_SECONDS - from.currentTime) / rate) * 1000);
+    job.wait = window.setTimeout(() => {
+      if (mix.current !== job) return;
+      const switchIn = (plan.fromAt - from.currentTime) / rate;
+      // 止めた・動かした・遅れすぎた（裏に回って時計が間引かれたなど）ときは、技を掛けずにオートミックスでつなぐ
+      if (!latest.current.transition || from.paused || from.seeking || switchIn + first < 0.02 ||
+          !startFx(tl, from, to, switchIn)) {
+        if (fxPlan.current) fxPlan.current.plan = null;
+        job.fx = false;
+        resetMix();
+        return;
+      }
+      setDeckVolume(from, volumeFor(fromSrc, fromProfile));
+      setDeckVolume(to, volumeFor(candidate.src, toProfile)); // 鳴らし始めるまでは、作業場所が音を出さない
+      recentFx.current = [tl.technique, ...recentFx.current].slice(0, RECENT_TECHNIQUES);
+      job.running = true;
+      job.handoff = () => {
+        const done = takeOver(job, candidate, toProfile, promote);
+        if (done) markHandoff();
+        return done;
+      };
+      const switchAt = performance.now() + switchIn * 1000; // 切り替えの瞬間（画面の時計で）
+      job.cue = window.setTimeout(() => {
+        if (mix.current !== job) return;
+        // 予約より遅れて鳴らすときは、その分だけ次の曲を先へ進めて、時間割に合わせる
+        to.currentTime = plan.toStart + Math.max(0, (performance.now() - switchAt) / 1000 - tl.toEntry);
+        void to.play().then(() => {
+          // 重ねる技（前の曲がまだ鳴っている）では、拍がずれないように一度だけ直す
+          window.setTimeout(() => {
+            if (mix.current !== job || from.paused || tl.toEntry >= 0) return;
+            const error = (to.currentTime - plan.toStart) - (from.currentTime - (plan.fromAt + tl.toEntry));
+            if (Math.abs(error) > REMIX_NUDGE_SECONDS) to.currentTime -= error;
+          }, REMIX_NUDGE_AFTER_SECONDS * 1000);
+        }).catch(() => {
+          if (mix.current === job) resetMix();
+        });
+      }, Math.max(0, switchAt + tl.toEntry * 1000 - performance.now()));
+      const finishAt = Math.max(plan.handoff, plan.release) + 0.05;
+      job.timer = window.setInterval(() => {
+        const t = (performance.now() - switchAt) / 1000;
+        if (!job.promoted && t >= plan.handoff && !job.handoff?.()) return;
+        if (t >= finishAt && job.promoted) {
+          job.fx = false; // 最後まで掛けた。エコーや残響の残りは、作業場所が鳴らし終える
+          resetMix();
+        }
+      }, 20);
     }, delay);
     return true;
   }, [resetMix, takeOver, volumeFor]);
@@ -259,8 +349,26 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     if (!fromProfile || !Number.isFinite(from.duration) || !Number.isFinite(to.duration)) return false;
     const toProfile = candidate.profile;
     const mark = seekMark.current?.src === fromSrc ? seekMark.current : null;
-    // Dpgk-Remix：拍を読んでつなげるなら、その位置で始める。位置を過ぎていたら（シークしたときなど）、オートミックスでつなぐ
-    if (latest.current.remix) {
+    // Dpgk-Remix（DJ の技が使えるとき）：選んだ技の時間割で始める。始める位置を過ぎていたら、オートミックスでつなぐ
+    const fx = latest.current.remix && fxReady();
+    if (fx) {
+      const key = `${fromSrc}→${candidate.src}`;
+      if (fxPlan.current?.key !== key) {
+        fxPlan.current = { key, plan: planFx(fxSide(fromProfile, from.duration), fxSide(toProfile, to.duration),
+          { recent: recentFx.current, random: Math.random }) };
+      }
+      const plan = fxPlan.current.plan;
+      if (plan) {
+        const first = plan.fromAt + Math.min(plan.timeline.fxStart, plan.timeline.toEntry);
+        const soughtPast = !!mark && from.duration - mark.remaining > first - REMIX_SEEK_CLEARANCE;
+        if (!soughtPast && from.currentTime <= first - FX_NOTICE_SECONDS - 0.05 && plan.toStart + 4 < to.duration) {
+          if (from.currentTime < first - FX_LEAD_SECONDS) return false; // まだ早い
+          return startFxMix(plan, from, to, candidate, fromSrc, fromProfile, promote);
+        }
+      }
+    }
+    // Dpgk-Remix（技が使えないとき）：拍を読んでつなげるなら、その位置で始める。位置を過ぎていたら（シークしたときなど）、オートミックスでつなぐ
+    if (latest.current.remix && !fx) {
       const remix = planRemix(remixSide(fromProfile), remixSide(toProfile));
       const soughtPast = !!mark && !!remix && from.duration - mark.remaining > remix.fromAt - REMIX_SEEK_CLEARANCE;
       if (remix && !soughtPast && remix.toAt + remix.seconds < to.duration && from.currentTime <= remix.fromAt + 0.04) {
@@ -281,7 +389,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     window.clearInterval(volumeRamp.current);
     const job: Mix = { from, to, timer: 0, promoted: false };
     mix.current = job;
-    to.volume = 0;
+    setDeckVolume(to, 0);
     to.currentTime = start;
     void to.play().then(() => {
       if (mix.current !== job) return;
@@ -301,8 +409,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
         const progress = Math.min(1, (performance.now() - begin) / (seconds * 1000));
         const loudness = crossfadeVolumes(progress, shape, volumeFor(fromSrc, fromProfile),
           volumeFor(candidate.src, toProfile), fromProfile.peak, toProfile.peak, fromShape);
-        from.volume = loudness.from;
-        to.volume = loudness.to;
+        setDeckVolume(from, loudness.from);
+        setDeckVolume(to, loudness.to);
         if (!job.promoted && (progress === 1 || leadChanged(progress, shape, fromShape)) && !job.handoff?.()) return;
         if (progress === 1) {
           resetMix();
@@ -313,7 +421,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
       resetMix();
     });
     return true;
-  }, [active, resetMix, startRemix, takeOver, volumeFor]);
+  }, [active, resetMix, startFxMix, startRemix, takeOver, volumeFor]);
 
   // 手で「次の曲」へ進む：画面はすぐ次の曲にし、音は前の曲を下げながら次の曲を上げる。
   // 次の曲の先読みがまだでも、読み込めるまで前の曲を鳴らしておき、鳴り始めてから重ねる。
@@ -335,15 +443,50 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
       if (candidate?.deck === to) candidate.deck = null; // 先読みが使っていた再生器を、こちらで使う
       releaseAudio(to, src);
       to.preload = "auto";
+      prepareSource(to, src);
       to.src = src;
     }
     const job: Mix = { from, to, timer: 0, promoted: false };
     mix.current = job;
-    to.volume = 0;
+    setDeckVolume(to, 0);
     const start = profile ? Math.max(0, profile.headSilence - 0.05) : 0;
     to.currentTime = start;
     const fromSrc = from.getAttribute("src") ?? "";
-    const fromLevel = from.volume;
+    const fromLevel = deckLevel(from);
+    // Dpgk-Remix（DJ の技が使えるとき）：押した瞬間に短い技を掛け、次の曲は技の時間割で鳴らす
+    if (latest.current.remix && fxReady()) {
+      const beat = cachedProfile(fromSrc)?.beat;
+      const tl = planSkip({ recent: recentFx.current, random: Math.random },
+        beat && beat.confidence >= MIN_CONFIDENCE ? 60 / beat.bpm : null);
+      if (!promote(to, src)) {
+        resetMix(false);
+        onFailure();
+        return true;
+      }
+      job.promoted = true;
+      job.running = true;
+      job.fx = true;
+      prepared.current = null;
+      measured.current = profile ? { src, profile } : null;
+      markHandoff();
+      setDeckVolume(to, volumeFor(src, profile ?? undefined));
+      startFx(tl, from, to, FX_SKIP_DELAY);
+      recentFx.current = [tl.technique, ...recentFx.current].slice(0, RECENT_TECHNIQUES);
+      job.cue = window.setTimeout(() => {
+        if (mix.current !== job) return;
+        void to.play().catch(() => {
+          if (mix.current === job) resetMix(); // 次の曲が鳴らせない知らせは、再生器のエラーから出る
+        });
+      }, (FX_SKIP_DELAY + tl.toEntry) * 1000);
+      const begin = performance.now();
+      const finishAt = FX_SKIP_DELAY + Math.max(tl.toEntry, tl.fromExit) + 0.1;
+      job.timer = window.setInterval(() => {
+        if ((performance.now() - begin) / 1000 < finishAt) return;
+        job.fx = false;
+        resetMix();
+      }, 20);
+      return true;
+    }
     const playing = to.play();
     // 画面はすぐ次の曲にする（押した手応え）。切り替えられなければ、普通に読み込み直す
     if (!promote(to, src)) {
@@ -365,8 +508,8 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
         const progress = Math.min(1, (performance.now() - begin) / (seconds * 1000));
         const toProfile = measured.current?.src === src ? measured.current.profile : undefined; // 重ねている途中で分析が終わることがある
         const loudness = crossfadeVolumes(progress, 1, fromLevel, volumeFor(src, toProfile), fromPeak, toProfile?.peak ?? 0, 1);
-        from.volume = loudness.from;
-        to.volume = loudness.to;
+        setDeckVolume(from, loudness.from);
+        setDeckVolume(to, loudness.to);
         if (progress === 1) resetMix();
       }, 20);
     }).catch(() => {
@@ -389,6 +532,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   const finishMix = useCallback((): boolean => {
     const job = mix.current;
     if (!job?.running || job.promoted || !job.handoff?.()) return false;
+    if (job.fx) return true; // 技の最中：画面だけ次の曲に切り替え、音は技の時間割どおりに続ける
     resetMix();
     return true;
   }, [resetMix]);
@@ -396,7 +540,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   const setTrackVolume = useCallback((deck: HTMLAudioElement, src: string) => {
     seekMark.current = null; // 曲を読み込み直したら、前の位置の覚えは使わない
     window.clearInterval(volumeRamp.current);
-    deck.volume = volumeFor(src);
+    setDeckVolume(deck, volumeFor(src));
   }, [volumeFor]);
 
   return { startCrossfade, startSkip, resetMix, setTrackVolume, noteSeek, mixPending, finishMix };

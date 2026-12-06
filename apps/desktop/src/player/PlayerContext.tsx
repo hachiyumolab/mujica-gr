@@ -9,6 +9,7 @@ import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrde
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
+import { prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 
@@ -180,6 +181,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     const previous = audio.getAttribute("src");
     if (previous?.startsWith("blob:") && previous !== src) URL.revokeObjectURL(previous);
     setTrackVolume(audio, src);
+    prepareSource(audio, src); // DJ の技の作業場所に通せるよう、読める場所なら CORS で読む
     audio.src = src;
     audio.play().catch((e: unknown) => {
       // 続けて曲を送ったときの「前の読み込みを取り消した」は失敗ではない

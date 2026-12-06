@@ -7,6 +7,7 @@ import { publishDopaFrame, silentFrame } from "./dopagakiBus";
 import { automixKindOf, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
 import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
+import { deckLevel } from "./player/djfxGraph";
 
 const KEY = "mujica.dopagaki";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -264,12 +265,12 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       let volumes = 0;
       for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
         const src = deck.currentSrc;
-        if (!src || deck.paused || deck.ended || deck.muted || deck.volume === 0 || deck.readyState < 2) continue;
+        if (!src || deck.paused || deck.ended || deck.muted || deckLevel(deck) === 0 || deck.readyState < 2) continue;
         const profile = cachedProfile(src) ?? recent.get(src);
         if (profile) {
           const { stepSeconds, level, bass: low, spectrum, drive } = profile.motion;
-          frameData.drive += drive * deck.volume;
-          volumes += deck.volume;
+          frameData.drive += drive * deckLevel(deck);
+          volumes += deckLevel(deck);
           // 盛り上がりの入り：通り過ぎた瞬間に放ち、近づいている間は溜める（シークで飛び越えたときは数えない）
           const before = lastTimes.get(deck);
           const position = deck.currentTime;
@@ -277,15 +278,15 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           for (const impact of profile.motion.impacts) {
             const ahead = impact.time - position;
             if (before !== undefined && impact.time > before && ahead <= 0 && position - before < 1) {
-              frameData.impact = Math.max(frameData.impact, impact.strength * deck.volume);
+              frameData.impact = Math.max(frameData.impact, impact.strength * deckLevel(deck));
             } else if (ahead > 0 && ahead < CHARGE_SECONDS) {
-              frameData.charge = Math.max(frameData.charge, (1 - ahead / CHARGE_SECONDS) * impact.strength * deck.volume);
+              frameData.charge = Math.max(frameData.charge, (1 - ahead / CHARGE_SECONDS) * impact.strength * deckLevel(deck));
             }
           }
-          addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deck.volume, frameData.bands);
+          addSpectrumAt(spectrum, stepSeconds, deck.currentTime, deckLevel(deck), frameData.bands);
           const index = Math.floor(deck.currentTime / stepSeconds);
-          energy += (level[index] ?? 0) * deck.volume;
-          bass += (low[index] ?? 0) * deck.volume;
+          energy += (level[index] ?? 0) * deckLevel(deck);
+          bass += (low[index] ?? 0) * deckLevel(deck);
         } else if (!recent.has(src) && !analyzing && Number.isFinite(deck.duration)) {
           analyzing = true;
           void loadAudioProfile(src, deck.duration, controller.signal).then((result) => {
