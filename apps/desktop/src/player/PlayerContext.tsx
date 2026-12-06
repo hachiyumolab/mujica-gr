@@ -1,4 +1,4 @@
-// 再生の中心。再生キューは 1 つだけ持ち、曲間を重ねるときだけもう 1 つの音声要素を使う。
+// 再生の中心。キューは 1 つ。音源に合わせて再生器を選び、曲間を重ねる間だけ 2 つで鳴らす。
 // 画面（ライブラリなど）の中に置くと、別の画面へ移ったときに一緒に消えて音が止まってしまうため、
 // App の一番外側に置き、どの画面からも usePlayer() で操作する。
 // 流す順番は「順番」（キューの添字の並び）で持ち、シャッフルのときはこれを並べ替える。
@@ -9,7 +9,7 @@ import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrde
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
-import { prepareSource } from "./djfxGraph";
+import { canUseFxSource, prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 
@@ -106,11 +106,31 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     if (mixModeOf(cur) !== mode) save(withMixMode(cur, mode));
   }, []);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const firstAudioRef = useRef<HTMLAudioElement>(null);
-  const secondAudioRef = useRef<HTMLAudioElement>(null);
-  const bindFirstAudio = useCallback((audio: HTMLAudioElement | null) => {
-    firstAudioRef.current = audio;
+  const firstFxRef = useRef<HTMLAudioElement>(null);
+  const secondFxRef = useRef<HTMLAudioElement>(null);
+  const firstDirectRef = useRef<HTMLAudioElement>(null);
+  const secondDirectRef = useRef<HTMLAudioElement>(null);
+  const bindFirstDirect = useCallback((audio: HTMLAudioElement | null) => {
+    firstDirectRef.current = audio;
     if (audio && !audioRef.current) audioRef.current = audio;
+  }, []);
+
+  const chooseDeck = useCallback((src: string, except?: HTMLAudioElement | null) => {
+    // CORS の許可が確認できない音源は、Web Audio に接続していない再生器で鳴らす。
+    const [first, second] = canUseFxSource(src)
+      ? [firstFxRef.current, secondFxRef.current] : [firstDirectRef.current, secondDirectRef.current];
+    if (except === first) return second;
+    if (except === second) return first;
+    return audioRef.current === second ? second : first;
+  }, []);
+
+  useEffect(() => {
+    const first = firstDirectRef.current;
+    const second = secondDirectRef.current;
+    return () => {
+      if (first) releaseAudio(first);
+      if (second) releaseAudio(second);
+    };
   }, []);
   // キュー・順番・位置は、曲の終わり（onEnded）など古い描画のままの関数からも最新を読めるよう ref に持つ
   const queueRef = useRef<QueueItem[]>([]);
@@ -138,7 +158,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const nextPosition = mode.repeat === "one" ? null : stepOrder(pos, queueLength, 1, mode.repeat === "all");
   const nextItem = nextPosition === null ? null : queueRef.current[orderRef.current[nextPosition]] ?? null;
   const { startCrossfade, startSkip, resetMix, setTrackVolume, noteSeek, mixPending, finishMix } = useAudioEffects({
-    active: audioRef, first: firstAudioRef, second: secondAudioRef, current, currentSrc, next: nextItem, preferences, volume,
+    active: audioRef, firstFx: firstFxRef, secondFx: secondFxRef, chooseDeck, current, currentSrc, next: nextItem, preferences, volume,
   });
 
   // 次に開いたときのために選んだ音量を覚えておく。
@@ -172,11 +192,18 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
 
   // 順番の p 番目の曲を読み込んで、頭から流す
   const loadAt = useCallback((p: number) => {
-    const audio = audioRef.current;
     const item = queueRef.current[orderRef.current[p]];
-    if (!audio || !item) return;
+    if (!item) return;
     resetMix();
     const src = item.src();
+    const audio = chooseDeck(src);
+    if (!audio) {
+      if (src.startsWith("blob:")) URL.revokeObjectURL(src);
+      return;
+    }
+    const previousDeck = audioRef.current;
+    audioRef.current = audio;
+    if (previousDeck && previousDeck !== audio) releaseAudio(previousDeck, src);
     selectTrack(p, item, src, 0, 0);
     const previous = audio.getAttribute("src");
     if (previous?.startsWith("blob:") && previous !== src) URL.revokeObjectURL(previous);
@@ -190,7 +217,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setIsPlaying(false);
       setError("再生できませんでした。接続先と曲の状態を確かめてください。");
     });
-  }, [resetMix, selectTrack, setTrackVolume]);
+  }, [chooseDeck, resetMix, selectTrack, setTrackVolume]);
 
   const onPlaying = useCallback((audio: HTMLAudioElement) => {
     if (audio.currentSrc !== audio.src) return;
@@ -563,9 +590,11 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   return (
     <PlayerContext.Provider value={value}>
       <PlayerLiveContext.Provider value={live}>{children}</PlayerLiveContext.Provider>
-      {/* 普段は片方だけ、設定で有効にした曲間だけは両方を使う。 */}
-      <audio ref={bindFirstAudio} preload="none" data-player-deck="" {...audioEvents} />
-      <audio ref={secondAudioRef} preload="none" data-player-deck="" {...audioEvents} />
+      {/* Web Audio に接続する再生器と通常再生用の再生器は、それぞれ曲間を重ねられるよう 2 つずつ持つ。 */}
+      <audio ref={firstFxRef} preload="none" data-player-deck="" {...audioEvents} />
+      <audio ref={secondFxRef} preload="none" data-player-deck="" {...audioEvents} />
+      <audio ref={bindFirstDirect} preload="none" data-player-deck="" {...audioEvents} />
+      <audio ref={secondDirectRef} preload="none" data-player-deck="" {...audioEvents} />
     </PlayerContext.Provider>
   );
 }

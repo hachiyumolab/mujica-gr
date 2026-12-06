@@ -1,7 +1,7 @@
 // 再生画面（プレーヤーのジャケットを押すと開く）。
 // 今の曲を大きなジャケットで見せる。操作は画面下部のプレーヤーをそのまま使う（同じボタンを二重に置かない）。
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { createPortal } from "react-dom";
 import "./NowPlaying.css";
 import { usePlayer } from "./PlayerContext";
@@ -11,6 +11,8 @@ import { DopagakiSpectrum } from "../DopagakiSpectrum";
 import { startTrackDrag, useLibrary } from "../library/LibraryContext";
 import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
 import { usePlayerSwipe } from "./usePlayerSwipe";
+import { playlistNameError } from "../screens/libraryData";
+import { TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -21,11 +23,16 @@ type Props = {
   onClose: () => void;
   notify: (message: string) => void;
   canDragToPlaylist: boolean; // 再生画面とサイドバーの一覧を同時に操作できる幅か
+  onOpenTrackDetail: OpenTrackDetail;
 };
 
-function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify: Props["notify"] }) {
-  const { addToPlaylist, byId, online, playlists } = useLibrary();
-  const trigger = useRef<HTMLButtonElement>(null);
+function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
+  trackId: string;
+  notify: Props["notify"];
+  trigger: RefObject<HTMLButtonElement | null>;
+  onCreate: (id: string) => void;
+}) {
+  const { addToPlaylist, byId, online, playlists, loading } = useLibrary();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const entry = byId.get(trackId);
@@ -34,7 +41,7 @@ function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify
   const closeMenu = useCallback(() => {
     setMenu(null);
     if (document.activeElement?.closest('[role="menu"]')) trigger.current?.focus();
-  }, []);
+  }, [trigger]);
 
   async function add(playlistId: string) {
     setAdding(true);
@@ -58,6 +65,8 @@ function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify
       onSelect: () => void add(playlist.id),
     };
   });
+  if (entries.length) entries.unshift({ kind: "divider" });
+  entries.unshift({ kind: "item", label: "＋ 新規プレイリスト…", onSelect: () => onCreate(id) });
 
   return (
     <div className="now-playlist" onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
@@ -67,7 +76,7 @@ function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify
         className="btn"
         aria-haspopup="menu"
         aria-expanded={!!menu}
-        disabled={!entry || adding || !playlists.some((playlist) => playlist.writable)}
+        disabled={!entry || adding || loading}
         onMouseDown={(event) => { if (menu) event.stopPropagation(); }}
         onClick={(event) => {
           if (menu) {
@@ -85,9 +94,87 @@ function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify
   );
 }
 
-export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
+function NewPlaylistDialog({ track, onClose, notify }: {
+  track: { id: string; title: string };
+  onClose: () => void;
+  notify: Props["notify"];
+}) {
+  const { api } = useLibrary();
+  const panel = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    dialog?.showModal();
+    input.current?.focus();
+    return () => dialog?.close();
+  }, []);
+
+  async function save() {
+    if (saving) return;
+    const problem = playlistNameError(name);
+    if (problem) {
+      setError(problem);
+      input.current?.focus();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await api.createPlaylist(name.trim(), [track.id]);
+      notify(`プレイリスト「${created.name}」を作って、1 曲を入れました`);
+      onClose();
+    } catch (error) {
+      setError(`作成できませんでした。${String(error)}`);
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <dialog ref={panel} className="modal now-new-playlist" aria-labelledby={titleId} aria-modal="true"
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!saving) onClose();
+      }}>
+      <h2 className="modal-title" id={titleId}>新規プレイリスト</h2>
+      <p className="now-new-playlist-track">追加する曲 · {track.title}</p>
+      <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <label className="now-new-playlist-name">
+          プレイリスト名
+          <input ref={input} value={name} disabled={saving}
+            onChange={(event) => { setName(event.currentTarget.value); setError(null); }} />
+        </label>
+        {error && <p className="now-new-playlist-error" role="alert">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn" disabled={saving} onClick={onClose}>キャンセル</button>
+          <button type="submit" className="btn primary" disabled={saving || !name.trim()}>
+            {saving ? "作成中…" : "作成して追加"}
+          </button>
+        </div>
+      </form>
+    </dialog>,
+    document.body,
+  );
+}
+
+export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail }: Props) {
   const p = usePlayer();
   const screenRef = useRef<HTMLElement>(null);
+  const dragPreview = useRef<HTMLSpanElement>(null);
+  const playlistTrigger = useRef<HTMLButtonElement>(null);
+  // 名前を入力している間に次の曲へ進んでも、メニューで選んだ曲を入れる。
+  const [newPlaylistTrack, setNewPlaylistTrack] = useState<{ id: string; title: string } | null>(null);
+  const closeNewPlaylist = () => {
+    setNewPlaylistTrack(null);
+    window.requestAnimationFrame(() => playlistTrigger.current?.focus());
+  };
   const swipe = usePlayerSwipe(screenRef, p);
   const { byId } = useLibrary();
   const [nextLimit, setNextLimit] = useState(NEXT_PAGE);
@@ -132,10 +219,20 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
       <div className="now-main">
         <div className="now-art-stage">
           <DopagakiSpectrum />
+          {canDrag && <span ref={dragPreview} className="now-drag-preview" aria-hidden="true">
+            {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
+          </span>}
           <div className="now-art" draggable={canDrag}
             title={canDrag ? "サイドバーのプレイリストにドラッグして追加" : undefined}
             onDragStart={(event) => {
-              if (canDrag && catalogId) startTrackDrag(event, [catalogId], track.title);
+              if (!canDrag || !catalogId) return;
+              startTrackDrag(event, [catalogId], track.title);
+              const preview = dragPreview.current;
+              if (!preview) return;
+              // 小さな見本だけをブラウザーに渡し、元のジャケットはその場に残す。
+              preview.style.visibility = "visible";
+              event.dataTransfer.setDragImage(preview, preview.offsetWidth / 2, preview.offsetHeight / 2);
+              window.requestAnimationFrame(() => preview.style.removeProperty("visibility"));
             }}
           >
             {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
@@ -145,11 +242,14 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
           <div className="now-track-details">
             <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
             <h2 className="now-title">{track.title}</h2>
-            <div className="now-artist">{track.artist}</div>
-            <div className="now-album">{track.album}</div>
+            <TrackMetadataLink kind="artist" text={track.artist} className="now-artist"
+              onOpen={catalogId ? () => onOpenTrackDetail("artist", catalogId) : undefined} />
+            <TrackMetadataLink kind="album" text={track.album} className="now-album"
+              onOpen={catalogId ? () => onOpenTrackDetail("album", catalogId) : undefined} />
           </div>
           {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}
-          <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} />
+          <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} trigger={playlistTrigger}
+            onCreate={(id) => setNewPlaylistTrack({ id, title: track.title })} />
 
           {upcoming.length > 0 && (
             <div className="now-next">
@@ -177,6 +277,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
           )}
         </div>
       </div>
+      {newPlaylistTrack && <NewPlaylistDialog track={newPlaylistTrack} onClose={closeNewPlaylist} notify={notify} />}
     </section>
   );
 }

@@ -120,9 +120,9 @@ Dpgk-Remix を「AutoMix のさらにドパドパ版」にする。DJ がつな�
 
 **作り**
 
-- 2 つの再生器（`<audio>`）の音を `MediaElementAudioSourceNode` で 1 つの **AudioWorklet**（`player/djfx.worklet.ts`、入力 2・出力 1）に通す。音量も技も、そこで 1 サンプルずつ計算する（`player/djfxEngine.ts`）。前の曲の直前 8 秒をいつも録っておき、逆回転・ブレーキ・ループ・スクラッチは録った音を読み直して作る。
+- DJ の技専用の再生器（`<audio>`）2 つを `MediaElementAudioSourceNode` で 1 つの **AudioWorklet**（`player/djfx.worklet.ts`、入力 2・出力 1）に通す。音量も技も、そこで 1 サンプルずつ計算する（`player/djfxEngine.ts`）。前の曲の直前 8 秒をいつも録っておき、逆回転・ブレーキ・ループ・スクラッチは録った音を読み直して作る。
 - 技の計算は画面にも Web Audio にも頼らない作りにして、試し音声の道具（`scripts/audio-check/djfx.ts`）でも同じものを使う。試し音声で聴いた音が、そのままアプリの音になる。
-- 再生器を作業場所に通すのは（`player/djfxGraph.ts`）、Dpgk-Remix を選んでいて、2 つの再生器が空か CORS で読んだ音を持っていて、AudioContext が動いているときだけ。いちど通した再生器は元に戻せず、CORS の無い音を読むと無音になるため。通したあとは、再生器の `volume` は 1 のままにして、音量は作業場所で掛ける。
+- いちど Web Audio に接続した再生器は元に戻せず、CORS の許可がない音を読むと再生位置だけ進み、出力は無音になる。音源を読む前に通常再生用の 2 つと DJ の技専用の 2 つから選び、CORS を確認できない曲は通常再生用で鳴らす。どちらの再生器でも通常の曲間のつなぎは使える。Web Audio に接続した再生器の `volume` は 1 にして、作業場所で音量を掛ける。
 - サーバーの曲を通すには、サーバーが CORS を返す必要がある。返すのは、アプリの画面（`tauri://localhost`、`http(s)://tauri.localhost`、開発中の `http://localhost:1420`）だけで、ほかの Web サイトには返さない。アプリはサーバーの `health` を CORS で読めるかで確かめ、読めたサーバーの音だけ `crossOrigin="anonymous"` で読む。オフライン保存（`asset://`）は Tauri が CORS を返すので、配備しなくても使える。
 - WebKit には、AudioContext を通すと `preservesPitch` が効かない不具合がある。再生の速さを変えると音の高さも変わるので、テンポ合わせはしない。
 

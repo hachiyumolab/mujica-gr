@@ -4,6 +4,7 @@ import { MarqueeLabel } from "../MarqueeLabel";
 import { NoteIcon } from "../icons";
 import type { SwipeDir, SwipeProgress } from "../swipe";
 import type { QueueItem } from "./PlayerContext";
+import { TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 
 export type TrackSlide = {
   dir: SwipeDir;
@@ -16,6 +17,7 @@ type TrackControls = {
   nowOpen: boolean;
   onReveal: (id: string) => void;
   onToggleNow: () => void;
+  onOpenTrackDetail?: OpenTrackDetail;
 };
 
 type Props = TrackControls & {
@@ -37,6 +39,7 @@ function TrackDetails({ track, error, controls }: {
 }) {
   const artwork = track?.art ? <img src={track.art} alt="" /> : <NoteIcon />;
   const artLabel = controls?.nowOpen ? "再生画面を閉じる" : "再生画面を開く";
+  const open = controls?.onOpenTrackDetail;
 
   return (
     <>
@@ -67,11 +70,15 @@ function TrackDetails({ track, error, controls }: {
         ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? "再生していません"} className="pl-marquee" auto /></div>}
         {error ? (
           <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
-        ) : (
-          <div className="pl-sub" title={track ? `${track.artist} — ${track.album}` : undefined}>
-            <MarqueeLabel text={track ? `${track.artist} — ${track.album}` : "曲を選ぶと再生します"} className="pl-marquee" auto />
+        ) : track ? (
+          <div className="pl-sub pl-credits">
+            <TrackMetadataLink kind="artist" text={track.artist} auto={!!controls}
+              onOpen={open && (() => open("artist", track.id))} />
+            <span aria-hidden="true">·</span>
+            <TrackMetadataLink kind="album" text={track.album} auto={!!controls}
+              onOpen={open && (() => open("album", track.id))} />
           </div>
-        )}
+        ) : <div className="pl-sub">曲を選ぶと再生します</div>}
       </div>
     </>
   );
