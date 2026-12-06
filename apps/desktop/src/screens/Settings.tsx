@@ -4,9 +4,12 @@ import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { saveDopagaki, useDopagaki } from "../Dopagaki";
 import { DopagakiSlider } from "../DopagakiSlider";
-import { THEMES, THEME_CHOICES, type Theme, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
+import { THEME_CHOICES, type Theme, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
 import { CheckIcon, ChevronRightIcon, PlayIcon } from "../icons";
-import { MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
+import { MIX_MODES, mixModeDescription, mixModeLabel, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
+import { LANGUAGES, resolveLocale, setLanguagePreference, t, useI18n, type LanguagePreference } from "../i18n";
+import type { MessageKey } from "../i18n/messages";
+import { ChoiceSelect } from "./ChoiceSelect";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -16,40 +19,34 @@ import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 
-const APPEARANCES: { key: ThemeAppearance; label: string }[] = [
-  { key: "system", label: "OS に合わせる" },
-  { key: "light", label: "ライト" },
-  { key: "dark", label: "ダーク" },
+// 文言は訳の表のキーで持ち、描くときに今の言語にする
+const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
+  { key: "system", label: "settings.brightness.system" },
+  { key: "light", label: "settings.brightness.light" },
+  { key: "dark", label: "settings.brightness.dark" },
 ];
 
 // キーボード操作の一覧（PlayerContext・Library・TrackMenu で受け付けているもの）
-const SHORTCUTS: { keys: string[]; label: string }[] = [
-  { keys: ["スペース"], label: "再生／一時停止" },
-  { keys: ["←", "→"], label: "5 秒戻る／進む" },
-  { keys: ["⌘←", "⌘→"], label: "前の曲／次の曲" },
-  { keys: ["/", "⌘F"], label: "検索欄へ移る" },
-  { keys: ["⌘[", "⌘]"], label: "前のページへ戻る／次のページへ進む（Windows は Alt＋← →。マウスの戻る・進むボタンも使える）" },
-  { keys: ["ダブルクリック", "Enter"], label: "曲を再生する（ジャケットの ▶ は 1 クリック）" },
-  { keys: ["⌘A"], label: "表示中の曲をすべて選ぶ" },
-  { keys: ["⌘クリック"], label: "曲を選ぶ／選ぶのをやめる（まとめて操作できる）" },
-  { keys: ["Shift クリック"], label: "前に選んだ曲から、ここまでをまとめて選ぶ" },
-  { keys: ["Esc"], label: "メニューやキューの一覧を閉じる・選択を外す" },
-  { keys: ["⌘⌫"], label: "選んだプレイリストを削除する（確認の窓が出る。Windows は Delete キー）" },
-  { keys: ["⌘＋", "⌘−", "⌘0"], label: "表示を大きく／小さく／元の大きさに" },
+// キーの名前のうち、言葉のもの（スペース・ダブルクリックなど）は訳の表のキーで持つ。記号はそのまま
+const SHORTCUTS: { keys: (string | { word: MessageKey })[]; label: MessageKey }[] = [
+  { keys: [{ word: "key.space" }], label: "shortcut.playPause" },
+  { keys: ["←", "→"], label: "shortcut.seek" },
+  { keys: ["⌘←", "⌘→"], label: "shortcut.prevNext" },
+  { keys: ["/", "⌘F"], label: "shortcut.search" },
+  { keys: ["⌘[", "⌘]"], label: "shortcut.history" },
+  { keys: [{ word: "key.doubleClick" }, "Enter"], label: "shortcut.play" },
+  { keys: ["⌘A"], label: "shortcut.selectAll" },
+  { keys: [{ word: "key.cmdClick" }], label: "shortcut.toggleSelect" },
+  { keys: [{ word: "key.shiftClick" }], label: "shortcut.rangeSelect" },
+  { keys: ["Esc"], label: "shortcut.escape" },
+  { keys: ["⌘⌫"], label: "shortcut.deletePlaylist" },
+  { keys: ["⌘＋", "⌘−", "⌘0"], label: "shortcut.zoom" },
 ];
 
 // 設定のタブ
 export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
-const TABS: { key: SettingsTab; label: string }[] = [
-  { key: "general", label: "一般" },
-  { key: "display", label: "表示" },
-  { key: "playback", label: "再生" },
-  { key: "data", label: "データ" },
-  { key: "add", label: "曲を追加" },
-  { key: "jobs", label: "取り込み状況" },
-  { key: "sync", label: "端末と同期" },
-];
+const TABS: SettingsTab[] = ["general", "display", "playback", "data", "add", "jobs", "sync"];
 
 type Props = {
   tab: SettingsTab;
@@ -71,6 +68,7 @@ export function Settings({
   tab, onTab, themePref, themeTone, onChooseTheme, artworkBackground, onChooseArtworkBackground,
   playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl, headSlot,
 }: Props) {
+  useI18n(); // 言語が変わったら描き直す
   const id = useId();
   const [focusedTab, setFocusedTab] = useState<SettingsTab | null>(null);
   const tabList = useRef<HTMLDivElement>(null);
@@ -133,8 +131,8 @@ export function Settings({
       <div className="set-pref-list">
         <MixModeChoice preferences={playbackPreferences} onChoose={onChoosePlaybackPreferences} />
         <SettingSwitch
-          label="音量ノーマライズ"
-          description="音量を計測できた曲の再生音量を調整し、曲ごとの差を抑えます。"
+          label={t("settings.normalize")}
+          description={t("settings.normalize.description")}
           enabled={playbackPreferences.normalize}
           onChange={(normalize) => onChoosePlaybackPreferences({ ...playbackPreferences, normalize })}
         />
@@ -151,18 +149,18 @@ export function Settings({
   const head = (
     <div className="settings-head">
       <div className="settings-wrap">
-        <h1 className="page-title">設定</h1>
+        <h1 className="page-title">{t("settings.title")}</h1>
         <div
           ref={tabList}
           className="set-tabs settings-tabs"
           role="tablist"
-          aria-label="設定の種類"
+          aria-label={t("settings.tabs")}
           onKeyDown={moveTabFocus}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
           }}
         >
-          {TABS.map(({ key, label }) => (
+          {TABS.map((key) => (
             <button
               key={key}
               id={`${id}-tab-${key}`}
@@ -175,7 +173,7 @@ export function Settings({
               onFocus={() => setFocusedTab(key)}
               onClick={() => onTab(key)}
             >
-              {label}
+              {t(`settings.tab.${key}`)}
             </button>
           ))}
         </div>
@@ -186,7 +184,7 @@ export function Settings({
   return (
     <div className="settings-wrap">
       {headSlot ? createPortal(head, headSlot) : head}
-      {TABS.map(({ key }) => (
+      {TABS.map((key) => (
         <div
           key={key}
           id={`${id}-panel-${key}`}
@@ -247,14 +245,6 @@ function SettingChoices<T extends string>({ label, items, value, onChange, dopa 
   );
 }
 
-const THEME_DESCRIPTIONS: Record<Theme, string> = {
-  standard: "すっきりした配色に、青のアクセント。",
-  nebula: "星雲を思わせる藍と紫に、水色とピンクの光。",
-  latte: "エスプレッソの茶色と、ミルクのクリーム色。",
-  terminal: "端末画面を思わせる緑と、タイプ文字。",
-  ocean: "ライトは青緑の浅瀬。ダークは夜光虫が光る深い海。",
-  forest: "苔の緑と木の幹の茶色に、木漏れ日の金色。",
-};
 
 function ThemePreview({ theme, tone }: { theme: Theme; tone: ThemeTone }) {
   return (
@@ -291,18 +281,18 @@ function DisplaySettings({
   return (
     <div className="set-stack">
       <section className="set-section">
-        <h2>アプリの外観</h2>
+        <h2>{t("settings.appearance")}</h2>
         <div className="set-themes">
           <button type="button" className="set-theme-card set-theme-trigger"
             aria-expanded={themesOpen} aria-controls={themeListId} onClick={() => setThemesOpen((open) => !open)}>
             <ThemePreview theme={themePref.theme} tone={themeTone} />
             <span className="set-switch-copy">
-              <span className="set-note">テーマ</span>
-              <span className="set-label">{THEMES[themePref.theme]}</span>
+              <span className="set-note">{t("settings.theme")}</span>
+              <span className="set-label">{t(`theme.${themePref.theme}`)}</span>
             </span>
             <ChevronRightIcon className="set-theme-chevron" aria-hidden="true" />
           </button>
-          <fieldset className="set-theme-list" id={themeListId} hidden={!themesOpen} aria-label="テーマ">
+          <fieldset className="set-theme-list" id={themeListId} hidden={!themesOpen} aria-label={t("settings.theme")}>
             {THEME_CHOICES.map((key) => (
               <label className="set-theme" key={key}>
                 <input type="radio" name={themeRadioName} value={key} checked={themePref.theme === key}
@@ -310,12 +300,12 @@ function DisplaySettings({
                 <span className="set-theme-card">
                   <ThemePreview theme={key} tone={themeTone} />
                   <span className="set-switch-copy">
-                    <span className="set-label">{THEMES[key]}</span>
-                    <span className="set-note">{THEME_DESCRIPTIONS[key]}</span>
+                    <span className="set-label">{t(`theme.${key}`)}</span>
+                    <span className="set-note">{t(`theme.${key}.description`)}</span>
                   </span>
                   {themePref.theme === key && (
                     <span className="set-theme-status" aria-hidden="true">
-                      <CheckIcon className="set-theme-check" />適用中
+                      <CheckIcon className="set-theme-check" />{t("settings.themeActive")}
                     </span>
                   )}
                 </span>
@@ -325,42 +315,42 @@ function DisplaySettings({
         </div>
         <div className="set-pref-list">
           <div className="set-pref-row">
-            <span className="set-label">明るさ</span>
-            <SettingChoices label="明るさ" items={APPEARANCES} value={themePref.appearance}
+            <span className="set-label">{t("settings.brightness")}</span>
+            <SettingChoices label={t("settings.brightness")} items={APPEARANCES.map(({ key, label }) => ({ key, label: t(label) }))} value={themePref.appearance}
               onChange={(appearance) => onChooseTheme({ ...themePref, appearance })} />
           </div>
           <div className="set-pref-row">
-            <span className="set-label">表示の大きさ</span>
-            <div className="set-zoom" role="group" aria-label="表示の大きさ">
+            <span className="set-label">{t("settings.zoom")}</span>
+            <div className="set-zoom" role="group" aria-label={t("settings.zoom")}>
               <div className="set-stepper">
-                <button type="button" className="btn" aria-label="表示を小さく" disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
+                <button type="button" className="btn" aria-label={t("settings.zoomOut")} disabled={zoom <= ZOOM_MIN} onClick={() => changeZoom(stepZoom(zoom, -1))}>
                   −
                 </button>
                 <output>{Math.round(zoom * 100)}%</output>
-                <button type="button" className="btn" aria-label="表示を大きく" disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
+                <button type="button" className="btn" aria-label={t("settings.zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => changeZoom(stepZoom(zoom, 1))}>
                   ＋
                 </button>
               </div>
               <button type="button" className="link" disabled={zoom === ZOOM_DEFAULT} onClick={() => changeZoom(ZOOM_DEFAULT)}>
-                元に戻す
+                {t("settings.zoomReset")}
               </button>
             </div>
           </div>
         </div>
       </section>
       <section className="set-section">
-        <h2>プレーヤー</h2>
+        <h2>{t("settings.player")}</h2>
         <div className="set-pref-list">
           <SettingSwitch
-            label="ジャケット色の背景"
-            description="再生中のジャケットの色を、プレーヤー全体に淡く重ねます。"
+            label={t("settings.artworkBackground")}
+            description={t("settings.artworkBackground.description")}
             enabled={artworkBackground}
             onChange={onChooseArtworkBackground}
           />
         </div>
       </section>
       <section className="set-section">
-        <h2>画面の演出</h2>
+        <h2>{t("settings.effects")}</h2>
         <div className="set-pref-list">
           <DopagakiSettings />
         </div>
@@ -372,14 +362,13 @@ function DisplaySettings({
 // 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）。左に選んだつなぎ方の説明、右に 3 つから選ぶボタン。再生キューの上からも変えられる
 function MixModeChoice({ preferences, onChoose }: { preferences: PlaybackPreferences; onChoose: (next: PlaybackPreferences) => void }) {
   const mode = mixModeOf(preferences);
-  const chosen = MIX_MODES.find((m) => m.value === mode);
   return (
     <div className="set-pref-row set-mix">
       <span className="set-switch-copy">
-        <span className="set-label">曲のつなぎ方</span>
-        <span className="set-switch-description">{chosen?.description} 再生キューからも切り替えられます。</span>
+        <span className="set-label">{t("mix.label")}</span>
+        <span className="set-switch-description">{mixModeDescription(mode)} {t("mix.fromQueue")}</span>
       </span>
-      <SettingChoices label="曲のつなぎ方" items={MIX_MODES.map(({ value, label }) => ({ key: value, label }))} value={mode}
+      <SettingChoices label={t("mix.label")} items={MIX_MODES.map((value) => ({ key: value, label: mixModeLabel(value) }))} value={mode}
         onChange={(next) => onChoose(withMixMode(preferences, next))} dopa="automix" />
     </div>
   );
@@ -390,8 +379,8 @@ function DopagakiSettings() {
   return (
     <>
       <SettingSwitch
-        label="D.P.G.K.モード"
-        description="Dopamine・Pulse・Glitter・Kick。操作や再生中の音に合わせて光が動きます。"
+        label={t("dopa.mode")}
+        description={t("settings.dopagaki.description")}
         enabled={preferences.enabled}
         onChange={(enabled) => saveDopagaki({ ...preferences, enabled })}
       />
@@ -399,6 +388,25 @@ function DopagakiSettings() {
         <DopagakiSlider />
       )}
     </>
+  );
+}
+
+// 言語。初期値は「システムの言語」。言語の名前は、その言語自身の書き方で並べる（今の言語が読めない人でも、自分の言語を見つけられる）
+function LanguageSettings() {
+  const { preference } = useI18n();
+  const systemName = LANGUAGES.find((l) => l.code === resolveLocale(navigator.languages ?? [navigator.language]))?.name ?? "English";
+  const options: { id: LanguagePreference; label: string }[] = [
+    { id: "system", label: t("settings.language.system", { name: systemName }) },
+    ...LANGUAGES.map(({ code, name }) => ({ id: code as LanguagePreference, label: name })),
+  ];
+  return (
+    <section className="set-section">
+      <div className="set-pref-list">
+        {/* データ設定と同じく、選択部品そのものを 1 行にする（見出しは部品が出す） */}
+        <ChoiceSelect className="set-pref-row" labelClassName="set-label" label={t("settings.language")}
+          options={options} value={preference} onChange={setLanguagePreference} />
+      </div>
+    </section>
   );
 }
 
@@ -429,9 +437,9 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
     });
     try {
       await navigator.clipboard.writeText(text);
-      setCopied("診断情報をコピーしました。");
+      setCopied(t("settings.diagnosticsCopied"));
     } catch {
-      setCopied("コピーできませんでした。");
+      setCopied(t("settings.copyFailed"));
     }
   }
 
@@ -445,9 +453,9 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
       saveBaseUrl(value);
       onBaseUrl(value);
       setSaved(value);
-      setMessage({ ok: true, text: "接続できました。この接続先を保存しました。" });
+      setMessage({ ok: true, text: t("settings.server.ok") });
     } catch (e) {
-      setMessage({ ok: false, text: `接続できませんでした：${String(e)}` });
+      setMessage({ ok: false, text: t("settings.server.failed", { error: String(e) }) });
     } finally {
       setBusy(false);
     }
@@ -459,23 +467,22 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
     onBaseUrl("");
     setSaved("");
     setDraft("");
-    setMessage({ ok: true, text: "接続先を消しました。この端末に取り込んだ曲を聴けます。" });
+    setMessage({ ok: true, text: t("settings.server.forgotten") });
   }
 
   return (
     <div className="set-stack">
+      <LanguageSettings />
       <section className="set-section">
         <div className="set-section-heading">
-          <h2>サーバー接続</h2>
+          <h2>{t("settings.server")}</h2>
           <span className="set-connection" role="status">
             <span className={`conn-dot ${health ?? "checking"}`} aria-hidden="true" />
-            {!saved ? "未設定" : health === "ng" ? "接続できません" : health === "ok" ? "接続済み" : "接続を確認中"}
+            {t(!saved ? "settings.server.unset" : health === "ng" ? "settings.server.unreachable" : health === "ok" ? "settings.server.connected" : "settings.server.checking")}
           </span>
         </div>
         <p className="set-note">
-          {saved
-            ? "サーバー上のライブラリや Qi Drive を開くときに使います。"
-            : "サーバーなしでも、この端末に取り込んだ曲を聴けます。"}
+          {t(saved ? "settings.server.noteSaved" : "settings.server.noteNone")}
         </p>
 
         <form
@@ -486,7 +493,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
           }}
         >
           <label className="set-label" htmlFor="settings-base-url">
-            サーバーの URL
+            {t("settings.server.url")}
           </label>
           <div className="set-row">
             <input
@@ -502,11 +509,11 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
               onChange={(e) => setDraft(e.target.value)}
             />
             <button type="submit" className="btn primary" disabled={busy || !draft.trim() || draft.trim() === saved}>
-              {busy ? "確認中…" : "接続を確認して保存"}
+              {t(busy ? "settings.server.busy" : "settings.server.save")}
             </button>
           </div>
           {saved && draft.trim() !== saved && (
-            <p className="set-note set-saved-url">保存済みの URL <code>{saved}</code></p>
+            <p className="set-note set-saved-url">{t("settings.server.savedUrl")} <code>{saved}</code></p>
           )}
           {message && (
             <p className={message.ok ? "set-msg ok" : "set-msg ng"} role="status">
@@ -517,22 +524,23 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
 
         {saved && (
           <button type="button" className="link set-forget" disabled={busy} onClick={forget}>
-            接続先を消す
+            {t("settings.server.forget")}
           </button>
         )}
       </section>
 
       <details className="set-shortcuts">
-        <summary>キーボード操作</summary>
-        <p className="set-note">文字を入力している欄の外で使えます。Windows では ⌘ の代わりに Ctrl を使います。</p>
+        <summary>{t("settings.shortcuts")}</summary>
+        <p className="set-note">{t("settings.shortcuts.note")}</p>
         <dl className="set-keys">
           {SHORTCUTS.map((k) => (
             <div key={k.label} className="set-key-row">
-              <dt>{k.label}</dt>
+              <dt>{t(k.label)}</dt>
               <dd>
-                {k.keys.map((key) => (
-                  <kbd key={key}>{key}</kbd>
-                ))}
+                {k.keys.map((key) => {
+                  const text = typeof key === "string" ? key : t(key.word);
+                  return <kbd key={text}>{text}</kbd>;
+                })}
               </dd>
             </div>
           ))}
@@ -542,11 +550,11 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
       <footer className="set-about">
         <div>
           <span className="set-label">Mujic@ GR</span>
-          <span className="set-note">{version ? `バージョン ${version}` : "ブラウザで表示中"}</span>
+          <span className="set-note">{version ? t("settings.version", { version }) : t("settings.inBrowser")}</span>
         </div>
         <div>
           <button type="button" className="link" onClick={() => void copyDiagnostics()}>
-            診断情報をコピー
+            {t("settings.copyDiagnostics")}
           </button>
           {copied && <span className="set-msg" role="status">{copied}</span>}
         </div>

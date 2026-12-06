@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useI18n } from "./i18n";
 import "./App.css";
 import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
@@ -78,6 +79,7 @@ const THEME_FADE_MS = 220;
 
 // 接続先を読み、ライブラリの共通の状態（LibraryProvider）で包む
 function App() {
+  useI18n(); // 言語が変わったら、画面全体を描き直す
   // 設定で接続先が変わったらライブラリに反映する
   const [baseUrl, setBaseUrl] = useState(loadBaseUrl);
   return (

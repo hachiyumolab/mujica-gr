@@ -2,8 +2,9 @@
 // 上に「再生中」、下に「次に再生」の曲を順番どおりに並べ、押すとその曲へ飛ぶ。
 import { useEffect, useRef } from "react";
 import { usePlayer } from "./PlayerContext";
+import { t } from "../i18n";
 import { formatTime } from "../screens/playback";
-import { MIX_MODES } from "./playbackPreferences";
+import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
@@ -44,7 +45,7 @@ export function QueuePanel({ onClose }: Props) {
         {/* 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）：これから流れる曲の「つなぎ方」なので、キューの一覧に置く
             （これから流れる曲の話なので、キューの上に置く）。設定の「再生」と同じもので、どちらで変えても両方に反映される */}
         <div className="queue-mix" role="group" aria-label="曲のつなぎ方">
-          {MIX_MODES.map(({ value, label, description }) => (
+          {MIX_MODES.map((value) => (
             <button
               key={value}
               type="button"
@@ -52,11 +53,11 @@ export function QueuePanel({ onClose }: Props) {
               data-dopa="automix"
               data-mix={value}
               aria-pressed={p.mixMode === value}
-              title={`${label}：${description}`}
+              title={`${mixModeLabel(value)}${t("common.colon")}${mixModeDescription(value)}`}
               onClick={() => p.setMixMode(value)}
             >
               {value !== "off" && <AutoMixIcon />}
-              {label}
+              {mixModeLabel(value)}
             </button>
           ))}
         </div>

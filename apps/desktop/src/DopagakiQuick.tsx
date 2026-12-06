@@ -9,6 +9,7 @@ import { saveDopagaki, useDopagaki } from "./Dopagaki";
 import { DopagakiSlider } from "./DopagakiSlider";
 import { MAX_DOPAGAKI_INTENSITY, shownIntensity } from "./dopagakiSpace";
 import { SparkleIcon } from "./icons";
+import { t } from "./i18n";
 
 export function DopagakiQuick({ className }: { className: string }) {
   const preferences = useDopagaki();
@@ -72,7 +73,9 @@ export function DopagakiQuick({ className }: { className: string }) {
 
   const { enabled } = preferences;
   const limit = enabled && preferences.intensity > MAX_DOPAGAKI_INTENSITY;
-  const label = enabled ? `D.P.G.K. の強さ（${limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}）` : "D.P.G.K.モード（オフ）";
+  const label = enabled
+    ? t("dopa.strengthValue", { value: limit ? t("dopa.limitBreak") : `${shownIntensity(preferences.intensity)}%` })
+    : t("dopa.off");
   return (
     <div className="dopa-quick">
       <button ref={button} type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit", !enabled && "off"].filter(Boolean).join(" ")}
@@ -84,12 +87,12 @@ export function DopagakiQuick({ className }: { className: string }) {
         <SparkleIcon />
       </button>
       {open && createPortal(
-        <div ref={panel} id={popId} className="dopa-quick-pop" role="dialog" aria-label={enabled ? "D.P.G.K. の強さ" : "D.P.G.K.モード"}
+        <div ref={panel} id={popId} className="dopa-quick-pop" role="dialog" aria-label={t(enabled ? "dopa.strengthLabel" : "dopa.mode")}
           style={{ "--anchor-x": `${position.center}px`, "--anchor-bottom": `${position.bottom}px` } as CSSProperties}>
           {enabled ? <DopagakiSlider compact /> : (
             <div className="dopa-quick-off">
-              <span>D.P.G.K.モードはオフです</span>
-              <button type="button" className="btn primary" onClick={() => saveDopagaki({ ...preferences, enabled: true })}>オンにする</button>
+              <span>{t("dopa.offNote")}</span>
+              <button type="button" className="btn primary" onClick={() => saveDopagaki({ ...preferences, enabled: true })}>{t("dopa.turnOn")}</button>
             </div>
           )}
         </div>,
