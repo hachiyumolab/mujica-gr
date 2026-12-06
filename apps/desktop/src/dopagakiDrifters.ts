@@ -2,7 +2,7 @@
 // 曲や再生の有無とは関係なく、いつも出る。数と間隔は、ドパガキの強さのゲージに合わせて増える。
 import { MAX_DOPAGAKI_INTENSITY, intensityRatio } from "./dopagakiSpace";
 
-export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "meteor" | "quarter" | "eighth" | "beamed" | "clef";
+export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "ufo" | "meteor" | "quarter" | "eighth" | "beamed" | "clef";
 export type Drifter = {
   kind: DrifterKind;
   start: number;
@@ -18,10 +18,10 @@ const KINDS = {
   standard: ["quarter", "eighth", "beamed", "clef"], // 音符：四分音符・八分音符・二連の八分音符・ト音記号
   ocean: ["fish"],
   forest: ["bird", "leaf"],
-  nebula: ["rocket", "meteor"],
+  nebula: ["rocket", "meteor", "ufo", "meteor"], // ロケットは UFO と半分ずつ。流れ星は、これまでどおりの頻度
 } as const;
 const DURATION: Record<DrifterKind, number> = {
-  fish: 5200, bird: 3600, leaf: 4800, rocket: 4000, meteor: 1700,
+  fish: 5200, bird: 3600, leaf: 4800, rocket: 4000, ufo: 5200, meteor: 1700,
   quarter: 4600, eighth: 4600, beamed: 4800, clef: 5200,
 };
 const NOTES: readonly DrifterKind[] = ["quarter", "eighth", "beamed", "clef"];
@@ -144,6 +144,139 @@ function drawNote(
   g.restore();
 }
 
+// ロケットと流れ星の進む向き（進み 1 あたりの、幅・高さに対する動き）。ロケットは、この向きにまっすぐ飛ぶだけ（曲がらない・揺れない）。
+// 位置の計算と、機首・尾の向きの両方に同じ値を使うので、向きがずれない
+const TRAVEL = { rocket: { x: 0.34, y: -0.19 }, meteor: { x: 0.34, y: 0.3 } } as const;
+
+// UFO の傾き（揺れに合わせて、ほんの少し）
+const tilt = (hover: number) => hover * 0.1;
+
+// ロケット：尖った胴・斜めの翼・丸い窓・後ろの炎。胴は文字色（暗い背景では白、明るい背景では黒）、色は 1 色だけ（翼と先端）。
+// 魚に見えないよう、後ろに尾びれの形を置かない（後ろは、ゆらめく炎と、細い航跡）
+function drawRocket(
+  g: CanvasRenderingContext2D, scene: Drifter, time: number, width: number, height: number, colors: readonly string[], ink: string,
+) {
+  g.rotate(Math.atan2(TRAVEL.rocket.y * height, TRAVEL.rocket.x * width));
+  const accent = colors[scene.tint] ?? colors[0];
+  // 航跡
+  const wake = g.createLinearGradient(-3, 0, -0.6, 0);
+  wake.addColorStop(0, "transparent");
+  wake.addColorStop(1, accent);
+  g.strokeStyle = wake;
+  g.lineWidth = 0.05;
+  g.beginPath();
+  g.moveTo(-3, 0);
+  g.lineTo(-0.6, 0);
+  g.stroke();
+  // 炎（ゆらめく）
+  const flicker = 0.78 + 0.22 * Math.sin(time / 55 + scene.start);
+  const flame = g.createLinearGradient(-0.5, 0, -1.25 * flicker - 0.2, 0);
+  flame.addColorStop(0, colors[2]);
+  flame.addColorStop(1, "transparent");
+  g.fillStyle = flame;
+  g.beginPath();
+  g.moveTo(-0.5, -0.17);
+  g.quadraticCurveTo(-0.95 * flicker, -0.1, -1.3 * flicker - 0.2, 0);
+  g.quadraticCurveTo(-0.95 * flicker, 0.1, -0.5, 0.17);
+  g.closePath();
+  g.fill();
+  // 翼（斜めに張り出す）
+  g.fillStyle = accent;
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(-0.08, side * 0.26);
+    g.lineTo(-0.66, side * 0.66);
+    g.lineTo(-0.58, side * 0.26);
+    g.closePath();
+    g.fill();
+  }
+  // 胴
+  g.fillStyle = ink;
+  g.beginPath();
+  g.moveTo(1.05, 0);
+  g.bezierCurveTo(0.78, -0.2, 0.52, -0.29, 0.14, -0.29);
+  g.lineTo(-0.58, -0.29);
+  g.lineTo(-0.58, 0.29);
+  g.lineTo(0.14, 0.29);
+  g.bezierCurveTo(0.52, 0.29, 0.78, 0.2, 1.05, 0);
+  g.closePath();
+  g.fill();
+  // 先端
+  g.fillStyle = accent;
+  g.beginPath();
+  g.moveTo(1.05, 0);
+  g.bezierCurveTo(0.9, -0.12, 0.74, -0.2, 0.62, -0.23);
+  g.lineTo(0.62, 0.23);
+  g.bezierCurveTo(0.74, 0.2, 0.9, 0.12, 1.05, 0);
+  g.closePath();
+  g.fill();
+  // 窓
+  g.fillStyle = accent;
+  g.beginPath();
+  g.arc(0.2, 0, 0.12, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = ink;
+  g.lineWidth = 0.035;
+  g.stroke();
+}
+
+// UFO：丸い天蓋・平たい本体・点滅するライト。ときどき、下へ光の筋を出す
+function drawUfo(
+  g: CanvasRenderingContext2D, scene: Drifter, progress: number, time: number, colors: readonly string[], ink: string, lean: number,
+) {
+  const accent = colors[scene.tint] ?? colors[0];
+  g.rotate(lean);
+  // 光の筋（進みの中ほどで、ふわっと）
+  const beam = Math.max(0, Math.sin(progress * Math.PI * 3 - 0.6)) ** 2 * 0.3;
+  if (beam > 0.01) {
+    const light = g.createLinearGradient(0, 0.2, 0, 2.3);
+    light.addColorStop(0, accent);
+    light.addColorStop(1, "transparent");
+    g.save();
+    g.globalAlpha *= beam;
+    g.fillStyle = light;
+    g.beginPath();
+    g.moveTo(-0.3, 0.2);
+    g.lineTo(-0.95, 2.3);
+    g.lineTo(0.95, 2.3);
+    g.lineTo(0.3, 0.2);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+  // 天蓋
+  g.fillStyle = accent;
+  g.save();
+  g.globalAlpha *= 0.6;
+  g.beginPath();
+  g.ellipse(0, -0.06, 0.46, 0.4, 0, Math.PI, 0);
+  g.closePath();
+  g.fill();
+  g.restore();
+  g.strokeStyle = ink;
+  g.lineWidth = 0.035;
+  g.beginPath();
+  g.ellipse(0, -0.06, 0.46, 0.4, 0, Math.PI, 0);
+  g.stroke();
+  // 本体
+  g.fillStyle = ink;
+  g.beginPath();
+  g.ellipse(0, 0.05, 1, 0.27, 0, 0, Math.PI * 2);
+  g.fill();
+  // ライト（順番に点滅する）
+  for (let i = 0; i < 5; i += 1) {
+    const x = (i - 2) * 0.36;
+    const lit = 0.45 + 0.55 * Math.max(0, Math.sin(time / 260 - i * 0.9));
+    g.save();
+    g.globalAlpha *= lit;
+    g.fillStyle = i % 2 ? colors[2] : accent;
+    g.beginPath();
+    g.arc(x, 0.09 + Math.abs(x) * 0.05, 0.065, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+}
+
 export function drawDrifter(
   g: CanvasRenderingContext2D, scene: Drifter, time: number, width: number, height: number,
   colors: readonly string[], ink: string, dark: boolean,
@@ -155,10 +288,15 @@ export function drawDrifter(
   const swimming = scene.kind === "fish";
   const falling = scene.kind === "leaf";
   const meteor = scene.kind === "meteor";
-  const x = scene.x * width + step * width * (swimming || falling ? 0.22 : 0.34) * scene.direction;
+  const ufo = scene.kind === "ufo";
+  // UFO は、横へすべりながら、ゆらゆら上下に揺れる
+  const hover = Math.sin(progress * Math.PI * 5 + scene.y * 6);
+  const x = scene.x * width + step * width * (swimming || falling ? 0.22 : ufo ? 0.46 : TRAVEL.rocket.x) * scene.direction + (ufo ? hover * width * 0.012 : 0);
   const y = swimming
     ? height * (0.37 + scene.y * 0.27) + Math.sin(progress * Math.PI * 2) * 9
-    : height * (0.28 + scene.y * 0.30) + step * height * (falling ? 0.37 : meteor ? 0.30 : -0.19);
+    : ufo
+      ? height * (0.2 + scene.y * 0.24) + Math.sin(progress * Math.PI * 7) * height * 0.016
+      : height * (0.28 + scene.y * 0.30) + step * height * (falling ? 0.37 : meteor ? TRAVEL.meteor.y : TRAVEL.rocket.y);
   const size = scene.size * Math.max(0.62, Math.min(1, width / 640));
 
   if (NOTES.includes(scene.kind)) {
@@ -222,42 +360,29 @@ export function drawDrifter(
       g.stroke();
       break;
     }
-    case "meteor":
-    case "rocket": {
-      const angle = Math.atan2(height * (meteor ? 0.31 : -0.16), width * 0.34);
+    case "meteor": {
+      const angle = Math.atan2(TRAVEL.meteor.y * height, TRAVEL.meteor.x * width);
       g.rotate(angle);
-      const tail = meteor ? 3.4 : 1.9;
+      const tail = 3.4;
       const glow = g.createLinearGradient(-tail, 0, 0, 0);
       glow.addColorStop(0, "transparent");
       glow.addColorStop(1, colors[2]);
       g.strokeStyle = glow;
-      g.lineWidth = meteor ? 0.055 : 0.13;
+      g.lineWidth = 0.055;
       g.moveTo(-tail, 0);
       g.lineTo(0, 0);
       g.stroke();
       g.beginPath();
-      if (meteor) {
-        g.arc(0, 0, 0.105, 0, Math.PI * 2);
-      } else {
-        g.moveTo(0.88, 0);
-        g.quadraticCurveTo(0.36, -0.43, -0.35, -0.22);
-        g.lineTo(-0.65, -0.42);
-        g.lineTo(-0.52, 0);
-        g.lineTo(-0.65, 0.42);
-        g.lineTo(-0.35, 0.22);
-        g.quadraticCurveTo(0.36, 0.43, 0.88, 0);
-      }
+      g.arc(0, 0, 0.105, 0, Math.PI * 2);
       g.fill();
-      if (!meteor) {
-        g.strokeStyle = ink;
-        g.lineWidth = 0.036;
-        g.stroke();
-        g.fillStyle = colors[2];
-        g.beginPath();
-        g.arc(0.3, 0, 0.095, 0, Math.PI * 2);
-        g.fill();
-      }
+      break;
     }
+    case "rocket":
+      drawRocket(g, scene, time, width, height, colors, ink);
+      break;
+    case "ufo":
+      drawUfo(g, scene, progress, time, colors, ink, tilt(hover));
+      break;
   }
   g.restore();
 }
