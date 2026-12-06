@@ -12,7 +12,7 @@ import { startTrackDrag, useLibrary } from "../library/LibraryContext";
 import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
 import { usePlayerSwipe } from "./usePlayerSwipe";
 import { playlistNameError } from "../screens/libraryData";
-import { TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -242,8 +242,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
           <div className="now-track-details">
             <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
             <h2 className="now-title">{track.title}</h2>
-            <TrackMetadataLink kind="artist" text={track.artist} className="now-artist"
-              onOpen={catalogId ? () => onOpenTrackDetail("artist", catalogId) : undefined} />
+            <TrackArtistLinks text={track.artist} className="now-artist"
+              onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />
             <TrackMetadataLink kind="album" text={track.album} className="now-album"
               onOpen={catalogId ? () => onOpenTrackDetail("album", catalogId) : undefined} />
           </div>

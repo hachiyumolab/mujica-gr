@@ -30,6 +30,7 @@ import {
   coverUrl,
   groupAlbums,
   groupArtists,
+  artistNames,
   groupGenres,
   moveTrackId,
   moveTrackIdTo,
@@ -144,7 +145,7 @@ type Props = {
   active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
   baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
   view: View; // 見ている一覧（サイドバーで選ぶ）
-  detail: { album: string | null; artist: string | null; genre: string | null; reflectionTab?: ReflectionTab; includeTrackArtist?: boolean };
+  detail: { album: string | null; artist: string | null; genre: string | null; reflectionTab?: ReflectionTab };
   onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
   headSlot: HTMLElement | null; // 一覧の見出しを置く場所（上部のバーのすぐ下。スクロールする本文の外）
@@ -164,7 +165,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const setSource = onView;
   const albumKey = detail.album; // アルバムの一覧で開いているアルバム
   const artistKey = detail.artist; // アーティストの一覧で開いているアーティスト
-  const includeTrackArtist = detail.includeTrackArtist;
   const genreKey = detail.genre; // ジャンルの一覧で開いているジャンル
   // 詳細を開く・閉じる（履歴に残るので、戻るで元の一覧に戻れる）
   const setAlbumKey = (key: string | null) => onView(source, { detail: { album: key } });
@@ -412,12 +412,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const shown: Track[] = useMemo(() => {
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
     if (source === "artists" && artistKey !== null) {
-      // 再生中の曲から来たときは、コンピレーション収録曲などの演奏者名でも探す。
-      return visible.filter((t) => t.albumArtist === artistKey || (includeTrackArtist && t.artist === artistKey));
+      return visible.filter((track) => artistNames(track.artist).includes(artistKey));
     }
     if (source === "genres" && genreKey !== null) return visible.filter((t) => t.genre === genreKey);
     return sortable ? sortTracks(visible, sort, playsOf) : visible;
-  }, [visible, album, source, artistKey, includeTrackArtist, genreKey, sortable, sort, playsOf]);
+  }, [visible, album, source, artistKey, genreKey, sortable, sort, playsOf]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   // 一覧（タイル）を出すか：アルバムなどで、個別の詳細を開いていないとき
   const gridKind: "home" | GridKind | null =
@@ -478,6 +477,30 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     [artOf, baseUrl, byId, listeningScope, localPaths, playable],
   );
 
+  const resumeChecked = useRef(false);
+  useEffect(() => {
+    if (resumeChecked.current || loading || serverError || deviceError || player.current) return;
+    let saved: { scope?: unknown; ids?: unknown; index?: unknown; position?: unknown; shuffled?: unknown };
+    try {
+      saved = JSON.parse(localStorage.getItem("mujica.resume") ?? "null");
+    } catch {
+      resumeChecked.current = true;
+      return;
+    }
+    if (!saved || saved.scope !== listeningScope || !Array.isArray(saved.ids) || !saved.ids.length ||
+        saved.ids.some((id) => typeof id !== "string") || typeof saved.position !== "number" ||
+        !Number.isFinite(saved.position) || saved.position < 0 || typeof saved.index !== "number" ||
+        !Number.isInteger(saved.index) || saved.index < 0 || saved.index >= saved.ids.length) return;
+    const byTrackId = new Map(tracks.map((track) => [track.id, track]));
+    const current = byTrackId.get(saved.ids[saved.index]);
+    // 接続先が一時的に利用できない場合は、保存内容を残して次の読み込みを待つ。
+    if (!current || !playable(current)) return;
+    const restored = saved.ids.map((id) => byTrackId.get(id));
+    if (restored.some((track) => !track || !playable(track))) return;
+    resumeChecked.current = true;
+    player.restoreQueue(toQueue(restored as Track[]), saved.index, saved.position, saved.shuffled === true);
+  }, [loading, serverError, deviceError, listeningScope, tracks, playable, player.current, player.restoreQueue, toQueue]);
+
   // 一覧の i 番目から再生する（同じ曲を選び直したときも、頭から流し直す）
   function playFrom(list: Track[], i: number) {
     const track = list[i];
@@ -486,7 +509,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       setNotice("この曲は現在再生できません。サーバーへの接続とファイルの場所を確認してください。");
       return;
     }
-    player.playQueue(toQueue(list), list.slice(0, i).filter(playable).length);
+    player.requestQueue(toQueue(list), list.slice(0, i).filter(playable).length);
   }
 
   function playFirst(list: Track[]) {
@@ -507,7 +530,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       const discoveryReason = reasons?.get(item.id);
       return discoveryReason ? { ...item, discoveryReason } : item;
     });
-    if (items.length) player.playQueue(items, 0, "straight");
+    if (items.length) player.requestQueue(items, 0, "straight");
     else setNotice("現在再生できる曲がありません");
   }
 
@@ -581,7 +604,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // （曲の情報を読み直したときなどには戻さない。戻すとスクロールの位置が飛んでしまうため）
   useEffect(() => {
     setRowLimit(ROW_STEP);
-  }, [source, search, sort, albumKey, artistKey, includeTrackArtist, genreKey, deviceOnly, baseUrl]);
+  }, [source, search, sort, albumKey, artistKey, genreKey, deviceOnly, baseUrl]);
 
   // 表の下端の目印が見えてきたら（少し手前から）、続きの行を描く
   useEffect(() => {
@@ -669,7 +692,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 表とタイルが使う並びでグループをたどり、各グループ内の曲順も保つ。
   const groups = gridKind === "albums" ? sortedAlbums : gridKind === "artists" ? sortedArtists
     : gridKind === "genres" ? sortedGenres : null;
-  const collectionTracks = useMemo(() => groups ? groups.flatMap(({ trackIds }) => tracksOf(trackIds)) : shown,
+  const collectionTracks = useMemo(() => groups ? tracksOf([...new Set(groups.flatMap(({ trackIds }) => trackIds))]) : shown,
     [groups, shown, tracksOf]);
   const playableCount = useMemo(() => collectionTracks.filter(playable).length, [collectionTracks, playable]);
 
@@ -682,9 +705,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     const items = toQueue(list);
     if (items.length === 0) return;
     if (action === "shuffle") {
-      player.playQueue(items, Math.floor(Math.random() * items.length), "shuffle");
+      player.requestQueue(items, Math.floor(Math.random() * items.length), "shuffle");
     } else if (action === "play" || !player.current) {
-      player.playQueue(items, 0, "straight");
+      player.requestQueue(items, 0, "straight");
     } else if (action === "next") {
       player.playNext(items);
       setNotice(`${items.length}曲を次に再生します。`);
@@ -2290,7 +2313,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 <div
                   className="lib-album-art"
                   draggable
-                  onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.albumArtist === a.name).map((t) => t.id), a.name)}
+                  onDragStart={(e) => startTrackDrag(e, a.trackIds, a.name)}
                 >
                   <button
                     type="button"

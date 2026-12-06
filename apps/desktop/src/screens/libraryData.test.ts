@@ -22,6 +22,7 @@ import {
   suggestFolder,
   sortTracks,
   groupArtists,
+  artistNames,
   groupGenres,
   nextSort,
 } from "./libraryData.ts";
@@ -309,17 +310,29 @@ test("範囲選択：起点が一覧に無ければ、押した曲だけ", () =>
   assert.deepEqual(rangeIds(["a", "b"], "a", "x"), []);
 });
 
-test("アーティストの一覧：アルバムアーティストでまとめ、名前順、アルバムの数とジャケットの曲を持つ", () => {
+test("アーティストの一覧：セミコロン区切りの参加者ごとに掲載する", () => {
   const list = [
-    { ...track("1"), albumArtist: "B", album: "x" },
-    { ...track("2"), albumArtist: "A", album: "y", hasCover: true },
-    { ...track("3"), albumArtist: "B", album: "z", hasCover: true },
-    { ...track("4"), albumArtist: "B", album: "x" },
+    { ...track("1"), artist: " A; AC/DC; A ", albumArtist: "Various Artists", album: "同名盤", hasCover: true },
+    { ...track("2"), artist: "A", albumArtist: "A", album: "同名盤" },
+    { ...track("3"), artist: "B;C" },
+    { ...track("4"), artist: "D;　E" },
   ];
   assert.deepEqual(groupArtists(list), [
-    { name: "A", trackIds: ["2"], albumCount: 1, coverTrackId: "2" },
-    { name: "B", trackIds: ["1", "3", "4"], albumCount: 2, coverTrackId: "3" },
+    { name: "A", trackIds: ["1", "2"], albumCount: 2, coverTrackId: "1" },
+    { name: "AC/DC", trackIds: ["1"], albumCount: 1, coverTrackId: "1" },
+    { name: "B;C", trackIds: ["3"], albumCount: 1, coverTrackId: null },
+    { name: "D;　E", trackIds: ["4"], albumCount: 1, coverTrackId: null },
   ]);
+});
+
+test("キャラソン：キャラと声優を分類し、単独で併記された声優は重複させない", () => {
+  assert.deepEqual(
+    artistNames("声優X; キャラA（CV: 声優X）; キャラB （CV: 声優Y）;"),
+    ["声優X", "キャラA", "キャラB", "声優Y"],
+  );
+  assert.deepEqual(artistNames("キャラA（CV: 声優X）; AC/DC"), ["キャラA", "声優X", "AC/DC"]);
+  assert.deepEqual(artistNames("キャラA(CV: 声優X)"), ["キャラA(CV: 声優X)"]);
+  assert.deepEqual(artistNames("アーティスト (Live); A;B"), ["アーティスト (Live)", "A;B"]);
 });
 
 test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {

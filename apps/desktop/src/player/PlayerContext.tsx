@@ -4,6 +4,7 @@
 // 流す順番は「順番」（キューの添字の並び）で持ち、シャッフルのときはこれを並べ替える。
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AudioHTMLAttributes, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useMediaSession } from "./useMediaSession";
 import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
@@ -44,6 +45,8 @@ type Player = {
   shuffle: boolean;
   repeat: Repeat;
   playQueue: (items: QueueItem[], start: number, order?: "straight" | "shuffle") => void;
+  requestQueue: (items: QueueItem[], start: number, order?: "straight" | "shuffle") => void;
+  restoreQueue: (items: QueueItem[], index: number, position: number, shuffled: boolean) => void;
   setIdleQueue: (items: QueueItem[]) => void; // 何も流れていないとき、再生ボタンで流す並び
   toggle: () => void;
   next: () => void;
@@ -138,6 +141,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const posRef = useRef(-1); // 順番の中の今の位置（何も読み込んでいなければ -1）
   const idleRef = useRef<QueueItem[]>([]);
   const attemptRef = useRef<{ listen: Listen; heard: number; sample?: { pos: number; at: number } } | null>(null);
+  const restorePosition = useRef<number | null>(null);
   // 明示した再生順は、そのキューの間だけ使う。
   const queueShuffleRef = useRef<boolean | null>(null);
   const [queueShuffle, setQueueShuffle] = useState<boolean | null>(null);
@@ -154,6 +158,24 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const [error, setError] = useState<string | null>(null);
+  const [pendingQueue, setPendingQueue] = useState<{ items: QueueItem[]; start: number; order?: "straight" | "shuffle" } | null>(null);
+  const queueCancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!pendingQueue) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    queueCancelRef.current?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingQueue(null);
+    };
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("keydown", key, true);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [pendingQueue]);
 
   const nextPosition = mode.repeat === "one" ? null : stepOrder(pos, queueLength, 1, mode.repeat === "all");
   const nextItem = nextPosition === null ? null : queueRef.current[orderRef.current[nextPosition]] ?? null;
@@ -191,7 +213,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   }, []);
 
   // 順番の p 番目の曲を読み込んで、頭から流す
-  const loadAt = useCallback((p: number) => {
+  const loadAt = useCallback((p: number, paused = false, position = 0) => {
     const item = queueRef.current[orderRef.current[p]];
     if (!item) return;
     resetMix();
@@ -210,6 +232,13 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     setTrackVolume(audio, src);
     prepareSource(audio, src); // DJ の技の作業場所に通せるよう、読める場所なら CORS で読む
     audio.src = src;
+    if (paused) {
+      restorePosition.current = position;
+      setElapsed(position);
+      audio.load();
+      return;
+    }
+    restorePosition.current = null;
     audio.play().catch((e: unknown) => {
       // 続けて曲を送ったときの「前の読み込みを取り消した」は失敗ではない
       if (e instanceof DOMException && e.name === "AbortError") return;
@@ -267,6 +296,38 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     idleRef.current = items;
   }, []);
 
+  const restoreQueue = useCallback((items: QueueItem[], index: number, position: number, shuffled: boolean) => {
+    if (!items.length || index < 0 || index >= items.length || posRef.current >= 0) return;
+    queueRef.current = items;
+    orderRef.current = straightOrder(items.length);
+    queueShuffleRef.current = shuffled;
+    setQueueShuffle(shuffled);
+    setQueueLength(items.length);
+    loadAt(index, true, position);
+  }, [loadAt]);
+
+  // 曲 ID と再生順だけを保存し、音源 URL は次回ライブラリから組み立てる。
+  useEffect(() => {
+    const save = () => {
+      const index = posRef.current;
+      const item = queueRef.current[orderRef.current[index]];
+      if (!item?.listening || index < 0) return;
+      const scope = item.listening.scope;
+      const ordered = orderRef.current.map((i) => queueRef.current[i]);
+      if (ordered.some((row) => row?.listening?.scope !== scope)) return;
+      const ids = ordered.map((row) => row.id);
+      try {
+        localStorage.setItem("mujica.resume", JSON.stringify({ scope, ids, index,
+          position: restorePosition.current ?? audioRef.current?.currentTime ?? 0,
+          shuffled: queueShuffleRef.current ?? modeRef.current.shuffle }));
+      } catch { /* 保存できなくても再生は続ける。 */ }
+    };
+    const timer = window.setInterval(save, 2000);
+    window.addEventListener("pagehide", save);
+    return () => { window.clearInterval(timer); window.removeEventListener("pagehide", save); save(); };
+    save();
+  }, [current, pos, queueLength, queueShuffle, mode.shuffle]);
+
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
   // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
   const toggle = useCallback(() => {
@@ -278,6 +339,10 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       return;
     }
     if (audio.paused) {
+      if (restorePosition.current !== null && audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        audio.currentTime = clampSeek(restorePosition.current, audio.duration);
+        restorePosition.current = null;
+      }
       audio.play().catch(() => setError("再生できませんでした。"));
     } else {
       resetMix();
@@ -373,6 +438,27 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   );
   const playNext = useCallback((items: QueueItem[]) => enqueue(items, true), [enqueue]);
   const addToQueue = useCallback((items: QueueItem[]) => enqueue(items, false), [enqueue]);
+
+  const requestQueue = useCallback((items: QueueItem[], start: number, order?: "straight" | "shuffle") => {
+    if (!items.length) return;
+    if (posRef.current < 0) playQueue(items, start, order);
+    else setPendingQueue({ items, start, order });
+  }, [playQueue]);
+
+  function resolveQueue(choice: "replace" | "next" | "append") {
+    if (!pendingQueue) return;
+    const { items, start, order } = pendingQueue;
+    setPendingQueue(null);
+    if (choice === "replace") {
+      playQueue(items, start, order);
+      return;
+    }
+    // 選んだ曲から先を追加する。シャッフルの場合も、指定した曲を先頭にする。
+    const shuffled = order === "shuffle" || (order === undefined && modeRef.current.shuffle);
+    const selected = shuffled ? shuffledOrder(items.length, start).map((index) => items[index]) : items.slice(start);
+    if (choice === "next") playNext(selected);
+    else addToQueue(selected);
+  }
 
   const forget = useCallback((id: string) => {
     const audio = audioRef.current;
@@ -535,6 +621,8 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       shuffle: queueShuffle ?? mode.shuffle,
       repeat: mode.repeat,
       playQueue,
+      requestQueue,
+      restoreQueue,
       setIdleQueue,
       toggle,
       next,
@@ -555,7 +643,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 
@@ -576,6 +664,10 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     onTimeUpdate: (e) => { if (e.currentTarget === audioRef.current) onTimeUpdate(e.currentTarget); },
     onLoadedMetadata: (e) => {
       const audio = e.currentTarget;
+      if (audio === audioRef.current && restorePosition.current !== null) {
+        audio.currentTime = clampSeek(restorePosition.current, audio.duration);
+        restorePosition.current = null;
+      }
       if (audio === audioRef.current && Number.isFinite(audio.duration)) setMediaDuration(audio.duration);
     },
     onError: (e) => {
@@ -595,6 +687,32 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       <audio ref={secondFxRef} preload="none" data-player-deck="" {...audioEvents} />
       <audio ref={bindFirstDirect} preload="none" data-player-deck="" {...audioEvents} />
       <audio ref={secondDirectRef} preload="none" data-player-deck="" {...audioEvents} />
+      {pendingQueue && createPortal(
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setPendingQueue(null);
+        }}>
+          <div className="modal queue-choice" role="dialog" aria-modal="true" aria-labelledby="queue-choice-title" aria-describedby="queue-choice-description">
+            <h2 className="modal-title" id="queue-choice-title">選んだ曲を再生</h2>
+            <p className="queue-choice-description" id="queue-choice-description">
+              再生するタイミングを選んでください。
+            </p>
+            <div className="queue-choice-options">
+              <button type="button" className="queue-choice-option" onClick={() => resolveQueue("replace")}>
+                <strong>今すぐ再生</strong><span>現在の再生順を置き換えます</span>
+              </button>
+              <button type="button" className="queue-choice-option" onClick={() => resolveQueue("next")}>
+                <strong>次に再生</strong><span>今の曲のあとに再生します</span>
+              </button>
+              <button type="button" className="queue-choice-option" onClick={() => resolveQueue("append")}>
+                <strong>最後に追加</strong><span>再生待ちの曲のあとに追加します</span>
+              </button>
+            </div>
+            <div className="modal-actions">
+              <button ref={queueCancelRef} type="button" className="btn" onClick={() => setPendingQueue(null)}>キャンセル</button>
+            </div>
+          </div>
+        </div>, document.body,
+      )}
     </PlayerContext.Provider>
   );
 }
