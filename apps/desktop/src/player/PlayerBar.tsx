@@ -1,6 +1,7 @@
 // 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
 // 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
 import { useCallback, useRef, useState } from "react";
+import { t } from "../i18n";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
@@ -16,9 +17,9 @@ import { useLibrary } from "../library/LibraryContext";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
-  off: "リピート：オフ",
-  all: "リピート：すべて",
-  one: "リピート：1 曲",
+  off: "player.repeatOff",
+  all: "player.repeatAll",
+  one: "player.repeatOne",
 } as const;
 
 type Props = {
@@ -69,7 +70,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
   }
 
   return (
-    <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label="プレーヤー">
+    <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label={t("player.label")}>
       <div className="pl-surface" aria-hidden="true">
         {artworkBackground && p.current?.art && <PlayerArtworkBackground key={p.current.art} art={p.current.art} />}
       </div>
@@ -94,8 +95,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             className={p.shuffle ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
             onClick={p.toggleShuffle}
             aria-pressed={p.shuffle}
-            aria-label="シャッフル"
-            title={p.shuffle ? "シャッフル：オン" : "シャッフル：オフ"}
+            aria-label={t("player.shuffle")}
+            title={t(p.shuffle ? "player.shuffleOn" : "player.shuffleOff")}
           >
             <ShuffleIcon />
           </button>
@@ -104,8 +105,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             className="pl-btn"
             onClick={p.prev}
             disabled={!p.hasPrev}
-            aria-label="前の曲"
-            title="前の曲（⌘←）"
+            aria-label={t("player.prev")}
+            title={t("player.prevHint")}
           >
             <PrevIcon />
           </button>
@@ -113,8 +114,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             type="button"
             className="pl-btn pl-play"
             onClick={p.toggle}
-            aria-label={p.isPlaying ? "一時停止" : "再生"}
-            title={p.isPlaying ? "一時停止（スペース）" : "再生（スペース）"}
+            aria-label={t(p.isPlaying ? "player.pause" : "player.play")}
+            title={t(p.isPlaying ? "player.pauseHint" : "player.playHint")}
           >
             {p.isPlaying ? <PauseIcon /> : <PlayIcon />}
           </button>
@@ -123,8 +124,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             className="pl-btn"
             onClick={p.next}
             disabled={!p.hasNext}
-            aria-label="次の曲"
-            title="次の曲（⌘→）"
+            aria-label={t("player.next")}
+            title={t("player.nextHint")}
           >
             <NextIcon />
           </button>
@@ -132,8 +133,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             type="button"
             className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
             onClick={p.cycleRepeat}
-            aria-label="リピート"
-            title={REPEAT_LABEL[p.repeat]}
+            aria-label={t("player.repeat")}
+            title={t(REPEAT_LABEL[p.repeat])}
           >
             <RepeatIcon one={p.repeat === "one"} />
           </button>
@@ -153,7 +154,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             onPointerUp={commitSeek}
             onKeyUp={commitSeek}
             onBlur={commitSeek}
-            aria-label="再生位置"
+            aria-label={t("player.position")}
             aria-valuetext={`${formatTime(shownAt)} / ${formatTime(duration)}`}
           />
           <span className="pl-time">{formatTime(duration)}</span>
@@ -167,8 +168,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
           className={queueOpen ? "pl-btn pl-mode pl-queue-btn on" : "pl-btn pl-mode pl-queue-btn"}
           onClick={() => setQueueOpen((v) => !v)}
           aria-expanded={queueOpen}
-          aria-label="再生キュー"
-          title="再生キュー"
+          aria-label={t("player.queue")}
+          title={t("player.queue")}
         >
           <QueueIcon />
         </button>
@@ -178,8 +179,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
           type="button"
           className="pl-btn pl-mute"
           onClick={toggleMute}
-          aria-label={volume > 0 ? "消音" : "消音を解除"}
-          title={volume > 0 ? "消音" : "消音を解除"}
+          aria-label={t(volume > 0 ? "player.mute" : "player.unmute")}
+          title={t(volume > 0 ? "player.mute" : "player.unmute")}
         >
           <VolumeIcon level={volume} />
         </button>
@@ -192,7 +193,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
           value={volume}
           style={{ "--pct": `${volume * 100}%` } as CSSProperties}
           onChange={(e) => p.setVolume(Number(e.target.value))}
-          aria-label="音量"
+          aria-label={t("player.volume")}
         />
       </div>
       {queueOpen && <QueuePanel onClose={closeQueue} />}

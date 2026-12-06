@@ -1,6 +1,7 @@
 // 再生画面（プレーヤーのジャケットを押すと開く）。
 // 今の曲を大きなジャケットで見せる。操作は画面下部のプレーヤーをそのまま使う（同じボタンを二重に置かない）。
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 import type { CSSProperties, RefObject } from "react";
 import { createPortal } from "react-dom";
 import "./NowPlaying.css";
@@ -48,7 +49,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
     try {
       notify(await addToPlaylist(playlistId, [id]));
     } catch (error) {
-      notify(`追加できませんでした：${String(error)}`);
+      notify(t("now.addFailed", { error: String(error) }));
     } finally {
       setAdding(false);
     }
@@ -59,14 +60,14 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
     const needsUpload = playlist.scope === "server" && deviceOnly;
     return {
       kind: "item",
-      label: alreadyAdded ? `${playlist.name}（追加済み）`
-        : needsUpload && online ? `${playlist.name}（アップロードして追加）` : playlist.name,
+      label: alreadyAdded ? t("now.alreadyAdded", { name: playlist.name })
+        : needsUpload && online ? t("now.uploadAndAdd", { name: playlist.name }) : playlist.name,
       disabled: !playlist.writable || alreadyAdded || (needsUpload && !online),
       onSelect: () => void add(playlist.id),
     };
   });
   if (entries.length) entries.unshift({ kind: "divider" });
-  entries.unshift({ kind: "item", label: "＋ 新規プレイリスト…", onSelect: () => onCreate(id) });
+  entries.unshift({ kind: "item", label: t("now.newPlaylistMenu"), onSelect: () => onCreate(id) });
 
   return (
     <div className="now-playlist" onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
@@ -87,7 +88,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
           setMenu({ x: bounds.left, y: bounds.bottom + 4 });
         }}
       >
-        <PlusIcon />プレイリストに追加
+        <PlusIcon />{t("now.addToPlaylist")}
       </button>
       {menu && createPortal(<TrackMenu {...menu} entries={entries} onClose={closeMenu} />, document.body)}
     </div>
@@ -126,10 +127,10 @@ function NewPlaylistDialog({ track, onClose, notify }: {
     setError(null);
     try {
       const created = await api.createPlaylist(name.trim(), [track.id]);
-      notify(`プレイリスト「${created.name}」を作って、1 曲を入れました`);
+      notify(t("now.createdWithOne", { name: created.name }));
       onClose();
     } catch (error) {
-      setError(`作成できませんでした。${String(error)}`);
+      setError(t("now.createFailed", { error: String(error) }));
       setSaving(false);
     }
   }
@@ -143,19 +144,19 @@ function NewPlaylistDialog({ track, onClose, notify }: {
         event.stopPropagation();
         if (!saving) onClose();
       }}>
-      <h2 className="modal-title" id={titleId}>新規プレイリスト</h2>
-      <p className="now-new-playlist-track">追加する曲 · {track.title}</p>
+      <h2 className="modal-title" id={titleId}>{t("now.newPlaylist")}</h2>
+      <p className="now-new-playlist-track">{t("now.trackToAdd", { title: track.title })}</p>
       <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label className="now-new-playlist-name">
-          プレイリスト名
+          {t("now.playlistName")}
           <input ref={input} value={name} disabled={saving}
             onChange={(event) => { setName(event.currentTarget.value); setError(null); }} />
         </label>
         {error && <p className="now-new-playlist-error" role="alert">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn" disabled={saving} onClick={onClose}>キャンセル</button>
+          <button type="button" className="btn" disabled={saving} onClick={onClose}>{t("common.cancel")}</button>
           <button type="submit" className="btn primary" disabled={saving || !name.trim()}>
-            {saving ? "作成中…" : "作成して追加"}
+            {t(saving ? "now.creating" : "now.createAndAdd")}
           </button>
         </div>
       </form>
@@ -205,14 +206,14 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
   const swipeOffset = swipe ? swipe.ratio * (swipe.dir === "right" ? 32 : -32) : 0;
 
   return (
-    <section ref={screenRef} className="now" aria-label="再生画面" data-swiping={swipe ? "" : undefined}
+    <section ref={screenRef} className="now" aria-label={t("now.label")} data-swiping={swipe ? "" : undefined}
       style={{ "--now-swipe-x": `${swipeOffset}px` } as CSSProperties}>
       {/* 背景：ジャケットをぼかして敷く（無ければブランドのグラデ） */}
       {art && (
         <div className="now-bg" style={{ "--now-art": `url("${art}")` } as CSSProperties} aria-hidden="true" />
       )}
 
-      <button type="button" className="now-close" onClick={onClose} aria-label="再生画面を閉じる" title="閉じる（Esc）">
+      <button type="button" className="now-close" onClick={onClose} aria-label={t("player.closeNow")} title={t("now.closeHint")}>
         <BackIcon />
       </button>
 
@@ -223,7 +224,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
             {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
           </span>}
           <div className="now-art" draggable={canDrag}
-            title={canDrag ? "サイドバーのプレイリストにドラッグして追加" : undefined}
+            title={canDrag ? t("now.dragHint") : undefined}
             onDragStart={(event) => {
               if (!canDrag || !catalogId) return;
               startTrackDrag(event, [catalogId], track.title);
@@ -240,7 +241,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
         </div>
         <div className="now-info">
           <div className="now-track-details">
-            <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
+            <div className="now-kind">{t(p.isPlaying ? "now.playing" : "now.paused")}</div>
             <h2 className="now-title">{track.title}</h2>
             <TrackArtistLinks text={track.artist} className="now-artist"
               onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />
@@ -253,7 +254,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
 
           {upcoming.length > 0 && (
             <div className="now-next">
-              <div className="now-next-label">次に再生</div>
+              <div className="now-next-label">{t("now.upNext")}</div>
               {/* この一覧だけがスクロールする（「次に再生」の見出しは動かない） */}
               <ol
                 onScroll={(e) => {
@@ -265,7 +266,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
               >
                 {upcoming.map(({ item, pos }) => (
                   <li key={pos}>
-                    <button type="button" onClick={() => p.playAt(pos)} title="この曲へ飛ぶ">
+                    <button type="button" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                       <span className="now-next-title">{item.title}</span>
                       <span className="now-next-artist">{item.artist}</span>
                       <span className="now-next-time">{formatTime(item.durationSec)}</span>

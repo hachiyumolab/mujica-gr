@@ -3,6 +3,7 @@
 // App の一番外側に置き、どの画面からも usePlayer() で操作する。
 // 流す順番は「順番」（キューの添字の並び）で持ち、シャッフルのときはこれを並べ替える。
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../i18n";
 import type { AudioHTMLAttributes, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMediaSession } from "./useMediaSession";
@@ -244,7 +245,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       if (e instanceof DOMException && e.name === "AbortError") return;
       if (audioRef.current !== audio || audio.getAttribute("src") !== src) return;
       setIsPlaying(false);
-      setError("再生できませんでした。接続先と曲の状態を確かめてください。");
+      setError(t("player.errorPlayCheck"));
     });
   }, [chooseDeck, resetMix, selectTrack, setTrackVolume]);
 
@@ -343,7 +344,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
         audio.currentTime = clampSeek(restorePosition.current, audio.duration);
         restorePosition.current = null;
       }
-      audio.play().catch(() => setError("再生できませんでした。"));
+      audio.play().catch(() => setError(t("player.errorPlay")));
     } else {
       resetMix();
       audio.pause();
@@ -499,7 +500,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     const { repeat } = modeRef.current;
     if (repeat === "one") {
       seek(0);
-      audioRef.current?.play().catch(() => setError("再生できませんでした。"));
+      audioRef.current?.play().catch(() => setError(t("player.errorPlay")));
       return;
     }
     const target = stepOrder(posRef.current, orderRef.current.length, 1, repeat === "all");
@@ -591,7 +592,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     hasNext,
     handlers: {
       play: () => {
-        if (posRef.current >= 0) audioRef.current?.play().catch(() => setError("再生できませんでした。"));
+        if (posRef.current >= 0) audioRef.current?.play().catch(() => setError(t("player.errorPlay")));
       },
       pause: () => {
         resetMix();
@@ -675,7 +676,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       resetMix();
       stopSampling();
       setIsPlaying(false);
-      setError("音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。");
+      setError(t("player.errorLoad"));
     },
   };
 
@@ -692,23 +693,23 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
           if (event.target === event.currentTarget) setPendingQueue(null);
         }}>
           <div className="modal queue-choice" role="dialog" aria-modal="true" aria-labelledby="queue-choice-title" aria-describedby="queue-choice-description">
-            <h2 className="modal-title" id="queue-choice-title">選んだ曲を再生</h2>
+            <h2 className="modal-title" id="queue-choice-title">{t("queueChoice.title")}</h2>
             <p className="queue-choice-description" id="queue-choice-description">
-              再生するタイミングを選んでください。
+              {t("queueChoice.description")}
             </p>
             <div className="queue-choice-options">
               <button type="button" className="queue-choice-option" onClick={() => resolveQueue("replace")}>
-                <strong>今すぐ再生</strong><span>現在の再生順を置き換えます</span>
+                <strong>{t("queueChoice.replace")}</strong><span>{t("queueChoice.replaceNote")}</span>
               </button>
               <button type="button" className="queue-choice-option" onClick={() => resolveQueue("next")}>
-                <strong>次に再生</strong><span>今の曲のあとに再生します</span>
+                <strong>{t("queueChoice.next")}</strong><span>{t("queueChoice.nextNote")}</span>
               </button>
               <button type="button" className="queue-choice-option" onClick={() => resolveQueue("append")}>
-                <strong>最後に追加</strong><span>再生待ちの曲のあとに追加します</span>
+                <strong>{t("queueChoice.append")}</strong><span>{t("queueChoice.appendNote")}</span>
               </button>
             </div>
             <div className="modal-actions">
-              <button ref={queueCancelRef} type="button" className="btn" onClick={() => setPendingQueue(null)}>キャンセル</button>
+              <button ref={queueCancelRef} type="button" className="btn" onClick={() => setPendingQueue(null)}>{t("common.cancel")}</button>
             </div>
           </div>
         </div>, document.body,
