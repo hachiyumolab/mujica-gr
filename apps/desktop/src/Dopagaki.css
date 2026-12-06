@@ -175,9 +175,8 @@
   height: 100%;
   pointer-events: none;
 }
-.dopa-drifters {
-  z-index: 31; /* 本文やジャケットより手前、操作メニューより奥 */
-}
+/* ドリフターは、あくまで裏。背景（.dopa-space）のすぐ上に描き、本文・ジャケット・文字・操作の下に置く（重ねて隠さない）。
+   本文の面は半透明なので、その奥に透けて見える */
 .app:has(> .dopa-space) > .main {
   background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
 }
