@@ -964,8 +964,12 @@
   white-space: nowrap;
 }
 /* 長い名前を横に流す（MarqueeLabel）。止めているときは「…」で省略する。 */
+/* 端は文字をスパッと切らず、フェードにする。右端はいつも、左端は流れているときだけ（--marquee-fade-l を MarqueeLabel が動かす） */
 .marquee.on {
+  --marquee-fade-l: 0px;
   text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--marquee-fade-l), #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--marquee-fade-l), #000 calc(100% - 14px), transparent 100%);
 }
 .marquee.on .marquee-strip {
   position: relative;
