@@ -208,7 +208,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       tl.end = 3.5;
       break;
     case "impact":
-      tl.fxStart = -1.5 * beat;
+      tl.fxStart = -2 * beat;
       tl.fromExit = -0.5 * beat;
       if (drop !== null) toStart = drop - 0.01;
       tl.end = 3.5;

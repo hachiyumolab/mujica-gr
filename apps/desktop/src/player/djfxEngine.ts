@@ -259,6 +259,9 @@ type Mix = {
   reverbSend: number;
   riser: number; // ライザーの進み具合（0〜1）。-1 なら鳴らさない
   impact: number; // インパクトが鳴ってからの秒。-1 なら鳴らさない
+  swell: number; // インパクトの前に膨らむ「シュワァ」の大きさ（0〜1）。-1 なら鳴らさない
+  snare: number; // スネアロールの、直前の 1 打からの秒。-1 なら鳴らさない
+  snareGain: number; // スネアロールの大きさ（だんだん大きくする）
 };
 
 export class FxEngine {
@@ -272,6 +275,7 @@ export class FxEngine {
   private readonly fromHigh: Biquad; private readonly fromLow: Biquad;
   private readonly toHigh: Biquad; private readonly toLow: Biquad;
   private readonly riserBand: Biquad; private readonly impactTone: Biquad;
+  private readonly crashHigh: Biquad; private readonly snareBand: Biquad;
   private readonly echo: Echo;
   private readonly reverb: Reverb;
   private readonly noise = new Noise();
@@ -282,7 +286,7 @@ export class FxEngine {
   private extraGain = 1; // 途中でやめたとき、効果音と残響を消していく
   private readonly mix: Mix = {
     fromSource: "live", readAt: 0, fromGain: 1, fromHigh: 20, fromLow: 20000,
-    toGain: 1, toHigh: 20, toLow: 20000, echoSend: 0, reverbSend: 0, riser: -1, impact: -1,
+    toGain: 1, toHigh: 20, toLow: 20000, echoSend: 0, reverbSend: 0, riser: -1, impact: -1, swell: -1, snare: -1, snareGain: 0,
   };
   private readonly scratch = { l: 0, r: 0 };
   private readonly wet = { l: 0, r: 0 };
@@ -297,6 +301,9 @@ export class FxEngine {
     this.toHigh = new Biquad("highpass", rate); this.toLow = new Biquad("lowpass", rate);
     this.riserBand = new Biquad("bandpass", rate); this.impactTone = new Biquad("lowpass", rate);
     this.impactTone.set(2500);
+    this.crashHigh = new Biquad("highpass", rate); this.snareBand = new Biquad("bandpass", rate);
+    this.crashHigh.set(3500);
+    this.snareBand.set(1800, 0.8);
     this.echo = new Echo(rate);
     this.reverb = new Reverb(rate);
   }
@@ -382,7 +389,7 @@ export class FxEngine {
       mixAt(tl, t, m, this.rate, run);
       this.fromHigh.set(m.fromHigh); this.fromLow.set(m.fromLow);
       this.toHigh.set(m.toHigh); this.toLow.set(m.toLow);
-      if (m.riser >= 0) this.riserBand.set(sweep(250, 7000, m.riser), 1.4);
+      if (m.riser >= 0) this.riserBand.set(sweep(300, 9000, m.riser), 1);
     } else if (PER_SAMPLE.has(tl.technique) && t >= tl.fxStart - 0.01 && t < 0.05) {
       mixAt(tl, t, m, this.rate, run); // 読む位置やゲートの開け閉めは、1 サンプルずつ決める
     }
@@ -431,19 +438,33 @@ export class FxEngine {
     let fxl = 0, fxr = 0;
     const loud = this.target[run.to] * level; // 次の曲の音量に合わせる
     if (m.riser >= 0) {
-      const g = m.riser * m.riser * 0.22 * loud;
+      const g = m.riser * m.riser * 0.65 * loud;
       fxl += this.riserBand.left(this.noise.next()) * g;
       fxr += this.riserBand.right(this.noise.next()) * g;
     }
+    if (m.snare >= 0) {
+      // スネアロール：短い雑音の打音を、だんだん細かく、大きく
+      const hit = this.snareBand.left(this.noise.next()) * Math.exp(-m.snare / 0.045) * 0.9 * m.snareGain * loud;
+      fxl += hit;
+      fxr += hit;
+    }
+    if (m.swell >= 0) {
+      // 逆再生のシンバルのように「シュワァ」と膨らむ（左右で別の雑音にして広げる）
+      const g = m.swell * m.swell * m.swell * 0.5 * loud;
+      fxl += this.crashHigh.left(this.noise.next()) * g;
+      fxr += this.crashHigh.right(this.noise.next()) * g;
+    }
     if (m.impact >= 0) {
+      // ドォン：音程が急に下がる低い音＋「バスッ」という打撃＋シャーンと残るシンバル
       const s = m.impact;
-      const freq = 38 + 95 * Math.exp(-s / 0.07);
+      const freq = 40 + 120 * Math.exp(-s / 0.06);
       this.impactPhase += 2 * Math.PI * freq / this.rate;
-      const sub = Math.sin(this.impactPhase) * Math.exp(-s / 0.5) * 0.55;
-      const crash = this.impactTone.left(this.noise.next()) * Math.exp(-s / 0.12) * 0.35;
-      fxl += (sub + crash) * loud;
-      fxr += (sub + crash) * loud;
-      impactSend = Math.exp(-s / 0.3) * 0.6;
+      const sub = Math.sin(this.impactPhase) * Math.exp(-s / 0.9) * 1.1;
+      const punch = this.impactTone.left(this.noise.next()) * Math.exp(-s / 0.05) * 0.8;
+      const crash = Math.exp(-s / 0.8) * 0.3;
+      fxl += (sub + punch + this.crashHigh.left(this.noise.next()) * crash) * loud;
+      fxr += (sub + punch + this.crashHigh.right(this.noise.next()) * crash) * loud;
+      impactSend = Math.exp(-s / 0.4) * 0.9;
     }
     this.reverb.process(fl * m.reverbSend + fxl * impactSend, fr * m.reverbSend + fxr * impactSend, 0.86, 0.3, this.wet);
     outLeft += this.wet.l * level + fxl;
@@ -472,7 +493,7 @@ export class FxEngine {
 function reset(m: Mix): void {
   m.fromSource = "live"; m.fromGain = 1; m.fromHigh = 20; m.fromLow = 20000;
   m.toGain = 1; m.toHigh = 20; m.toLow = 20000;
-  m.echoSend = 0; m.reverbSend = 0; m.riser = -1; m.impact = -1;
+  m.echoSend = 0; m.reverbSend = 0; m.riser = -1; m.impact = -1; m.swell = -1; m.snare = -1; m.snareGain = 0;
 }
 
 // 次の曲の上げ方（toEntry から toFade かけて上げる。それより前は鳴らさない）
@@ -578,10 +599,22 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       break;
     }
     case "buildup": {
-      // 助走：低音を削りながらライザーを上げ、最後の 1 小節はループをどんどん細かく刻む。切り替えの瞬間にドロップ
-      if (t >= tl.fxStart && t < 0) {
+      // 助走：低音を削りながらライザーを上げ、最後の 2 小節はスネアロール、最後の 1 小節はループをどんどん細かく刻む。
+      // ドロップの直前に一瞬の無音（溜め）を入れて、切り替えの瞬間にドロップ
+      const gap = tl.beatLocked ? Math.min(b / 4, 0.15) : 0.12;
+      if (t >= -gap && t < 0) {
+        m.fromSource = "none";
+        m.fromGain = 0;
+      } else if (t >= tl.fxStart && t < 0) {
         m.riser = span(t, tl.fxStart, 0);
-        m.fromHigh = sweep(20, 900, m.riser);
+        m.fromHigh = sweep(20, 1400, m.riser);
+        if (tl.beatLocked && t >= -8 * b) {
+          const rolls: [number, number][] = [[-8 * b, b], [-4 * b, b / 2], [-2 * b, b / 4], [-b, b / 8]];
+          let begin = rolls[0][0], period = rolls[0][1];
+          for (const [from, length] of rolls) if (t >= from) { begin = from; period = length; }
+          m.snare = (t - begin) % period;
+          m.snareGain = 0.35 + 0.65 * span(t, -8 * b, 0);
+        }
         if (tl.beatLocked && t >= -4 * b) {
           const steps: [number, number][] = [[-4 * b, b], [-2 * b, b / 2], [-b, b / 4], [-b / 2, b / 8]];
           let begin = steps[0][0], size = steps[0][1];
@@ -593,17 +626,19 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       }
       if (t >= 0) {
         cutFrom(tl, t, m);
-        if (t < 2) m.impact = t;
+        if (t < 3) m.impact = t;
       }
       break;
     }
     case "impact": {
-      // 前の曲をこもらせて消し、一瞬の無音のあと、次の曲とドォン
+      // 前の曲をこもらせて消しながら「シュワァ」と膨らませ、一瞬の無音のあと、次の曲とドォン
       if (t >= tl.fxStart && t < tl.fromExit) {
-        m.fromLow = sweep(20000, 700, span(t, tl.fxStart, tl.fromExit));
-        m.fromGain = fadeOut(span(t, tl.fxStart, tl.fromExit));
+        const u = span(t, tl.fxStart, tl.fromExit);
+        m.fromLow = sweep(20000, 700, u);
+        m.fromGain = fadeOut(u);
+        m.swell = u;
       } else if (t >= tl.fromExit) m.fromGain = 0;
-      if (t >= 0 && t < 2) m.impact = t;
+      if (t >= 0 && t < 3) m.impact = t;
       break;
     }
   }
