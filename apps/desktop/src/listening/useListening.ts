@@ -18,6 +18,13 @@ export function useListening(scope: string) {
       setProfile((previous) => previous?.scope === scope && previous.value.revision > value.revision ? previous : { scope, value });
     }
     const stop = watchListening((change) => {
+      if ("historyReset" in change) {
+        active = false;
+        setHistory({ scope, value: EMPTY_LISTENS });
+        setFailedScope((failed) => failed === scope ? undefined : failed);
+        setRevision((n) => n + 1);
+        return;
+      }
       if (change.scope !== scope) return;
       if ("restored" in change) {
         setRevision((n) => n + 1);

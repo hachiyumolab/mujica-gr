@@ -36,10 +36,12 @@ type Props = {
   serverDown: boolean; // 接続先につながらないか
   importing: ImportJob[]; // 作業中の取り込み
   notify: (text: string) => void; // 操作の結果を知らせる
+  railCollapsed: boolean; // ドラッグで開く前はアイコンレールか
+  onDragReveal: (open: boolean) => void;
   brand: ReactNode; // 上端のロゴと開閉ボタン（App が持つ）
 };
 
-export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, brand }: Props) {
+export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, railCollapsed, onDragReveal, brand }: Props) {
   const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
   const { api, playlists, addToPlaylist, loading } = useLibrary();
   // 並べ替えの対象：サーバーのプレイリスト（端末だけのものは、作った順のまま下に並ぶ）
@@ -53,13 +55,15 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   const [dropOn, setDropOn] = useState<string | null>(null); // 曲を落とそうとしているプレイリスト
   const [dragFrom, setDragFrom] = useState<string | null>(null); // いま並べ替えのためにつかんでいるプレイリスト
   const [insertAt, setInsertAt] = useState<{ id: string; after: boolean } | null>(null); // 並べ替えで、落とすと入る位置（この項目の前か後ろ）
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている「…」メニュー
+  const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null); // id が null なら一覧末尾の余白のメニュー
+  const newPlaylistInput = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState<LibraryPlaylist | null>(null); // 削除の確認の窓に出すプレイリスト
   const [renameId, setRenameId] = useState<string | null>(null); // 名前を書き換え中のプレイリスト
   const [renameText, setRenameText] = useState("");
   const renaming = useRef<string | null>(null); // 書き換え中のプレイリスト（Enter・Esc・フォーカスが外れたときに、保存が二重に走らないための印）
   const [popOpen, setPopOpen] = useState(false); // 取り込みの進み具合の小さな窓
   const [dragging, setDragging] = useState(false); // 曲（アルバムなども含む）をつかんで運んでいる最中か
+  const revealTimer = useRef<number | undefined>(undefined);
   const [dropNew, setDropNew] = useState(false); // 何も無いところ（新しいプレイリストの場所）の上に運んでいるか
   const droppedAt = useRef<{ x: number; y: number } | null>(null); // 曲を落として新しいプレイリストを作るとき、落とした場所（演出に使う）
 
@@ -69,6 +73,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       if (e.dataTransfer?.types.includes(TRACKS_MIME)) setDragging(true);
     };
     const end = () => {
+      cancelReveal();
       setDragging(false);
       setDropNew(false);
       setDropOn(null); // どの落とし先の強調も、ドラッグが終わったら必ず消す
@@ -79,11 +84,40 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     window.addEventListener("dragend", end);
     window.addEventListener("drop", end);
     return () => {
+      cancelReveal();
       window.removeEventListener("dragstart", start);
       window.removeEventListener("dragend", end);
       window.removeEventListener("drop", end);
     };
   }, []);
+
+  // 新しいプレイリストへのドロップでは、名前を入力し終えるまで開いておく。
+  useEffect(() => {
+    if (!dragging && !creating) onDragReveal(false);
+  }, [dragging, creating, onDragReveal]);
+
+  function cancelReveal() {
+    window.clearTimeout(revealTimer.current);
+    revealTimer.current = undefined;
+  }
+
+  function revealForTracks(e: DragEvent) {
+    if (!railCollapsed || revealTimer.current !== undefined || !e.dataTransfer.types.includes(TRACKS_MIME)) return;
+    revealTimer.current = window.setTimeout(() => onDragReveal(true), 320);
+  }
+
+  // 「＋」と余白のメニューで同じ名前欄を使い、入力中の内容があればそこに戻る。
+  function startCreate() {
+    if (busy || loading) return;
+    if (creating) {
+      newPlaylistInput.current?.focus();
+      return;
+    }
+    droppedAt.current = null;
+    setNewName("");
+    setNewTracks([]);
+    setCreating(true);
+  }
 
   // 新しいプレイリストを作って、そのプレイリストを開く
   async function create() {
@@ -195,6 +229,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     e.preventDefault();
     e.stopPropagation(); // 新しいプレイリストを作る側の落とし先には届けない
     setDropOn(null);
+    cancelReveal();
+    setDragging(false);
     if (e.dataTransfer.types.includes(PLAYLIST_MIME)) {
       // プレイリストの並べ替え：落とした位置（前か後ろ）に動かす
       const moved = e.dataTransfer.getData(PLAYLIST_MIME);
@@ -315,13 +351,19 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     return entries;
   }
   const menuPlaylist = menu ? playlists.find((p) => p.id === menu.id) : undefined;
+  const entries: MenuEntry[] = menu?.id === null
+    ? [{ kind: "item", label: "新しいプレイリスト…", disabled: loading || busy, onSelect: startCreate }]
+    : menuPlaylist ? menuEntries(menuPlaylist) : [];
 
   // 作業中の取り込み全体の進み具合（件数の合計で出す）
   const done = importing.reduce((n, j) => n + j.processed, 0);
   const all = importing.reduce((n, j) => n + j.total, 0);
 
   return (
-    <aside className="side">
+    <aside className="side" onDragOverCapture={revealForTracks} onDragLeaveCapture={(e) => {
+      if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+      cancelReveal();
+    }}>
       {brand}
 
       <nav className="navscroll" aria-label="ライブラリ">
@@ -379,7 +421,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               右の「＋」で新しいプレイリストを作る */}
           <div className="side-head side-head-pl">
             <span className="side-head-text">プレイリスト</span>
-            <button type="button" className="side-add" disabled={loading} onClick={() => { droppedAt.current = null; setNewTracks([]); setCreating(true); }} aria-label="新しいプレイリスト" title="新しいプレイリスト">
+            <button type="button" className="side-add" disabled={loading || busy} onClick={startCreate} aria-label="新しいプレイリスト" title="新しいプレイリスト">
               <PlusIcon />
             </button>
           </div>
@@ -506,6 +548,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               }}
             >
               <input
+                ref={newPlaylistInput}
                 autoFocus
                 placeholder="プレイリストの名前"
                 aria-label={newTracks.length ? `新しいプレイリストの名前（${newTracks.length} 曲を入れます）` : "新しいプレイリストの名前"}
@@ -536,6 +579,14 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               <span className="lbl">新規プレイリスト</span>
             </div>
           )}
+          {/* 行や名前の入力欄と分けて、一覧末尾の余白にだけ新規作成メニューを出す。 */}
+          <div
+            className="side-pl-space"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ id: null, x: e.clientX, y: e.clientY });
+            }}
+          />
         </div>
       </nav>
 
@@ -603,8 +654,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         <span className="lbl">設定</span>
       </button>
       {/* サイドバーの重なり順と幅に閉じ込めず、再生画面の手前に出す。 */}
-      {menu && menuPlaylist && createPortal(
-        <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuPlaylist)} onClose={closeMenu} />,
+      {menu && entries.length > 0 && createPortal(
+        <TrackMenu key={menu.id ?? "new"} x={menu.x} y={menu.y} entries={entries} onClose={closeMenu} />,
         document.body,
       )}
       {confirmDelete && createPortal(

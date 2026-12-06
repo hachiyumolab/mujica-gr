@@ -17,6 +17,7 @@ import {
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ChoiceSelect } from "./ChoiceSelect";
 import { BackupSettings } from "./BackupSettings";
+import { resetListeningHistory } from "../listening/listeningStore";
 
 const QUALITIES: DownloadQuality[] = ["original", "standard", "saver"];
 const CAP_OPTIONS = SMART_CAPS_GB.map((gb) => ({ id: String(gb), label: `${gb} GB` }));
@@ -27,9 +28,10 @@ const announceChanged = () => window.dispatchEvent(new Event("mujica:offline-cha
 export function DataSettings() {
   const prefs = useDownloadPreferences();
   const [entries, setEntries] = useState<OfflineEntry[] | null>(null); // 保存した曲（読めない環境では null）
-  const [confirm, setConfirm] = useState<"redownload" | "clear-smart" | "clear-all" | null>(null);
+  const [confirm, setConfirm] = useState<"redownload" | "clear-smart" | "clear-all" | "reset-history" | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [historyMessage, setHistoryMessage] = useState<string | null>(null);
   const id = useId();
 
   async function reload() {
@@ -61,6 +63,20 @@ export function DataSettings() {
       setConfirm(null);
       await reload();
       announceChanged();
+    }
+  }
+
+  async function resetHistory() {
+    setConfirm(null);
+    setBusy(true);
+    setHistoryMessage(null);
+    try {
+      await resetListeningHistory();
+      setHistoryMessage("この端末の再生履歴をリセットしました。");
+    } catch {
+      setHistoryMessage("再生履歴をリセットできませんでした。もう一度お試しください。");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -149,6 +165,27 @@ export function DataSettings() {
       </section>
 
       <BackupSettings />
+
+      <section className="set-section">
+        <div className="set-section-heading">
+          <h2>再生履歴</h2>
+          <button type="button" className="link" disabled={busy} onClick={() => setConfirm("reset-history")}>
+            再生履歴をリセット…
+          </button>
+        </div>
+        <p className="set-note">この端末に記録された、すべての接続先の再生履歴を消去します。</p>
+        {historyMessage && <p className="set-msg" role="status">{historyMessage}</p>}
+      </section>
+
+      {confirm === "reset-history" && (
+        <ConfirmDialog
+          title="この端末の再生履歴をリセットしますか？"
+          message="すべての接続先の再生履歴、再生回数、最近聴いた曲が消去されます。プレイリストや過去の選曲は残ります。"
+          confirmLabel="リセット"
+          onConfirm={() => void resetHistory()}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
 
       {confirm === "redownload" && (
         <ConfirmDialog

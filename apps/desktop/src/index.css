@@ -288,20 +288,20 @@
   --radius-xl: 6px;
 }
 
-/* --- オーシャン：氷色の面と深い海の青 --- */
+/* --- オーシャン：ライトは青緑の浅瀬、ダークは深い海 --- */
 [data-theme="ocean"][data-tone="light"] {
-  --bg: #fbfdff;
-  --canvas: #dfeaf0;
-  --surface: #eff6fa;
-  --surface-raised: #ffffff;
-  --field: #e6f0f5;
-  --border: #c5d7e1;
-  --control-border: #7898a9;
-  --hover: rgba(19, 67, 90, 0.075);
+  --bg: #cbe8e9;
+  --canvas: #a6cfd8;
+  --surface: #b7dce0;
+  --surface-raised: #d9f1ef;
+  --field: #d0ebeb;
+  --border: #87b8c2;
+  --control-border: #577e8a;
+  --hover: rgba(14, 81, 102, 0.10);
   --scrim: rgba(12, 35, 49, 0.44);
-  --text: #172b36;
-  --text-muted: #3d5968;
-  --text-faint: #58717e;
+  --text: #103342;
+  --text-muted: #244f61;
+  --text-faint: #2c5260;
   --text-on-accent-button: #ffffff;
   --accent: #075e7b;
   --accent-hover: #064d66;
@@ -310,6 +310,8 @@
   --focus: #075e7b;
   --link: #075572;
   --link-hover: #043c51;
+  --skin-shallows: #d5f1e6;
+  --skin-depth: #9bcbdc;
 }
 [data-theme="ocean"][data-tone="dark"] {
   --bg: #0d1a22;

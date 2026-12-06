@@ -55,6 +55,23 @@
 .lib-browse-title {
   margin-inline-end: auto;
 }
+/* 狭い幅では、一覧の操作をまとめて次の行に送る。 */
+.lib-artist-browse-title,
+.lib-artist-tools {
+  flex-wrap: wrap;
+}
+.lib-artist-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lib-artist-tools .lib-sort {
+  margin-inline-start: 0;
+}
+.lib-artist-tools .lib-filter-chip {
+  height: 30px;
+  white-space: nowrap;
+}
 /* 上のバーの右側（「すべて｜この端末」の切り替えと、検索欄） */
 .lib-topbar-tools {
   display: flex;

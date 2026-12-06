@@ -34,7 +34,7 @@ const SCAN_MS = 520;
 type Ring = { x: number; y: number; born: number; reach: number; color: number; strength: number; shrink?: boolean }; // shrink：外から内へ閉じる
 type Streak = { x: number; y: number; angle: number; born: number; reach: number; width: number; color: number; ms: number }; // 一方向へ走る光の筋
 type Orbit = { x: number; y: number; radius: number; born: number; color: number; ms: number }; // ボタンのまわりを一周する光
-type Mix = { x: number; y: number; edge: number; half: number; born: number; on: boolean; ms: number; reach: number; strength: number }; // オートミックス：交わる 2 本の光
+type Mix = { x: number; y: number; edge: number; half: number; born: number; ms: number; reach: number; strength: number }; // オートミックス：交わる 2 本の光
 type Dissolve = { element: HTMLElement; rect: DOMRect; born: number; ms: number; total: number; made: number }; // 崩れて消える写し
 const DISSOLVE_DELAY = 90; // 崩れ始める前に、一瞬だけ光る
 
@@ -192,17 +192,16 @@ export function DopagakiTrail() {
         }
       }
       // オートミックス：ボタンの左右へ、ピンクと水色の 2 本の光の波が伸びる。
-      // オンは何度も交わりながら 1 本に溶け合い（2 曲が混ざる）、オフは 1 本が 2 本にほどけて離れる
+      // 2 本の波が交わりながら 1 本に溶け合う。
       for (const mix of mixes) {
         const age = Math.max(0, (time - mix.born) / mix.ms);
         const grow = 1 - (1 - Math.min(1, age * 1.6)) ** 3; // 伸びる
         const fade = age < 0.7 ? 1 : 1 - (age - 0.7) / 0.3;
-        const spread = mix.on ? (1 - age) ** 1.5 : Math.min(1, age * 1.4); // 波の開き（オンは閉じていき、オフは開いていく）
+        const spread = (1 - age) ** 1.5;
         const amplitude = 4 + mix.half * 0.9 * spread;
         const length = Math.max(1, mix.reach * grow);
         for (const side of [-1, 1]) {
           for (const [wave, color] of [[0, 0], [1, 2]] as const) {
-            const offset = mix.on ? 0 : side * (wave ? 1 : -1) * mix.reach * 0.25 * age; // オフは、上下にも離れていく
             g.strokeStyle = colors[color];
             g.lineCap = "round";
             for (const [width, alpha] of [[7, 0.18], [2, 0.95]] as const) {
@@ -214,7 +213,7 @@ export function DopagakiTrail() {
                 const taper = Math.sin(Math.min(1, along / length) * Math.PI) ** 0.6; // 両端は細く寄せる
                 const phase = along / 34 - (time - mix.born) / 90 + (wave ? Math.PI : 0); // 2 本は逆の位相で交わる
                 const x = mix.x + side * (mix.edge + along); // ボタンの両端から外へ
-                const y = mix.y + Math.sin(phase) * amplitude * taper + offset * (along / length);
+                const y = mix.y + Math.sin(phase) * amplitude * taper;
                 if (step === 0) g.moveTo(x, y);
                 else g.lineTo(x, y);
               }
@@ -222,8 +221,8 @@ export function DopagakiTrail() {
             }
           }
         }
-        // オンは、溶け合った瞬間に真ん中で光る
-        if (mix.on && age > 0.55 && age < 0.85) {
+        // 溶け合った瞬間に真ん中で光る。
+        if (age > 0.55 && age < 0.85) {
           const flash = Math.sin(((age - 0.55) / 0.3) * Math.PI);
           const halo = g.createRadialGradient(mix.x, mix.y, 0, mix.x, mix.y, mix.half * 2.2);
           halo.addColorStop(0, colors[3]);
@@ -606,15 +605,24 @@ export function DopagakiTrail() {
           sprinkle(x, y, half + 6, Math.round(level.burstCount * 0.06), level, time + 560);
           if (level.limit) orbits.push({ x, y, radius: half + 14, born: time + 120, color: 0, ms: 600 });
           break;
-        case "automix-on":
-        case "automix-off": {
-          const on = request.press === "automix-on";
+        case "automix": {
           const width = box ? box.width / 2 : 40;
-          mixes.push({ x, y, edge: width, half: Math.min(14, half * 0.6), born: time, on, ms: on ? 1100 : 700, reach: Math.max(width, far * 0.9), strength: strong });
-          // 溶け合った瞬間（オンだけ）に、真ん中からグリッターが弾ける
-          if (on) sprinkle(x, y, width * 0.5, Math.round(level.burstCount * 0.2), level, time + 650);
+          mixes.push({ x, y, edge: width, half: Math.min(14, half * 0.6), born: time, ms: 1050, reach: Math.max(width, far * 0.9), strength: strong });
+          sprinkle(x, y, width * 0.5, Math.round(level.burstCount * 0.16), level, time + 650);
           break;
         }
+        case "mix-off":
+          // 光が内側へ引いて消える。
+          rings.push({ x, y, born: time, reach: half + 24, color: 0, strength: strong * 0.55, shrink: true });
+          break;
+        case "remix":
+          // 輪の上を光が一周し、斜めの3方向に時間差で筋が走る。
+          orbits.push({ x, y, radius: half + 8, born: time, color: 2, ms: 720 });
+          for (const [angle, color, delay] of [[-0.52, 0, 45], [Math.PI + 0.28, 1, 120], [0.42, 2, 195]] as const) {
+            streaks.push({ x, y, angle, born: time + delay, reach: far * 0.85, width: 3, color, ms: 460 });
+          }
+          sprinkle(x, y, half * 0.55, Math.round(level.burstCount * 0.27), level, time + 140);
+          break;
         case "remove":
           rings.push({ x, y, born: time, reach: half + 34, color: 0, strength: strong, shrink: true });
           rings.push({ x, y, born: time + 90, reach: half + 18, color: 1, strength: strong * 0.7, shrink: true });

@@ -69,6 +69,17 @@
   color: var(--skin-title);
 }
 
+/* オーシャンのライトは、上の浅瀬から下の青い水へ。動く D.P.G.K. の背景とは重ねない。 */
+:root[data-theme="ocean"][data-tone="light"] .app:not(:has(> .dopa-space)) > .main {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse at 92% 3%, var(--skin-shallows), transparent 55%),
+    linear-gradient(160deg, var(--bg) 26%, var(--skin-depth));
+}
+:root[data-theme="ocean"][data-tone="light"] .app:not(:has(> .dopa-space)) :is(.topbar, .lib-browse-head, .lib-table th) {
+  background-color: transparent;
+}
+
 /* ===== Nebula：本文の奥に、星と星雲がうっすら見える（D.P.G.K.モードがオンのときは、動く宇宙に任せて消す） ===== */
 :root[data-theme="nebula"] .app:not(:has(> .dopa-space)) > .main {
   /* 星は 320px の区画に 8 つずつ置いて、画面全体に繰り返す。星雲は画面に 1 つずつ */

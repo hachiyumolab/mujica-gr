@@ -38,7 +38,7 @@
   overflow: hidden;
   transition: grid-template-columns 0.18s ease;
 }
-.app.collapsed {
+.app:is(.collapsed, .rail-drag-open) {
   grid-template-columns: var(--rail-w) 1fr;
 }
 /* ===== レスポンシブ =====
@@ -157,6 +157,14 @@
   z-index: 60; /* 暗幕（55）より前 */
   box-shadow: var(--shadow-md);
 }
+/* 曲を運ぶ間はレールの上にサイドバーを重ね、本文やドラッグ元を動かさない。 */
+.app.rail-drag-open:not(.mobile) > .side {
+  justify-self: start;
+  width: var(--side-w);
+  z-index: 60;
+  box-shadow: var(--shadow-md);
+  --dopa-panel: 94%;
+}
 /* ===== サイドバー ===== */
 .side {
   grid-area: sidebar;
@@ -177,7 +185,6 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
   height: var(--icon-mark);
   margin: 4px 0 12px;
   /* 左パディング = (レールのコンテンツ幅 − マーク幅) / 2。
@@ -213,43 +220,41 @@
   /* 行の高さをマーク(30px)より低く保つ。1.6 のままだと 35.2px になり行が膨らむ */
   line-height: 1;
 }
-/* ブランド行の右端に置く折りたたみボタン */
-.brand .collapse {
-  flex: none;
-  width: 28px;
-  height: 28px;
+/* ロゴ、名前、開閉の印をひとつの操作にする。展開してもロゴの位置は同じ。 */
+.brand-toggle {
+  width: 100%;
+  height: 100%;
   border-radius: var(--radius-sm);
   background: transparent;
   border: 0;
-  color: var(--text-muted);
-  z-index: 20;
-  padding: 0;
-  display: inline-flex;
+  color: var(--text);
+  padding: 0 var(--space-2) 0 0;
+  display: flex;
   align-items: center;
-  justify-content: center;
+  gap: var(--space-2);
+  text-align: start;
   cursor: pointer;
 }
-.brand .collapse:hover {
+.brand-toggle:hover {
   background: var(--field);
-  color: var(--text);
 }
-.brand .collapse svg {
-  width: 13px;
-  height: 13px;
+.brand-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-muted);
 }
 .app.collapsed .brand {
   justify-content: center;
   /* height と margin は展開時と共通。左のインデントだけ外して中央寄せにする */
   padding: 0;
 }
-.app.collapsed .brand .collapse {
+.app.collapsed .brand-toggle {
   width: var(--icon-mark);
-  height: var(--icon-mark);
-  color: var(--text);
+  padding: 0;
 }
-.app.collapsed .brand .collapse svg {
-  width: 18px;
-  height: 18px;
+.app.mobile .brand {
+  height: 44px;
 }
 
 .navscroll {
@@ -1271,6 +1276,13 @@
   gap: 4px;
   min-height: 96px;
   border-radius: var(--radius-md);
+}
+/* 空きが少ないときも、一覧の最後までスクロールすれば右クリックできる。 */
+.side-pl-space {
+  flex: 1 0 24px;
+}
+.app.collapsed .side-pl-space {
+  display: none; /* 名前を入力できる展開時にだけ、新規作成を出す */
 }
 /* 曲を運んでいるあいだだけ出る「新規プレイリスト」の行。ほかのプレイリストの行と同じ形・同じ大きさ。
    落とし先に入ったら、曲を落とせるプレイリストと同じ色になる */

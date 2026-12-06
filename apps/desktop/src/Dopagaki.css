@@ -166,13 +166,17 @@
   position: relative;
   isolation: isolate; /* z-index: -1 の宇宙が、アプリの背景より手前・中身より奥に来るように */
 }
-.dopa-space {
+.dopa-space,
+.dopa-drifters {
   position: absolute;
   inset: 0;
   z-index: -1;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+.dopa-drifters {
+  z-index: 31; /* 本文やジャケットより手前、操作メニューより奥 */
 }
 .app:has(> .dopa-space) > .main {
   background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
@@ -205,6 +209,16 @@
   opacity: 0.3;
 }
 
+/* オフにした直後は光だけをフェードさせ、本文と操作部品は読みやすいまま残す。 */
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-dpgk-exit] :is(.dopa-space, .dopa-drifters, .dopa-dim, .dopa-veil, .dopa-layer, .dopa-pointer-trail, .dopa-spectrum) {
+    animation: dopa-fade-out 320ms ease-out both;
+  }
+}
+@keyframes dopa-fade-out {
+  to { opacity: 0; }
+}
+
 /* 動きの有無とは別に、D.P.G.K. の見た目を選ぶ。body に出す選択肢やメニューにも届かせる。 */
 :root:has(.app[data-dpgk="on"]) {
   --dpgk-popup-fill: 64%;
@@ -216,6 +230,12 @@
 :root[data-tone="dark"]:has(.app[data-dpgk="on"]) {
   --dpgk-popup-fill: 53%;
 }
+.app[data-dpgk="on"] .set-panel {
+  /* 背後の演出を残しつつ、設定の操作面と境界を少し濃くする。 */
+  --dpgk-control-surface: color-mix(in srgb, var(--dpgk-popup-tint) 62%, transparent);
+  --dpgk-control-hover: color-mix(in srgb, var(--dpgk-popup-tint) 80%, transparent);
+  --dpgk-popup-border: color-mix(in srgb, var(--border) 57%, var(--dopa-2) 35%, var(--text));
+}
 :root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .now-new-playlist, .imp-pop, .dl-panel) {
   background: color-mix(in srgb, var(--dpgk-popup-tint) var(--dpgk-popup-fill), transparent);
   border-color: var(--dpgk-popup-border);
@@ -225,9 +245,9 @@
 }
 /* ポータルにあるカレンダーの操作と、設定・上部バーの操作面に同じ半透明の色を使う。 */
 :root:has(.app[data-dpgk="on"]) :where(
-  .choice-trigger, .reflection-filter-trigger, .reflection-calendar-footer .btn, .topbar .tgl,
+  .choice-trigger, .reflection-filter-trigger, .reflection-calendar-footer .btn, .topbar .tgl, .topbar .lib-search,
   .now-new-playlist-name input, .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
-  .set-panel .set-theme-card, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
+  .set-panel .set-theme-card, .set-panel .set-stepper, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
 ) {
   background-color: var(--dpgk-control-surface);
   border-color: var(--dpgk-popup-border);
@@ -246,6 +266,9 @@
 .app[data-dpgk="on"] .set-panel .set-choices input:checked + span {
   background-color: var(--dpgk-control-hover);
   border-color: var(--dpgk-popup-border);
+}
+.app[data-dpgk="on"] .set-panel .set-stepper .btn:hover:not(:disabled) {
+  background-color: var(--dpgk-control-hover);
 }
 .app[data-dpgk="on"] .set-panel .set-switch-control input:checked + .set-switch-track {
   background-color: color-mix(in srgb, var(--accent) 68%, transparent);
@@ -412,8 +435,7 @@
   mix-blend-mode: screen;
 }
 
-/* ドパガキUIスライダー（DopagakiSlider）：100 で右へ押し込むと、ゴムのように少し伸びて（ラバーバンド）、
-   しきい値を越えると限界突破に切り替わる */
+/* 両端でゴムのように伸び、しきい値を越えると限界突破またはオフになる。 */
 .dopa-range input {
   transform: translateX(calc(var(--overdrag, 0px) * 0.35));
   transition: transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.5); /* 離すと、弾んで戻る */
@@ -422,7 +444,7 @@
   transition: none;
 }
 .dopa-range .set-range-value {
-  text-shadow: 0 0 calc(var(--overdrag, 0px) * 0.5) var(--dopa-3);
+  text-shadow: 0 0 calc(var(--push, 0) * 14px) var(--dopa-3);
 }
 .dopa-limit input {
   accent-color: var(--dopa-3);
@@ -463,14 +485,20 @@
   transform: translateY(calc(var(--push, 0) * -3px));
   transition: none;
 }
+.dopa-pushing-off .dopa-push-hint {
+  right: auto;
+  left: 0;
+}
 
-/* オートミックスのボタン：クロスフェーダーのように、縁の光が左右へ滑る（Dopagaki.tsx の crossfade） */
+/* 曲のつなぎ方を選んだときの縁の光。設定と再生キューで共通。 */
 .dopa-mixing,
-.dopa-unmixing {
+.dopa-unmixing,
+.dopa-remixing {
   position: relative;
 }
 .dopa-mixing::after,
-.dopa-unmixing::after {
+.dopa-unmixing::after,
+.dopa-remixing::after {
   content: "";
   position: absolute;
   inset: -1px;
@@ -485,8 +513,22 @@
   animation: dopa-fader 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
 }
 .dopa-unmixing::after {
-  animation-duration: 500ms;
-  animation-direction: reverse;
+  background: var(--accent);
+  animation: dopa-mix-settle 420ms ease-out both;
+}
+.dopa-remixing::after {
+  background: linear-gradient(115deg, var(--dopa-1), var(--dopa-2), var(--dopa-3), var(--dopa-1));
+  background-size: 200% 100%;
+  animation: dopa-remix-edge 760ms ease-out both;
+}
+@keyframes dopa-mix-settle {
+  from { opacity: 0.55; transform: scaleX(1); }
+  to { opacity: 0; transform: scaleX(0.58); }
+}
+@keyframes dopa-remix-edge {
+  0% { opacity: 0; background-position: 0% 0; transform: scale(0.98); }
+  24% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; background-position: 100% 0; transform: scale(1); }
 }
 @keyframes dopa-fader {
   from { background-position: -80% 0; opacity: 1; }
@@ -505,6 +547,22 @@
 }
 .dopa-quick-btn.open {
   background: var(--hover);
+}
+.dopa-quick-btn.off,
+.pl-vol .dopa-quick-btn.off {
+  color: var(--text-muted);
+  opacity: 0.7; /* オフと分かる薄さ。押せることは、ホバーと枠で保つ */
+}
+.dopa-quick-btn.off:hover,
+.dopa-quick-btn.off:focus-visible {
+  opacity: 1;
+}
+.dopa-quick-off {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 .dopa-quick-btn.dopa-limit {
   border-color: var(--dopa-3);
