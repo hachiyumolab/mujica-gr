@@ -172,7 +172,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 曲名・アーティストとアルバム名の中身。切れるときは、自動で横に流す（MarqueeLabel。動きは App.css の .marquee） */
+/* 長い曲名は自動で流す（MarqueeLabel）。 */
 .pl-marquee {
   display: block;
   white-space: nowrap;
@@ -202,6 +202,11 @@
 .pl-sub {
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+.pl-credits {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
 }
 /* エラー文は長いので、「…」で省略せず、横にスクロールして全部読めるようにする（トラックパッドの横スワイプ・Shift＋ホイール） */
 .pl-error {

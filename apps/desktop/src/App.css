@@ -963,34 +963,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 長い名前を横に流す（MarqueeLabel）。ふだんは「…」で切り、乗せて切れているときだけ、文字を左へ動かす。
-   動かす長さと時間は、測った値を --marquee-shift・--marquee-dur で受け取る */
+/* 長い名前を横に流す（MarqueeLabel）。止めているときは「…」で省略する。 */
 .marquee.on {
-  text-overflow: clip; /* 流しているあいだは「…」を出さない */
+  text-overflow: clip;
 }
-.marquee.on .marquee-text {
-  display: inline-block; /* 動かせるように、1 つのかたまりにする */
-  animation: marquee var(--marquee-dur) linear 0.6s infinite alternate;
+.marquee.on .marquee-strip {
+  position: relative;
+  display: inline-block;
+  width: max-content;
 }
-@keyframes marquee {
-  0%,
-  20% {
-    transform: translateX(0);
-  }
-  80%,
-  100% {
-    transform: translateX(var(--marquee-shift));
-  }
+.marquee-copy {
+  position: absolute;
+  inset: 0 auto auto 100%;
+  pointer-events: none;
 }
-/* 「視差効果を減らす」がオンのときは流さない（名前の全体は、乗せたときの説明で読める） */
-@media (prefers-reduced-motion: reduce) {
-  .marquee.on {
-    text-overflow: ellipsis;
-  }
-  .marquee.on .marquee-text {
-    display: inline;
-    animation: none;
-  }
+.track-metadata-value {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.track-metadata-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.track-metadata-link:hover,
+.track-metadata-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.track-metadata-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* 曲をドラッグして、このプレイリストに落とせるとき */
 .nav.drop-target {

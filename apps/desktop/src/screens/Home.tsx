@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import "./Home.css";
 import { NoteIcon, PlayIcon } from "../icons";
 import { startTrackDrag } from "../library/LibraryContext";
+import { MarqueeLabel } from "../MarqueeLabel";
 import type { Album, Track } from "./libraryData";
 import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
 
@@ -157,10 +158,8 @@ function AlbumRow({
               </button>
             </div>
             <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => onOpen(a.key)}>
-              <span className="lib-album-title">{a.title}</span>
-              <span className="lib-album-sub">
-                {a.artist} ・ {a.trackIds.length} 曲
-              </span>
+              <MarqueeLabel text={a.title} className="lib-album-title" />
+              <MarqueeLabel text={`${a.artist} ・ ${a.trackIds.length} 曲`} className="lib-album-sub" />
             </button>
           </div>
         ))}

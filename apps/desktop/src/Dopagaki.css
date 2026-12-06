@@ -216,7 +216,7 @@
 :root[data-tone="dark"]:has(.app[data-dpgk="on"]) {
   --dpgk-popup-fill: 53%;
 }
-:root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .imp-pop, .dl-panel) {
+:root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .now-new-playlist, .imp-pop, .dl-panel) {
   background: color-mix(in srgb, var(--dpgk-popup-tint) var(--dpgk-popup-fill), transparent);
   border-color: var(--dpgk-popup-border);
   box-shadow: inset 0 1px color-mix(in srgb, var(--dopa-2) 22%, transparent), var(--shadow-md);
@@ -226,7 +226,7 @@
 /* ポータルにあるカレンダーの操作と、設定・上部バーの操作面に同じ半透明の色を使う。 */
 :root:has(.app[data-dpgk="on"]) :where(
   .choice-trigger, .reflection-filter-trigger, .reflection-calendar-footer .btn, .topbar .tgl,
-  .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
+  .now-new-playlist-name input, .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
   .set-panel .set-theme-card, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
 ) {
   background-color: var(--dpgk-control-surface);

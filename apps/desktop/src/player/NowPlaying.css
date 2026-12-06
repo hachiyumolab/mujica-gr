@@ -119,6 +119,31 @@
 .now-art[draggable="true"]:active {
   cursor: grabbing;
 }
+.now-drag-preview {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: auto;
+  visibility: hidden;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.now-drag-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.now-drag-preview svg {
+  width: 24px;
+  height: 24px;
+}
 .now-info {
   min-width: 0;
   max-width: 460px;
@@ -132,6 +157,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  max-width: 100%;
 }
 .now-kind {
   font-size: var(--text-xs);
@@ -144,15 +170,54 @@
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.now-artist {
+.now-track-details .track-metadata-value {
+  align-self: flex-start;
+}
+.now-track-details .now-artist {
   font-size: var(--text-lg);
   font-weight: 600;
 }
-.now-album {
+.now-track-details .now-album {
   color: var(--text-muted);
 }
 .now-playlist {
   margin-top: var(--space-3);
+}
+.now-new-playlist {
+  color: var(--text);
+  width: min(400px, calc(100% - 2 * var(--space-5)));
+  max-height: calc(100% - 2 * var(--space-5));
+}
+.now-new-playlist::backdrop {
+  background: var(--scrim);
+}
+.now-new-playlist-track {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.now-new-playlist-name {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.now-new-playlist-name input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+}
+.now-new-playlist-name input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+.now-new-playlist-error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--danger);
 }
 
 /* 次に再生（数曲だけ） */
@@ -225,6 +290,9 @@
   align-items: center;
   flex: none;
   width: 100%;
+}
+.app:is(.mobile, .medium) .now-track-details .track-metadata-value {
+  align-self: center;
 }
 .app.mobile .now-next,
 .app.medium .now-next {

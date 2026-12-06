@@ -11,6 +11,8 @@ import { DopagakiQuick } from "../DopagakiQuick";
 import { PlayerArtworkBackground } from "./PlayerArtworkBackground";
 import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
 import { usePlayerSwipe } from "./usePlayerSwipe";
+import type { OpenTrackDetail } from "./TrackMetadataLink";
+import { useLibrary } from "../library/LibraryContext";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -25,10 +27,12 @@ type Props = {
   artworkBackground: boolean;
   artworkBlur: number;
   onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
+  onOpenTrackDetail: OpenTrackDetail;
 };
 
-export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, artworkBlur }: Props) {
+export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, artworkBlur, onOpenTrackDetail }: Props) {
   const p = usePlayer();
+  const { byId } = useLibrary();
   // プレーヤーの上で 2 本指を横に払うと、左で次の曲、右で前の曲へ直接移る。
   const barRef = useRef<HTMLElement>(null);
   const [slide, setSlide] = useState<TrackSlide | null>(null);
@@ -80,6 +84,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, a
         nowOpen={nowOpen}
         onReveal={onReveal}
         onToggleNow={onToggleNow}
+        onOpenTrackDetail={p.current && byId.has(p.current.id) ? onOpenTrackDetail : undefined}
       />
 
       {/* ===== 中央：操作ボタンと再生位置 ===== */}
