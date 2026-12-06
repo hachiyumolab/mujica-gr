@@ -4,6 +4,7 @@
 //   ・Esc・窓の外を押すとキャンセル
 // 「今後は表示しない」は付けない。取り消せない操作の確認は、慣れて読まずに押すようになったころに事故が起きるため。
 import { useEffect, useRef } from "react";
+import { t } from "../i18n";
 
 type Props = {
   title: string; // 問いかけ（例：「『お気に入り』を削除しますか？」）
@@ -40,7 +41,7 @@ export function ConfirmDialog({ title, message, confirmLabel, tone = "danger", o
         </p>
         <div className="modal-actions">
           <button ref={cancelRef} type="button" className="btn" onClick={onCancel}>
-            キャンセル
+            {t("common.cancel")}
           </button>
           <button type="button" className={tone === "danger" ? "btn danger" : "btn primary"} onClick={onConfirm}>
             {confirmLabel}

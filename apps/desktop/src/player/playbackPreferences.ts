@@ -1,13 +1,21 @@
+import { t } from "../i18n";
+
 // transition：曲と曲をつなぐか（オートミックスか Dpgk-Remix）。remix：つなぐときに、拍を読んでつなぐか（Dpgk-Remix）
 export type PlaybackPreferences = { transition: boolean; remix: boolean; normalize: boolean };
 
 /** 曲のつなぎ方。オフ（曲ごとに区切る）／オートミックス（音量と無音を測ってつなぐ）／Dpgk-Remix（拍と小節を読んでつなぐ） */
 export type MixMode = "off" | "automix" | "remix";
-export const MIX_MODES: { value: MixMode; label: string; description: string }[] = [
-  { value: "off", label: "オフ", description: "曲ごとに区切って流します。" },
-  { value: "automix", label: "AutoMix", description: "曲の終わりと次の曲の始まりの音量・無音を測って、重ね方を曲ごとに変えてなめらかにつなぎます。" },
-  { value: "remix", label: "Dpgk-Remix", description: "曲の拍と小節を読んで、DJ のようにつなぎます。テンポが近ければ小節の頭をそろえて重ね、遠ければ小節の頭で切り替えます。拍が読めない曲は AutoMix でつなぎます。" },
-];
+export const MIX_MODES: readonly MixMode[] = ["off", "automix", "remix"];
+
+/** つなぎ方の名前。AutoMix と Dpgk-Remix は固有の名前なので、どの言語でも同じ */
+export function mixModeLabel(mode: MixMode): string {
+  return mode === "off" ? t("mix.off") : mode === "automix" ? "AutoMix" : "Dpgk-Remix";
+}
+
+/** つなぎ方の説明（今の言語で） */
+export function mixModeDescription(mode: MixMode): string {
+  return t(`mix.${mode}.description`);
+}
 
 export function mixModeOf(preferences: PlaybackPreferences): MixMode {
   if (!preferences.transition) return "off";

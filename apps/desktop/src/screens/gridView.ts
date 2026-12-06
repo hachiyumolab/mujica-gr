@@ -2,6 +2,8 @@
 // 画面から切り離して、テストできるようにしている。
 
 import type { Sort, SortKey } from "./libraryData";
+import { compareText, t } from "../i18n";
+import type { MessageKey } from "../i18n/messages";
 
 // ===== 並び順 =====
 // 並び順は「何で並べるか（key）」と「向き（dir）」の 2 つで決める（デスクトップの定番）。
@@ -12,43 +14,43 @@ export type SortDir = "asc" | "desc";
 export type GroupSort = { key: GroupSortKey; dir: SortDir };
 
 // ページごとに選べる並び順（先頭がはじめの並び。今までの並びと同じにしてある）
-export const GROUP_SORTS: Record<GridKind, { key: GroupSortKey; label: string }[]> = {
+export const GROUP_SORTS: Record<GridKind, { key: GroupSortKey; label: MessageKey }[]> = {
   albums: [
-    { key: "artist", label: "アーティスト" },
-    { key: "name", label: "アルバム名" },
-    { key: "added", label: "追加日" },
-    { key: "plays", label: "再生回数" },
-    { key: "count", label: "曲数" },
+    { key: "artist", label: "sort.artist" },
+    { key: "name", label: "sort.albumName" },
+    { key: "added", label: "sort.added" },
+    { key: "plays", label: "sort.plays" },
+    { key: "count", label: "sort.count" },
   ],
   artists: [
-    { key: "name", label: "名前" },
-    { key: "added", label: "追加日" },
-    { key: "plays", label: "再生回数" },
-    { key: "count", label: "曲数" },
+    { key: "name", label: "sort.name" },
+    { key: "added", label: "sort.added" },
+    { key: "plays", label: "sort.plays" },
+    { key: "count", label: "sort.count" },
   ],
   genres: [
-    { key: "count", label: "曲数" },
-    { key: "name", label: "名前" },
-    { key: "added", label: "追加日" },
-    { key: "plays", label: "再生回数" },
+    { key: "count", label: "sort.count" },
+    { key: "name", label: "sort.name" },
+    { key: "added", label: "sort.added" },
+    { key: "plays", label: "sort.plays" },
   ],
   playlists: [
-    { key: "name", label: "名前" },
-    { key: "count", label: "曲数" },
-    { key: "added", label: "作成日" },
+    { key: "name", label: "sort.name" },
+    { key: "count", label: "sort.count" },
+    { key: "added", label: "sort.created" },
   ],
 };
 
 // 「曲」のページの並び順（表の見出しを押す並べ替えと同じ値を使う。key が null は「標準」＝サーバーの並び）
-export const SONG_SORTS: { key: SortKey | null; label: string }[] = [
-  { key: null, label: "標準" },
-  { key: "title", label: "曲名" },
-  { key: "artist", label: "アーティスト" },
-  { key: "album", label: "アルバム" },
-  { key: "genre", label: "ジャンル" },
-  { key: "added", label: "追加日" },
-  { key: "plays", label: "再生回数" },
-  { key: "time", label: "時間" },
+export const SONG_SORTS: { key: SortKey | null; label: MessageKey }[] = [
+  { key: null, label: "sort.default" },
+  { key: "title", label: "sort.title" },
+  { key: "artist", label: "sort.artist" },
+  { key: "album", label: "sort.album" },
+  { key: "genre", label: "sort.genre" },
+  { key: "added", label: "sort.added" },
+  { key: "plays", label: "sort.plays" },
+  { key: "time", label: "sort.time" },
 ];
 
 type AnyKey = GroupSortKey | SortKey;
@@ -62,20 +64,21 @@ export function defaultDir(key: AnyKey): SortDir {
 export function dirLabels(key: AnyKey): Record<SortDir, string> {
   switch (key) {
     case "added":
-      return { asc: "古い順", desc: "新しい順" };
+      return { asc: t("dir.oldest"), desc: t("dir.newest") };
     case "count":
     case "plays":
-      return { asc: "少ない順", desc: "多い順" };
+      return { asc: t("dir.fewest"), desc: t("dir.most") };
     case "time":
-      return { asc: "短い順", desc: "長い順" };
+      return { asc: t("dir.shortest"), desc: t("dir.longest") };
     default:
-      return { asc: "昇順（A→Z）", desc: "降順（Z→A）" };
+      return { asc: t("dir.asc") + t("dir.ascHint"), desc: t("dir.desc") + t("dir.descHint") };
   }
 }
 
 // ボタンに出す短い向きの言葉（「昇順（A→Z）」→「昇順」）
 export function shortDir(key: AnyKey, dir: SortDir): string {
-  return dirLabels(key)[dir].replace(/（.*）$/, "");
+  if (key === "added" || key === "count" || key === "plays" || key === "time") return dirLabels(key)[dir];
+  return t(dir === "asc" ? "dir.asc" : "dir.desc");
 }
 
 // 向きのメニューの並び（はじめの向きを上にする：追加日なら「新しい順」が上）
@@ -95,13 +98,13 @@ export function firstGroupSort(kind: GridKind): GroupSort {
   return { key, dir: defaultDir(key) };
 }
 
-// 選んだタイルの数え方（「3 枚のアルバムを選択中」など）
-export const TILE_UNITS: Record<GridKind, string> = {
-  albums: "枚のアルバム", artists: "組のアーティスト", genres: "つのジャンル", playlists: "件のプレイリスト",
-};
+// 選んだタイルの言い方（「3 枚のアルバムを選択中」など）
+export function selectedTilesLabel(kind: GridKind, count: number): string {
+  return t(`select.${kind}`, { count });
+}
 
-// 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる）
-const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+// 文字の比べ方（数字は数として比べる）
+const collator = { compare: compareText };
 
 // 空の値（名前の無いジャンル、追加日の分からない曲など）は、どちらの向きでも最後に置く
 const emptyLast = (x: string, y: string) => ((x === "") !== (y === "") ? (x === "" ? 1 : -1) : 0);
@@ -134,9 +137,9 @@ export function sortGroups<G>(
 
 // 今の曲の並び順の、ボタンに出す名前（「追加日・新しい順」など）
 export function songSortLabel(sort: Sort): string {
-  if (sort === null) return "標準";
-  const label = SONG_SORTS.find((o) => o.key === sort.key)?.label ?? "";
-  return `${label}・${shortDir(sort.key, sort.dir)}`;
+  if (sort === null) return t("sort.default");
+  const label = SONG_SORTS.find((o) => o.key === sort.key)?.label;
+  return `${label ? t(label) : ""}・${shortDir(sort.key, sort.dir)}`;
 }
 
 // ===== タイルの大きさ・表かタイルか（端末に覚えておく）=====

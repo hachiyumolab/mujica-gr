@@ -1,3 +1,5 @@
+import { inEveryLanguage } from "./i18n";
+import type { MessageKey } from "./i18n/messages";
 // ドパガキモードの宇宙（背景の球体とパネルの透け具合）の計算。描画は DopagakiGalaxy.tsx。
 
 export const MIN_DOPAGAKI_INTENSITY = 35;
@@ -161,16 +163,36 @@ export function mixPressKind(mode: string | null): "mix-off" | "automix" | "remi
   return null;
 }
 
-// ボタンの名前（data-dopa・aria-label・文字）から、光り方を決める
+// ボタンの名前（data-dopa・aria-label・文字）から、光り方を決める。
+// 名前は言語で変わるので、すべての言語の言い方を集めて見分ける（言語を変えても、光り方が変わらないように）
+const wordCache = new Map<string, string[]>();
+const wordsOf = (...keys: MessageKey[]): string[] => {
+  const id = keys.join("|");
+  let words = wordCache.get(id);
+  if (!words) wordCache.set(id, (words = keys.flatMap((key) => inEveryLanguage(key)).map((word) => word.toLowerCase())));
+  return words;
+};
+// 「{name}」を再生 のような、名前をはさんだ言い方（前と後ろ）。どの言語のものでも、前後が合えば再生とみなす
+const playNamedFrames = (): [string, string][] => {
+  const id = "lib.playNamed";
+  let frames = frameCache.get(id);
+  if (!frames) frameCache.set(id, (frames = inEveryLanguage("lib.playNamed").map((text) => text.toLowerCase().split("{name}") as [string, string])));
+  return frames;
+};
+const frameCache = new Map<string, [string, string][]>();
+
 export function pressKindOf(name: string): PressKind {
   const label = name.trim();
   if (/^(play|pause|next|prev|shuffle|repeat|remove)$/.test(label)) return label as PressKind; // data-dopa で直接決めたとき
-  if (/削除|外す|消す/.test(label)) return "remove";
-  if (/シャッフル/.test(label)) return "shuffle";
-  if (/リピート/.test(label)) return "repeat";
-  if (/^次|次の曲/.test(label)) return "next";
-  if (/^前|前の曲/.test(label)) return "prev";
-  if (label === "一時停止") return "pause";
-  if (label === "再生" || /を再生$/.test(label)) return "play";
+  const lower = label.toLowerCase();
+  const has = (words: string[]) => words.some((word) => word.length > 0 && lower.includes(word));
+  const starts = (words: string[]) => words.some((word) => word.length > 0 && lower.startsWith(word));
+  if (has(wordsOf("common.delete", "lib.remove", "lib.deleteDownload"))) return "remove";
+  if (has(wordsOf("player.shuffle"))) return "shuffle";
+  if (has(wordsOf("player.repeat"))) return "repeat";
+  if (starts(wordsOf("player.next"))) return "next";
+  if (starts(wordsOf("player.prev"))) return "prev";
+  if (wordsOf("player.pause").includes(lower)) return "pause";
+  if (wordsOf("player.play").includes(lower) || playNamedFrames().some(([before, after]) => lower.startsWith(before) && lower.endsWith(after) && lower.length > before.length + after.length)) return "play";
   return "default";
 }

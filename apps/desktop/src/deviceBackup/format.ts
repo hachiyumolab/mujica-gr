@@ -1,5 +1,6 @@
 // 端末バックアップの形式。保存対象を明示し、ファイル全体を検証してから復元する。
 import { THEME_CHOICES } from "../themes";
+import { t } from "../i18n";
 import { SMART_CAPS_GB } from "../library/smartDownload";
 import { ZOOM_MIN, ZOOM_MAX } from "../zoom";
 import { LIMIT_BREAK_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "../dopagakiSpace";
@@ -7,10 +8,10 @@ import type { Listen, ListeningProfile, PastList, TrackMemory } from "../listeni
 
 export const BACKUP_FORMAT = "mujica-gr-desktop";
 export const BACKUP_LIMIT_BYTES = 64 * 1024 * 1024;
-const BAD_BACKUP = "バックアップの内容が正しくありません。";
+const badBackup = () => t("backup.bad");
 
 function requireValue(condition: unknown): asserts condition {
-  if (!condition) throw new Error(BAD_BACKUP);
+  if (!condition) throw new Error(badBackup());
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -141,7 +142,7 @@ export function parseBackup(text: string): DesktopBackup {
   try {
     const value = object(JSON.parse(text));
     requireValue(value.format === BACKUP_FORMAT);
-    if (value.version !== 1) throw new Error("この版のバックアップには対応していません。");
+    if (value.version !== 1) throw new Error(t("backup.unsupportedVersion"));
     const { library } = value;
     requireValue(library === "server" || library === "device" || library === "demo");
     const rawPreferences = object(value.preferences);
@@ -173,7 +174,7 @@ export function parseBackup(text: string): DesktopBackup {
       playlists: list(value.playlists, 10000, playlistOf),
     };
   } catch (error) {
-    if (error instanceof Error && error.message === "この版のバックアップには対応していません。") throw error;
-    throw new Error(BAD_BACKUP);
+    if (error instanceof Error && error.message === t("backup.unsupportedVersion")) throw error;
+    throw new Error(badBackup());
   }
 }

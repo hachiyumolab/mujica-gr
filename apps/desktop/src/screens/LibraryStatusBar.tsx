@@ -5,6 +5,7 @@
 // 表／タイルの切り替えは、どのページにもあるので右端に固定する（切り替えても、ボタンの位置が動かないように）。
 import type { CSSProperties } from "react";
 import { GridIcon, ListIcon } from "../icons";
+import { t } from "../i18n";
 
 type Props = {
   count: string;
@@ -19,7 +20,7 @@ type Props = {
 
 export function LibraryStatusBar({ count, mode, onMode, size, min, max, onSize, label }: Props) {
   return (
-    <footer className="lib-statusbar" aria-label="一覧の情報と表示のしかた">
+    <footer className="lib-statusbar" aria-label={t("status.info")}>
       <span className="lib-status-count">{count}</span>
       <div className="lib-status-tools">
         {size !== null && (
@@ -42,15 +43,15 @@ export function LibraryStatusBar({ count, mode, onMode, size, min, max, onSize, 
           </div>
         )}
         {mode !== null && (
-          <div className="lib-status-mode" role="group" aria-label="表示のしかた">
+          <div className="lib-status-mode" role="group" aria-label={t("status.mode")}>
             {(["table", "tiles"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 className={mode === m ? "on" : ""}
                 aria-pressed={mode === m}
-                aria-label={m === "table" ? "表で表示" : "タイルで表示"}
-                title={m === "table" ? "表で表示" : "タイルで表示"}
+                aria-label={t(m === "table" ? "status.table" : "status.tiles")}
+                title={t(m === "table" ? "status.table" : "status.tiles")}
                 onClick={() => onMode(m)}
               >
                 {m === "table" ? <ListIcon /> : <GridIcon />}

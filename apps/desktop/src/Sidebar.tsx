@@ -18,14 +18,17 @@ import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } fro
 import { MarqueeLabel } from "./MarqueeLabel";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
+import { t, useI18n } from "./i18n";
+import type { MessageKey } from "./i18n/messages";
+import { describeError } from "./qiDrive/errors";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
-const LIBRARY: { view: View; label: string; icon: ReactNode }[] = [
-  { view: "artists", label: "アーティスト", icon: <ArtistIcon className="ic" /> },
-  { view: "albums", label: "アルバム", icon: <AlbumIcon className="ic" /> },
-  { view: "genres", label: "ジャンル", icon: <GenreIcon className="ic" /> },
-  { view: "songs", label: "曲", icon: <NoteIcon className="ic" /> },
+const LIBRARY: { view: View; label: MessageKey; icon: ReactNode }[] = [
+  { view: "artists", label: "nav.artists", icon: <ArtistIcon className="ic" /> },
+  { view: "albums", label: "nav.albums", icon: <AlbumIcon className="ic" /> },
+  { view: "genres", label: "nav.genres", icon: <GenreIcon className="ic" /> },
+  { view: "songs", label: "nav.songs", icon: <NoteIcon className="ic" /> },
 ];
 
 type Props = {
@@ -42,7 +45,8 @@ type Props = {
 };
 
 export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, importing, notify, railCollapsed, onDragReveal, brand }: Props) {
-  const settingsLabel = serverDown ? "設定（サーバーにつながりません）" : "設定";
+  useI18n(); // 言語が変わったら描き直す
+  const settingsLabel = t(serverDown ? "nav.settingsServerDown" : "nav.settings");
   const { api, playlists, addToPlaylist, loading } = useLibrary();
   // 並べ替えの対象：サーバーのプレイリスト（端末だけのものは、作った順のまま下に並ぶ）
   const sharesOrder = (p: LibraryPlaylist) => p.scope === "server" || p.scope === "demo";
@@ -136,13 +140,13 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       celebrateCreated(created.id, created.name, ids.length);
       if (ids.length) {
         // 曲を運んで作ったときは、今のページのまま（作業を中断させないため）
-        notify(`プレイリスト「${created.name}」を作って、${ids.length} 曲を入れました`);
+        notify(t("sidebar.createdWith", { name: created.name, count: ids.length }));
       } else {
         onView(`pl:${created.id}`);
-        notify(`プレイリスト「${created.name}」を作りました`);
+        notify(t("sidebar.created", { name: created.name }));
       }
     } catch (e) {
-      notify(`作成できませんでした：${String(e)}`);
+      notify(t("sidebar.createFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -197,7 +201,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     try {
       await api.reorderPlaylists(ids);
     } catch (err) {
-      notify(`並べ替えを保存できませんでした：${String(err)}`);
+      notify(t("sidebar.reorderFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -249,14 +253,14 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     const before = playlists.find((p) => p.id === id)?.track_ids.length;
     try {
       notify(await addToPlaylist(id, dragged.ids));
-      // 増えた曲の数は、並び直した行の「（N 曲）」から読む（読めなければ、運んだ曲の数）
+      // 増えた曲の数は、並び直した行の曲数（data-count）から読む（読めなければ、運んだ曲の数）。表示の文言は言語で変わるので読まない
       window.setTimeout(() => {
-        const after = Number(row.querySelector(".nav-pl")?.getAttribute("title")?.match(/（(\d+) 曲）$/)?.[1]);
+        const after = Number(row.querySelector(".nav-pl")?.getAttribute("data-count") ?? NaN);
         const count = before !== undefined && Number.isFinite(after) ? Math.max(0, after - before) : dragged.ids.length;
         burstDopaGlitter({ kind: "add", row, label: dragged.label, count, ...point });
       }, 40);
     } catch (err) {
-      notify(`追加できませんでした：${String(err)}`);
+      notify(t("sidebar.addFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -301,20 +305,20 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     }
     try {
       await api.renamePlaylist(p, name);
-      notify(`名前を「${name}」に変えました`);
+      notify(t("sidebar.renamed", { name }));
     } catch (err) {
-      notify(`名前を変えられませんでした：${String(err)}`);
+      notify(t("sidebar.renameFailed", { error: describeError(String(err)) }));
     }
   }
 
   // 同じ曲のプレイリストを、もう 1 つ作る
   async function duplicate(p: LibraryPlaylist) {
     try {
-      const name = uniquePlaylistName(`${p.name}のコピー`, playlists.map((x) => x.name));
+      const name = uniquePlaylistName(t("sidebar.copyName", { name: p.name }), playlists.map((x) => x.name));
       const created = await api.createPlaylist(name, p.track_ids);
-      notify(`「${created.name}」を作りました（${p.track_ids.length} 曲）`);
+      notify(t("sidebar.duplicated", { name: created.name, count: p.track_ids.length }));
     } catch (err) {
-      notify(`複製できませんでした：${String(err)}`);
+      notify(t("sidebar.duplicateFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -325,9 +329,9 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       await api.deletePlaylist(p);
       burstDopaGlitter({ kind: "remove", snapshot });
       if (screen === `pl:${p.id}`) onView("playlists"); // 見ていたプレイリストを消したら、プレイリスト一覧へ
-      notify(`プレイリスト「${p.name}」を削除しました`);
+      notify(t("sidebar.deleted", { name: p.name }));
     } catch (err) {
-      notify(`削除できませんでした：${String(err)}`);
+      notify(t("sidebar.deleteFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -335,8 +339,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   function menuEntries(p: LibraryPlaylist): MenuEntry[] {
     const entries: MenuEntry[] = [
       { kind: "heading", label: p.name },
-      { kind: "item", label: "名前を変更", disabled: !p.connected, onSelect: () => startRename(p) },
-      { kind: "item", label: "複製", disabled: loading, onSelect: () => void duplicate(p) },
+      { kind: "item", label: t("sidebar.rename"), disabled: !p.connected, onSelect: () => startRename(p) },
+      { kind: "item", label: t("sidebar.duplicate"), disabled: loading, onSelect: () => void duplicate(p) },
     ];
     entries.push(
       { kind: "divider" },
@@ -344,7 +348,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         kind: "item",
         danger: true,
         disabled: !p.connected,
-        label: "削除…", // 「…」は、押すと確認の窓が出る合図（macOS の決まり）
+        label: t("sidebar.deleteMenu"), // 「…」は、押すと確認の窓が出る合図（macOS の決まり）
         onSelect: () => setConfirmDelete(p),
       },
     );
@@ -352,7 +356,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
   const menuPlaylist = menu ? playlists.find((p) => p.id === menu.id) : undefined;
   const entries: MenuEntry[] = menu?.id === null
-    ? [{ kind: "item", label: "新しいプレイリスト…", disabled: loading || busy, onSelect: startCreate }]
+    ? [{ kind: "item", label: t("sidebar.newPlaylistMenu"), disabled: loading || busy, onSelect: startCreate }]
     : menuPlaylist ? menuEntries(menuPlaylist) : [];
 
   // 作業中の取り込み全体の進み具合（件数の合計で出す）
@@ -366,44 +370,44 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     }}>
       {brand}
 
-      <nav className="navscroll" aria-label="ライブラリ">
+      <nav className="navscroll" aria-label={t("nav.library")}>
         {/* ホーム：開いてすぐ聴き始められる入口（ライブラリの外、いちばん上） */}
         <button
           type="button"
           className={screen === "home" ? "nav active" : "nav"}
-          data-label="ホーム"
-          aria-label="ホーム"
+          data-label={t("nav.home")}
+          aria-label={t("nav.home")}
           aria-current={screen === "home" ? "page" : undefined}
           onClick={() => onView("home")}
         >
           <HomeIcon className="ic" />
-          <span className="lbl">ホーム</span>
+          <span className="lbl">{t("nav.home")}</span>
         </button>
 
         <button
           type="button"
           className={screen === "reflection" ? "nav active" : "nav"}
-          data-label="振り返り"
+          data-label={t("nav.reflection")}
           aria-current={screen === "reflection" ? "page" : undefined}
           onClick={() => onView("reflection")}
         >
           <HistoryIcon className="ic" />
-          <span className="lbl">振り返り</span>
+          <span className="lbl">{t("nav.reflection")}</span>
         </button>
 
-        <div className="side-head">ライブラリ</div>
+        <div className="side-head">{t("nav.library")}</div>
         {LIBRARY.map((item) => (
           <button
             type="button"
             key={item.view}
             className={screen === item.view ? "nav active" : "nav"}
-            data-label={item.label}
-            aria-label={item.label}
+            data-label={t(item.label)}
+            aria-label={t(item.label)}
             aria-current={screen === item.view ? "page" : undefined}
             onClick={() => onView(item.view)}
           >
             {item.icon}
-            <span className="lbl">{item.label}</span>
+            <span className="lbl">{t(item.label)}</span>
           </button>
         ))}
 
@@ -420,8 +424,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           {/* 「ライブラリ」と同じ形の見出し（押せない文字）。その下の項目が、プレイリストの子だとわかるように。
               右の「＋」で新しいプレイリストを作る */}
           <div className="side-head side-head-pl">
-            <span className="side-head-text">プレイリスト</span>
-            <button type="button" className="side-add" disabled={loading || busy} onClick={startCreate} aria-label="新しいプレイリスト" title="新しいプレイリスト">
+            <span className="side-head-text">{t("nav.playlists")}</span>
+            <button type="button" className="side-add" disabled={loading || busy} onClick={startCreate} aria-label={t("sidebar.newPlaylist")} title={t("sidebar.newPlaylist")}>
               <PlusIcon />
             </button>
           </div>
@@ -429,13 +433,13 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           <button
             type="button"
             className={screen === "playlists" ? "nav active" : "nav"}
-            data-label="すべてのプレイリスト"
-            aria-label="すべてのプレイリスト"
+            data-label={t("nav.allPlaylists")}
+            aria-label={t("nav.allPlaylists")}
             aria-current={screen === "playlists" ? "page" : undefined}
             onClick={() => onView("playlists")}
           >
             <GridIcon className="ic" />
-            <span className="lbl">すべてのプレイリスト</span>
+            <span className="lbl">{t("nav.allPlaylists")}</span>
           </button>
           {playlists.map((p, i) => {
             const view: View = `pl:${p.id}`;
@@ -454,7 +458,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 >
                   <input
                     autoFocus
-                    aria-label="プレイリストの新しい名前"
+                    aria-label={t("sidebar.renameField")}
                     maxLength={200}
                     value={renameText}
                     onFocus={(e) => e.currentTarget.select()}
@@ -516,21 +520,22 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   data-label={p.name}
                   aria-current={screen === view ? "page" : undefined}
                   onClick={() => onView(view)}
-                  title={`${p.name}（${p.track_ids.length} 曲）`}
+                  title={t("sidebar.playlistTitle", { name: p.name, count: p.track_ids.length })}
+                  data-count={p.track_ids.length}
                 >
                   <Icon className="ic" />
                   {/* 長くて切れる名前は、乗せたときに横に流して、最後まで読めるようにする */}
                   <MarqueeLabel text={p.name} />
-                  {p.pending && <span className="playlist-device" title="サーバーに送っていない変更があります">未送信</span>}
+                  {p.pending && <span className="playlist-device" title={t("sidebar.unsentTitle")}>{t("sidebar.unsent")}</span>}
                   {p.scope === "device" && <span className="playlist-device">
-                    {"remote_id" in p.original && p.original.remote_id ? "端末のコピー" : "この端末のみ"}
+                    {t("remote_id" in p.original && p.original.remote_id ? "sidebar.deviceCopy" : "sidebar.deviceOnly")}
                   </span>}
                 </button>
                 {p.scope !== "personal" && <button
                   type="button"
                   className="pl-more"
-                  aria-label={`「${p.name}」のメニュー`}
-                  title="メニュー"
+                  aria-label={t("sidebar.menuFor", { name: p.name })}
+                  title={t("sidebar.menu")}
                   aria-haspopup="menu"
                   onClick={(e) => openMenu(e, p)}
                 >
@@ -550,9 +555,9 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               <input
                 ref={newPlaylistInput}
                 autoFocus
-                placeholder="プレイリストの名前"
-                aria-label={newTracks.length ? `新しいプレイリストの名前（${newTracks.length} 曲を入れます）` : "新しいプレイリストの名前"}
-                title={newTracks.length ? `Enter で作って ${newTracks.length} 曲を入れます（Esc でやめる）` : undefined}
+                placeholder={t("sidebar.playlistName")}
+                aria-label={newTracks.length ? t("sidebar.newPlaylistNameWith", { count: newTracks.length }) : t("sidebar.newPlaylistName")}
+                title={newTracks.length ? t("sidebar.enterToCreate", { count: newTracks.length }) : undefined}
                 maxLength={200}
                 value={newName}
                 disabled={busy}
@@ -576,7 +581,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           {dragging && (
             <div className={dropNew ? "nav nav-pl pl-ghost on" : "nav nav-pl pl-ghost"} aria-hidden="true">
               <PlusIcon className="ic" />
-              <span className="lbl">新規プレイリスト</span>
+              <span className="lbl">{t("sidebar.newPlaylistShort")}</span>
             </div>
           )}
           {/* 行や名前の入力欄と分けて、一覧末尾の余白にだけ新規作成メニューを出す。 */}
@@ -596,16 +601,16 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           <button
             type="button"
             className="imp-pill"
-            data-label={`取り込み中 ${done} / ${all} 件`}
-            aria-label={`取り込み中 ${done} / ${all} 件`}
+            data-label={t("sidebar.importingProgress", { done, all })}
+            aria-label={t("sidebar.importingProgress", { done, all })}
             aria-expanded={popOpen}
             onClick={() => setPopOpen((v) => !v)}
           >
             <ImportIcon className="ic imp-ic" />
             <span className="lbl imp-text">
-              <span>取り込み中</span>
+              <span>{t("sidebar.importing")}</span>
               <span className="imp-count">
-                {done} / {all} 件
+                {t("sidebar.importCount", { done, all })}
               </span>
             </span>
             <span className="imp-bar lbl" aria-hidden="true">
@@ -613,14 +618,14 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             </span>
           </button>
           {popOpen && (
-            <div className="imp-pop" role="dialog" aria-label="取り込みの進み具合">
+            <div className="imp-pop" role="dialog" aria-label={t("sidebar.importPopup")}>
               {importing.map((j) => (
                 <div key={j.id} className="imp-job">
                   <div className="imp-job-name">{jobTarget(j.source_path)}</div>
                   <div className="imp-bar" aria-hidden="true">
                     <span style={{ width: `${progressRatio(j) * 100}%` }} />
                   </div>
-                  <div className="imp-job-meta">{j.total > 0 ? progressText(j) : "件数を数えています…"}</div>
+                  <div className="imp-job-meta">{j.total > 0 ? progressText(j) : t("sidebar.counting")}</div>
                 </div>
               ))}
               <button
@@ -631,7 +636,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                   onImportJobs();
                 }}
               >
-                取り込み状況を開く
+                {t("sidebar.openJobs")}
               </button>
             </div>
           )}
@@ -651,7 +656,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           <GearIcon className="ic" />
           {serverDown && <span className="nav-alert" aria-hidden="true" />}
         </span>
-        <span className="lbl">設定</span>
+        <span className="lbl">{t("nav.settings")}</span>
       </button>
       {/* サイドバーの重なり順と幅に閉じ込めず、再生画面の手前に出す。 */}
       {menu && entries.length > 0 && createPortal(
@@ -660,9 +665,9 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       )}
       {confirmDelete && createPortal(
         <ConfirmDialog
-          title={`「${confirmDelete.name}」を削除しますか？`}
-          message="プレイリストだけが消え、曲はライブラリに残ります。この操作は取り消せません。"
-          confirmLabel="削除"
+          title={t("sidebar.deleteConfirm", { name: confirmDelete.name })}
+          message={t("sidebar.deleteConfirmMessage")}
+          confirmLabel={t("common.delete")}
           onConfirm={() => {
             const target = confirmDelete;
             setConfirmDelete(null);

@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { ChevronRightIcon, PlayIcon } from "../icons";
 import { MarqueeLabel } from "../MarqueeLabel";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
+import { t } from "../i18n";
 
 export type GroupRow = {
   key: string;
@@ -64,7 +65,7 @@ export function GroupTable({
       <th key={label} className={className} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
         {/* 見た目は「曲」の表の見出しと同じ（th-sort と向きの矢印） */}
         <button type="button" className={on ? "th-sort on" : "th-sort"} onClick={() => onSort(sortKey)}
-          title={on ? `${label}：${dirLabels(sortKey)[sort.dir]}（押すと逆に）` : `${label}で並べる`}>
+          title={on ? t("grp.sortedHint", { label, dir: dirLabels(sortKey)[sort.dir] }) : t("grp.sortBy", { label })}>
           {label}
           {on && <ChevronRightIcon className={sort.dir === "asc" ? "sort-ind up" : "sort-ind down"} />}
         </button>
@@ -85,7 +86,7 @@ export function GroupTable({
   const thead = (
     <thead>
       <tr>
-        <th className="c-thumb" aria-label="ジャケット" />
+        <th className="c-thumb" aria-label={t("grp.cover")} />
         {head(titleLabel, "c-name", titleSortKey)}
         {columns.map((c) => head(c.label, c.className ?? "", c.sortKey))}
       </tr>
@@ -136,7 +137,7 @@ export function GroupTable({
                   e.stopPropagation();
                   onPlay(row);
                 }}
-                title="再生"
+                title={t("player.play")}
               >
                 {row.thumb}
                 <PlayIcon className="art-play" />

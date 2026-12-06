@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // 一括ダウンロード（端末に保存）の状態。画面右下のパネルに出す内容を、ここで計算する（画面から切り離して、テストできるように）。
 // 曲は 1 曲ずつ順に保存する。保存中の曲は、届いたバイト数で進み具合を出す。
 
@@ -75,10 +76,10 @@ export function counts(batch: DownloadBatch) {
 export function headline(batch: DownloadBatch): string {
   const c = counts(batch);
   if (!batch.finished) {
-    if (batch.cancelling) return "中止しています…";
-    return `ダウンロード中　${c.done + c.failed + c.active} / ${c.total} 曲`;
+    if (batch.cancelling) return t("dl.cancelling");
+    return t("dl.progress", { done: c.done + c.failed + c.active, total: c.total });
   }
-  if (c.cancelled > 0) return `中止しました（${c.done} 曲は保存済み）`;
-  if (c.failed > 0) return `${c.done} 曲を保存、${c.failed} 曲は保存できませんでした`;
-  return c.done === 1 ? "1 曲をこの端末に保存しました" : `${c.done} 曲をこの端末に保存しました`;
+  if (c.cancelled > 0) return t("dl.cancelled", { done: c.done });
+  if (c.failed > 0) return t("dl.partial", { done: c.done, failed: c.failed });
+  return t("dl.saved", { count: c.done });
 }

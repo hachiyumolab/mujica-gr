@@ -7,6 +7,7 @@ import type { LibraryPlaylist } from "./catalog";
 import { isPersonalList, PERSONAL_LISTS, rotateCurrent, trackKey, type PersonalListId, type TrackMemory } from "../listening/listeningData";
 import { listeningId, updateProfile } from "../listening/listeningStore";
 import { useListening } from "../listening/useListening";
+import { t } from "../i18n";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
 export type View = "home" | "reflection" | "songs" | "albums" | "artists" | "genres" | "playlists" | `pl:${string}`;
@@ -95,7 +96,7 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
       if (target.scope !== "personal" || !isPersonalList(target.id)) return library.api.setPlaylistTracks(target, ids);
       const id = target.id;
       await updateProfile(listeningScope, (current) => {
-        if (String(current.revision) !== target.updated_at) throw new Error("リストが更新されたため、もう一度操作してください");
+        if (String(current.revision) !== target.updated_at) throw new Error(t("err.listChanged"));
         const previous = new Map(current.lists[id].map((track) => [resolveMemory(track) ?? track.id, track]));
         const next = ids.flatMap((trackId) => {
           const memory = memoryOf(trackId) ?? previous.get(trackId);
@@ -112,9 +113,9 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
 
   async function addToPlaylist(id: string, trackIds: string[]) {
     const target = playlists.find((p) => p.id === id);
-    if (!target) throw new Error("プレイリストが見つかりません");
+    if (!target) throw new Error(t("err.playlistNotFound"));
     if (isPersonalList(id)) {
-      if (!target.writable) throw new Error("端末のリストを読み込めませんでした");
+      if (!target.writable) throw new Error(t("err.deviceListFailed"));
       const memories = trackIds.flatMap((trackId) => {
         const track = memoryOf(trackId);
         return track ? [track] : [];
@@ -138,16 +139,16 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
           lists: { ...current.lists, [id]: [...existing, ...distinct] },
         };
       });
-      return added ? `「${target.name}」に ${added} 曲を追加しました` : `選んだ曲は「${target.name}」にすでにあります`;
+      return added ? t("lib.addedCount", { name: target.name, count: added }) : t("lib.alreadyInSelected", { name: target.name });
     }
     const next = appendTrackIds(target.track_ids, trackIds);
-    if (!next) return `選んだ曲は「${target.name}」にすでにあります`;
+    if (!next) return t("lib.alreadyInSelected", { name: target.name });
     await library.api.setPlaylistTracks(target, next);
-    return `「${target.name}」に ${next.length - target.track_ids.length} 曲を追加しました`;
+    return t("lib.addedCount", { name: target.name, count: next.length - target.track_ids.length });
   }
 
   const rotatePersonalList = () => updateProfile(listeningScope, (current) => {
-    if (current.revision !== profile.revision) throw new Error("リストが更新されたため、内容を確認してから切り替えてください");
+    if (current.revision !== profile.revision) throw new Error(t("err.listChangedCheck"));
     return rotateCurrent(current, Date.now(), listeningId());
   });
 

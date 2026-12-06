@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { readListeningBackup, restoreListeningBackup } from "../listening/listeningStore";
 import { createLocalPlaylist, listLocalPlaylists, listLocalTracks } from "../qiDrive/client";
 import { BACKUP_FORMAT, BACKUP_LIMIT_BYTES, BACKUP_PREFERENCE_KEYS, backupLibrary, parseBackup, type BackupPreferences, type DesktopBackup } from "./format";
@@ -39,7 +40,7 @@ export async function exportDesktopBackup(scope: string): Promise<boolean> {
   // 実際に読み戻せる内容だけをファイルにする。
   const json = JSON.stringify(parseBackup(JSON.stringify(backup)));
   const file = new Blob([json], { type: "application/json" });
-  if (file.size > BACKUP_LIMIT_BYTES) throw new Error("保存できるバックアップの大きさは 64 MiB までです。");
+  if (file.size > BACKUP_LIMIT_BYTES) throw new Error(t("backup.tooBigSave"));
   const name = `mujica-backup-${new Date(backup.createdAt).toISOString().slice(0, 10)}.json`;
   if (isTauri()) return invoke<boolean>("save_desktop_backup", { json, name });
   const url = URL.createObjectURL(file);
@@ -57,7 +58,7 @@ export async function exportDesktopBackup(scope: string): Promise<boolean> {
 }
 
 export async function previewDesktopBackup(file: File, scope: string) {
-  if (file.size > BACKUP_LIMIT_BYTES) throw new Error("読み込めるバックアップの大きさは 64 MiB までです。");
+  if (file.size > BACKUP_LIMIT_BYTES) throw new Error(t("backup.tooBigLoad"));
   const backup = parseBackup(await file.text());
   ensureLibrary(backup, scope);
   return { backup, playlists: await playlistPlan(backup), native: isTauri(), scope };
@@ -65,7 +66,7 @@ export async function previewDesktopBackup(file: File, scope: string) {
 
 function ensureLibrary(backup: DesktopBackup, scope: string) {
   if (backup.library !== backupLibrary(scope)) {
-    throw new Error("保存元と復元先のライブラリの種類が異なります。接続先を確認してください。");
+    throw new Error(t("backup.mismatch"));
   }
 }
 
@@ -90,14 +91,14 @@ function restorePreferences(preferences: BackupPreferences): number {
         // 保存先にアクセスできなくなったときは、呼び出し側に失敗を伝える。
       }
     }
-    throw new Error("設定を保存できませんでした。");
+    throw new Error(t("backup.settingsFailed"));
   }
 }
 
 let restoring = false;
 
 export async function restoreDesktopBackup(backup: DesktopBackup, scope: string) {
-  if (restoring) throw new Error("バックアップの復元を実行中です。完了してからお試しください。");
+  if (restoring) throw new Error(t("backup.restoring"));
   restoring = true;
   try {
     return await applyDesktopBackup(backup, scope);
@@ -110,12 +111,12 @@ async function applyDesktopBackup(backup: DesktopBackup, scope: string) {
   ensureLibrary(backup, scope);
   const plan = await playlistPlan(backup); // 確認画面の表示後に曲やリストが増えた可能性がある
   const errors: string[] = [];
-  if (plan.unavailable) errors.push("端末プレイリストを読み込めなかったため保留しました。");
+  if (plan.unavailable) errors.push(t("backup.playlistsHeld"));
   let history: Awaited<ReturnType<typeof restoreListeningBackup>> | null = null;
   try {
     history = await restoreListeningBackup(scope, backup.profile, backup.listens);
   } catch {
-    errors.push("履歴と個人リストを保存できませんでした。");
+    errors.push(t("backup.historyFailed"));
   }
   let created = 0;
   for (const playlist of plan.ready) {
@@ -123,7 +124,7 @@ async function applyDesktopBackup(backup: DesktopBackup, scope: string) {
       await createLocalPlaylist(playlist.name, playlist.trackIds);
       created += 1;
     } catch {
-      errors.push(`「${playlist.name}」を復元できませんでした。`);
+      errors.push(t("backup.playlistRestoreFailed", { name: playlist.name }));
     }
   }
   let preferences = 0;

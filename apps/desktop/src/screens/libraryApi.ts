@@ -19,6 +19,8 @@ import {
   type TrackList,
 } from "../qiDrive/client";
 import { playlistNameError } from "./libraryData";
+import { t } from "../i18n";
+import { describeError } from "../qiDrive/errors";
 
 export type LibraryApi = {
   listTracks(q: string, limit: number, offset: number): Promise<TrackList>;
@@ -48,7 +50,7 @@ export function serverApi(baseUrl: string): LibraryApi {
         try {
           await deletePlaylist(baseUrl, created.id);
         } catch (cleanupError) {
-          throw new Error(`「${created.name}」がサーバーに残っている可能性があります。曲の保存: ${String(saveError)}。後処理: ${String(cleanupError)}`);
+          throw new Error(t("err.leftover", { name: created.name, save: describeError(String(saveError)), cleanup: describeError(String(cleanupError)) }));
         }
         throw saveError;
       }
@@ -98,7 +100,7 @@ function matches(track: ApiTrack, q: string): boolean {
 
 function findList(id: string): Playlist {
   const found = demoLists.find((p) => p.id === id);
-  if (!found) throw new Error("プレイリストが見つかりません");
+  if (!found) throw new Error(t("err.playlistNotFound"));
   return found;
 }
 
@@ -117,7 +119,7 @@ export const demoApi: LibraryApi = {
     if (problem) throw new Error(problem);
     const known = new Set(demoTracks.map((t) => t.id));
     const missing = trackIds.find((id) => !known.has(id));
-    if (missing !== undefined) throw new Error(`曲が見つかりません: ${missing}`);
+    if (missing !== undefined) throw new Error(t("err.trackNotFoundId", { id: String(missing) }));
     demoSeq += 1;
     const created: Playlist = { id: `demo-new-${demoSeq}`, name: trimmed, created_at: DEMO_TIME, updated_at: DEMO_TIME, track_ids: [...trackIds] };
     demoLists = [...demoLists, created];
@@ -126,7 +128,7 @@ export const demoApi: LibraryApi = {
   async setPlaylistTracks(id, trackIds) {
     const known = new Set(demoTracks.map((t) => t.id));
     const missing = trackIds.find((t) => !known.has(t));
-    if (missing) throw new Error(`曲が見つかりません: ${missing}`);
+    if (missing) throw new Error(t("err.trackNotFoundId", { id: String(missing) }));
     const plist = findList(id);
     const updated = { ...plist, track_ids: [...trackIds] };
     demoLists = demoLists.map((p) => (p.id === id ? updated : p));
@@ -143,8 +145,8 @@ export const demoApi: LibraryApi = {
   async reorderPlaylists(ids) {
     // 一覧に無いものは、今の順のまま最後に付く（サーバーと同じ）
     const known = new Set(demoLists.map((p) => p.id));
-    if (ids.some((id) => !known.has(id))) throw new Error("プレイリストが見つかりません");
-    if (new Set(ids).size !== ids.length) throw new Error("同じプレイリストが重なっています");
+    if (ids.some((id) => !known.has(id))) throw new Error(t("err.playlistNotFound"));
+    if (new Set(ids).size !== ids.length) throw new Error(t("err.playlistDup"));
     const first = ids.map((id) => findList(id));
     demoLists = [...first, ...demoLists.filter((p) => !ids.includes(p.id))];
     return undefined;
@@ -155,7 +157,7 @@ export const demoApi: LibraryApi = {
     return undefined;
   },
   async removeTrack(id) {
-    if (!demoTracks.some((t) => t.id === id)) throw new Error("曲が見つかりません");
+    if (!demoTracks.some((t) => t.id === id)) throw new Error(t("err.trackNotFound"));
     demoTracks = demoTracks.filter((t) => t.id !== id);
     // プレイリストからも外れる（サーバーと同じ）
     demoLists = demoLists.map((p) => ({ ...p, track_ids: p.track_ids.filter((t) => t !== id) }));
@@ -163,7 +165,7 @@ export const demoApi: LibraryApi = {
   },
   async rescanTrack(id) {
     const found = demoTracks.find((t) => t.id === id);
-    if (!found) throw new Error("曲が見つかりません");
+    if (!found) throw new Error(t("err.trackNotFound"));
     return { ...found };
   },
   async relinkCandidates() {
@@ -171,7 +173,7 @@ export const demoApi: LibraryApi = {
     return { items: [], truncated: false };
   },
   async relinkTrack() {
-    throw new Error("デモでは移動先を直せません");
+    throw new Error(t("err.demoRelink"));
   },
 };
 

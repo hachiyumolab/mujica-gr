@@ -6,19 +6,21 @@ import { todayKey } from "./homeData";
 import { ReflectionDateFilter } from "./ReflectionFilters";
 import { ChoiceSelect } from "./ChoiceSelect";
 import "./Reflection.css";
+import { currentLocale, dateFormat as dateFormatter, t } from "../i18n";
 
 const SECTIONS = {
-  history: "再生履歴",
-  rankings: "よく聴いた音楽",
-  past: "過去のプレイリスト",
+  history: "ref.history",
+  rankings: "ref.rankings",
+  past: "ref.past",
 } as const;
 export type ReflectionTab = keyof typeof SECTIONS;
 
+// 名前は、描くときに今の言語にする
 const PERIODS = [
-  { id: "month", label: "今月" }, { id: "year", label: "今年" }, { id: "all", label: "すべて" },
+  { id: "month", label: "ref.thisMonth" }, { id: "year", label: "ref.thisYear" }, { id: "all", label: "ref.allTime" },
 ] as const;
 const RANKING_KINDS = [
-  { id: "track", label: "曲" }, { id: "artist", label: "アーティスト" }, { id: "album", label: "アルバム" },
+  { id: "track", label: "nav.songs" }, { id: "artist", label: "nav.artists" }, { id: "album", label: "nav.albums" },
 ] as const;
 
 type Props = {
@@ -35,12 +37,13 @@ type Props = {
   onAdd: (track: TrackMemory) => void;
 };
 
-const dateFormat = new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long", day: "numeric" });
-const timeFormat = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
+// 日付と時刻は、今の言語の書き方にする
+const dateFormat = { format: (value: number | Date) => dateFormatter({ year: "numeric", month: "long", day: "numeric" }).format(value) };
+const timeFormat = { format: (value: number | Date) => dateFormatter({ hour: "2-digit", minute: "2-digit" }).format(value) };
 
 function dateRange(start: number, end: number) {
   const from = dateFormat.format(start);
-  return todayKey(new Date(start)) === todayKey(new Date(end)) ? from : `${from}〜${dateFormat.format(end)}`;
+  return todayKey(new Date(start)) === todayKey(new Date(end)) ? from : `${from}${currentLocale() === "ja" ? "〜" : " – "}${dateFormat.format(end)}`;
 }
 
 function TrackLabel({ track }: { track: TrackMemory }) {
@@ -72,12 +75,12 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
   // ページ名とタブは、スクロールする本文の外（上部のバーのすぐ下）に描く（設定・一覧のページと同じ）
   const head = (
     <div className="reflection-head">
-      <h1 className="page-title">振り返り</h1>
-      <nav className="set-tabs reflection-tabs" aria-label="振り返りの項目">
+      <h1 className="page-title">{t("nav.reflection")}</h1>
+      <nav className="set-tabs reflection-tabs" aria-label={t("ref.tabsLabel")}>
         {(Object.keys(SECTIONS) as ReflectionTab[]).map((section) => (
           <button key={section} type="button" className={section === tab ? "set-tab on" : "set-tab"}
             aria-current={section === tab ? "page" : undefined} onClick={() => onTab(section)}>
-            {SECTIONS[section]}
+            {t(SECTIONS[section])}
           </button>
         ))}
       </nav>
@@ -88,23 +91,23 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
     <div className="reflection">
       {headSlot ? createPortal(head, headSlot) : head}
 
-      {failed && <p className="reflection-empty" role="status">この端末の記録を読み込むか保存することができませんでした。</p>}
-      {!ready && !failed && <p className="reflection-empty" role="status">記録を読み込んでいます。</p>}
+      {failed && <p className="reflection-empty" role="status">{t("ref.loadFailed")}</p>}
+      {!ready && !failed && <p className="reflection-empty" role="status">{t("ref.loading")}</p>}
       {ready && tab === "history" && (
         <>
           {listens.length > 0 && (
             <div className="reflection-filters">
               <ReflectionDateFilter value={date} onChange={setDate} historyDays={historyDays} />
-              {date && <button type="button" className="btn" onClick={() => setDate("")}>すべての日付</button>}
+              {date && <button type="button" className="btn" onClick={() => setDate("")}>{t("ref.allDates")}</button>}
             </div>
           )}
-          {days.length === 0 && <p className="reflection-empty">{date ? "この日の再生履歴はありません。" : "曲を再生すると、ここに履歴が残ります。"}</p>}
+          {days.length === 0 && <p className="reflection-empty">{t(date ? "ref.noHistoryDay" : "ref.noHistory")}</p>}
           {days.slice(0, dayLimit).map(({ day, group }) => (
             <section className="reflection-card" key={day}>
               <header>
                 <h2>{dateFormat.format(group[0].startedAt)}</h2>
                 <button className="btn" type="button" disabled={!group.some(({ track }) => available(track))}
-                  onClick={() => onPlay(group.map(({ track }) => track))}><PlayIcon />この日の曲を再生</button>
+                  onClick={() => onPlay(group.map(({ track }) => track))}><PlayIcon />{t("ref.playDay")}</button>
               </header>
               <ul className="reflection-rows">
                 {group.map(({ id, track, startedAt }) => (
@@ -112,31 +115,31 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
                     <time dateTime={new Date(startedAt).toISOString()}>{timeFormat.format(startedAt)}</time>
                     <TrackLabel track={track} />
                     <button type="button" className="btn" disabled={!available(track)}
-                      aria-label={`${track.title}を再生`} onClick={() => onPlay([track])}><PlayIcon /></button>
+                      aria-label={t("lib.playNamed", { name: track.title })} onClick={() => onPlay([track])}><PlayIcon /></button>
                   </li>
                 ))}
               </ul>
             </section>
           ))}
-          {days.length > dayLimit && <button type="button" className="btn" onClick={() => setDayLimit(dayLimit + 14)}>前の日付を表示</button>}
+          {days.length > dayLimit && <button type="button" className="btn" onClick={() => setDayLimit(dayLimit + 14)}>{t("ref.earlierDays")}</button>}
         </>
       )}
 
       {ready && tab === "rankings" && (
         <>
           <div className="reflection-filters">
-            <ChoiceSelect label="期間" value={period} options={PERIODS} onChange={setPeriod} />
-            <ChoiceSelect label="集計単位" value={kind} options={RANKING_KINDS} onChange={setKind} />
+            <ChoiceSelect label={t("ref.period")} value={period} options={PERIODS.map(({ id, label }) => ({ id, label: t(label) }))} onChange={setPeriod} />
+            <ChoiceSelect label={t("ref.unit")} value={kind} options={RANKING_KINDS.map(({ id, label }) => ({ id, label: t(label) }))} onChange={setKind} />
           </div>
-          {rankings.length === 0 ? <p className="reflection-empty">この期間に集計された再生はまだありません。</p> : (
-            <section className="reflection-card" aria-label="再生回数のランキング">
+          {rankings.length === 0 ? <p className="reflection-empty">{t("ref.noRankings")}</p> : (
+            <section className="reflection-card" aria-label={t("ref.rankingLabel")}>
               <ol className="reflection-rows">
                 {rankings.slice(0, 50).map(({ key, label, detail, count, track }, index) => (
                   <li key={key}>
                     <span className="reflection-rank">{index + 1}</span>
                     <span className="reflection-track"><strong>{label}</strong>{detail && <span>{detail}</span>}</span>
-                    <span className="reflection-count">{count}回</span>
-                    {track && <button type="button" className="btn" disabled={!available(track)} aria-label={`${label}を再生`}
+                    <span className="reflection-count">{t("ref.times", { count })}</span>
+                    {track && <button type="button" className="btn" disabled={!available(track)} aria-label={t("lib.playNamed", { name: label })}
                       onClick={() => onPlay([track])}><PlayIcon /></button>}
                   </li>
                 ))}
@@ -145,13 +148,13 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
           )}
           {oldFavorites.length > 0 && (
             <section className="reflection-card">
-              <header><h2>久しぶりに聴く</h2></header>
+              <header><h2>{t("ref.overdue")}</h2></header>
               <ul className="reflection-rows">
                 {oldFavorites.map(({ track, last }) => (
                   <li key={trackKey(track)}>
                     <TrackLabel track={track} />
-                    <time dateTime={new Date(last).toISOString()}>最後に聴いた日 {dateFormat.format(last)}</time>
-                    <button type="button" className="btn" aria-label={`${track.title}を再生`} onClick={() => onPlay([track])}><PlayIcon /></button>
+                    <time dateTime={new Date(last).toISOString()}>{t("ref.lastPlayed", { date: dateFormat.format(last) })}</time>
+                    <button type="button" className="btn" aria-label={t("lib.playNamed", { name: track.title })} onClick={() => onPlay([track])}><PlayIcon /></button>
                   </li>
                 ))}
               </ul>
@@ -162,20 +165,20 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
 
       {ready && tab === "past" && (
         <>
-          {past.length === 0 && <p className="reflection-empty">「マイブーム」を新しいリストに切り替えると、ここに過去の選曲が残ります。</p>}
+          {past.length === 0 && <p className="reflection-empty">{t("ref.noPast", { list: t("personal.current") })}</p>}
           {past.map((session) => (
             <details className="reflection-card reflection-past" key={session.id}>
-              <summary>{dateRange(session.startedAt, session.endedAt)} <span>{session.tracks.length}曲</span></summary>
+              <summary>{dateRange(session.startedAt, session.endedAt)} <span>{t("common.songCount", { count: session.tracks.length })}</span></summary>
               <div className="reflection-actions">
                 <button type="button" className="btn" disabled={!session.tracks.some(available)}
-                  onClick={() => onPlay(session.tracks)}><PlayIcon />このリストを再生</button>
+                  onClick={() => onPlay(session.tracks)}><PlayIcon />{t("ref.playList")}</button>
               </div>
               <ol className="reflection-rows">
                 {session.tracks.map((track) => (
                   <li key={track.id}>
                     <TrackLabel track={track} />
-                    <button type="button" className="btn" aria-label={`${track.title}をマイブームに追加`} disabled={!addable(track)}
-                      onClick={() => onAdd(track)}><PlusIcon />追加</button>
+                    <button type="button" className="btn" aria-label={t("ref.addTo", { title: track.title, list: t("personal.current") })} disabled={!addable(track)}
+                      onClick={() => onAdd(track)}><PlusIcon />{t("ref.add")}</button>
                   </li>
                 ))}
               </ol>

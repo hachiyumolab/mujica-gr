@@ -19,6 +19,7 @@ import {
   statusLabel,
 } from "./jobs";
 import { WarningIcon } from "../icons";
+import { t } from "../i18n";
 
 const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの間隔
 
@@ -47,17 +48,17 @@ function JobRow({ job, busy, onAct }: { job: ImportJob; busy: boolean; onAct: (j
           <div className="job-actions">
             {canCancel(job.status) && (
               <button type="button" className="btn" disabled={busy} onClick={() => onAct(job, "cancel")}>
-                停止
+                {t("ij.stop")}
               </button>
             )}
             {canResume(job.status) && (
               <button type="button" className="btn primary" disabled={busy} onClick={() => onAct(job, "resume")}>
-                再開
+                {t("ij.resume")}
               </button>
             )}
             {canRetryFailures(job) && (
               <button type="button" className="btn" disabled={busy} onClick={() => onAct(job, "retry-failures")}>
-                失敗分を再試行
+                {t("ij.retry")}
               </button>
             )}
           </div>
@@ -66,9 +67,9 @@ function JobRow({ job, busy, onAct }: { job: ImportJob; busy: boolean; onAct: (j
           <div className="job-bar-fill" style={{ width: `${ratio * 100}%` }} />
         </div>
         <div className="job-meta">
-          {job.total > 0 ? progressText(job) : "件数を数えています…"}
-          {started && ` ・ ${started} 開始`}
-          {job.skipped_links > 0 && ` ・ リンクを ${job.skipped_links} 件とばしました`}
+          {job.total > 0 ? progressText(job) : t("sidebar.counting")}
+          {started && t("ij.started", { when: started })}
+          {job.skipped_links > 0 && t("ij.skippedLinks", { count: job.skipped_links })}
         </div>
         {job.error && (
           <div className="job-error">
@@ -79,7 +80,7 @@ function JobRow({ job, busy, onAct }: { job: ImportJob; busy: boolean; onAct: (j
         {job.failures.length > 0 && (
           <details className="job-failures">
             <summary>
-              失敗した項目（{job.failures.length} 件{job.failures_truncated ? " 以上" : ""}）
+              {t("ij.failures", { count: job.failures.length, more: job.failures_truncated ? t("ij.failuresMore") : "" })}
             </summary>
             <ul>
               {job.failures.map((f, i) => (
@@ -144,7 +145,7 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
   if (!baseUrl) {
     return (
       <section className="screen jobs">
-        <ServerConnectionRequired message="フォルダの取り込み状況を確認するには、サーバーに接続してください。" onOpenSettings={onOpenSettings} />
+        <ServerConnectionRequired message={t("ij.needServer")} onOpenSettings={onOpenSettings} />
       </section>
     );
   }
@@ -160,17 +161,17 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
       {error && !isConnectionError(error) && (
         <div className="banner danger" role="alert">
           <WarningIcon />
-          <span>取り込み状況を読めませんでした：{error}</span>
+          <span>{t("ij.readFailed", { error })}</span>
         </div>
       )}
 
       {loaded && jobs.length === 0 && !error && (
         <div className="set-section">
-          <h2>取り込みはまだありません</h2>
-          <p className="set-note">Qi Drive でフォルダを選ぶと、中の曲をまとめて取り込めます。</p>
+          <h2>{t("ij.none")}</h2>
+          <p className="set-note">{t("ij.noneNote")}</p>
           <div className="set-row">
             <button type="button" className="btn primary" onClick={onOpenQiDrive}>
-              Qi Drive を開く
+              {t("lib.openQiDrive")}
             </button>
           </div>
         </div>
@@ -179,7 +180,7 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
       {active.length > 0 && (
         <div className="jobs-group">
           <h2 className="jobs-title">
-            作業中 <span className="jobs-count">{active.length}</span>
+            {t("ij.active")} <span className="jobs-count">{active.length}</span>
           </h2>
           <ul className="jobs-list">
             {active.map((job) => (
@@ -192,7 +193,7 @@ export function ImportJobs({ onOpenSettings, onOpenQiDrive }: Props) {
       {history.length > 0 && (
         <div className="jobs-group">
           <h2 className="jobs-title">
-            履歴 <span className="jobs-count">{history.length}</span>
+            {t("ij.history")} <span className="jobs-count">{history.length}</span>
           </h2>
           <ul className="jobs-list">
             {history.map((job) => (

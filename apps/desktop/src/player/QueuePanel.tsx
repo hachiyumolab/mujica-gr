@@ -2,8 +2,9 @@
 // 上に「再生中」、下に「次に再生」の曲を順番どおりに並べ、押すとその曲へ飛ぶ。
 import { useEffect, useRef } from "react";
 import { usePlayer } from "./PlayerContext";
+import { t } from "../i18n";
 import { formatTime } from "../screens/playback";
-import { MIX_MODES } from "./playbackPreferences";
+import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
@@ -37,14 +38,14 @@ export function QueuePanel({ onClose }: Props) {
   }, [onClose]);
 
   return (
-    <aside ref={ref} className="queue" aria-label="再生キュー" data-swipe-ignore="">
+    <aside ref={ref} className="queue" aria-label={t("player.queue")} data-swipe-ignore="">
       <div className="queue-head">
-        <h2>再生キュー</h2>
-        {p.repeat !== "off" && <span className="queue-tag">{p.repeat === "one" ? "1 曲リピート" : "リピート"}</span>}
+        <h2>{t("player.queue")}</h2>
+        {p.repeat !== "off" && <span className="queue-tag">{t(p.repeat === "one" ? "queue.repeatOne" : "queue.repeat")}</span>}
         {/* 曲のつなぎ方（オフ／AutoMix／Dpgk-Remix）：これから流れる曲の「つなぎ方」なので、キューの一覧に置く
             （これから流れる曲の話なので、キューの上に置く）。設定の「再生」と同じもので、どちらで変えても両方に反映される */}
-        <div className="queue-mix" role="group" aria-label="曲のつなぎ方">
-          {MIX_MODES.map(({ value, label, description }) => (
+        <div className="queue-mix" role="group" aria-label={t("mix.label")}>
+          {MIX_MODES.map((value) => (
             <button
               key={value}
               type="button"
@@ -52,18 +53,18 @@ export function QueuePanel({ onClose }: Props) {
               data-dopa="automix"
               data-mix={value}
               aria-pressed={p.mixMode === value}
-              title={`${label}：${description}`}
+              title={`${mixModeLabel(value)}${t("common.colon")}${mixModeDescription(value)}`}
               onClick={() => p.setMixMode(value)}
             >
               {value !== "off" && <AutoMixIcon />}
-              {label}
+              {mixModeLabel(value)}
             </button>
           ))}
         </div>
       </div>
 
       <div className="queue-body">
-        <div className="queue-label">再生中</div>
+        <div className="queue-label">{t("queue.nowPlaying")}</div>
         {p.current ? (
           <div className="queue-row is-current">
             <span className="queue-art" aria-hidden="true">
@@ -77,21 +78,21 @@ export function QueuePanel({ onClose }: Props) {
             <EqIcon playing={p.isPlaying} className="queue-eq" />
           </div>
         ) : (
-          <p className="queue-empty">再生していません</p>
+          <p className="queue-empty">{t("player.idle")}</p>
         )}
 
         <div className="queue-label">
-          次に再生{upcoming.length > 0 && <span className="queue-count">{upcoming.length} 曲</span>}
+          {t("now.upNext")}{upcoming.length > 0 && <span className="queue-count">{t("common.songCount", { count: upcoming.length })}</span>}
         </div>
         {upcoming.length === 0 ? (
           <p className="queue-empty">
-            {p.repeat === "all" && p.current ? "最後まで流れたら、最初に戻ります。" : "このあとに流れる曲はありません。"}
+            {t(p.repeat === "all" && p.current ? "queue.loop" : "queue.end")}
           </p>
         ) : (
           <ol className="queue-list">
             {upcoming.slice(0, MAX_ROWS).map(({ item, pos }) => (
               <li key={pos}>
-                <button type="button" className="queue-row" onClick={() => p.playAt(pos)} title="この曲へ飛ぶ">
+                <button type="button" className="queue-row" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                   <span className="queue-art" aria-hidden="true">
                     {item.art ? <img src={item.art} alt="" loading="lazy" /> : <NoteIcon />}
                   </span>
@@ -106,7 +107,7 @@ export function QueuePanel({ onClose }: Props) {
             ))}
           </ol>
         )}
-        {upcoming.length > MAX_ROWS && <p className="queue-more">ほか {upcoming.length - MAX_ROWS} 曲</p>}
+        {upcoming.length > MAX_ROWS && <p className="queue-more">{t("queue.more", { count: upcoming.length - MAX_ROWS })}</p>}
       </div>
     </aside>
   );

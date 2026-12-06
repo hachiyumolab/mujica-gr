@@ -20,6 +20,8 @@ import {
   UploadIcon,
   WarningIcon,
 } from "../icons";
+import { t } from "../i18n";
+import { describeError } from "../qiDrive/errors";
 
 const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 
@@ -75,14 +77,14 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   // 端末の音声ファイルを選んで、今のフォルダにアップロードする（Qi Drive に保存して登録する）
   async function uploadHere() {
     if (busy) return;
-    const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
+    const picked = await open({ multiple: true, filters: [{ name: t("dsync.audioFilter"), extensions: AUDIO_EXTENSIONS }] });
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
     setBusy(true);
     setNotice(null);
     const failed: string[] = [];
     for (const [i, file] of files.entries()) {
-      setNotice({ text: `アップロード中（${i + 1} / ${files.length}）…` });
+      setNotice({ text: t("qd.uploading", { i: i + 1, n: files.length }) });
       try {
         await uploadFile(baseUrl, path, file);
       } catch (e) {
@@ -92,8 +94,8 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     setNotice({
       text:
         failed.length === 0
-          ? `${files.length} 件をアップロードしました`
-          : `${files.length - failed.length} 件を保存しました。失敗：${failed.join("／")}`,
+          ? t("qd.uploaded", { count: files.length })
+          : t("qd.savedSome", { count: files.length - failed.length, failed: failed.join("/") }),
     });
     setBusy(false);
     setReload((r) => r + 1); // 新しいファイルを一覧に出すため、読み直す
@@ -109,9 +111,9 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     try {
       const job = await startImportJob(baseUrl, target);
       onJobStarted?.();
-      setNotice({ text: `「${job.source_path || "Qi Drive 全体"}」の取り込みを始めました。`, toJobs: true });
+      setNotice({ text: t("qd.jobStarted", { path: job.source_path || t("job.wholeDrive") }), toJobs: true });
     } catch (e) {
-      setNotice({ text: `取り込めませんでした：${String(e)}` });
+      setNotice({ text: t("dsync.importFailed", { error: describeError(String(e)) }) });
     } finally {
       setBusy(false);
     }
@@ -126,10 +128,10 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     try {
       const track = await registerTrack(baseUrl, target);
       setRegistered((s) => new Set(s).add(target));
-      setNotice({ text: `ライブラリに登録しました：${track.title ?? name}` });
+      setNotice({ text: t("qd.registered", { title: track.title ?? name }) });
       reloadLibrary();
     } catch (e) {
-      setNotice({ text: `登録できませんでした：${String(e)}` });
+      setNotice({ text: t("qd.registerFailed", { error: describeError(String(e)) }) });
     } finally {
       setBusy(false);
     }
@@ -138,7 +140,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   if (!baseUrl) {
     return (
       <section className="screen qi-browser">
-        <ServerConnectionRequired message="Qi Drive から曲を追加するには、サーバーに接続してください。" onOpenSettings={onOpenSettings} />
+        <ServerConnectionRequired message={t("qd.needServer")} onOpenSettings={onOpenSettings} />
       </section>
     );
   }
@@ -150,7 +152,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     <section className="screen qi-browser">
       {/* ===== 上：今いる場所と、この場所への操作 ===== */}
       <div className="qi-bar">
-        <nav className="qi-crumbs" aria-label="現在のフォルダ">
+        <nav className="qi-crumbs" aria-label={t("qd.currentFolder")}>
           {crumbs.map((crumb, i) => {
             const last = i === crumbs.length - 1;
             return (
@@ -172,13 +174,13 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
         <div className="qi-bar-actions">
           <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
             <UploadIcon />
-            音声をアップロード
+            {t("qd.upload")}
           </button>
           {/* ルートをまるごと取り込むのは量が多すぎるので、フォルダの中に入ってからにする */}
           {path && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => importFolder(path)}>
               <ImportIcon />
-              「{folderName}」を取り込む
+              {t("qd.importFolder", { folder: folderName })}
             </button>
           )}
         </div>
@@ -196,20 +198,20 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
       {error && !isConnectionError(error) && (
         <div className="banner danger" role="alert">
           <WarningIcon />
-          <span>フォルダを読めませんでした：{error}</span>
+          <span>{t("qd.folderFailed", { error })}</span>
         </div>
       )}
 
       {/* ===== 一覧 ===== */}
-      {listing === null && !error && <div className="qi-loading">読み込み中…</div>}
+      {listing === null && !error && <div className="qi-loading">{t("lib.loading")}</div>}
 
       {listing && listing.entries.length === 0 && (
         <div className="empty">
           <div className="empty-icon">
             <FolderIcon />
           </div>
-          <h2>このフォルダは空です</h2>
-          <p>「音声をアップロード」で、端末の音声ファイルをここに保存できます。</p>
+          <h2>{t("qd.emptyFolder")}</h2>
+          <p>{t("qd.emptyFolderNote")}</p>
         </div>
       )}
 
@@ -227,7 +229,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
                   <span className="qi-size" />
                   <span className="qi-act">
                     <button type="button" className="btn" disabled={busy} onClick={() => importFolder(full)}>
-                      取り込む
+                      {t("qd.import")}
                     </button>
                   </span>
                 </li>
@@ -246,12 +248,12 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
                   {done ? (
                     <span className="qi-done">
                       <CheckIcon />
-                      登録済み
+                      {t("qd.registeredBadge")}
                     </span>
                   ) : (
                     audio && (
                       <button type="button" className="btn" disabled={busy} onClick={() => register(entry.name)}>
-                        登録
+                        {t("qd.register")}
                       </button>
                     )
                   )}
@@ -264,8 +266,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
 
       {listing && listing.entries.length > 0 && (
         <div className="qi-foot">
-          フォルダ {listing.entries.filter((e) => e.kind === "folder").length} ・ ファイル{" "}
-          {listing.entries.filter((e) => e.kind === "file").length}
+          {t("qd.counts", { folders: listing.entries.filter((e) => e.kind === "folder").length, files: listing.entries.filter((e) => e.kind === "file").length })}
         </div>
       )}
 
@@ -275,7 +276,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
           {notice.text}
           {notice.toJobs && (
             <button type="button" className="link" onClick={onOpenJobs}>
-              取り込み状況を見る
+              {t("qd.viewJobs")}
             </button>
           )}
         </div>

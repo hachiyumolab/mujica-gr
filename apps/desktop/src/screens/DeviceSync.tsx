@@ -6,6 +6,8 @@ import { fetchSyncManifest, importFromServer, importLocalFiles, listLocalTracks,
 import { AUDIO_EXTENSIONS } from "../qiDrive/paths";
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
 import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
+import { t } from "../i18n";
+import { describeError } from "../qiDrive/errors";
 
 export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpenSettings: () => void }) {
   const { reload } = useLibrary();
@@ -30,7 +32,7 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
       setNotice(await syncPlaylists(baseUrl));
       reload();
     } catch (e) {
-      setNotice(`プレイリストを合わせられませんでした：${String(e)}`);
+      setNotice(t("dsync.playlistFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -46,7 +48,7 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
       setNotice(await syncPlaylists(baseUrl));
       reload();
     } catch (e) {
-      setNotice(`プレイリストを合わせられませんでした：${String(e)}`);
+      setNotice(t("dsync.playlistFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -71,7 +73,7 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
       let got = 0;
       let failed = 0;
       for (const [i, track] of targets.entries()) {
-        setNotice(`取り込んでいます（${i + 1} / ${targets.length}）…`);
+        setNotice(t("dsync.importing", { i: i + 1, n: targets.length }));
         try {
           await importFromServer(baseUrl, track.id, track.content_hash);
           got += 1;
@@ -79,10 +81,10 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
           failed += 1;
         }
       }
-      setNotice(`${got} 件を端末に取り込みました${failed > 0 ? `（${failed} 件は失敗）` : ""}。`);
+      setNotice(failed > 0 ? t("dsync.importedPartial", { got, failed }) : t("dsync.imported", { got }));
       reload();
     } catch (e) {
-      setNotice(`取り込めませんでした：${String(e)}`);
+      setNotice(t("dsync.importFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -108,7 +110,7 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
       let sent = 0;
       let failed = 0;
       for (const [i, track] of targets.entries()) {
-        setNotice(`送っています（${i + 1} / ${targets.length}）…`);
+        setNotice(t("dsync.sending", { i: i + 1, n: targets.length }));
         const folder = folders.get(albumKeyOf(track.album_artist, track.artist, track.album)) ?? "";
         try {
           await uploadFile(baseUrl, folder, track.path);
@@ -118,11 +120,11 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
         }
       }
       setNotice(
-        `${sent} 件を送りました${failed > 0 ? `（${failed} 件は失敗）` : ""}。送り先はアルバムごとのフォルダです。`,
+        failed > 0 ? t("dsync.sentPartial", { sent, failed }) : t("dsync.sent", { sent }),
       );
       reload();
     } catch (e) {
-      setNotice(`送れませんでした：${String(e)}`);
+      setNotice(t("dsync.sendFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -139,10 +141,10 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
         manifest.tracks.map((t) => t.content_hash),
       );
       setNotice(
-        `端末だけ ${plan.onlyDevice.length} 件（サーバーに送れます）・サーバーだけ ${plan.onlyServer.length} 件・両方 ${plan.shared.length} 件`,
+        t("dsync.compareResult", { onlyDevice: plan.onlyDevice.length, onlyServer: plan.onlyServer.length, shared: plan.shared.length }),
       );
     } catch (e) {
-      setNotice(`比べられませんでした：${String(e)}`);
+      setNotice(t("dsync.compareFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -153,14 +155,14 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
     if (busy) return;
     setBusy(true);
     try {
-      const picked = await open({ multiple: true, filters: [{ name: "音声", extensions: AUDIO_EXTENSIONS }] });
+      const picked = await open({ multiple: true, filters: [{ name: t("dsync.audioFilter"), extensions: AUDIO_EXTENSIONS }] });
       if (picked === null) return;
       const files = Array.isArray(picked) ? picked : [picked];
       const imported = await importLocalFiles(files);
-      setNotice(`${imported.length} 件を端末のライブラリに取り込みました（同じ内容は一つにまとめます）`);
+      setNotice(t("dsync.importedLocal", { count: imported.length }));
       reload();
     } catch (e) {
-      setNotice(`取り込めませんでした：${String(e)}`);
+      setNotice(t("dsync.importFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -170,44 +172,47 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
   const canSync = !!baseUrl && !busy && pendingSync === null && inApp;
   return (
     <div className="set-stack">
-      {!inApp && <p className="set-note">取り込みと同期はアプリで行えます。</p>}
+      {!inApp && <p className="set-note">{t("dsync.appOnly")}</p>}
       <section className="set-section">
-        <h2>この端末に曲を追加</h2>
+        <h2>{t("dsync.addTitle")}</h2>
         <div className="set-pref-row">
-          <p className="set-note">端末上の音声ファイルをライブラリに取り込みます。</p>
-          <button type="button" className="btn" disabled={!inApp || busy} onClick={importToDevice}>音声ファイルを選ぶ</button>
+          <p className="set-note">{t("dsync.addNote")}</p>
+          <button type="button" className="btn" disabled={!inApp || busy} onClick={importToDevice}>{t("dsync.pickFiles")}</button>
         </div>
       </section>
       <section className="set-section">
-        <h2>サーバーと同期</h2>
+        <h2>{t("dsync.syncTitle")}</h2>
         {inApp && !baseUrl && (
           <p className="set-note">
-            同期するには <button type="button" className="link" onClick={onOpenSettings}>サーバーの接続先を設定</button> してください。
+            {(() => {
+              const [before, after] = t("dsync.needServer", { link: "\u0001" }).split("\u0001");
+              return <>{before}<button type="button" className="link" onClick={onOpenSettings}>{t("dsync.needServerLink")}</button>{after}</>;
+            })()}
           </p>
         )}
         <div className="set-pref-list">
           <div className="set-pref-row">
-            <span className="set-label">曲の件数を比較</span>
-            <button type="button" className="btn" disabled={!canSync} onClick={compareWithServer}>サーバーと比べる</button>
+            <span className="set-label">{t("dsync.compareLabel")}</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={compareWithServer}>{t("dsync.compareBtn")}</button>
           </div>
           <div className="set-pref-row">
-            <span className="set-label">端末にだけある曲</span>
-            <button type="button" className="btn" disabled={!canSync} onClick={sendDeviceOnly}>サーバーに送る</button>
+            <span className="set-label">{t("dsync.onlyDeviceLabel")}</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={sendDeviceOnly}>{t("dsync.sendBtn")}</button>
           </div>
           <div className="set-pref-row">
-            <span className="set-label">サーバーにだけある曲</span>
-            <button type="button" className="btn" disabled={!canSync} onClick={receiveServerOnly}>端末に取り込む</button>
+            <span className="set-label">{t("dsync.onlyServerLabel")}</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={receiveServerOnly}>{t("dsync.receiveBtn")}</button>
           </div>
           <div className="set-pref-row">
-            <span className="set-label">プレイリスト</span>
-            <button type="button" className="btn" disabled={!canSync} onClick={syncPlaylistsNow}>プレイリストを合わせる</button>
+            <span className="set-label">{t("nav.playlists")}</span>
+            <button type="button" className="btn" disabled={!canSync} onClick={syncPlaylistsNow}>{t("dsync.syncPlaylists")}</button>
           </div>
         </div>
         {pendingSync !== null && (
           <div className="banner" role="alert">
-            <span>未アップロードの曲が {pendingSync} 件あります。その曲はサーバーのプレイリストには入りません。</span>
-            <button type="button" className="link" onClick={runPendingSync}>このまま合わせる</button>
-            <button type="button" className="link" onClick={() => setPendingSync(null)}>やめる</button>
+            <span>{t("dsync.pendingWarn", { count: pendingSync })}</span>
+            <button type="button" className="link" onClick={runPendingSync}>{t("dsync.goOn")}</button>
+            <button type="button" className="link" onClick={() => setPendingSync(null)}>{t("lib.stop")}</button>
           </div>
         )}
       </section>

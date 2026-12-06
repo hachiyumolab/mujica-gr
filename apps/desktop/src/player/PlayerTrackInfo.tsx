@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { t } from "../i18n";
 import type { CSSProperties } from "react";
 import { MarqueeLabel } from "../MarqueeLabel";
 import { NoteIcon } from "../icons";
@@ -38,7 +39,7 @@ function TrackDetails({ track, error, controls }: {
   controls?: TrackControls;
 }) {
   const artwork = track?.art ? <img src={track.art} alt="" /> : <NoteIcon />;
-  const artLabel = controls?.nowOpen ? "再生画面を閉じる" : "再生画面を開く";
+  const artLabel = t(controls?.nowOpen ? "player.closeNow" : "player.openNow");
   const open = controls?.onOpenTrackDetail;
 
   return (
@@ -61,13 +62,13 @@ function TrackDetails({ track, error, controls }: {
           <button
             type="button"
             className="pl-title pl-reveal"
-            title="ライブラリでこの曲を表示"
+            title={t("player.reveal")}
             onClick={() => controls.onReveal(track.id)}
           >
             {/* 長くて切れるときは、自動で横に流して最後まで読めるようにする */}
             <MarqueeLabel text={track.title} className="pl-marquee" auto />
           </button>
-        ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? "再生していません"} className="pl-marquee" auto /></div>}
+        ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? t("player.idle")} className="pl-marquee" auto /></div>}
         {error ? (
           <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
         ) : track ? (
@@ -79,7 +80,7 @@ function TrackDetails({ track, error, controls }: {
             <TrackMetadataLink kind="album" text={track.album}
               onOpen={open && (() => open("album", track.id))} />
           </div>
-        ) : <div className="pl-sub">曲を選ぶと再生します</div>}
+        ) : <div className="pl-sub">{t("player.idleHint")}</div>}
       </div>
     </>
   );

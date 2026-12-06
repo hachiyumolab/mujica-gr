@@ -1,6 +1,7 @@
 // ダウンロード品質（F25）とスマートダウンロード（F26）の設定と、どの曲を保存する・消すかの決め方。
 // 画面から切り離して、テストできるようにしている。数字の根拠は docs/download-spec.md。
 import { useSyncExternalStore } from "react";
+import { t } from "../i18n";
 
 // ===== 設定（端末に保存。設定の画面とライブラリの画面で同じ値を使う）=====
 
@@ -11,10 +12,11 @@ export type DownloadPreferences = {
   smartCapGb: number; // 自動で保存した曲に使ってよい容量（GB）
 };
 
+// 読むたびに、今の言語の名前にする
 export const QUALITY_LABELS: Record<DownloadQuality, string> = {
-  original: "元の音質",
-  standard: "標準（AAC 160kbps）",
-  saver: "省容量（AAC 96kbps）",
+  get original() { return t("quality.original"); },
+  get standard() { return t("quality.standard"); },
+  get saver() { return t("quality.saver"); },
 };
 export const SMART_CAPS_GB = [1, 2, 5, 10];
 

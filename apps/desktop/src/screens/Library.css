@@ -228,6 +228,14 @@
   overflow: hidden;
   box-shadow: var(--shadow-md);
 }
+/* ジャケットが何種類もあるアルバムの見出し：一覧のタイルと同じ重ね方（.lib-stack-card）。面と影はカードごとに付ける */
+.lib-head-art.stack {
+  position: relative;
+  display: block;
+  background: transparent;
+  overflow: visible;
+  box-shadow: none;
+}
 /* ジャケットが無いプレイリストは、無彩色の面に音符を表示する */
 .lib-head-art.pl {
   color: var(--text-muted);

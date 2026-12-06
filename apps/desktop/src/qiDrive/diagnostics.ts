@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // 不具合を報告するときに渡す「診断情報」のテキストを作る。
 // 含めるのは、版・環境・接続先の URL・表示の大きさだけ（音声や曲の情報、認証の秘密は含めない）。
 
@@ -12,11 +13,11 @@ export type DiagnosticsInfo = {
 // 診断情報を、貼り付けて読める行の並びにする。分からない項目は「不明」「未設定」と書く。
 export function diagnosticsText(info: DiagnosticsInfo): string {
   return [
-    "Mujic@ GR の診断情報",
-    `バージョン：${info.version ?? "不明"}`,
-    `環境：${info.platform || "不明"}`,
-    `ユーザーエージェント：${info.userAgent || "不明"}`,
-    `接続先：${info.baseUrl || "未設定"}`,
-    `表示の大きさ：${Math.round(info.zoom * 100)}%`,
+    t("diag.title"),
+    t("diag.version", { value: info.version ?? t("diag.unknown") }),
+    t("diag.platform", { value: info.platform || t("diag.unknown") }),
+    t("diag.userAgent", { value: info.userAgent || t("diag.unknown") }),
+    t("diag.baseUrl", { value: info.baseUrl || t("settings.server.unset") }),
+    t("diag.zoom", { value: Math.round(info.zoom * 100) }),
   ].join("\n");
 }

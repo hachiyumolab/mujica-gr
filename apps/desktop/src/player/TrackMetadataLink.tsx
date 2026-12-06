@@ -1,4 +1,5 @@
 import { artistNames } from "../screens/libraryData";
+import { t } from "../i18n";
 import { MarqueeLabel } from "../MarqueeLabel";
 
 export type OpenTrackDetail = (kind: "artist" | "album", id: string, artist?: string) => void;
@@ -15,10 +16,9 @@ export function TrackMetadataLink({ kind, text, className = "", auto, onOpen }: 
   const label = <MarqueeLabel text={text} className="track-metadata-label" auto={auto} />;
   const valueClass = `track-metadata-value ${className}`;
   if (!onOpen) return <span className={valueClass}>{label}</span>;
-  const name = kind === "artist" ? "アーティスト" : "アルバム";
   return (
     <button type="button" className={`${valueClass} track-metadata-link`} onClick={onOpen}
-      aria-label={`${name}「${text}」を開く`}>
+      aria-label={t(kind === "artist" ? "player.openArtist" : "player.openAlbum", { name: text })}>
       {label}
     </button>
   );

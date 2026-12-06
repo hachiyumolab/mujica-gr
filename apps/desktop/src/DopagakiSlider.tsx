@@ -1,5 +1,6 @@
 // 右端を押し込むと限界突破、左端を押し込むとオフ。届かずに離すと端の値に戻る。
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { t } from "./i18n";
 import { saveDopagaki, useDopagaki } from "./Dopagaki";
 import { LIMIT_BREAK_INTENSITY, LIMIT_BREAK_PUSH, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY, rubberBand, intensityFromShown, shownIntensity, MIN_SHOWN, SHOWN_STEP } from "./dopagakiSpace";
 
@@ -103,12 +104,12 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
   return (
     <>
       <label className={className} style={{ "--overdrag": `${stretch}px`, "--push": String(Math.abs(stretch) / 28) } as CSSProperties}>
-        {!compact && <span className="set-label">強さ</span>}
+        {!compact && <span className="set-label">{t("dopa.strength")}</span>}
         <input type="range" className="set-range-control" min={MIN_SHOWN} max={MAX_DOPAGAKI_INTENSITY} step={SHOWN_STEP}
-          aria-label={compact ? "D.P.G.K. の強さ" : undefined}
+          aria-label={compact ? t("dopa.strengthLabel") : undefined}
           value={displayed}
           style={{ "--dpgk-range-position": `${position}%` } as CSSProperties}
-          aria-valuetext={limit ? "限界突破" : `${displayed}%`}
+          aria-valuetext={limit ? t("dopa.limitBreak") : `${displayed}%`}
           onPointerDown={down}
           onKeyDown={key}
           onChange={(event) => {
@@ -119,7 +120,7 @@ export function DopagakiSlider({ compact = false }: { compact?: boolean }) {
           }} />
         <span className="set-range-value" aria-hidden="true">{limit ? "100+" : `${displayed}%`}</span>
         {/* 押し込んでいる間だけ、つまみの上に小さく出す（ふだんは隠し要素。行の高さは変えない） */}
-        <span className="dopa-push-hint" aria-hidden="true">{stretch < 0 ? "そのまま押し込むとオフ" : "そのまま押し込むと限界突破"}</span>
+        <span className="dopa-push-hint" aria-hidden="true">{t(stretch < 0 ? "dopa.pushOff" : "dopa.pushLimit")}</span>
       </label>
     </>
   );

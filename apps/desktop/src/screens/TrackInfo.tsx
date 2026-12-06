@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Track } from "./libraryData";
 import { formatTime } from "./playback";
 import { CheckIcon } from "../icons";
+import { t } from "../i18n";
 
 type Props = {
   track: Track;
@@ -42,31 +43,31 @@ export function TrackInfo({ track, where, offline, savedQuality, onClose }: Prop
 
   // 表に並べる項目（空のものは「—」）
   const rows: [string, string][] = [
-    ["曲名", track.title],
-    ["アーティスト", track.artist],
-    ["アルバムアーティスト", track.albumArtist],
-    ["アルバム", track.album],
-    ["ジャンル", track.genre || "—"],
-    ["長さ", formatTime(track.durationSec)],
-    ["形式", track.format || "—"],
-    ...(savedQuality ? [["端末の保存", savedQuality] as [string, string]] : []),
+    [t("sort.title"), track.title],
+    [t("sort.artist"), track.artist],
+    [t("lib.albumArtistKind"), track.albumArtist],
+    [t("sort.album"), track.album],
+    [t("sort.genre"), track.genre || "—"],
+    [t("ti.length"), formatTime(track.durationSec)],
+    [t("ti.format"), track.format || "—"],
+    ...(savedQuality ? [[t("ti.savedQuality"), savedQuality] as [string, string]] : []),
   ];
   const unavailable = track.missing && !offline;
   const state = unavailable
-    ? "Qi Drive にファイルが見つかりません（「移動先を探す」で直せます）"
+    ? t("ti.missing")
     : where === "device"
-      ? "この端末のライブラリの曲"
+      ? t("ti.deviceLib")
       : where === "demo"
-        ? "デモの曲（実際の音声はなく、無音を流します）"
+        ? t("ti.demo")
         : offline
-          ? "この端末に保存済み"
-          : "サーバーから再生";
+          ? t("lib.savedHere")
+          : t("ti.streamed");
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="track-info-title">
         <h2 id="track-info-title" className="modal-title">
-          曲の情報
+          {t("lib.trackInfo")}
         </h2>
         <dl className="info-list">
           {rows.map(([k, v]) => (
@@ -76,29 +77,29 @@ export function TrackInfo({ track, where, offline, savedQuality, onClose }: Prop
             </div>
           ))}
           <div className="info-row">
-            <dt>{where === "server" ? "Qi Drive の場所" : "ファイルの場所"}</dt>
+            <dt>{t(where === "server" ? "ti.qiPlace" : "ti.filePlace")}</dt>
             <dd className="info-path">
               <code>{track.sourcePath}</code>
               <button type="button" className="link" onClick={copyPath}>
                 {copied ? (
                   <>
                     <CheckIcon className="info-check" />
-                    コピーしました
+                    {t("ti.copied")}
                   </>
                 ) : (
-                  "コピー"
+                  t("ti.copy")
                 )}
               </button>
             </dd>
           </div>
           <div className="info-row">
-            <dt>状態</dt>
+            <dt>{t("ti.state")}</dt>
             <dd className={unavailable ? "info-warn" : ""}>{state}</dd>
           </div>
         </dl>
         <div className="modal-actions">
           <button ref={closeRef} type="button" className="btn" onClick={onClose}>
-            閉じる
+            {t("lib.close")}
           </button>
         </div>
       </div>

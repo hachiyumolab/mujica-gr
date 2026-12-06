@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // Qi Drive 内のパスを扱う小さな関数。
 // パスは `/` 区切りの相対パスで、保存ルートは空文字で表す（Qi Drive と同じ）。
 
@@ -17,7 +18,7 @@ export type Crumb = { label: string; path: string };
 
 // 現在のパスまでの道筋を作る（先頭はルート）。前後や連続する `/` は無視する。
 export function breadcrumbs(path: string): Crumb[] {
-  const crumbs: Crumb[] = [{ label: "ルート", path: "" }];
+  const crumbs: Crumb[] = [{ label: t("path.root"), path: "" }];
   let acc = "";
   for (const part of path.split("/").filter(Boolean)) {
     acc = joinPath(acc, part);

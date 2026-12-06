@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -10,6 +11,7 @@ import { fetchAllTracks, sortByOrder, suggestFolder } from "../screens/libraryDa
 import { albumKeyOf } from "../screens/syncPlan";
 import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
 import { loadPending, mergeEdit, recordEdit, savePending, type PendingMap } from "./pendingEdits";
+import { describeError } from "../qiDrive/errors";
 
 const emptyDevice: DeviceLibrary = { tracks: [], playlists: [] };
 const cacheKey = (url: string) => `mujica.catalog.${url}`;
@@ -72,7 +74,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         } catch { /* 空き容量が無ければ、今回読み込んだ一覧だけを使う。 */ }
       }
     }).catch((error: unknown) => {
-      if (live) setRemote((r) => ({ ...r, revision, connected: false, status: "failed", error: String(error) }));
+      if (live) setRemote((r) => ({ ...r, revision, connected: false, status: "failed", error: describeError(String(error)) }));
     });
     return () => { live = false; };
   }, [baseUrl, remoteApi, revision]);
@@ -86,7 +88,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         if (live) setDevice({ data: { tracks, playlists }, loading: false, revision, error: null });
       })
       .catch((error: unknown) => {
-        if (live) setDevice((current) => ({ ...current, loading: false, revision, error: String(error) }));
+        if (live) setDevice((current) => ({ ...current, loading: false, revision, error: describeError(String(error)) }));
       });
     return () => { live = false; };
   }, [demo, revision]);
@@ -150,7 +152,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   }
 
   async function writePlaylist<T>(run: () => Promise<T>): Promise<T> {
-    if (writing.current || loading) throw new Error("ライブラリの更新が終わってから、もう一度お試しください");
+    if (writing.current || loading) throw new Error(t("err.libraryBusy"));
     writing.current = true;
     try {
       return await run();
@@ -174,7 +176,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
       const entry = catalog.byId.get(id);
       if (scope === "server") {
         if (entry?.server) return entry.server.id;
-        if (!entry?.device) throw new Error("追加する曲が見つかりません");
+        if (!entry?.device) throw new Error(t("err.noTrackToAdd"));
         const track = entry.device;
         const key = albumKeyOf(track.album_artist, track.artist, track.album);
         const folder = suggestFolder((server?.tracks ?? [])
@@ -186,7 +188,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         const track = entry?.server;
         const hash = track?.content_hash;
         if (!track || !hash || !online || track.source_missing) {
-          throw new Error("この端末に取り込めない曲が含まれています");
+          throw new Error(t("err.cantImport"));
         }
         transfers.set(id, async () => (await importFromServer(baseUrl, track.id, hash)).id);
       }
@@ -195,12 +197,10 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     if (transfers.size === 0) return resolved.flatMap((id) => typeof id === "string" || Array.isArray(id) ? id : []);
     const upload = scope === "server";
     const accepted = await confirm(
-      upload
-        ? `この端末にだけある ${transfers.size} 曲をサーバーに送って、プレイリストに追加しますか？`
-        : `サーバーにだけある ${transfers.size} 曲をこの端末に取り込んで、プレイリストに追加しますか？`,
-      { title: upload ? "アップロードして追加" : "取り込んで追加", kind: "info" },
+      t(upload ? "confirm.upload" : "confirm.import", { count: transfers.size }),
+      { title: t(upload ? "confirm.titleUpload" : "confirm.titleImport"), kind: "info" },
     );
-    if (!accepted) throw new Error("操作を取り消しました");
+    if (!accepted) throw new Error(t("err.cancelled"));
     const moved = new Map<string, string>();
     for (const [id, run] of transfers) {
       try {
@@ -217,13 +217,13 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
 
   // 名前の変更・削除は、サーバーにつながっているときだけ（曲の変更は、つながっていなくても溜められる）
   function checkConnected(p: LibraryPlaylist) {
-    if (!p.connected) throw new Error("サーバーに再接続すると編集できます");
+    if (!p.connected) throw new Error(t("err.reconnect"));
   }
 
   function forTrack(id: string) {
     const entry = catalog.byId.get(id);
     if (!remoteApi || !entry || (!demo && (!online || !entry.server))) {
-      throw new Error("サーバーの曲情報を編集できません");
+      throw new Error(t("err.noServerEdit"));
     }
     return { api: remoteApi, id: entry.server?.id ?? id };
   }
@@ -241,7 +241,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
             setDevice((d) => ({ ...d, data: { ...d.data, playlists: [...d.data.playlists, created] } }));
             return catalog.display(created, scope, `device:${created.id}`);
           }
-          if (!remoteApi) throw new Error("サーバーが見つかりません");
+          if (!remoteApi) throw new Error(t("err.noServer"));
           const created = await remoteApi.createPlaylist(name, converted);
           putServerPlaylists((list) => [...list.filter((x) => x.id !== created.id), created]);
           return catalog.display(created, scope);
@@ -257,7 +257,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         if (p.scope === "server" && !online) {
           const serverIds = [...new Set(ids.map((id) => {
             const serverId = catalog.byId.get(id)?.server?.id;
-            if (!serverId) throw new Error("サーバーにつながっていないため、この端末だけの曲は追加できません");
+            if (!serverId) throw new Error(t("err.noServerSongs"));
             return serverId;
           }))];
           commitPending(recordEdit(pending, p.original.id, p.original.track_ids, serverIds));
@@ -268,7 +268,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
           if (p.scope === "device") {
             await setLocalPlaylistTracks(p.original.id, converted);
           } else {
-            if (!remoteApi) throw new Error("サーバーが見つかりません");
+            if (!remoteApi) throw new Error(t("err.noServer"));
             await remoteApi.setPlaylistTracks(p.original.id, converted);
             // 最新の並びを送ったので、溜めていた変更は要らない
             if (pending[p.original.id]) {
@@ -289,12 +289,12 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
       return writePlaylist(async () => {
         const originals = ids.map((id) => {
           const p = catalog.playlists.find((x) => x.id === id);
-          if (!p || p.scope === "device") throw new Error("このプレイリストは並べ替えられません");
+          if (!p || p.scope === "device") throw new Error(t("err.noReorder"));
           return p.original.id;
         });
         let remember = ids; // 保存できなかったときに、この端末に覚える並び
         try {
-          if (!remoteApi || (!demo && !online)) throw new Error("サーバーに保存できません");
+          if (!remoteApi || (!demo && !online)) throw new Error(t("err.noSave"));
           await remoteApi.reorderPlaylists(originals);
           remember = []; // サーバーに保存できた：サーバーの並びが正なので、端末の覚えは消す
         } catch {
@@ -376,7 +376,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
       if (sent > 0) refreshPlaylists();
       if (sent > 0 || failed > 0) {
         setSynced({
-          text: failed > 0 ? `未送信の変更のうち ${failed} 件を、サーバーに送れませんでした` : `つながっていない間の変更を、サーバーに送りました（${sent} 件）`,
+          text: failed > 0 ? t("sync.failed", { failed }) : t("sync.sent", { sent }),
         });
       }
     })().finally(() => {

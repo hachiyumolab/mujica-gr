@@ -1,3 +1,4 @@
+import { inEveryLanguage, t } from "../i18n";
 // 復元時は、今ある履歴・選曲・曲順を保ち、持っていないものだけを足す。
 import { trackKey, type ListeningProfile, type TrackMemory } from "../listening/listeningData";
 import type { LocalPlaylist } from "../qiDrive/client";
@@ -53,8 +54,22 @@ export function countUnresolvedTracks(backup: DesktopBackup, resolve: (track: Tr
   return missing.size;
 }
 
+// 復元名の末尾（「（復元）」「（復元 2）」など、すべての言語の言い方）から、番号を読む。無ければ null（1 番目は "1"）
+function restoredNumber(name: string): string | null {
+  const escape = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const first of inEveryLanguage("backup.restoredSuffix")) {
+    if (name.endsWith(escape(first).replace(/\\/g, ""))) return "1";
+  }
+  for (const nth of inEveryLanguage("backup.restoredSuffixN")) {
+    const [before, after] = nth.normalize("NFKC").toLowerCase().split("{n}");
+    const match = new RegExp(`${escape(before).replace(/ /g, " ?")}([1-9]\\d*)${escape(after)}$`).exec(name);
+    if (match) return match[1];
+  }
+  return null;
+}
+
 function restoredName(name: string, suffix: string): string {
-  const tail = suffix === "1" ? "（復元）" : `（復元 ${suffix}）`;
+  const tail = suffix === "1" ? t("backup.restoredSuffix") : t("backup.restoredSuffixN", { n: suffix });
   return [...name].slice(0, 200 - [...tail].length).join("") + tail;
 }
 
@@ -88,8 +103,9 @@ export function planPlaylistRestore(
     let duplicate = matches?.has(nameKey(row.name));
     for (const name of matches ?? []) {
       if (duplicate) break;
-      const match = /\(復元(?: ([1-9]\d*))?\)$/.exec(name);
-      duplicate = !!match && name === nameKey(restoredName(row.name, match[1] ?? "1"));
+      // 復元名の末尾は、どの言語で作ったものでも見分ける（言語を変えたあとの再実行でも、重ねて作らない）
+      const number = restoredNumber(name);
+      duplicate = number !== null && name === nameKey(restoredName(row.name, number));
     }
     if (duplicate) {
       plan.skipped += 1;

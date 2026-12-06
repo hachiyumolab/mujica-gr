@@ -6,6 +6,7 @@ import "./DownloadPanel.css";
 import { formatSize } from "../qiDrive/paths";
 import { CheckIcon, ChevronRightIcon, CloseIcon, DownloadedIcon, WarningIcon } from "../icons";
 import { headline, itemRatio, overallRatio, type DownloadBatch, type DownloadItem } from "./downloadBatch";
+import { t } from "../i18n";
 
 type Props = {
   batch: DownloadBatch;
@@ -19,13 +20,13 @@ type Props = {
 function stateText(item: DownloadItem): string {
   switch (item.state) {
     case "waiting":
-      return "待機中";
+      return t("dp.waiting");
     case "done":
-      return "済";
+      return t("dp.done");
     case "failed":
-      return "保存できませんでした";
+      return t("dp.failed");
     case "cancelled":
-      return "中止";
+      return t("dp.cancelled");
     case "active": {
       const ratio = itemRatio(item);
       if (ratio === null) return formatSize(item.received);
@@ -38,7 +39,7 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
   const current = batch.items.find((item) => item.state === "active");
   const overall = overallRatio(batch);
   return (
-    <section className={open ? "dl-panel open" : "dl-panel"} role="status" aria-live="polite" aria-label="ダウンロードの進み具合">
+    <section className={open ? "dl-panel open" : "dl-panel"} role="status" aria-live="polite" aria-label={t("dp.label")}>
       <div className="dl-head">
         <DownloadedIcon className="dl-head-ic" />
         <div className="dl-head-text">
@@ -52,7 +53,7 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
         </div>
         {!batch.finished && (
           <button type="button" className="btn dl-cancel" disabled={batch.cancelling} onClick={onCancel}>
-            中止
+            {t("dp.cancel")}
           </button>
         )}
         <button
@@ -60,13 +61,13 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
           className="dl-icon-btn"
           onClick={onToggle}
           aria-expanded={open}
-          aria-label={open ? "曲の一覧を閉じる" : "曲の一覧を開く"}
-          title={open ? "曲の一覧を閉じる" : "曲の一覧を開く"}
+          aria-label={t(open ? "dp.closeList" : "dp.openList")}
+          title={t(open ? "dp.closeList" : "dp.openList")}
         >
           <ChevronRightIcon className={open ? "dl-chevron down" : "dl-chevron up"} />
         </button>
         {batch.finished && (
-          <button type="button" className="dl-icon-btn" onClick={onClose} aria-label="閉じる" title="閉じる">
+          <button type="button" className="dl-icon-btn" onClick={onClose} aria-label={t("lib.close")} title={t("lib.close")}>
             <CloseIcon />
           </button>
         )}
