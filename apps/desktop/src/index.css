@@ -450,6 +450,46 @@
 /* テロップ（MarqueeLabel）の左端のフェードの幅。登録しておくと、WAAPI でなめらかに動かせる */
 @property --marquee-fade-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
 
+/* --- ドパガキモードで、色の付いたボタン・バーに掛けるグラデーション（1 → 2 → 3）---
+   ボタンの文字色（--text-on-accent-button）との対比が 4.5 以上になるように、テーマごとに決めてある。
+   1 は各テーマの accent。2・3 は、そのテーマの演出の色（--dopa-2・--dopa-3）を、文字が読める濃さに調整したもの。
+   標準のスキンは、再生中のジャケットの色（--dopa-1〜3）に追従する。色味（色相・鮮やかさ）はジャケットのまま、明るさだけを
+   文字が読める範囲に収める（OKLCH の明るさを、ダークは 0.66 以上、ライトは 0.50 以下に）。補色どうしを混ぜると灰色に濁るので、混ぜない。
+   どんな色のジャケットでも対比が 4.5 以上になる（色相・鮮やかさを全部ためした最悪値は、ダーク 4.9、ライト 4.9）。
+   OKLCH の相対色（oklch(from …)）を使えない古い環境では、accent と混ぜる作り（下の最初の定義）のままにする */
+:root, [data-tone="light"] {
+  --dpgk-btn-1: var(--accent);
+  --dpgk-btn-2: color-mix(in srgb, black 35%, color-mix(in srgb, var(--dopa-2) 60%, var(--accent)));
+  --dpgk-btn-3: color-mix(in srgb, black 35%, color-mix(in srgb, var(--dopa-3) 60%, var(--accent)));
+}
+[data-tone="dark"] {
+  --dpgk-btn-1: var(--accent);
+  --dpgk-btn-2: color-mix(in srgb, white 10%, color-mix(in srgb, var(--dopa-2) 60%, var(--accent)));
+  --dpgk-btn-3: color-mix(in srgb, white 10%, color-mix(in srgb, var(--dopa-3) 60%, var(--accent)));
+}
+@supports (color: oklch(from red l c h)) {
+  :root, [data-tone="light"] {
+    --dpgk-btn-1: oklch(from var(--dopa-1) min(l, 0.5) c h);
+    --dpgk-btn-2: oklch(from var(--dopa-2) min(l, 0.5) c h);
+    --dpgk-btn-3: oklch(from var(--dopa-3) min(l, 0.5) c h);
+  }
+  [data-tone="dark"] {
+    --dpgk-btn-1: oklch(from var(--dopa-1) max(l, 0.66) c h);
+    --dpgk-btn-2: oklch(from var(--dopa-2) max(l, 0.66) c h);
+    --dpgk-btn-3: oklch(from var(--dopa-3) max(l, 0.66) c h);
+  }
+}
+[data-theme="latte"][data-tone="light"] { --dpgk-btn-2: #a24a3a; --dpgk-btn-3: #806315; } /* キャラメルから、ココアの赤茶、黄金色へ */
+[data-theme="latte"][data-tone="dark"] { --dpgk-btn-2: #b8744e; --dpgk-btn-3: #f3e3c9; } /* 琥珀から、湯気の白へ */
+[data-theme="terminal"][data-tone="light"] { --dpgk-btn-2: #27854a; --dpgk-btn-3: #9d6b00; } /* 緑のインクから、琥珀へ */
+[data-theme="terminal"][data-tone="dark"] { --dpgk-btn-2: #12b84a; --dpgk-btn-3: #ffb000; } /* 緑の燐光から、琥珀の燐光へ */
+[data-theme="ocean"][data-tone="light"] { --dpgk-btn-2: #1a6fb0; --dpgk-btn-3: #b24a38; } /* 深い青緑から、青、夕日の珊瑚へ */
+[data-theme="ocean"][data-tone="dark"] { --dpgk-btn-2: #5288df; --dpgk-btn-3: #5ef2d0; } /* 水色から、夜光虫の青緑へ */
+[data-theme="forest"][data-tone="light"] { --dpgk-btn-2: #1f7a5c; --dpgk-btn-3: #8a6c12; } /* 若葉から、苔の青緑、木漏れ日の黄土へ */
+[data-theme="forest"][data-tone="dark"] { --dpgk-btn-2: #5f9c48; --dpgk-btn-3: #f2e27a; } /* 琥珀から、苔の緑、蛍の黄へ */
+[data-theme="nebula"][data-tone="light"] { --dpgk-btn-2: #207e9b; --dpgk-btn-3: #c34783; } /* 紫から、水色、桃色へ */
+[data-theme="nebula"][data-tone="dark"] { --dpgk-btn-2: #9b5cff; --dpgk-btn-3: #ff4fb8; } /* 水色から、紫、桃色へ */
+
 /* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
 ::view-transition-group(root),
 ::view-transition-old(root),
