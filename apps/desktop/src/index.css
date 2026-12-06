@@ -447,6 +447,9 @@
 [data-theme="terminal"][data-tone="light"] { --dopa-1: #1d6b39; --dopa-2: #2e9e58; --dopa-3: #b57b00; } /* 緑のインクと、琥珀の燐光 */
 [data-theme="terminal"][data-tone="dark"] { --dopa-1: #39ff6a; --dopa-2: #12b84a; --dopa-3: #ffb000; } /* 緑の燐光と、琥珀の燐光 */
 
+/* テロップ（MarqueeLabel）の左端のフェードの幅。登録しておくと、WAAPI でなめらかに動かせる */
+@property --marquee-fade-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
 /* テーマ切り替えの間だけ、旧画面と新画面をクロスフェードする */
 ::view-transition-group(root),
 ::view-transition-old(root),

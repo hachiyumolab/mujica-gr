@@ -72,10 +72,11 @@ function TrackDetails({ track, error, controls }: {
           <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
         ) : track ? (
           <div className="pl-sub pl-credits">
-            <TrackMetadataLink kind="artist" text={track.artist} auto={!!controls}
+            {/* 自動で流すのは曲名だけ。アーティストとアルバムまで別々に流れると、同時に動いて落ち着かない（乗せたときだけ流す） */}
+            <TrackMetadataLink kind="artist" text={track.artist}
               onOpen={open && (() => open("artist", track.id))} />
             <span aria-hidden="true">·</span>
-            <TrackMetadataLink kind="album" text={track.album} auto={!!controls}
+            <TrackMetadataLink kind="album" text={track.album}
               onOpen={open && (() => open("album", track.id))} />
           </div>
         ) : <div className="pl-sub">曲を選ぶと再生します</div>}
