@@ -34,6 +34,7 @@ export type FxTimeline = {
   end: number; // 残響・効果音も含めて、技が全部終わる
   spin: number; // バックスピン・ブレーキの長さ
   echoDelay: number; // エコーの間隔（バックスピンのこだま）
+  quick?: boolean; // 手で曲を送ったとき。長く鳴り続けるもの（こだま・「ドン」の余韻・こもった音が開く時間）を短く切り上げる
   entrance: number; // 次の曲が入る瞬間の演出の強さ（0〜1）。入る直前に膨らむ音・入った瞬間の「ドン」・こもった音が開く動き。0 なら付けない
   level: number; // 効果音・残響の強さ（0〜1）
 };
@@ -55,7 +56,9 @@ const VOLUME_SECONDS = 0.01; // 音量の指示を、この時間をかけてな
 const CANCEL_SECONDS = 0.05; // 途中でやめるとき、効果音や残響を消す長さ
 const ARRIVAL_THRESHOLD = 1e-4;
 const ECHO_FEEDBACK = 0.58; // エコーのくり返しの標準の強さ
-const ENTRANCE_OPEN_SECONDS = 1; // 入ってきた曲の、こもった音が開くまでの長さ
+const ENTRANCE_OPEN_SECONDS = 1;
+const QUICK_ECHO_FEEDBACK = 0.4; // 手で曲を送ったときのこだまのくり返しの強さ（弱いほど早く消える）
+const QUICK_DECAY = 0.4; // 手で曲を送ったときの「ドン」の余韻の長さの倍率 // 入ってきた曲の、こもった音が開くまでの長さ
 const TAIL_SECONDS = 6; // 技が終わったあと、エコー・残響の残りを鳴らす長さの上限
 const TAIL_QUIET = 1e-5; // 残りがこれより小さいまま 0.1 秒続いたら、鳴らし終える // これより大きければ「音が届いた」（デコードした音は、鳴り始めればふつうこれを超える）
 
@@ -287,6 +290,7 @@ export class FxEngine {
   private impactPhase = 0;
   private tail = 0; // 技が終わったあとも、エコー・残響の残りを鳴らす残りのサンプル数（上限）
   private tailLevel = 1; // 残りの大きさ（技の強さ）
+  private tailFeedback = ECHO_FEEDBACK; // 残りのこだまのくり返しの強さ
   private quiet = 0; // 残りが小さいまま続いているサンプル数
   private extraGain = 1; // 途中でやめたとき、効果音と残響を消していく
   private readonly mix: Mix = {
@@ -366,7 +370,7 @@ export class FxEngine {
         outRight = r0 + r1;
         if (this.tail > 0) {
           // 技が終わったあとの、エコーと残響の残り。十分小さくなるまで鳴らし切る（途中で切るとぶつっと鳴る）
-          this.echo.process(0, 0, 0.58, this.wet);
+          this.echo.process(0, 0, this.tailFeedback, this.wet);
           let wl = this.wet.l, wr = this.wet.r;
           this.reverb.process(0, 0, 0.86, 0.3, this.wet);
           wl = (wl + this.wet.l) * this.tailLevel * this.extraGain;
@@ -465,13 +469,14 @@ export class FxEngine {
       const s = m.impact;
       const freq = 40 + 120 * Math.exp(-s / 0.06);
       this.impactPhase += 2 * Math.PI * freq / this.rate;
-      const sub = Math.sin(this.impactPhase) * Math.exp(-s / 0.9) * 1.1;
+      const k = tl.quick ? QUICK_DECAY : 1; // 手で曲を送ったときは、余韻を短くする
+      const sub = Math.sin(this.impactPhase) * Math.exp(-s / (0.9 * k)) * 1.1;
       const punch = this.impactTone.left(this.noise.next()) * Math.exp(-s / 0.05) * 0.8;
-      const crash = Math.exp(-s / 0.8) * 0.3;
+      const crash = Math.exp(-s / (0.8 * k)) * 0.3;
       const power = loud * m.impactGain;
       fxl += (sub + punch + this.crashHigh.left(this.noise.next()) * crash) * power;
       fxr += (sub + punch + this.crashHigh.right(this.noise.next()) * crash) * power;
-      impactSend = Math.exp(-s / 0.4) * 0.9 * m.impactGain;
+      impactSend = Math.exp(-s / (0.4 * k)) * 0.9 * m.impactGain;
     } else {
       this.impactPhase = 0; // 次の「ドン」は、いつも同じ位相から始める（始まりでぷちっと鳴らない）
     }
@@ -491,6 +496,7 @@ export class FxEngine {
     if (natural) this.target[run.from] = 0;
     this.tail = natural ? Math.round(this.rate * TAIL_SECONDS) : 0;
     this.tailLevel = run.tl.level;
+    this.tailFeedback = this.mix.echoFeedback;
     this.quiet = 0;
     for (const f of [this.fromHigh, this.fromLow, this.toHigh, this.toLow]) f.set(f === this.fromLow || f === this.toLow ? 20000 : 20);
     this.reports.push({ type: "finished" });
@@ -546,7 +552,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       // 最後の言葉や音を、こだまさせて消す。切り替えの瞬間に前の曲をすぱっと切り、こだまだけを次の曲の入りの上に残す
       m.echoSend = t >= tl.fxStart && t < tl.fromExit ? 1 : 0;
       m.echoGain = 1.8;
-      m.echoFeedback = 0.7;
+      m.echoFeedback = tl.quick ? QUICK_ECHO_FEEDBACK : 0.7;
       cutFrom(tl, t, m);
       break;
     }
@@ -648,8 +654,8 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
     const e = tl.entrance;
     const lead = Math.max(0.2, Math.min(0.6, b));
     if (t >= tl.toEntry - lead && t < tl.toEntry) m.swell = Math.max(m.swell, span(t, tl.toEntry - lead, tl.toEntry) * e);
-    if (t >= tl.toEntry && t < tl.toEntry + 3) { m.impact = t - tl.toEntry; m.impactGain = 0.6 * e; }
-    m.toLow = t < tl.toEntry ? 1200 : sweep(1200, 20000, span(t, tl.toEntry, tl.toEntry + ENTRANCE_OPEN_SECONDS));
+    if (t >= tl.toEntry && t < tl.toEntry + (tl.quick ? 1.5 : 3)) { m.impact = t - tl.toEntry; m.impactGain = 0.6 * e; }
+    m.toLow = t < tl.toEntry ? 1200 : sweep(1200, 20000, span(t, tl.toEntry, tl.toEntry + (tl.quick ? ENTRANCE_OPEN_SECONDS / 2 : ENTRANCE_OPEN_SECONDS)));
   }
 }
 

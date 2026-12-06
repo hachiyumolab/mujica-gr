@@ -117,3 +117,14 @@ test("「前の曲」へ戻るときは、バックスピン・ブレーキだ�
     assert.equal(other.technique, "backspin");
   }
 });
+
+test("手で曲を送るときは、長く鳴り続けるものを短く切り上げる（quick）。自動のつなぎには付けない", () => {
+  for (const value of [0, 0.5, 0.99]) {
+    const tl = planSkip({ recent: [], random: always(value) }, null);
+    assert.equal(tl.quick, true);
+    assert.ok(tl.end <= 2, `${tl.technique} ${tl.end}`); // 技が終わるまで、2 秒以内（こだまの余韻は別に、短く鳴らし切る）
+    assert.ok(tl.echoDelay <= 0.3);
+  }
+  const auto = planTechnique("echoOut", side({ outroSec: 0.4 }), side());
+  assert.ok(auto && !auto.timeline.quick);
+});

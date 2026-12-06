@@ -260,11 +260,12 @@ export function planSkip(options: ChooseOptions & { backward?: boolean }, beatSe
   const beat = beatSeconds ?? DEFAULT_BEAT;
   const tl: FxTimeline = {
     technique, beat, beatLocked: false, fxStart: 0, fromExit: 0.06, toEntry: 0.05, toFade: 0.3, end: 0,
-    spin: 0, echoDelay: beatSeconds ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level, entrance: technique === "backspin" ? 0 : SKIP_ENTRANCE,
+    spin: 0, echoDelay: Math.min(0.3, beatSeconds ? (beat <= 0.5 ? beat : beat / 2) : 0.375), level,
+    entrance: technique === "backspin" ? 0 : SKIP_ENTRANCE, quick: true, // 手で送るときは、こだま・余韻を短く切り上げる
   };
   if (technique === "echoOut") {
     tl.fxStart = -Math.min(beat, 0.6); // 押す直前の音をこだまさせる
-    tl.end = 3;
+    tl.end = 1.5;
   } else {
     tl.spin = technique === "backspin" ? 0.8 : 0.9;
     tl.fromExit = tl.spin;

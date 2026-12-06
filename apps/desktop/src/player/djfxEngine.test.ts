@@ -132,3 +132,25 @@ test("次の曲が入ってくる側の演出：入った瞬間に「ドン」�
   assert.ok(tone(entered, 1.12, 1.22) < tone(plain, 1.12, 1.22) * 0.6, `${tone(entered, 1.12, 1.22)} / ${tone(plain, 1.12, 1.22)}`);
   assert.ok(Math.abs(tone(entered, 2.6, 2.9) - tone(plain, 2.6, 2.9)) < tone(plain, 2.6, 2.9) * 0.15, `${tone(entered, 2.6, 2.9)} / ${tone(plain, 2.6, 2.9)}`);
 });
+
+test("手で曲を送ったとき（quick）は、エコーの余韻が、自動のつなぎより早く消える", () => {
+  const run = (quick: boolean) => {
+    const engine = new FxEngine(RATE);
+    engine.command({ type: "volume", deck: 0, value: 1 }, 0);
+    engine.command({ type: "volume", deck: 1, value: 0 }, 0);
+    const switchFrame = RATE;
+    const tl = timeline({ technique: "echoOut", fxStart: -0.5, toEntry: 5, end: 1.5, echoDelay: 0.2, quick });
+    engine.command({ type: "start", timeline: tl, from: 0, to: 1, switchFrame }, 0);
+    // 前の曲は、切り替えの瞬間まで鳴って、そのあと止まる（再生器を止めた）
+    return play(engine, 8, (f) => (f < switchFrame ? tone(0.3)(f) : 0), silent);
+  };
+  const energy = (data: Float32Array, from: number, to: number) => {
+    let sum = 0;
+    for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i += 1) sum += data[i] * data[i];
+    return sum;
+  };
+  const normal = run(false);
+  const quick = run(true);
+  // 切り替えから 2〜4 秒後のこだま：quick は、ずっと小さい
+  assert.ok(energy(quick, 3, 5) < energy(normal, 3, 5) * 0.2, `${energy(quick, 3, 5)} / ${energy(normal, 3, 5)}`);
+});
