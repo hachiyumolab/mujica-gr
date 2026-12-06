@@ -1,4 +1,6 @@
 import { emptyProfile, type Listen, type ListeningProfile } from "./listeningData";
+import { mergeBackupProfile } from "../deviceBackup/merge";
+import type { BackupListen, DesktopBackup } from "../deviceBackup/format";
 
 const DATABASE = "mujica-listening";
 let database: Promise<IDBDatabase> | undefined;
@@ -28,7 +30,8 @@ function openDatabase(): Promise<IDBDatabase> {
   return database;
 }
 
-type Change = { scope: string; profile: ListeningProfile } | { scope: string; listen: Listen } | { scope: string; writeFailed: true };
+type Change = { scope: string; profile: ListeningProfile } | { scope: string; listen: Listen } |
+  { scope: string; writeFailed: true } | { scope: string; restored: true };
 const listeners = new Set<(change: Change) => void>();
 let channel: BroadcastChannel | undefined;
 
@@ -74,6 +77,65 @@ export async function loadProfile(scope: string): Promise<ListeningProfile> {
 export async function loadListens(scope: string): Promise<Listen[]> {
   const db = await openDatabase();
   return read(db.transaction("listens").objectStore("listens").index("scope").getAll(scope));
+}
+
+export async function readListeningBackup(scope: string): Promise<{ profile: ListeningProfile; listens: Listen[] }> {
+  const db = await openDatabase();
+  const tx = db.transaction(["profiles", "listens"]);
+  const [profile, listens] = await Promise.all([
+    read<ListeningProfile | undefined>(tx.objectStore("profiles").get(scope)),
+    read<Listen[]>(tx.objectStore("listens").index("scope").getAll(scope)),
+  ]);
+  return { profile: profile ?? emptyProfile(), listens };
+}
+
+// 履歴と個人リストは一度に書く。中断した場合はどちらも元の状態に戻る。
+export async function restoreListeningBackup(
+  scope: string, profile: DesktopBackup["profile"], listens: readonly BackupListen[],
+): Promise<{ added: number; updated: number }> {
+  const db = await openDatabase();
+  const tx = db.transaction(["profiles", "listens"], "readwrite");
+  const done = committed(tx);
+  const profiles = tx.objectStore("profiles");
+  const events = tx.objectStore("listens");
+  const currentProfile = profiles.get(scope);
+  const currentEvents = events.index("scope").getAll(scope);
+  let added = 0;
+  let updated = 0;
+  let applied = false;
+  let failure: unknown;
+  function restore() {
+    if (applied || currentProfile.readyState !== "done" || currentEvents.readyState !== "done") return;
+    applied = true;
+    try {
+      const current: ListeningProfile = currentProfile.result ?? emptyProfile();
+      const next = mergeBackupProfile(current, profile);
+      if (next !== current) profiles.put(next, scope);
+      const previous = new Map<string, Listen>((currentEvents.result as Listen[]).map((row) => [row.id, row]));
+      for (const row of listens) {
+        const saved = previous.get(row.id);
+        if (saved && (saved.counted || !row.counted)) continue;
+        // ID が同じ履歴は元の曲と時刻を保ち、集計済みの印だけを足す。
+        const next: Listen = saved ? { ...saved, counted: true } : { ...row, scope };
+        events.put(next);
+        previous.set(next.id, next);
+        if (saved) updated += 1;
+        else added += 1;
+      }
+    } catch (error) {
+      failure = error;
+      tx.abort();
+    }
+  }
+  currentProfile.onsuccess = restore;
+  currentEvents.onsuccess = restore;
+  try {
+    await done;
+  } catch (error) {
+    throw failure ?? error;
+  }
+  notify({ scope, restored: true });
+  return { added, updated };
 }
 
 // 同じトランザクションで現在のリストを読み、更新する。アプリを閉じても切り替えの途中は残らない。

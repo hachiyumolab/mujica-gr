@@ -6,6 +6,7 @@ mod mujica;
 
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
+mod backup_file;
 
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -473,6 +474,43 @@ async fn mujica_register_track(base_url: String, path: String) -> Result<serde_j
     mujica::register_track(&base_url, &path).await
 }
 
+// 保存先は OS のダイアログだけから受け取る。画面から任意のパスを書き換えられる入口は作らない。
+#[tauri::command]
+async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    if json.len() > 64 * 1024 * 1024 {
+        return Err("保存できるバックアップの大きさは 64 MiB までです。".into());
+    }
+    let name = if name.starts_with("mujica-backup-")
+        && name.ends_with(".json")
+        && name.len() <= 50
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'.')
+    {
+        name
+    } else {
+        "mujica-backup.json".into()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(selection) = app
+            .dialog()
+            .file()
+            .set_title("Mujic@ GR のバックアップを保存")
+            .set_file_name(name)
+            .add_filter("Mujic@ GR バックアップ", &["json"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = selection.into_path().map_err(|_| "保存先を読み取れません。".to_string())?;
+        backup_file::save(&path, json.as_bytes())
+            .map_err(|e| format!("バックアップを保存できませんでした。{e}"))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("バックアップの保存が中断されました。{e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -527,7 +565,8 @@ pub fn run() {
             local_import_from_server,
             local_set_playlist_sync,
             mujica_upload_file,
-            mujica_register_track
+            mujica_register_track,
+            save_desktop_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
