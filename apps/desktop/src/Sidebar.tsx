@@ -20,6 +20,7 @@ import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridI
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
+import { describeError } from "./qiDrive/errors";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -145,7 +146,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         notify(t("sidebar.created", { name: created.name }));
       }
     } catch (e) {
-      notify(t("sidebar.createFailed", { error: String(e) }));
+      notify(t("sidebar.createFailed", { error: describeError(String(e)) }));
     } finally {
       setBusy(false);
     }
@@ -200,7 +201,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     try {
       await api.reorderPlaylists(ids);
     } catch (err) {
-      notify(t("sidebar.reorderFailed", { error: String(err) }));
+      notify(t("sidebar.reorderFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -259,7 +260,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         burstDopaGlitter({ kind: "add", row, label: dragged.label, count, ...point });
       }, 40);
     } catch (err) {
-      notify(t("sidebar.addFailed", { error: String(err) }));
+      notify(t("sidebar.addFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -306,7 +307,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       await api.renamePlaylist(p, name);
       notify(t("sidebar.renamed", { name }));
     } catch (err) {
-      notify(t("sidebar.renameFailed", { error: String(err) }));
+      notify(t("sidebar.renameFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -317,7 +318,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       const created = await api.createPlaylist(name, p.track_ids);
       notify(t("sidebar.duplicated", { name: created.name, count: p.track_ids.length }));
     } catch (err) {
-      notify(t("sidebar.duplicateFailed", { error: String(err) }));
+      notify(t("sidebar.duplicateFailed", { error: describeError(String(err)) }));
     }
   }
 
@@ -330,7 +331,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       if (screen === `pl:${p.id}`) onView("playlists"); // 見ていたプレイリストを消したら、プレイリスト一覧へ
       notify(t("sidebar.deleted", { name: p.name }));
     } catch (err) {
-      notify(t("sidebar.deleteFailed", { error: String(err) }));
+      notify(t("sidebar.deleteFailed", { error: describeError(String(err)) }));
     }
   }
 

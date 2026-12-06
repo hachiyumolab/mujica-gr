@@ -7,6 +7,7 @@ import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { currentMotif, glyphOf, type Motif } from "./dopagakiBackdrop";
 import { subscribeDopaBursts, type DopaBurst, type DopaSnapshot } from "./dopagakiBus";
 import { dopaLevels } from "./dopagakiSpace";
+import { t } from "./i18n";
 
 type Glitter = {
   x: number;
@@ -494,7 +495,7 @@ export function DopagakiTrail() {
         );
         // 「+3 曲」のバッジが、行の右から浮かんで消える
         const added = request.count ?? 0;
-        const text = request.kind === "create" ? (added > 0 ? `NEW ・ ${added} 曲` : "NEW") : added > 0 ? `+${added} 曲` : "追加済み";
+        const text = request.kind === "create" ? (added > 0 ? t("dopa.badgeNewCount", { count: added }) : t("dopa.badgeNew")) : added > 0 ? t("dopa.badgeAdded", { count: added }) : t("dopa.badgeAlready");
         const badge = overlay("dopa-badge", text);
         badge.style.left = `${box.right - 8}px`;
         badge.style.top = `${box.top + box.height / 2}px`;

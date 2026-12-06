@@ -1,18 +1,10 @@
 // 取り込みジョブの状態から、表示と操作の可否を決める小さな関数。
 import type { ImportJob } from "../qiDrive/client";
+import { t } from "../i18n";
 
 // 状態の表示名。
 export function statusLabel(status: ImportJob["status"]): string {
-  const labels: Record<ImportJob["status"], string> = {
-    queued: "待機中",
-    running: "取り込み中",
-    cancelling: "停止しています",
-    cancelled: "停止しました",
-    completed: "完了",
-    failed: "失敗",
-    interrupted: "中断",
-  };
-  return labels[status];
+  return t(`job.${status}`);
 }
 
 // 作業中か（一覧を定期的に読み直す対象）。
@@ -37,7 +29,7 @@ export function canRetryFailures(job: Pick<ImportJob, "status" | "failed">): boo
 
 // 進み具合の文（例：「120 / 300 件（成功 118・失敗 2）」）。
 export function progressText(job: Pick<ImportJob, "processed" | "total" | "imported" | "failed">): string {
-  return `${job.processed} / ${job.total} 件（成功 ${job.imported}・失敗 ${job.failed}）`;
+  return t("job.progress", { processed: job.processed, total: job.total, imported: job.imported, failed: job.failed });
 }
 
 // 進み具合の割合（0〜1）。完了なら 1、件数がまだ分からない（total が 0）なら 0。
@@ -49,7 +41,7 @@ export function progressRatio(job: Pick<ImportJob, "status" | "processed" | "tot
 
 // ジョブの対象の表示名。空（保存ルート）は「Qi Drive 全体」。
 export function jobTarget(sourcePath: string): string {
-  return sourcePath || "Qi Drive 全体";
+  return sourcePath || t("job.wholeDrive");
 }
 
 // 開始時刻の表示（例：「11/25 12:05」）。今年でなければ年も付ける。読めない値は空文字。

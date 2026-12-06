@@ -14,6 +14,7 @@ import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
 import { usePlayerSwipe } from "./usePlayerSwipe";
 import { playlistNameError } from "../screens/libraryData";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { describeError } from "../qiDrive/errors";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -49,7 +50,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
     try {
       notify(await addToPlaylist(playlistId, [id]));
     } catch (error) {
-      notify(t("now.addFailed", { error: String(error) }));
+      notify(t("now.addFailed", { error: describeError(String(error)) }));
     } finally {
       setAdding(false);
     }
@@ -130,7 +131,7 @@ function NewPlaylistDialog({ track, onClose, notify }: {
       notify(t("now.createdWithOne", { name: created.name }));
       onClose();
     } catch (error) {
-      setError(t("now.createFailed", { error: String(error) }));
+      setError(t("now.createFailed", { error: describeError(String(error)) }));
       setSaving(false);
     }
   }

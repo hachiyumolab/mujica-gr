@@ -18,6 +18,7 @@ import { DataSettings } from "./DataSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
+import { describeError } from "../qiDrive/errors";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
 const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
@@ -455,7 +456,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
       setSaved(value);
       setMessage({ ok: true, text: t("settings.server.ok") });
     } catch (e) {
-      setMessage({ ok: false, text: t("settings.server.failed", { error: String(e) }) });
+      setMessage({ ok: false, text: t("settings.server.failed", { error: describeError(String(e)) }) });
     } finally {
       setBusy(false);
     }

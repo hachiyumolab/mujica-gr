@@ -72,3 +72,57 @@ test("訳の表：数で言い方が変わる文には other がある", () => {
     }
   }
 });
+
+test("言語をまたぐ判定：ボタンの名前から光り方を決める処理は、どの言語の名前でも同じ答えになる", async () => {
+  const { pressKindOf } = await import("./dopagakiSpace.ts");
+  const { MESSAGES } = await import("./i18n/messages/index.ts");
+  const text = (value: Message, locale: (typeof LANGUAGES)[number]["code"]) => format(value, locale, { name: "x" });
+  for (const { code } of LANGUAGES) {
+    const m = MESSAGES[code];
+    assert.equal(pressKindOf(text(m["player.shuffle"], code)), "shuffle", code);
+    assert.equal(pressKindOf(text(m["player.repeat"], code)), "repeat", code);
+    assert.equal(pressKindOf(text(m["player.next"], code)), "next", code);
+    assert.equal(pressKindOf(text(m["player.prev"], code)), "prev", code);
+    assert.equal(pressKindOf(text(m["player.pause"], code)), "pause", code);
+    assert.equal(pressKindOf(text(m["player.play"], code)), "play", code);
+    assert.equal(pressKindOf(text(m["lib.playNamed"], code)), "play", code);
+    assert.equal(pressKindOf(text(m["common.delete"], code)), "remove", code);
+  }
+});
+
+test("タグが無いときの目印は、言語を変えたあとでも見分けられる", async () => {
+  const { isUnsetLabel } = await import("./screens/libraryData.ts");
+  for (const { code } of LANGUAGES) {
+    assert.ok(isUnsetLabel(format(MESSAGES[code]["unset.artist"], code)), code);
+    assert.ok(isUnsetLabel(format(MESSAGES[code]["unset.album"], code)), code);
+  }
+  assert.equal(isUnsetLabel("青い波"), false);
+});
+
+test("裏側から届く、よく出る日本語のエラー文は、今の言語に直す。知らない文はそのまま", async () => {
+  const { describeError } = await import("./qiDrive/errors.ts");
+  const { setLanguagePreference } = await import("./i18n/index.ts");
+  try {
+    setLanguagePreference("en");
+    assert.equal(describeError("Mujica API に接続できません: connection refused"), "Can't reach the Mujica API: connection refused");
+    assert.equal(describeError("ダウンロードを中止しました"), "Download cancelled");
+    assert.equal(describeError("知らない文"), "知らない文");
+    setLanguagePreference("ja");
+    assert.equal(describeError("Mujica API に接続できません: x"), "Mujica API に接続できません: x");
+  } finally {
+    setLanguagePreference("ja");
+  }
+});
+
+test("日付・並べ替えは、今の言語で行う", async () => {
+  const { dateFormat, compareText, setLanguagePreference } = await import("./i18n/index.ts");
+  try {
+    setLanguagePreference("en");
+    assert.match(dateFormat({ year: "numeric", month: "long", day: "numeric" }).format(new Date(2026, 11, 7)), /December/);
+    assert.ok(compareText("track 2", "track 10") < 0); // 数字は数として比べる
+    setLanguagePreference("ja");
+    assert.match(dateFormat({ year: "numeric", month: "long", day: "numeric" }).format(new Date(2026, 11, 7)), /12月/);
+  } finally {
+    setLanguagePreference("ja");
+  }
+});

@@ -1,6 +1,7 @@
 import { emptyProfile, type Listen, type ListeningProfile } from "./listeningData";
 import { mergeBackupProfile } from "../deviceBackup/merge";
 import type { BackupListen, DesktopBackup } from "../deviceBackup/format";
+import { t } from "../i18n";
 
 const DATABASE = "mujica-listening";
 let database: Promise<IDBDatabase> | undefined;
@@ -65,7 +66,7 @@ function read<T>(request: IDBRequest<T>): Promise<T> {
 function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error("端末への保存を完了できませんでした"));
+    tx.onabort = () => reject(tx.error ?? new Error(t("err.deviceSaveIncomplete")));
   });
 }
 

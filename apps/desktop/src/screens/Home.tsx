@@ -10,6 +10,7 @@ import { startTrackDrag } from "../library/LibraryContext";
 import { MarqueeLabel } from "../MarqueeLabel";
 import type { Album, Track } from "./libraryData";
 import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
+import { t } from "../i18n";
 
 const ROW_MAX = 14; // 1 つの帯に並べるアルバムの数
 
@@ -65,7 +66,7 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               {resume.track.hasCover && artOf(resume.track.id, true) ? <img src={artOf(resume.track.id, true) ?? ""} alt="" /> : <NoteIcon />}
             </div>
             <div className="home-card-body">
-              <div className="home-card-kind">{sameAsToday ? "きょうの 1 枚 ・ 続きから" : "続きから"}</div>
+              <div className="home-card-kind">{t(sameAsToday ? "home.todayResume" : "home.resume")}</div>
               <div className="home-card-title">{resume.track.title}</div>
               <div className="home-card-sub">
                 {resume.track.artist} ・ {resume.track.album}
@@ -73,11 +74,11 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               <div className="home-card-actions">
                 <button type="button" className="btn primary" onClick={() => onPlayTrack(resume.list, Math.max(0, resume.index))}>
                   <PlayIcon />
-                  再生
+                  {t("player.play")}
                 </button>
                 {sameAsToday && (
                   <button type="button" className="btn" onClick={() => onOpenAlbum(resumeKey as string)}>
-                    アルバムを開く
+                    {t("home.openAlbum")}
                   </button>
                 )}
               </div>
@@ -92,23 +93,23 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               draggable
               onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id), today.title)}
               onClick={() => onOpenAlbum(today.key)}
-              aria-label={`「${today.title}」を開く`}
+              aria-label={t("lib.open", { name: today.title })}
             >
               {cover(today)}
             </button>
             <div className="home-card-body">
-              <div className="home-card-kind">きょうの 1 枚</div>
+              <div className="home-card-kind">{t("home.today")}</div>
               <div className="home-card-title">{today.title}</div>
               <div className="home-card-sub">
-                {today.artist} ・ {today.trackIds.length} 曲
+                {today.artist} ・ {t("common.songCount", { count: today.trackIds.length })}
               </div>
               <div className="home-card-actions">
                 <button type="button" className="btn primary" onClick={() => onPlayAlbum(today.key)}>
                   <PlayIcon />
-                  再生
+                  {t("player.play")}
                 </button>
                 <button type="button" className="btn" onClick={() => onOpenAlbum(today.key)}>
-                  アルバムを開く
+                  {t("home.openAlbum")}
                 </button>
               </div>
             </div>
@@ -116,8 +117,8 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
         )}
       </section>
 
-      <AlbumRow title="最近追加したアルバム" albums={newest} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
-      <AlbumRow title="最近聴いたアルバム" albums={recent} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+      <AlbumRow title={t("home.newest")} albums={newest} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
+      <AlbumRow title={t("home.recent")} albums={recent} tracks={tracks} cover={cover} onOpen={onOpenAlbum} onPlay={onPlayAlbum} />
     </div>
   );
 }
@@ -150,16 +151,16 @@ function AlbumRow({
               draggable
               onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
             >
-              <button type="button" className="lib-album-cover" aria-label={`「${a.title}」を開く`} onClick={() => onOpen(a.key)}>
+              <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: a.title })} onClick={() => onOpen(a.key)}>
                 {cover(a)}
               </button>
-              <button type="button" className="lib-album-play" aria-label={`「${a.title}」を再生`} title="再生" onClick={() => onPlay(a.key)}>
+              <button type="button" className="lib-album-play" aria-label={t("lib.playNamed", { name: a.title })} title={t("player.play")} onClick={() => onPlay(a.key)}>
                 <PlayIcon />
               </button>
             </div>
             <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => onOpen(a.key)}>
               <MarqueeLabel text={a.title} className="lib-album-title" />
-              <MarqueeLabel text={`${a.artist} ・ ${a.trackIds.length} 曲`} className="lib-album-sub" />
+              <MarqueeLabel text={`${a.artist} ・ ${t("common.songCount", { count: a.trackIds.length })}`} className="lib-album-sub" />
             </button>
           </div>
         ))}

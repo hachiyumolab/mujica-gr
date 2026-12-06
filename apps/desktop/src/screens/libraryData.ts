@@ -1,6 +1,7 @@
 // ライブラリ画面で使う曲の形と、API 応答からの変換。
 // 曲の情報は Mujica API（タグから読んだもの）をそのまま使い、ファイル名からは推測しない。
 import type { ApiTrack } from "../qiDrive/client";
+import { compareText, inEveryLanguage, t } from "../i18n";
 
 // 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
 export type Track = {
@@ -22,11 +23,17 @@ export type Track = {
 };
 
 // タグがない項目の表示。ファイル名で代用しない。
+// 読むたびに、今の言語の文にする
 const UNSET = {
-  title: "（タイトル未設定）",
-  artist: "（不明）",
-  album: "（不明）",
+  get title() { return t("unset.title"); },
+  get artist() { return t("unset.artist"); },
+  get album() { return t("unset.album"); },
 };
+
+/** タグが無いときの目印（「不明」など）か。言語を変える前に作った値でも見分ける */
+export function isUnsetLabel(value: string): boolean {
+  return inEveryLanguage("unset.artist").includes(value) || inEveryLanguage("unset.album").includes(value);
+}
 
 // Mujica API の曲を画面の形に変える。タグがない項目は表示用の文言にする。
 export function toTrack(raw: ApiTrack): Track {
@@ -81,15 +88,15 @@ export async function fetchAllTracks(
 // プレイリスト名の検査。前後の空白を除いて 1〜200 文字。問題があれば理由を返す（無ければ null）。
 export function playlistNameError(name: string): string | null {
   const trimmed = name.trim();
-  if (trimmed.length === 0) return "名前を入力してください";
-  if ([...trimmed].length > 200) return "名前は 200 文字以内にしてください";
+  if (trimmed.length === 0) return t("validate.nameEmpty");
+  if ([...trimmed].length > 200) return t("validate.nameLong");
   return null;
 }
 
 // 新しいプレイリストの名前を決める。base が空なら「新しいプレイリスト」。同じ名前がすでにあれば「 2」「 3」…を付けて、重ならないようにする
-export const DEFAULT_PLAYLIST_NAME = "新しいプレイリスト";
+export const defaultPlaylistName = () => t("playlist.default");
 export function uniquePlaylistName(base: string, existing: string[]): string {
-  const name = [...(base.trim() || DEFAULT_PLAYLIST_NAME)].slice(0, 190).join(""); // 末尾の番号のぶん、200 文字より短く切る
+  const name = [...(base.trim() || defaultPlaylistName())].slice(0, 190).join(""); // 末尾の番号のぶん、200 文字より短く切る
   const taken = new Set(existing.map((n) => n.trim()));
   if (!taken.has(name)) return name;
   for (let n = 2; ; n++) {
@@ -291,8 +298,8 @@ export function audioUrl(baseUrl: string, id: string): string {
 export type SortKey = "title" | "artist" | "album" | "genre" | "time" | "added" | "plays";
 export type Sort = { key: SortKey; dir: "asc" | "desc" } | null;
 
-// 文字の比べ方（日本語の読み順に近い並び。数字は数として比べる：「曲2」は「曲10」より前）
-const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+// 文字の比べ方（今の言語の読み順。数字は数として比べる：「曲2」は「曲10」より前）
+const collator = { compare: compareText };
 
 // 曲を並べ替えた新しい配列を返す（元の配列は変えない）。sort が null なら元の並びのまま。
 // 同じ値どうしは、アーティスト → アルバム → 元の並び の順で決める（毎回同じ結果になるように）。
@@ -386,7 +393,7 @@ export function groupArtists(tracks: Track[], albumOnly = false): ArtistGroup[] 
       if (group.coverTrackId === null && t.hasCover) group.coverTrackId = t.id;
     }
   }
-  const order = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+  const order = { compare: compareText };
   return [...byName.values()]
     .map(({ albums, ...g }) => ({ ...g, albumCount: albums.size }))
     .sort((a, b) => order.compare(a.name, b.name));
@@ -415,7 +422,7 @@ export function groupGenres(tracks: Track[]): GenreGroup[] {
       g.albums.add(albumKey);
     }
   }
-  const order = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+  const order = { compare: compareText };
   return [...byGenre.values()]
     .map(({ albums: _albums, ...g }) => g)
     .sort((a, b) => {

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { ChevronRightIcon, PlayIcon, QueueIcon, ShuffleIcon } from "../icons";
 import { TrackMenu } from "./TrackMenu";
+import { t } from "../i18n";
 
 export type CollectionAction = "play" | "shuffle" | "next" | "append";
 
@@ -17,13 +18,13 @@ export function CollectionPlayback({ canPlay, canShuffle, onAction }: {
   }, []);
 
   return (
-    <div className="lib-collection-playback" role="group" aria-label="表示中の曲の再生操作"
+    <div className="lib-collection-playback" role="group" aria-label={t("coll.group")}
       onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
       <button type="button" className="btn primary" disabled={!canPlay} onClick={() => onAction("play")}>
-        <PlayIcon />再生
+        <PlayIcon />{t("player.play")}
       </button>
       <button type="button" className="btn" disabled={!canShuffle} onClick={() => onAction("shuffle")}>
-        <ShuffleIcon />シャッフルして再生
+        <ShuffleIcon />{t("lib.shufflePlay")}
       </button>
       <button
         ref={trigger}
@@ -42,15 +43,15 @@ export function CollectionPlayback({ canPlay, canShuffle, onAction }: {
           setMenu({ x: bounds.left, y: bounds.bottom + 4 });
         }}
       >
-        <QueueIcon />キュー<ChevronRightIcon className="lib-queue-chevron" />
+        <QueueIcon />{t("lib.queueShort")}<ChevronRightIcon className="lib-queue-chevron" />
       </button>
       {menu && canPlay && (
         <TrackMenu
           {...menu}
           onClose={closeMenu}
           entries={[
-            { kind: "item", label: "次に再生", onSelect: () => onAction("next") },
-            { kind: "item", label: "キューに追加", onSelect: () => onAction("append") },
+            { kind: "item", label: t("queueChoice.next"), onSelect: () => onAction("next") },
+            { kind: "item", label: t("coll.append"), onSelect: () => onAction("append") },
           ]}
         />
       )}

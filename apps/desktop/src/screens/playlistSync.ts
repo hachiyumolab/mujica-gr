@@ -12,6 +12,7 @@ import {
   setPlaylistTracks,
 } from "../qiDrive/client";
 import { countUnsentInPlaylists, planPlaylistSync, type LocalPl, type RemotePl } from "./syncPlan";
+import { t } from "../i18n";
 
 // 同期の前に、端末のプレイリストにあるサーバー未アップロードの曲の数を数える（読むだけで、何も変えない）。
 export async function previewPlaylistSync(baseUrl: string): Promise<number> {
@@ -142,8 +143,8 @@ export async function syncPlaylists(baseUrl: string): Promise<string> {
     }
   }
 
-  let message = `サーバーへ ${createdOnServer} 件作成・${pushed} 件更新、端末へ ${createdOnDevice} 件作成・${pulled} 件更新しました`;
-  if (failed > 0) message += `（${failed} 件は失敗）`;
-  if (skipped > 0) message += `。相手にない曲 ${skipped} 曲は入れていません`;
+  let message = t("psync.summary", { createdOnServer, pushed, createdOnDevice, pulled });
+  if (failed > 0) message += t("psync.failedPart", { failed });
+  if (skipped > 0) message += t("psync.skippedPart", { skipped });
   return `${message}。`;
 }

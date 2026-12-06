@@ -1,14 +1,15 @@
 // サーバーにつながらないときの案内（ライブラリ・Qi Drive・取り込み状況で共通）。
 // 何を確かめればよいかと、やり直しのボタンを出す。技術的なエラー文は、開いたときだけ見せる。
 import { WarningIcon } from "../icons";
+import { t } from "../i18n";
 
 export function ServerConnectionRequired({ message, onOpenSettings }: { message: string; onOpenSettings: () => void }) {
   return (
     <div className="set-section">
-      <h2>サーバーの接続先が未設定です</h2>
+      <h2>{t("srv.notSet")}</h2>
       <p className="set-note">{message}</p>
       <div className="set-row">
-        <button type="button" className="btn primary" onClick={onOpenSettings}>接続先を設定する</button>
+        <button type="button" className="btn primary" onClick={onOpenSettings}>{t("srv.setUp")}</button>
       </div>
     </div>
   );
@@ -28,21 +29,18 @@ export function ServerUnreachable({ baseUrl, error, busy, onRetry, onOpenSetting
       <div className="empty-icon danger">
         <WarningIcon />
       </div>
-      <h2>サーバーにつながりません</h2>
-      <p>
-        接続先（{baseUrl}）に届きませんでした。サーバーの Mujica が動いているか、この端末の Tailscale
-        がつながっているかを確かめてください。
-      </p>
+      <h2>{t("srv.unreachable")}</h2>
+      <p>{t("srv.unreachableBody", { baseUrl })}</p>
       <div className="empty-actions">
         <button type="button" className="btn primary" disabled={busy} onClick={onRetry}>
-          {busy ? "読み込み中…" : "もう一度読み込む"}
+          {t(busy ? "lib.loading" : "lib.reload")}
         </button>
         <button type="button" className="btn" onClick={onOpenSettings}>
-          接続先を確認する
+          {t("srv.checkSettings")}
         </button>
       </div>
       <details className="empty-detail">
-        <summary>くわしいエラー</summary>
+        <summary>{t("srv.detail")}</summary>
         <code>{error}</code>
       </details>
     </div>

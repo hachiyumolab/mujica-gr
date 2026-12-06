@@ -127,6 +127,28 @@ export function format(message: Message, target: Locale, vars?: Vars): string {
   });
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** 今の言語の日付・時刻の整形（同じ言語・同じ書き方は使い回す） */
+export function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}${JSON.stringify(options)}`;
+  let format = dateFormats.get(key);
+  if (!format) dateFormats.set(key, (format = new Intl.DateTimeFormat(locale, options)));
+  return format;
+}
+
+const collators = new Map<string, Intl.Collator>();
+/** 今の言語の読み順で文字を比べる（数字は数として比べる：「曲2」は「曲10」より前） */
+export function compareText(a: string, b: string): number {
+  let collator = collators.get(locale);
+  if (!collator) collators.set(locale, (collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" })));
+  return collator.compare(a, b);
+}
+
+/** すべての言語での、そのキーの文（タグの無い項目の目印が、言語を変える前のものでも見分けるため） */
+export function inEveryLanguage(key: MessageKey): string[] {
+  return [...new Set(LANGUAGES.map(({ code }) => format(MESSAGES[code][key] ?? MESSAGES.ja[key], code, {})))];
+}
+
 /** 今の言語で、キーの文を返す。{name} は vars の値で置き換える（数は、その言語の数の書き方にする） */
 export function t(key: MessageKey, vars?: Vars): string {
   return format(MESSAGES[locale][key] ?? MESSAGES.ja[key], locale, vars);

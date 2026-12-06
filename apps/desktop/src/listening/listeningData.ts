@@ -1,3 +1,5 @@
+import { compareText, t } from "../i18n";
+import { isUnsetLabel } from "../screens/libraryData";
 // 画面と保存の双方で使う曲の参照。曲を外した後も、当時の名前を表示できる。
 export type TrackMemory = {
   id: string;
@@ -17,10 +19,11 @@ export type Listen = {
   counted: boolean;
 };
 
+// 読むたびに、今の言語の名前にする
 export const PERSONAL_LISTS = {
-  "personal-current": "マイブーム",
-  "personal-favorites": "マイベスト",
-} as const;
+  get "personal-current"() { return t("personal.current"); },
+  get "personal-favorites"() { return t("personal.favorites"); },
+};
 export type PersonalListId = keyof typeof PERSONAL_LISTS;
 
 export function isPersonalList(id: string): id is PersonalListId {
@@ -93,13 +96,13 @@ export function rankedListens(listens: Listen[], period: Period, kind: RankingKi
     if (existing) existing.count += 1;
     else groups.set(key, {
       key,
-      label: kind === "track" ? track.title : kind === "artist" ? track.artist || "不明なアーティスト" : track.album || "アルバムなし",
+      label: kind === "track" ? track.title : kind === "artist" ? track.artist || t("listening.unknownArtist") : track.album || t("listening.noAlbum"),
       detail: kind === "track" ? track.artist : kind === "album" ? artist : "",
       count: 1,
       track: kind === "track" ? track : undefined,
     });
   }
-  return [...groups.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ja"));
+  return [...groups.values()].sort((a, b) => b.count - a.count || compareText(a.label, b.label));
 }
 
 export function rediscoverTracks(listens: Listen[], now = Date.now()) {
@@ -118,14 +121,12 @@ export function rediscoverTracks(listens: Listen[], now = Date.now()) {
     .sort((a, b) => b.count - a.count || a.last - b.last);
 }
 
-const DISCOVERY_LABELS = {
-  unheard: { title: "まだ聴いていない曲", reason: "この端末でまだ聴いていない曲から" },
-  previewed: { title: "まだじっくり聴いていない曲", reason: "この端末で短く試聴した曲から" },
-  overdue: { title: "久しぶりに聴く曲", reason: "最後に聴いてから30日以上経った曲から" },
-  lessPlayed: { title: "もう一度聴いてみる曲", reason: "再生回数が少ない曲や、しばらく聴いていない曲から" },
-} as const;
-
-type DiscoveryKind = keyof typeof DISCOVERY_LABELS;
+type DiscoveryKind = "unheard" | "previewed" | "overdue" | "lessPlayed";
+// 読むたびに、今の言語の文にする
+const DISCOVERY_LABELS = Object.fromEntries((["unheard", "previewed", "overdue", "lessPlayed"] as const).map((kind) => [kind, {
+  get title() { return t(`discovery.${kind}.title`); },
+  get reason() { return t(`discovery.${kind}.reason`); },
+}])) as Record<DiscoveryKind, { readonly title: string; readonly reason: string }>;
 const DISCOVERY_ORDER: Record<DiscoveryKind, number> = { unheard: 0, previewed: 1, overdue: 2, lessPlayed: 3 };
 const DISCOVERY_AGE = 30 * 86_400_000;
 
@@ -187,21 +188,21 @@ export function discoveryTracks<T extends TrackMemory>(
   const relatedIds = new Set(playlists.filter((ids) => ids.some((id) => baseIds.has(id))).flat());
   const recent = listens.filter((event) => event.counted && now - event.startedAt <= DISCOVERY_AGE);
   const related = [...base, ...recent.map((event) => event.track)];
-  const albums = new Set(related.filter((t) => t.album && t.album !== "（不明）")
+  const albums = new Set(related.filter((t) => t.album && !isUnsetLabel(t.album))
     .map((t) => JSON.stringify([t.albumArtist || t.artist, t.album])));
-  const artists = new Set(related.map((t) => t.artist).filter((name) => name && name !== "（不明）"));
+  const artists = new Set(related.map((t) => t.artist).filter((name) => name && !isUnsetLabel(name)));
   const genres = new Set(related.map((t) => t.genre).filter(Boolean));
   return listeningCandidates(outsidePlaylist(candidates, base), listens, now)
     .map((candidate) => {
       const { track } = candidate;
       if (track.album && albums.has(JSON.stringify([track.albumArtist || track.artist, track.album]))) {
-        return { ...candidate, priority: 4, relation: `同じアルバム「${track.album}」` };
+        return { ...candidate, priority: 4, relation: t("relation.album", { name: track.album }) };
       }
       if (track.artist && artists.has(track.artist)) {
-        return { ...candidate, priority: 3, relation: `アーティスト「${track.artist}」` };
+        return { ...candidate, priority: 3, relation: t("relation.artist", { name: track.artist }) };
       }
-      if (relatedIds.has(track.id)) return { ...candidate, priority: 2, relation: "いつもの曲と同じプレイリスト" };
-      if (track.genre && genres.has(track.genre)) return { ...candidate, priority: 1, relation: `よく聴くジャンル「${track.genre}」` };
+      if (relatedIds.has(track.id)) return { ...candidate, priority: 2, relation: t("relation.playlist") };
+      if (track.genre && genres.has(track.genre)) return { ...candidate, priority: 1, relation: t("relation.genre", { name: track.genre }) };
       return { ...candidate, priority: 0, relation: undefined };
     })
     .sort((a, b) => compareListeningHistory(a, b) || b.priority - a.priority)

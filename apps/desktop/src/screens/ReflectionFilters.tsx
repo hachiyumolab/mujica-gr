@@ -5,9 +5,12 @@ import { CalendarIcon, ChevronRightIcon } from "../icons";
 import { todayKey } from "./homeData";
 import { placePanel } from "./ChoiceSelect";
 import "./ReflectionFilters.css";
+import { dateFormat as dateFormatter, t } from "../i18n";
 
-const WEEK_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
-const LONG_DATE = new Intl.DateTimeFormat("ja-JP", { dateStyle: "full" });
+// 曜日の名前と日付の書き方は、今の言語にする（2024-01-07 は日曜日）
+const weekLabels = () => Array.from({ length: 7 }, (_, day) => dateFormatter({ weekday: "short" }).format(new Date(2024, 0, 7 + day)));
+const LONG_DATE = { format: (value: Date) => dateFormatter({ dateStyle: "full" }).format(value) };
+const monthTitle = (year: number, month: number) => dateFormatter({ year: "numeric", month: "long" }).format(new Date(year, month, 1));
 
 function parseDay(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -119,7 +122,7 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
 
   return (
     <div className="reflection-field">
-      <span id={id + "-label"}>日付</span>
+      <span id={id + "-label"}>{t("ref.date")}</span>
       <button ref={trigger} type="button" className="reflection-filter-trigger reflection-date-trigger"
         aria-labelledby={id + "-label " + id + "-value"} aria-haspopup="dialog" aria-controls={open ? id + "-calendar" : undefined}
         aria-expanded={open} onClick={() => {
@@ -129,26 +132,26 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
           setOpen(true);
         }}
       >
-        <CalendarIcon /><span id={id + "-value"}>{value ? LONG_DATE.format(parseDay(value)) : "すべての日付"}</span>
+        <CalendarIcon /><span id={id + "-value"}>{value ? LONG_DATE.format(parseDay(value)) : t("ref.allDates")}</span>
         <ChevronRightIcon className="reflection-filter-chevron" />
       </button>
       {open && createPortal(
-        <dialog ref={dialog} className="reflection-calendar" id={id + "-calendar"} aria-label="履歴の日付を選ぶ"
+        <dialog ref={dialog} className="reflection-calendar" id={id + "-calendar"} aria-label={t("ref.pickDate")}
           aria-modal="true" onKeyDown={onCalendarKey}
           onCancel={(event) => { event.preventDefault(); close(); }}
           onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         >
           <div className="reflection-calendar-body">
             <header className="reflection-calendar-head">
-              <button type="button" className="reflection-calendar-nav previous" aria-label="前の月"
+              <button type="button" className="reflection-calendar-nav previous" aria-label={t("ref.prevMonth")}
                 onClick={() => setCursor(moveMonth(cursor, -1))}><ChevronRightIcon /></button>
               <div className="reflection-calendar-year">
                 <button type="button" className="reflection-calendar-title" ref={yearToggle} aria-expanded={yearsOpen}
                   onClick={() => setYearsOpen(!yearsOpen)}>
-                  <span aria-live="polite">{year}年{month + 1}月</span><ChevronRightIcon className="reflection-filter-chevron" />
+                  <span aria-live="polite">{monthTitle(year, month)}</span><ChevronRightIcon className="reflection-filter-chevron" />
                 </button>
                 {yearsOpen && (
-                  <div className="reflection-calendar-year-list" aria-label="年を選ぶ">
+                  <div className="reflection-calendar-year-list" aria-label={t("ref.pickYear")}>
                     {years.map((entry) => (
                       <button key={entry} type="button" data-year={entry} aria-pressed={entry === year}
                         onClick={() => {
@@ -160,11 +163,11 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
                   </div>
                 )}
               </div>
-              <button type="button" className="reflection-calendar-nav" aria-label="次の月"
+              <button type="button" className="reflection-calendar-nav" aria-label={t("ref.nextMonth")}
                 onClick={() => setCursor(moveMonth(cursor, 1))}><ChevronRightIcon /></button>
             </header>
-            <table className="reflection-calendar-grid" role="grid" aria-label={year + "年" + (month + 1) + "月のカレンダー"}>
-              <thead><tr>{WEEK_LABELS.map((weekday) => <th key={weekday} scope="col">{weekday}</th>)}</tr></thead>
+            <table className="reflection-calendar-grid" role="grid" aria-label={t("ref.calendarOf", { month: monthTitle(year, month) })}>
+              <thead><tr>{weekLabels().map((weekday) => <th key={weekday} scope="col">{weekday}</th>)}</tr></thead>
               <tbody>
                 {calendarWeeks(cursor).map((week) => (
                   <tr key={todayKey(week[0])}>
@@ -176,7 +179,7 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
                           <button type="button" className="reflection-calendar-day" data-day={key}
                             data-outside={day.getMonth() !== month} data-history={hasHistory}
                             aria-current={key === today ? "date" : undefined} tabIndex={key === cursorKey ? 0 : -1}
-                            aria-label={LONG_DATE.format(day) + (hasHistory ? "、再生履歴あり" : "")}
+                            aria-label={LONG_DATE.format(day) + (hasHistory ? t("ref.hasHistory") : "")}
                             onClick={() => choose(key)}>{day.getDate()}</button>
                         </td>
                       );
@@ -186,8 +189,8 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
               </tbody>
             </table>
             <footer className="reflection-calendar-footer">
-              <button type="button" className="btn" onClick={() => choose("")}>すべての日付</button>
-              <button type="button" className="btn" onClick={() => choose(today)}>今日</button>
+              <button type="button" className="btn" onClick={() => choose("")}>{t("ref.allDates")}</button>
+              <button type="button" className="btn" onClick={() => choose(today)}>{t("ref.today")}</button>
             </footer>
           </div>
         </dialog>, document.body,

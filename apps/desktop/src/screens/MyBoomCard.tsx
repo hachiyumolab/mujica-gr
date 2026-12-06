@@ -6,6 +6,7 @@
 import "./MyBoomCard.css";
 import { CurrentFavoritesIcon, NoteIcon, PlayIcon, ShuffleIcon } from "../icons";
 import type { Track } from "./libraryData";
+import { t, t as tr } from "../i18n";
 
 type Props = {
   tracks: Track[]; // マイブームの曲（リストの並び順）
@@ -46,8 +47,8 @@ export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay
   const recent = tracks.map((t, index) => ({ t, index })).slice(-4).reverse();
 
   return (
-    <section className="myboom" aria-label="マイブーム">
-      <button type="button" className={`myboom-art n${Math.min(covers.length, 4)}`} onClick={onOpen} aria-label="マイブームを開く" title="マイブームを開く">
+    <section className="myboom" aria-label={t("personal.current")}>
+      <button type="button" className={`myboom-art n${Math.min(covers.length, 4)}`} onClick={onOpen} aria-label={t("lib.open", { name: t("personal.current") })} title={t("lib.open", { name: t("personal.current") })}>
         {covers.length === 0 ? (
           <CurrentFavoritesIcon className="myboom-mark" />
         ) : covers.length < 4 ? (
@@ -59,29 +60,29 @@ export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay
       </button>
 
       <div className="myboom-main">
-        <div className="myboom-kind">プレイリスト</div>
-        <h2 className="myboom-title">マイブーム</h2>
-        <div className="myboom-meta">{empty ? "まだ曲がありません" : `${tracks.length} 曲・${totalText}`}</div>
+        <div className="myboom-kind">{t("nav.playlists")}</div>
+        <h2 className="myboom-title">{t("personal.current")}</h2>
+        <div className="myboom-meta">{empty ? t("lib.noSongsYet") : `${t("common.songCount", { count: tracks.length })}・${totalText}`}</div>
         <div className="myboom-actions">
           {empty ? (
-            <button type="button" className="btn" onClick={onBrowse}>曲を選びに行く</button>
+            <button type="button" className="btn" onClick={onBrowse}>{t("mb.browse")}</button>
           ) : (
             <>
-              <button type="button" className="btn primary" disabled={!canPlay} onClick={onPlay}><PlayIcon />再生</button>
-              <button type="button" className="btn" disabled={!canPlay || tracks.length < 2} onClick={onShuffle}><ShuffleIcon />シャッフル</button>
-              {mixable && <button type="button" className="btn" onClick={onMix}>発見をまぜて再生</button>}
+              <button type="button" className="btn primary" disabled={!canPlay} onClick={onPlay}><PlayIcon />{t("player.play")}</button>
+              <button type="button" className="btn" disabled={!canPlay || tracks.length < 2} onClick={onShuffle}><ShuffleIcon />{t("player.shuffle")}</button>
+              {mixable && <button type="button" className="btn" onClick={onMix}>{t("lib.playMixed")}</button>}
             </>
           )}
         </div>
       </div>
 
       {recent.length > 0 && (
-        <ol className="myboom-recent" aria-label="最近入れた曲">
+        <ol className="myboom-recent" aria-label={t("mb.recent")}>
           {recent.map(({ t, index }) => {
             const art = artOf(t.id, t.hasCover);
             return (
               <li key={t.id}>
-                <button type="button" className="myboom-song" disabled={!playable(t)} onClick={() => onPlayFrom(index)} title={`${t.title} — ${t.artist}（ここから再生）`}>
+                <button type="button" className="myboom-song" disabled={!playable(t)} onClick={() => onPlayFrom(index)} title={tr("mb.playFrom", { title: t.title, artist: t.artist })}>
                   <span className="myboom-song-art">
                     {art ? <img src={art} alt="" loading="lazy" /> : <NoteIcon />}
                     <PlayIcon className="art-play" />

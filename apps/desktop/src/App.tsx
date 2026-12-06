@@ -31,11 +31,12 @@ import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 import { albumKeyOf } from "./screens/homeData";
 import { artistNames, toTrack } from "./screens/libraryData";
+import { t } from "./i18n";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
 
-const SHELL_TITLES = { home: "ホーム", reflection: "振り返り" } as const;
+const SHELL_TITLES = { home: "nav.home", reflection: "nav.reflection" } as const;
 
 // 見ているページ。画面に加えて、設定のタブと、開いているアルバム・アーティスト・ジャンルまでを含める
 // （戻る・進むで、開いていたアルバムまで元どおりになるように）
@@ -117,7 +118,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
   const { theme, appearance } = themePref;
   const themeTone = appearance === "system" ? (osDark ? "dark" : "light") : appearance;
-  const themeButtonLabel = themeTone === "dark" ? "ライトに切り替え" : "ダークに切り替え";
+  const themeButtonLabel = t(themeTone === "dark" ? "app.toLight" : "app.toDark");
   // サーバーにつながるか（つながらないときは、サイドバーの設定に赤い点を出す）
   const [health, setHealth] = useState<"checking" | "ok" | "ng">("checking");
 
@@ -382,9 +383,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 取り込みを見張る。終わったら知らせて、ライブラリを読み直す（取り込んだ曲がすぐ一覧に出るように）
   const importing = useImportMonitor(baseUrl, health === "ok", (job) => {
     const what = jobTarget(job.source_path);
-    if (job.status === "completed") notify(`「${what}」の取り込みが終わりました（${job.imported} 曲）`);
-    else if (job.status === "cancelled") notify(`「${what}」の取り込みを止めました`);
-    else notify(`「${what}」の取り込みが途中で止まりました。設定の「取り込み状況」で確かめてください`);
+    if (job.status === "completed") notify(t("app.importDone", { what, count: job.imported }));
+    else if (job.status === "cancelled") notify(t("app.importCancelled", { what }));
+    else notify(t("app.importStopped", { what }));
     reload();
   });
 
@@ -414,8 +415,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 type="button"
                 className="brand-toggle"
                 aria-expanded={isMobile ? drawerOpen : !railVisual}
-                aria-label={railVisual ? "サイドバーを展開" : isMobile ? "サイドバーを閉じる" : "サイドバーを折りたたむ"}
-                title={railVisual ? "サイドバーを展開" : isMobile ? "サイドバーを閉じる" : "サイドバーを折りたたむ"}
+                aria-label={t(railVisual ? "app.sidebarExpand" : isMobile ? "app.sidebarClose" : "app.sidebarCollapse")}
+                title={t(railVisual ? "app.sidebarExpand" : isMobile ? "app.sidebarClose" : "app.sidebarCollapse")}
                 onClick={() => {
                   if (sidebarDragOpen) {
                     setSidebarDragOpen(false);
@@ -434,18 +435,18 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
         {/* ===== メイン ===== */}
         <div className="main" ref={mainRef}>
-          <SwipeHint progress={mainSwipe} label={{ right: "前のページへ戻る", left: "次のページへ進む" }} />
+          <SwipeHint progress={mainSwipe} label={{ right: t("app.back"), left: t("app.forward") }} />
           <div className="topbar">
             <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)}
-              aria-expanded={drawerOpen} aria-label={drawerOpen ? "サイドバーを閉じる" : "メニューを開く"} title="メニュー">
+              aria-expanded={drawerOpen} aria-label={t(drawerOpen ? "app.sidebarClose" : "app.menuOpen")} title={t("sidebar.menu")}>
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
             {/* 戻る・進む（定番の場所、上のバーの左端） */}
             <div className="nav-hist">
-              <button type="button" disabled={!backEnabled} onClick={() => navigate("back")} aria-label="前のページへ戻る" title={`前のページへ戻る（${IS_MAC ? "⌘[" : "Alt＋←"}）`}>
+              <button type="button" disabled={!backEnabled} onClick={() => navigate("back")} aria-label={t("app.back")} title={t("app.withKey", { label: t("app.back"), key: IS_MAC ? "⌘[" : "Alt＋←" })}>
                 <BackIcon />
               </button>
-              <button type="button" disabled={!forwardEnabled} onClick={() => navigate("forward")} aria-label="次のページへ進む" title={`次のページへ進む（${IS_MAC ? "⌘]" : "Alt＋→"}）`}>
+              <button type="button" disabled={!forwardEnabled} onClick={() => navigate("forward")} aria-label={t("app.forward")} title={t("app.withKey", { label: t("app.forward"), key: IS_MAC ? "⌘]" : "Alt＋→" })}>
                 <BackIcon className="flip" />
               </button>
             </div>
@@ -475,7 +476,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
             {/* 振り返り・設定のページ名は、タブと一緒に、スクロールする本文の外（.content-head）に描く */}
-            {screen === "home" && <h1 className="page-title">{SHELL_TITLES[screen]}</h1>}
+            {screen === "home" && <h1 className="page-title">{t(SHELL_TITLES[screen])}</h1>}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
             <div className="screen-keep" hidden={screen === "settings"}>

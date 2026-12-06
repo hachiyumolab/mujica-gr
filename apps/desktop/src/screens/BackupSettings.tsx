@@ -4,12 +4,13 @@ import { exportDesktopBackup, previewDesktopBackup, restoreDesktopBackup } from 
 import { countUnresolvedTracks } from "../deviceBackup/merge";
 import { useLibrary } from "../library/LibraryContext";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { currentLocale, t } from "../i18n";
 
 type Preview = Awaited<ReturnType<typeof previewDesktopBackup>> & { name: string };
 type Result = Awaited<ReturnType<typeof restoreDesktopBackup>>;
 
-const LIBRARY_LABEL = { server: "接続中のライブラリ", device: "端末のライブラリ", demo: "デモのライブラリ" } as const;
-const number = new Intl.NumberFormat("ja-JP");
+const LIBRARY_LABEL = { server: "bk.libServer", device: "bk.libDevice", demo: "bk.libDemo" } as const;
+// 数の書き方は t() が今の言語で整える
 
 // 設定のタブを離れて戻っても、再読み込みが必要なことを伝える。
 let preferencesRestored = false;
@@ -47,9 +48,9 @@ export function BackupSettings() {
     setBusy(true);
     setMessage(null);
     try {
-      if (await exportDesktopBackup(listeningScope)) setMessage("バックアップを書き出しました。");
+      if (await exportDesktopBackup(listeningScope)) setMessage(t("bk.exported"));
     } catch (error) {
-      setMessage(`書き出せませんでした。${error instanceof Error ? error.message : String(error)}`);
+      setMessage(t("bk.exportFailed", { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setBusy(false);
     }
@@ -76,7 +77,7 @@ export function BackupSettings() {
     setConfirming(false);
     if (prepared.scope !== listeningScope) {
       setPreview(null);
-      setMessage("接続先が変わりました。バックアップを選び直してください。");
+      setMessage(t("bk.changedServer"));
       return;
     }
     setBusy(true);
@@ -91,7 +92,7 @@ export function BackupSettings() {
       }
       setPreview(null);
     } catch (error) {
-      setMessage(`復元できませんでした。${error instanceof Error ? error.message : String(error)}`);
+      setMessage(t("bk.restoreFailed", { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setBusy(false);
     }
@@ -99,12 +100,12 @@ export function BackupSettings() {
 
   return (
     <section className="set-section">
-      <h2>バックアップと復元</h2>
-      <p className="set-note">端末の設定、いまのライブラリの再生履歴と個人リスト、端末だけのプレイリストをファイルに保存します。</p>
-      <p className="set-note">音源、ダウンロード済みのファイル、サーバーの共有プレイリスト、接続先は含みません。</p>
+      <h2>{t("bk.title")}</h2>
+      <p className="set-note">{t("bk.note1")}</p>
+      <p className="set-note">{t("bk.note2")}</p>
       <div className="set-row">
-        <button type="button" className="btn" disabled={busy || needsReload} onClick={() => void exportFile()}>書き出す…</button>
-        <button type="button" className="btn" disabled={busy || needsReload} onClick={() => input.current?.click()}>バックアップを選ぶ…</button>
+        <button type="button" className="btn" disabled={busy || needsReload} onClick={() => void exportFile()}>{t("bk.export")}</button>
+        <button type="button" className="btn" disabled={busy || needsReload} onClick={() => input.current?.click()}>{t("bk.choose")}</button>
         <input ref={input} type="file" accept=".json,application/json" onChange={(event) => void loadFile(event)} hidden />
       </div>
       {preview && (
@@ -112,63 +113,63 @@ export function BackupSettings() {
           <div className="set-pref-row">
             <div className="set-switch-copy">
               <span className="set-label">{preview.name}</span>
-              <span className="set-note">{new Date(preview.backup.createdAt).toLocaleString("ja-JP")} · {LIBRARY_LABEL[preview.backup.library]}</span>
-              {server && <span className="set-note">復元先 {server}</span>}
+              <span className="set-note">{new Date(preview.backup.createdAt).toLocaleString(currentLocale())} · {t(LIBRARY_LABEL[preview.backup.library])}</span>
+              {server && <span className="set-note">{t("bk.target", { server })}</span>}
               <span className="set-note">
-                設定 {number.format(Object.keys(preview.backup.preferences).length)} 項目 · 再生履歴 {number.format(preview.backup.listens.length)} 件
+                {t("bk.previewA", { settings: Object.keys(preview.backup.preferences).length, listens: preview.backup.listens.length })}
               </span>
               <span className="set-note">
-                マイブーム {number.format(preview.backup.profile.lists["personal-current"].length)} 曲 ·
-                マイベスト {number.format(preview.backup.profile.lists["personal-favorites"].length)} 曲 ·
-                過去の選曲 {number.format(preview.backup.profile.past.length)} 件
+                {t("bk.previewLists", {
+                  current: t("personal.current"), a: preview.backup.profile.lists["personal-current"].length,
+                  favorites: t("personal.favorites"), b: preview.backup.profile.lists["personal-favorites"].length,
+                  c: preview.backup.profile.past.length,
+                })}
               </span>
               <span className="set-note">
-                端末プレイリスト {number.format(preview.playlists.ready.length)} 件を追加 ·
-                同じ内容 {number.format(preview.playlists.skipped)} 件 ·
-                保留 {number.format(preview.playlists.pending.length)} 件
+                {t("bk.previewPlaylists", { added: preview.playlists.ready.length, same: preview.playlists.skipped, held: preview.playlists.pending.length })}
               </span>
               {unresolved > 0 && (
-                <span className="set-note">履歴や個人リストのうち、いまのライブラリで見つからない {number.format(unresolved)} 曲も記録として復元します。</span>
+                <span className="set-note">{t("bk.unresolved", { count: unresolved })}</span>
               )}
             </div>
           </div>
           {preview.playlists.pending.length > 0 && (
             <div className="set-pref-row">
               <p className="set-note">{
-                preview.playlists.unavailable ? "端末プレイリストを読み込めなかったため保留します。履歴と設定は復元できます。"
+                preview.playlists.unavailable ? t("bk.unavailable")
                   : preview.native
-                    ? `原本が足りないリスト（${preview.playlists.pending.slice(0, 4).map(({ name, count }) => `「${name}」 ${count} 曲`).join("、")}${preview.playlists.pending.length > 4 ? " ほか" : ""}）は保留します。端末に音源を取り込んでから、同じバックアップを選び直せます。`
-                    : "端末プレイリストはデスクトップアプリから復元できます。"
+                    ? t("bk.pendingLists", { names: preview.playlists.pending.slice(0, 4).map(({ name, count }) => t("bk.pendingItem", { name, count })).join(t("bk.pendingJoin")), more: preview.playlists.pending.length > 4 ? t("bk.pendingMore") : "" })
+                    : t("bk.desktopOnly")
               }</p>
             </div>
           )}
           <div className="set-pref-row">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirming(true)}>この内容を復元…</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>キャンセル</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirming(true)}>{t("bk.restoreBtn")}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>{t("common.cancel")}</button>
           </div>
         </div>
       )}
       {message && <p className="set-msg" role="status">{message}</p>}
       {result && (
         <div role="status">
-          {result.history && <p className="set-note">個人リストと過去の選曲を統合しました。履歴 {number.format(result.history.added)} 件を追加、{number.format(result.history.updated)} 件を更新しました。</p>}
-          <p className="set-note">端末プレイリストは {number.format(result.created)} 件を追加、同じ内容 {number.format(result.skipped)} 件、保留 {number.format(result.pending)} 件です。</p>
+          {result.history && <p className="set-note">{t("bk.historyMerged", { added: result.history.added, updated: result.history.updated })}</p>}
+          <p className="set-note">{t("bk.playlistsResult", { created: result.created, skipped: result.skipped, pending: result.pending })}</p>
           {result.errors.length > 0 && (
-            <p className="set-msg ng">復元できなかった処理が {number.format(result.errors.length)} 件あります。{result.errors.slice(0, 4).join(" ")} {needsReload && "設定を反映したあと、"}同じファイルを再度選べます。</p>
+            <p className="set-msg ng">{t("bk.errorsResult", { count: result.errors.length, errors: result.errors.slice(0, 4).join(" "), afterApply: needsReload ? t("bk.afterApply") : "" })}</p>
           )}
         </div>
       )}
       {needsReload && (
         <div className="set-row">
-          <button type="button" className="btn" onClick={() => window.location.reload()}>設定を反映する</button>
-          <span className="set-note">アプリを再読み込みします。再生中なら再生が止まります。</span>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>{t("bk.apply")}</button>
+          <span className="set-note">{t("bk.applyNote")}</span>
         </div>
       )}
       {confirming && preview && createPortal(
         <ConfirmDialog
-          title="バックアップを復元しますか？"
-          message={`${server ? `復元先は ${server} です。` : ""}ファイルに含まれる端末設定は上書きします。履歴やプレイリストは既存のものに追加し、同名で内容が違う端末プレイリストは別名で作成します。`}
-          confirmLabel="復元する"
+          title={t("bk.confirmTitle")}
+          message={t("bk.confirmMsg", { target: server ? t("bk.confirmTarget", { server }) : "" })}
+          confirmLabel={t("bk.confirmBtn")}
           tone="primary"
           onConfirm={() => void restore(preview)}
           onCancel={() => setConfirming(false)}
