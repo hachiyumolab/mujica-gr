@@ -10,8 +10,7 @@
 /* タブは、スクロールする本文の外（.content-head）に置くので、貼り付け（sticky）も、下を通る中身を隠す背景の帯も要らない。
    背景の帯が無いので、角の立った四角い箱にもならない（下線だけのタブ） */
 .set-tabs {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  display: flex;
   padding-bottom: 1px;
   border-bottom: 1px solid var(--border);
 }
@@ -19,12 +18,16 @@
 .settings-head {
   padding: var(--content-pad-top) var(--content-pad-x) 0;
 }
-.set-tab-group {
-  display: flex;
-  min-width: 0;
+.settings-tabs {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
-.set-tab-group + .set-tab-group {
-  border-inline-start: 1px solid var(--border);
+.settings-tabs .set-tab {
+  flex: 1 0 auto;
+  margin-bottom: 0;
+  padding-inline: clamp(10px, 2cqi, 20px);
+  white-space: nowrap;
 }
 .set-tab {
   flex: 1;
@@ -529,17 +532,6 @@
   }
   .set-theme-preview {
     height: 44px;
-  }
-  .set-tabs {
-    grid-template-columns: 1fr;
-  }
-  .set-tab-group + .set-tab-group {
-    border-inline-start: 0;
-    border-top: 1px solid var(--border);
-  }
-  .set-tab-group:first-child .set-tab {
-    margin-bottom: -1px;
-    z-index: 1;
   }
   .set-pref-row {
     flex-wrap: wrap;

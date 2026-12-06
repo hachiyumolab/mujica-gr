@@ -38,6 +38,8 @@ Mujic@ GRの曲表では、CSSの `display: none` でセルを隠すだけだと
 
 ジャケットと曲名は同じ曲に属するので、一緒に指の動きについてくると何が変わるか分かりやすい。再生・シーク・音量は留めておくと、曲が変わっても同じ場所に手が届く。短いスワイプでは曲情報が元の位置へ戻る。OSで動きを減らしている場合も、曲送りは使える。[動きを減らす設定の仕様](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion) · [曲情報の描画](../../apps/desktop/src/player/PlayerTrackInfo.tsx)
 
+曲情報を右に払うジェスチャーには「前の曲へ戻る」という結果を割り当てる。再生位置で結果が変わると、曲情報を動かしたのに同じ曲の頭に戻ることがある。右スワイプは再生位置を参照せず、前の曲がなければ再生位置を保つ。曲頭へ戻したいときは「前へ」ボタンを使える。
+
 ### 行き過ぎた分をキャンセルに持ち越さない
 
 画面に見えている物が指に追従し、操作の途中でも手を戻して取り消せる作りは、**直接操作**の考え方に沿っている。今回は画面のスライドだけが上限で止まり、内部の移動量が増え続けていた。そのため、見た目が同じでも、少し戻して取り消せる場合と、大きく戻してようやく反応する場合があった。押している間に取り消せるようにする考え方は、ボタンのアクセシビリティで扱う **Pointer Cancellation** にも通じる。[Shneidermanの直接操作の解説](https://www.cs.umd.edu/users/ben/papers/Shneiderman1997Direct.pdf) · [W3CのPointer Cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)
