@@ -11,6 +11,8 @@
 // 通したあとは、再生器の音量（volume）は 1 のままにして、音量は作業場所で掛ける（setDeckVolume）。
 import workletUrl from "./djfx.worklet.ts?worker&url";
 import type { FxCommand, FxReport, FxTimeline } from "./djfxEngine";
+import { createServerProbe } from "./djfxCors";
+import { loadBaseUrl } from "../qiDrive/settings";
 
 const SERVER_AUDIO = /^(https?:\/\/[^/?#]+)\/api\/v1\/library\/tracks\/[^/?#]+\/audio(?:[?#]|$)/;
 const LOCAL_FILE = /^(?:asset:\/\/localhost|https?:\/\/asset\.localhost)\//;
@@ -26,7 +28,9 @@ let building = false;
 let wanted = false;
 const levels = new WeakMap<HTMLAudioElement, number>(); // 最後に決めた音量（通したあとは、再生器の volume は 1 のまま）
 const corsLoad = new WeakMap<HTMLAudioElement, boolean>(); // 今読み込んでいる音を、CORS で読んでいるか
-const servers = new Map<string, boolean | Promise<boolean>>(); // サーバーごとの、CORS で読めるか
+// サーバーごとの、CORS で読めるか。確かめは自動で、「読めない」も一定の時間がたてば自動で確かめ直す（djfxCors.ts）
+const probe = createServerProbe((server) =>
+  fetch(`${server}/api/v1/health`, { mode: "cors", cache: "no-store" }).then((response) => response.ok));
 const arrivals: number[] = [];
 let latency = 0; // 再生器の時刻と、作業場所に音が届く時刻のずれ（測って直す）
 
@@ -40,24 +44,7 @@ export function corsCapable(src: string): boolean | null {
   }
   const server = SERVER_AUDIO.exec(src)?.[1];
   if (!server) return false;
-  const known = servers.get(server);
-  if (known === undefined) void probe(server);
-  return typeof known === "boolean" ? known : null;
-}
-
-// サーバーが、この画面に CORS で読ませてくれるかを確かめる（health を CORS で読めれば、音も読める作り）
-function probe(server: string): Promise<boolean> {
-  const running = servers.get(server);
-  if (running instanceof Promise) return running;
-  const job = fetch(`${server}/api/v1/health`, { mode: "cors", cache: "no-store" })
-    .then((response) => response.ok)
-    .catch(() => false)
-    .then((ok) => {
-      servers.set(server, ok);
-      return ok;
-    });
-  servers.set(server, job);
-  return job;
+  return probe.status(server);
 }
 
 /** 再生器に音を読み込ませる直前に呼ぶ。CORS で読める場所なら、CORS で読む */
@@ -89,6 +76,9 @@ export function registerDecks(first: HTMLAudioElement, second: HTMLAudioElement)
 export function wantFx(on: boolean): void {
   wanted = on;
   if (on) {
+    // 曲を読み込む前に、接続先のサーバーを確かめておく（確かめ終わる前に読み込んだ 1 曲目は、CORS で読めず、技の対象から外れてしまうため）
+    const base = loadBaseUrl().trim().replace(/\/+$/, "");
+    if (/^https?:\/\//.test(base)) probe.status(base);
     for (const deck of decks) corsCapable(deck.getAttribute("src") ?? "");
     void route();
   }
