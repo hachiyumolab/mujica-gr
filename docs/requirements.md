@@ -20,7 +20,7 @@ Qi Drive（自宅サーバー）に保存した自分の音楽を、Windows / ma
 - Mobile: Android（Kotlin）/ iOS（Swift。iPhone / iPad）
 - Even G2 / R1: 独立したクライアントではなく、接続する Android / iOS アプリから曲を操作する。
 - Linux 上で Mujica バックエンドを動かし、共有ライブラリカタログを管理する。音声本体は引き続き Qi Drive に置く。
-- 最初の実装順は段階的に進める。現在の Tauri アプリをデスクトップ版として維持し、モバイル版はネイティブアプリとして追加する。
+- 現在の Tauri アプリをデスクトップ版として維持する。モバイルは PWA を先に試し、Android／iOS のネイティブ機能をどこまで補うか判断する。[モバイルの進め方](handover.md#モバイルは-pwa-先行を検討)
 
 ---
 
