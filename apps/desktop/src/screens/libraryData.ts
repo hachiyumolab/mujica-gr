@@ -304,18 +304,40 @@ export type ArtistGroup = {
   coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
 };
 
-// 曲をアーティストごとにまとめる。並びは名前順（日本語の読み順に近い並び）。
+// ARTIST タグは半角セミコロンと半角スペースの組み合わせで区切る。
+export function artistNames(value: string): string[] {
+  const names = new Set<string>();
+  for (const entry of value.split("; ")) {
+    const name = entry.trim();
+    if (!name) continue;
+    // タグの末尾では空白が取り除かれるので、CV 表記の直後に残るセミコロンも受け付ける。
+    const credit = /^(.+?)\s*（CV:\s*([^（）]+)）\s*;?$/i.exec(name);
+    const character = credit?.[1].trim();
+    const actor = credit?.[2].trim();
+    if (character && actor) {
+      names.add(character);
+      names.add(actor);
+    } else {
+      names.add(name);
+    }
+  }
+  return names.size ? [...names] : [UNSET.artist];
+}
+
+// 参加アーティストごとに曲をまとめる。
 export function groupArtists(tracks: Track[]): ArtistGroup[] {
   const byName = new Map<string, ArtistGroup & { albums: Set<string> }>();
   for (const t of tracks) {
-    let g = byName.get(t.albumArtist);
-    if (!g) {
-      g = { name: t.albumArtist, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };
-      byName.set(t.albumArtist, g);
+    for (const name of artistNames(t.artist)) {
+      let group = byName.get(name);
+      if (!group) {
+        group = { name, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };
+        byName.set(name, group);
+      }
+      group.trackIds.push(t.id);
+      group.albums.add(JSON.stringify([t.albumArtist, t.album]));
+      if (group.coverTrackId === null && t.hasCover) group.coverTrackId = t.id;
     }
-    g.trackIds.push(t.id);
-    g.albums.add(t.album);
-    if (g.coverTrackId === null && t.hasCover) g.coverTrackId = t.id;
   }
   const order = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
   return [...byName.values()]

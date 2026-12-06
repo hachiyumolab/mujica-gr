@@ -29,7 +29,7 @@ import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 import { albumKeyOf } from "./screens/homeData";
-import { toTrack } from "./screens/libraryData";
+import { artistNames, toTrack } from "./screens/libraryData";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -43,7 +43,6 @@ type Place = {
   tab: SettingsTab;
   album: string | null;
   artist: string | null;
-  includeTrackArtist?: boolean;
   genre: string | null;
   reflectionTab?: ReflectionTab;
 };
@@ -57,14 +56,13 @@ function samePlace(a: Place, b: Place): boolean {
     (a.screen !== "reflection" || (a.reflectionTab ?? "history") === (b.reflectionTab ?? "history")) &&
     a.album === b.album &&
     a.artist === b.artist &&
-    !!a.includeTrackArtist === !!b.includeTrackArtist &&
     a.genre === b.genre
   );
 }
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab" | "includeTrackArtist">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
 };
 
@@ -250,7 +248,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // スクロール位置を覚える単位：ページごと（アルバムを開いたときは、そのアルバムごと）
   const scrollKey = screen === "settings" ? `settings:${settingsTab}`
     : screen === "reflection" ? `reflection:${place.reflectionTab ?? "history"}`
-    : [screen, place.album, place.artist, place.genre, !!place.includeTrackArtist].join("|");
+    : [screen, place.album, place.artist, place.genre].join("|");
   const scrollKeyRef = useRef(scrollKey);
   scrollKeyRef.current = scrollKey;
 
@@ -287,12 +285,16 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     [rememberScroll],
   );
 
-  function openTrackDetail(kind: "artist" | "album", id: string) {
+  function openTrackDetail(kind: "artist" | "album", id: string, artist?: string) {
     const entry = byId.get(id);
     if (!entry) return;
     const track = toTrack(entry.track);
     if (kind === "album") onView("albums", { detail: { album: albumKeyOf(track) } });
-    else onView("artists", { detail: { artist: track.artist, includeTrackArtist: true } });
+    else {
+      const names = artistNames(track.artist);
+      if (artist && !names.includes(artist)) return;
+      onView("artists", { detail: { artist: artist ?? names[0] } });
+    }
     setNowOpen(false);
     setDrawerOpen(false);
     setReveal((r) => ({ id: track.id, n: (r?.n ?? 0) + 1, detail: true }));

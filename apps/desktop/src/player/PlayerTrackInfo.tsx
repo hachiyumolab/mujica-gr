@@ -4,7 +4,7 @@ import { MarqueeLabel } from "../MarqueeLabel";
 import { NoteIcon } from "../icons";
 import type { SwipeDir, SwipeProgress } from "../swipe";
 import type { QueueItem } from "./PlayerContext";
-import { TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 
 export type TrackSlide = {
   dir: SwipeDir;
@@ -73,8 +73,8 @@ function TrackDetails({ track, error, controls }: {
         ) : track ? (
           <div className="pl-sub pl-credits">
             {/* 自動で流すのは曲名だけ。アーティストとアルバムまで別々に流れると、同時に動いて落ち着かない（乗せたときだけ流す） */}
-            <TrackMetadataLink kind="artist" text={track.artist}
-              onOpen={open && (() => open("artist", track.id))} />
+            <TrackArtistLinks text={track.artist}
+              onOpen={open && ((name) => open("artist", track.id, name))} />
             <span aria-hidden="true">·</span>
             <TrackMetadataLink kind="album" text={track.album}
               onOpen={open && (() => open("album", track.id))} />
