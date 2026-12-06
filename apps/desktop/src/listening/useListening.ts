@@ -9,6 +9,7 @@ export function useListening(scope: string) {
   const [profile, setProfile] = useState<{ scope: string; value: ListeningProfile }>();
   const [history, setHistory] = useState<{ scope: string; value: Listen[] }>();
   const [failedScope, setFailedScope] = useState<string>();
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     const pending = new Map<string, Listen>();
@@ -18,7 +19,9 @@ export function useListening(scope: string) {
     }
     const stop = watchListening((change) => {
       if (change.scope !== scope) return;
-      if ("writeFailed" in change) {
+      if ("restored" in change) {
+        setRevision((n) => n + 1);
+      } else if ("writeFailed" in change) {
         setFailedScope(scope);
       } else if ("profile" in change) {
         applyProfile(change.profile);
@@ -44,7 +47,7 @@ export function useListening(scope: string) {
       setHistory({ scope, value: [...merged.values()] });
     }).catch(() => { if (active) setFailedScope(scope); });
     return () => { active = false; stop(); };
-  }, [scope]);
+  }, [scope, revision]);
 
   return {
     profile: profile?.scope === scope ? profile.value : EMPTY_PROFILE,

@@ -16,6 +16,7 @@ import {
 } from "../library/smartDownload";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ChoiceSelect } from "./ChoiceSelect";
+import { BackupSettings } from "./BackupSettings";
 
 const QUALITIES: DownloadQuality[] = ["original", "standard", "saver"];
 const CAP_OPTIONS = SMART_CAPS_GB.map((gb) => ({ id: String(gb), label: `${gb} GB` }));
@@ -146,6 +147,8 @@ export function DataSettings() {
         </p>
         {message && <p className="set-msg" role="status">{message}</p>}
       </section>
+
+      <BackupSettings />
 
       {confirm === "redownload" && (
         <ConfirmDialog
