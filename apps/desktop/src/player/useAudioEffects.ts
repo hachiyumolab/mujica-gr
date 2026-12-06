@@ -427,7 +427,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
   // 次の曲の先読みがまだでも、読み込めるまで前の曲を鳴らしておき、鳴り始めてから重ねる。
   // 重ねない（false）のは、つなぎがオフ・一時停止中・何も鳴っていないとき
   const startSkip = useCallback((item: QueueItem, promote: (deck: HTMLAudioElement, src: string) => boolean,
-    onFailure: () => void): boolean => {
+    onFailure: () => void, backward = false): boolean => {
     if (!latest.current.transition || !active.current || active.current.paused || active.current.ended) return false;
     resetMix(false); // 重ねている途中なら終わらせる（連打したら、いま画面に出ている曲から次へ重ねる）
     const from = active.current;
@@ -456,7 +456,7 @@ export function useAudioEffects({ active, first, second, current, currentSrc, ne
     // Dpgk-Remix（DJ の技が使えるとき）：押した瞬間に短い技を掛け、次の曲は技の時間割で鳴らす
     if (latest.current.remix && fxReady()) {
       const beat = cachedProfile(fromSrc)?.beat;
-      const tl = planSkip({ recent: recentFx.current, random: Math.random },
+      const tl = planSkip({ recent: recentFx.current, random: Math.random, backward },
         beat && beat.confidence >= MIN_CONFIDENCE ? 60 / beat.bpm : null);
       if (!promote(to, src)) {
         resetMix(false);

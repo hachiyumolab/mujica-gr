@@ -106,3 +106,14 @@ test("次の曲が入ってくる側の演出：切り替えで次の曲がい�
     assert.equal(tl.entrance > 0, tl.technique !== "backspin", tl.technique);
   }
 });
+
+test("「前の曲」へ戻るときは、バックスピン・ブレーキだけ（エコーアウトは使わない）。直前と同じ技は避ける", () => {
+  for (const value of [0, 0.3, 0.6, 0.99]) {
+    const tl = planSkip({ recent: [], random: always(value), backward: true }, null);
+    assert.ok(["backspin", "brake"].includes(tl.technique), tl.technique);
+    const next = planSkip({ recent: ["backspin"], random: always(value), backward: true }, null);
+    assert.equal(next.technique, "brake");
+    const other = planSkip({ recent: ["brake"], random: always(value), backward: true }, null);
+    assert.equal(other.technique, "backspin");
+  }
+});

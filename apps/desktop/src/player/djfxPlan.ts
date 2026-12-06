@@ -246,13 +246,16 @@ export function planFx(from: FxSide, to: FxSide, options: ChooseOptions): FxPlan
 
 // 手で「次の曲」へ進むときに使う技（待たせない、短いもの）
 const SKIP_TECHNIQUES: Technique[] = ["backspin", "brake", "echoOut"];
+const BACK_TECHNIQUES: Technique[] = ["backspin", "brake"];
 
 /**
  * 手で「次の曲」へ進むときの時間割。切り替えの瞬間は「今」（at 秒後）。
  * 次の曲は toEntry の時刻から鳴らす（読み込みが遅れたら、届いた時点から）
  */
-export function planSkip(options: ChooseOptions, beatSeconds: number | null, level = DEFAULT_LEVEL): FxTimeline {
-  const pool = SKIP_TECHNIQUES.filter((technique) => technique !== options.recent[0]);
+export function planSkip(options: ChooseOptions & { backward?: boolean }, beatSeconds: number | null, level = DEFAULT_LEVEL): FxTimeline {
+  // 「前の曲」へ戻るときは、巻き戻しにふさわしい技（バックスピン・ブレーキ）だけ。こだまして消えるエコーアウトは、前向きの印象なので使わない
+  const pool = (options.backward ? BACK_TECHNIQUES : SKIP_TECHNIQUES).filter((technique) => technique !== options.recent[0]);
+  if (pool.length === 0) pool.push(...(options.backward ? BACK_TECHNIQUES : SKIP_TECHNIQUES));
   const technique = pool[Math.min(pool.length - 1, Math.floor(options.random() * pool.length))];
   const beat = beatSeconds ?? DEFAULT_BEAT;
   const tl: FxTimeline = {
