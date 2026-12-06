@@ -32,6 +32,7 @@ import {
   coverUrl,
   groupAlbums,
   pickCovers,
+  MAX_STACKED_COVERS,
   groupArtists,
   artistNamesOf,
   groupGenres,
@@ -458,8 +459,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // サーバーから読めず、端末にも控えが無くて、見せるものが何も無い状態（初めて開いたときにつながらない、など）
   const noServerAndNothing = !!serverError && !loading && !(playlistIndex ? playlistSearch : search)
     && !deviceOnly && (showGrid ? gridCount === 0 : shown.length === 0);
-  // 曲の行に小さなジャケットを出すか（ジャケットはサーバーにだけある。アルバムを開いているときは見出しにあるので出さない）
-
   // ジャケットの URL（サーバーの曲で、ジャケットがあるときだけ）
   const artOf = useCallback(
     (id: string, hasCover: boolean) => {
@@ -2087,19 +2086,52 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <button type="button" className="lib-back" onClick={() => setAlbumKey(null)} aria-label="アルバムの一覧に戻る" title="アルバムの一覧に戻る">
             <BackIcon />
           </button>
-          <div
-            className="lib-head-art"
-            aria-hidden="true"
-            draggable={shownIds.length > 0}
-            onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
-            title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
-          >
-            {album.coverTrackId && artOf(album.coverTrackId, true) ? (
-              <img src={artOf(album.coverTrackId, true) ?? ""} alt="" />
-            ) : (
-              <NoteIcon />
-            )}
-          </div>
+          {(() => {
+            // ジャケットが何種類もあるアルバムは、一覧のタイルと同じように重ねる（見出しは大きいので、乗せても散らさない）。
+            // 再生中の曲がこのアルバムにあれば、その曲の絵を表にする
+            const kinds = album.coverTrackIds.length;
+            const playing = player.current ? trackById.get(player.current.id) : undefined;
+            const playingHere = playing && playing.hasCover && album.trackIds.includes(playing.id) ? playing : undefined;
+            let ids = album.coverTrackIds;
+            if (playingHere) {
+              const same = ids.find((id) => trackById.get(id)?.coverHash === playingHere.coverHash);
+              ids = [playingHere.id, ...ids.filter((id) => id !== same)];
+            }
+            const picked = kinds > 1
+              ? (playingHere ? [ids[0], ...pickCovers(ids.slice(1), coverSeed.seed, album.key, MAX_STACKED_COVERS - 1)] : pickCovers(ids, coverSeed.seed, album.key))
+              : [];
+            const stack = picked.map((id) => artOf(id, true)).filter((url): url is string => url !== null);
+            const layout = stack.length > 1 ? stackLayout(stack.length, coverSeed.seed, album.key) : [];
+            return (
+              <div
+                className={stack.length > 1 ? "lib-head-art stack" : "lib-head-art"}
+                aria-hidden="true"
+                draggable={shownIds.length > 0}
+                onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
+                title="サイドバーのプレイリストへドラッグすると、まとめて追加できます"
+              >
+                {stack.length > 1 ? (
+                  <>
+                    {stack.map((src, depth) => ({ src, depth, card: layout[depth] })).reverse().map(({ src, depth, card }) => (
+                      <span key={src} className={depth === 0 ? "lib-stack-card front" : "lib-stack-card"}
+                        style={{
+                          "--depth": depth,
+                          "--left": `${card.left * 100}%`, "--bottom": `${card.bottom * 100}%`, "--size": `${card.size * 100}%`,
+                          "--tilt": `${card.tilt}deg`,
+                        } as CSSProperties}>
+                        <img src={src} alt="" draggable={false} />
+                      </span>
+                    ))}
+                    <span className="lib-stack-count">{kinds} 種</span>
+                  </>
+                ) : album.coverTrackId && artOf(album.coverTrackId, true) ? (
+                  <img src={artOf(album.coverTrackId, true) ?? ""} alt="" />
+                ) : (
+                  <NoteIcon />
+                )}
+              </div>
+            );
+          })()}
           <div className="lib-head-info">
             <div className="lib-head-kind">アルバム</div>
             <div className="lib-detail-title">
