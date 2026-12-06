@@ -16,8 +16,8 @@ const REMIX_NUDGE_SECONDS = 0.015; // これより小さいずれは直さない
 // 再生位置を動かした先が、Dpgk-Remix のつなぐ位置のこの秒数前より後ろなら、拍ではつながない（動かした直後に切り替わらないように）
 const REMIX_SEEK_CLEARANCE = 3;
 const HANDOFF_FADE_MS = 700; // 表示を次の曲へ入れ替えるときの、ふわっとする長さ（index.css の mix-handoff と同じ）
-// 手で「次の曲」へ進むときに重ねる長さ。自動のつなぎ（6〜10 秒）より短く、押した手応えを残す
-export const SKIP_FADE_SECONDS = 2.5;
+// 手で「次の曲」「前の曲」へ進むときに重ねる長さ。自動のつなぎ（6〜10 秒）よりずっと短く、押した手応えを残す（2.5 秒では長いと言われて 1.2 秒に）
+export const SKIP_FADE_SECONDS = 1.2;
 // DJ の技：技が始まるこの秒数前に、始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）
 const FX_LEAD_SECONDS = 1.5;
 // 技の始まりの、この秒数前に作業場所へ知らせる（知らせが届くまでの余裕）
@@ -428,7 +428,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
   // 次の曲の先読みがまだでも、読み込めるまで前の曲を鳴らしておき、鳴り始めてから重ねる。
   // 重ねない（false）のは、つなぎがオフ・一時停止中・何も鳴っていないとき
   const startSkip = useCallback((item: QueueItem, promote: (deck: HTMLAudioElement, src: string) => boolean,
-    onFailure: () => void): boolean => {
+    onFailure: () => void, backward = false): boolean => {
     if (!latest.current.transition || !active.current || active.current.paused || active.current.ended) return false;
     resetMix(false); // 重ねている途中なら終わらせる（連打したら、いま画面に出ている曲から次へ重ねる）
     const from = active.current;
@@ -465,7 +465,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     // Dpgk-Remix（DJ の技が使えるとき）：押した瞬間に短い技を掛け、次の曲は技の時間割で鳴らす
     if (latest.current.remix && fxReady(from, to)) {
       const beat = cachedProfile(fromSrc)?.beat;
-      const tl = planSkip({ recent: recentFx.current, random: Math.random },
+      const tl = planSkip({ recent: recentFx.current, random: Math.random, backward },
         beat && beat.confidence >= MIN_CONFIDENCE ? 60 / beat.bpm : null);
       if (!promote(to, src)) {
         resetMix(false);

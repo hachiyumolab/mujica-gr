@@ -231,8 +231,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     attemptRef.current.sample = { pos: audio.currentTime, at: performance.now() };
   }, []);
 
-  // 順番の p 番目の曲へ、2 曲を重ねながら移る。automatic：曲の終わりに向けた自動のつなぎ／そうでなければ「次の曲」を押したとき
-  const crossfadeAt = useCallback((p: number, automatic: boolean): boolean => {
+  // 順番の p 番目の曲へ、2 曲を重ねながら移る。automatic：曲の終わりに向けた自動のつなぎ／そうでなければ「次の曲」「前の曲」を押したとき。
+  // backward：「前の曲」へ戻るとき（Dpgk-Remix では、巻き戻しにふさわしい技を使う）
+  const crossfadeAt = useCallback((p: number, automatic: boolean, backward = false): boolean => {
     const item = queueRef.current[orderRef.current[p]];
     if (!item) return false;
     const oldPosition = posRef.current;
@@ -245,7 +246,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       return true;
     };
     if (automatic) return startCrossfade(item, promote);
-    return startSkip(item, promote, () => loadAt(p));
+    return startSkip(item, promote, () => loadAt(p), backward);
   }, [loadAt, onPlaying, selectTrack, startCrossfade, startSkip]);
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
@@ -308,14 +309,14 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     const target = stepOrder(posRef.current, orderRef.current.length, -1, modeRef.current.repeat === "all");
     const action = previousAction(audio.currentTime, target);
     if (action.kind === "restart") seek(0);
-    else loadAt(action.pos);
-  }, [loadAt, seek]);
+    else if (!crossfadeAt(action.pos, false, true)) loadAt(action.pos); // つなぎがオンなら、重ねながら前の曲へ戻る
+  }, [crossfadeAt, loadAt, seek]);
 
   // スワイプで前の曲に戻すときは、今の再生位置にかかわらずキューの前へ移る。
   const previousTrack = useCallback(() => {
     const target = previousTrackPosition(posRef.current, orderRef.current.length, modeRef.current.repeat);
-    if (target !== null) loadAt(target);
-  }, [loadAt]);
+    if (target !== null && !crossfadeAt(target, false, true)) loadAt(target);
+  }, [crossfadeAt, loadAt]);
 
   const setVolume = useCallback((v: number) => setVolumeState(Math.max(0, Math.min(1, v))), []);
 
