@@ -2,7 +2,7 @@
 // 曲や再生の有無とは関係なく、いつも出る。数と間隔は、ドパガキの強さのゲージに合わせて増える。
 import { MAX_DOPAGAKI_INTENSITY, intensityRatio } from "./dopagakiSpace";
 
-export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "ufo" | "meteor" | "quarter" | "eighth" | "beamed" | "clef" | "bean" | "biscuit" | "heart" | "steam" | "jellyfish";
+export type DrifterKind = "fish" | "bird" | "leaf" | "rocket" | "ufo" | "meteor" | "quarter" | "eighth" | "beamed" | "clef" | "bean" | "biscuit" | "heart" | "steam" | "jellyfish" | "brace" | "tilde" | "prompt";
 export type Drifter = {
   kind: DrifterKind;
   start: number;
@@ -18,15 +18,16 @@ const KINDS = {
   standard: ["quarter", "eighth", "beamed", "clef"], // 音符：四分音符・八分音符・二連の八分音符・ト音記号
   ocean: ["fish", "jellyfish"],
   forest: ["bird", "leaf"],
+  terminal: ["brace", "tilde", "prompt"], // 波括弧・チルダ・プロンプト（>_）
   latte: ["bean", "biscuit", "heart", "steam"], // コーヒー豆・ビスケット・ラテアートのハート・湯気
   nebula: ["rocket", "meteor", "ufo", "meteor"], // ロケットは UFO と半分ずつ。流れ星は、これまでどおりの頻度
 } as const;
 const DURATION: Record<DrifterKind, number> = {
   fish: 5200, bird: 3600, leaf: 4800, rocket: 4000, ufo: 5200, meteor: 1700,
-  quarter: 4600, eighth: 4600, beamed: 4800, clef: 5200, bean: 4800, biscuit: 5000, heart: 5000, steam: 5400, jellyfish: 6200,
+  quarter: 4600, eighth: 4600, beamed: 4800, clef: 5200, bean: 4800, biscuit: 5000, heart: 5000, steam: 5400, jellyfish: 6200, brace: 4800, tilde: 5000, prompt: 5200,
 };
-// 下からふわっと昇りながら揺れて消えるもの（音符と、ラテのもの）
-const FLOATING: readonly DrifterKind[] = ["quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam", "jellyfish"];
+// 下からふわっと昇りながら揺れて消えるもの（音符・ラテのもの・クラゲ・ターミナルのもの）
+const FLOATING: readonly DrifterKind[] = ["quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam", "jellyfish", "brace", "tilde", "prompt"];
 const DEFAULT_INTENSITY = 65; // ドパガキの強さの初期値
 
 // ゲージに合わせた出方。強いほど、同時に出る数が増え、次が出るまでの間が短くなる。
@@ -213,6 +214,46 @@ function drawNote(
         g.bezierCurveTo(x0 + 0.16 * sway, 0.06 + long * 0.35, x0 - 0.16 * sway, 0.06 + long * 0.7, x0 + 0.1 * sway, 0.06 + long);
         g.stroke();
       }
+      break;
+    }
+    case "brace": {
+      // 波括弧 { } ：曲線の括弧を、少し離して 2 つ
+      for (const side of [-1, 1]) {
+        const x = side * 0.62;
+        g.beginPath();
+        g.moveTo(x - side * 0.2, -0.95);
+        g.bezierCurveTo(x + side * 0.1, -0.95, x + side * 0.1, -0.6, x + side * 0.1, -0.35);
+        g.bezierCurveTo(x + side * 0.1, -0.12, x + side * 0.2, 0, x + side * 0.38, 0);
+        g.bezierCurveTo(x + side * 0.2, 0, x + side * 0.1, 0.12, x + side * 0.1, 0.35);
+        g.bezierCurveTo(x + side * 0.1, 0.6, x + side * 0.1, 0.95, x - side * 0.2, 0.95);
+        g.stroke();
+      }
+      break;
+    }
+    case "tilde": {
+      // チルダ ~ ：ゆるやかな波線
+      g.beginPath();
+      g.moveTo(-1, 0.1);
+      g.bezierCurveTo(-0.65, -0.55, -0.25, -0.55, 0, 0);
+      g.bezierCurveTo(0.25, 0.55, 0.65, 0.55, 1, -0.1);
+      g.stroke();
+      break;
+    }
+    case "prompt": {
+      // プロンプト >_ ：山形の矢印と、点滅する下線（直線のまま）
+      g.beginPath();
+      g.moveTo(-0.85, -0.45);
+      g.lineTo(-0.2, 0);
+      g.lineTo(-0.85, 0.45);
+      g.stroke();
+      const blink = 0.35 + 0.65 * (Math.sin(time / 240) > 0 ? 1 : 0.3);
+      g.save();
+      g.globalAlpha *= blink;
+      g.beginPath();
+      g.moveTo(0.1, 0.45);
+      g.lineTo(0.85, 0.45);
+      g.stroke();
+      g.restore();
       break;
     }
     case "steam": {
