@@ -125,6 +125,33 @@ function downbeatAfter(side: FxSide, at: number): number {
   return Math.max(0, beat.head.downbeat + Math.ceil((at - beat.head.downbeat - 0.03) / bar) * bar);
 }
 
+// ギュイーン系（バックスピン・ブレーキ・スクラッチ・リバース）は、曲を切らずに、できるだけ最後まで引っ張ってから技を掛ける。
+// 前の曲は、消えていく終わりを残す。次の曲は、曲の頭（音が鳴り始める所）から入れる。
+// （「しっかり鳴っている最後」で切ると、終わりの消え際が最大 10 秒以上、次の曲の始まりが最大 16 秒、まるごと切られてしまう）
+const REWIND = new Set<Technique>(["backspin", "brake", "scratch", "reverse"]);
+const AUDIBLE_LEVEL = 0.25; // 「まだはっきり聞こえる」と見なす強さの下限（audioProfile の motion.level。標準の大きさのとき 0.55 前後）
+const BRAKE_TAIL = 0.45; // ブレーキは、止まるまでに、切り替えのあとの音が約 0.4 秒要る（無いと、ブレーキの音が無音になる）
+const LAST_MARGIN = 0.05;
+
+/** 前の曲の、まだはっきり聞こえている最後の位置（秒）。波形が無ければ、鳴り終わる少し手前 */
+function lastAudible(side: FxSide): number {
+  const end = side.headSilence + side.audibleSec;
+  const { level, stepSeconds: step } = side;
+  if (!level || !step) return end - 0.3;
+  for (let i = Math.min(level.length - 1, Math.floor(end / step)); i >= 0; i -= 1) {
+    if (level[i] >= AUDIBLE_LEVEL) return Math.min(end - LAST_MARGIN, (i + 1) * step);
+  }
+  return end - 0.3;
+}
+
+/** 前の曲の拍のうち、at 以前でいちばん遅いもの。拍が読めなければ at のまま */
+function beatBefore(side: FxSide, at: number): number {
+  const beat = side.beat;
+  if (!confident(beat)) return at;
+  const length = 60 / beat.bpm;
+  return beat.tail.offset + Math.floor((at - beat.tail.offset) / length) * length;
+}
+
 // 次の曲をいきなり鳴らす位置：at 以降の小節の頭のうち、入ってすぐの 0.75 秒が途切れずに鳴っている所。
 // 曲によっては、イントロの直後に一瞬止まる（ブレイク）ので、そこへ飛び込まないようにする。4 小節先まで探す
 const ENTRY_WINDOW = 0.75;
@@ -193,7 +220,6 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       break;
     case "backspin":
     case "brake":
-      fromAt = confident(from.beat) ? fromAt : fullEnd - 0.4;
       tl.spin = technique === "backspin" ? (locked ? clamp(2 * beat, 0.7, 1.3) : 0.9) : (locked ? clamp(2 * beat, 0.6, 1.4) : 1);
       tl.fromExit = tl.spin;
       tl.toEntry = tl.spin + (locked ? 0 : 0.1);
@@ -220,6 +246,12 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       if (drop !== null) toStart = drop - 0.01;
       tl.end = 3.5;
       break;
+  }
+  // ギュイーン系：前の曲は最後まで引っ張り、次の曲は頭から入れる
+  if (REWIND.has(technique)) {
+    const last = Math.min(lastAudible(from), from.headSilence + from.audibleSec - (technique === "brake" ? BRAKE_TAIL : LAST_MARGIN));
+    fromAt = Math.max(from.headSilence + 2 + Math.abs(Math.min(tl.fxStart, tl.toEntry)), beatBefore(from, last));
+    toStart = Math.max(0, to.headSilence - LAST_MARGIN);
   }
   // 前の曲：技が始まる位置が、鳴り始めより後で、切り替えが曲の終わりより前であること
   const earliest = fromAt + Math.min(tl.fxStart, tl.toEntry);

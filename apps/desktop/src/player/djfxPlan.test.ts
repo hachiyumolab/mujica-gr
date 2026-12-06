@@ -68,8 +68,46 @@ test("次の曲にいきなり入る技は、入ってすぐ途切れる所（�
   // 1.25〜2.5 秒のあいだ、一瞬止まる
   for (let i = Math.round(1.25 / step); i < Math.round(2.5 / step); i += 1) level[i] = 0.05;
   const to = side({ headSilence: 0, introSec: 1, level, stepSeconds: step });
-  const plan = planTechnique("brake", side({ outroSec: 0.4 }), to);
+  // ギュイーン系は頭から入れるので、ここはインパクト（盛り上がりの入りが無いとき、次の曲の鳴り始めの小節の頭から）で確かめる
+  const plan = planTechnique("impact", side({ outroSec: 0.4 }), to);
   assert.ok(plan && plan.toStart >= 2.5, `${plan?.toStart}`);
+});
+
+test("ギュイーン系は、前の曲を最後まで引っ張り（消え際を残し）、次の曲を頭から入れる", () => {
+  const step = 0.125;
+  // 前の曲：10 秒かけて消えていく終わり（鳴っているのは 0.3 秒〜200.3 秒。最後の 10 秒で強さが 0.6 → 0）
+  const fade = new Float32Array(1700).fill(0.6);
+  const fadeStart = Math.round(190.3 / step);
+  for (let i = fadeStart; i < fade.length; i += 1) fade[i] = Math.max(0, 0.6 * (1 - (i - fadeStart) * step / 10));
+  const from = side({ outroSec: 10, audibleSec: 200, headSilence: 0.3, duration: 201, level: fade, stepSeconds: step });
+  // 次の曲：始まりに 12 秒のイントロ
+  const to = side({ headSilence: 0.4, introSec: 12, duration: 200 });
+  const fullEnd = from.headSilence + from.audibleSec - from.outroSec; // 190.3：しっかり鳴らなくなる位置
+  for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
+    const plan = planTechnique(technique, from, to);
+    assert.ok(plan, technique);
+    // 消え際（190.3〜200.3 秒）を、まるごと切らない。強さが 0.25 を下回る少し手前（約 196 秒）まで引っ張る
+    assert.ok(plan.fromAt > fullEnd + 4, `${technique} 前の曲 ${plan.fromAt}`);
+    assert.ok(plan.fromAt <= 200.3 - 0.05, `${technique} 前の曲 ${plan.fromAt}`);
+    // イントロを飛ばさない：次の曲の鳴り始め（0.4 秒）の少し手前から
+    assert.ok(Math.abs(plan.toStart - 0.35) < 1e-9, `${technique} 次の曲 ${plan.toStart}`);
+  }
+});
+
+test("ギュイーン系：終わりが急な曲は、鳴り終わるすぐ手前まで引っ張る。ブレーキだけ、止まるための音を残す", () => {
+  const from = side({ outroSec: 0.4, audibleSec: 200, headSilence: 0.3, duration: 201 }); // 鳴り終わるのは 200.3 秒
+  const back = planTechnique("backspin", from, side());
+  const brake = planTechnique("brake", from, side());
+  assert.ok(back && back.fromAt > 199.9 && back.fromAt <= 200.3, `${back?.fromAt}`);
+  assert.ok(brake && brake.fromAt <= 200.3 - 0.45 + 1e-9 && brake.fromAt > 199.5, `${brake?.fromAt}`);
+});
+
+test("ギュイーン系：拍が読めれば、切り替えは拍に合わせ、最後の 1 拍より多くは切らない", () => {
+  const from = side({ beat: beat(120), outroSec: 0.4, audibleSec: 200, headSilence: 0.3, duration: 201 });
+  const plan = planTechnique("scratch", from, side({ beat: beat(120) }));
+  assert.ok(plan);
+  assert.ok(plan.fromAt <= 200.3 && plan.fromAt > 200.3 - 0.5 - 0.06, `${plan.fromAt}`); // 120 BPM：1 拍 0.5 秒
+  assert.ok(Math.abs(((plan.fromAt - 0.5) / 0.5) - Math.round((plan.fromAt - 0.5) / 0.5)) < 1e-9); // 拍の位置（offset 0.5）にいる
 });
 
 test("「次の曲」を押したときは、待たせない短い技で、直前の技は使わない", () => {
