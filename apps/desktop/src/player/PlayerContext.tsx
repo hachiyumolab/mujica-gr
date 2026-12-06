@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { AudioHTMLAttributes, ReactNode } from "react";
 import { useMediaSession } from "./useMediaSession";
-import { insertAfter, nextRepeat, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
+import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
@@ -38,6 +38,7 @@ type Player = {
   isPlaying: boolean;
   error: string | null;
   hasPrev: boolean;
+  hasPreviousTrack: boolean; // 曲頭へ戻す操作を含めず、右スワイプで移れるか
   hasNext: boolean;
   shuffle: boolean;
   repeat: Repeat;
@@ -46,6 +47,7 @@ type Player = {
   toggle: () => void;
   next: () => void;
   prev: () => void;
+  previousTrack: () => void;
   seek: (sec: number) => void;
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
@@ -280,6 +282,12 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     else loadAt(action.pos);
   }, [loadAt, seek]);
 
+  // スワイプで前の曲に戻すときは、今の再生位置にかかわらずキューの前へ移る。
+  const previousTrack = useCallback(() => {
+    const target = previousTrackPosition(posRef.current, orderRef.current.length, modeRef.current.repeat);
+    if (target !== null) loadAt(target);
+  }, [loadAt]);
+
   const setVolume = useCallback((v: number) => setVolumeState(Math.max(0, Math.min(1, v))), []);
 
   // シャッフルの切り替え。今の曲はそのまま流し、そのあとの順番だけを作り直す
@@ -492,6 +500,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       isPlaying,
       error,
       hasPrev: pos >= 0,
+      hasPreviousTrack: previousTrackPosition(pos, queueLength, mode.repeat) !== null,
       hasNext,
       shuffle: queueShuffle ?? mode.shuffle,
       repeat: mode.repeat,
@@ -500,6 +509,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       toggle,
       next,
       prev,
+      previousTrack,
       seek,
       setVolume,
       toggleShuffle,
@@ -515,7 +525,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

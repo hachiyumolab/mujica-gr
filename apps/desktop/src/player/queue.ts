@@ -30,6 +30,12 @@ export function stepOrder(pos: number, length: number, dir: 1 | -1, wrap: boolea
   return dir === 1 ? 0 : length - 1;
 }
 
+// 右スワイプはキュー内の別の位置へ戻る操作。1 曲だけのときや再生前には行き先がない。
+export function previousTrackPosition(pos: number, length: number, repeat: Repeat): number | null {
+  if (pos < 0 || pos >= length || length < 2) return null;
+  return stepOrder(pos, length, -1, repeat === "all");
+}
+
 // キューから removed 番目を外したあとの順番（外した添字を抜き、それより後ろの添字を 1 つ詰める）
 export function withoutFromOrder(order: number[], removed: number): number[] {
   return order.filter((i) => i !== removed).map((i) => (i > removed ? i - 1 : i));

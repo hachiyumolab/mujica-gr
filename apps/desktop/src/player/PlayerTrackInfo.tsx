@@ -91,7 +91,7 @@ export function PlayerTrackInfo({ track, error, swipe, slide, onSlideEnd, ...con
     }
 
     // 曲が変わったら古いジャケットと曲名を押した向きへ抜き、新しい情報を反対側から入れる。
-    // 「前の曲」が曲頭を指すときは、いまの情報をそのまま元の位置へ戻す。
+    // 曲が変わらなければ、いまの情報を元の位置へ戻す。
     const sign = slide.dir === "left" ? -1 : 1;
     const offset = slide.before ? dragOffset(slide.before) : 0;
     const incoming = currentRef.current.animate([

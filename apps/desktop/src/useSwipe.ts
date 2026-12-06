@@ -38,7 +38,10 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !enabled) return;
+    if (!el || !enabled) {
+      setProgress(null);
+      return;
+    }
     const nativeTrackpad = player && isTauri() && /Mac/i.test(navigator.platform);
     const triggerPx = player ? PLAYER_SWIPE_TRIGGER_PX : SWIPE_TRIGGER_PX;
     // ひとつのスワイプの間の状態
@@ -162,5 +165,5 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
     };
   }, [ref, enabled, player]);
 
-  return progress;
+  return enabled ? progress : null;
 }

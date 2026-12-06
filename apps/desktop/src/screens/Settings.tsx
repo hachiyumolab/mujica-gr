@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
@@ -41,18 +41,14 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 // 設定のタブ
 export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
-const TAB_GROUPS: { key: SettingsTab; label: string }[][] = [
-  [
-    { key: "general", label: "一般" },
-    { key: "display", label: "表示" },
-    { key: "playback", label: "再生" },
-    { key: "data", label: "データ" },
-  ],
-  [
-    { key: "add", label: "曲を追加" },
-    { key: "jobs", label: "取り込み状況" },
-    { key: "sync", label: "端末と同期" },
-  ],
+const TABS: { key: SettingsTab; label: string }[] = [
+  { key: "general", label: "一般" },
+  { key: "display", label: "表示" },
+  { key: "playback", label: "再生" },
+  { key: "data", label: "データ" },
+  { key: "add", label: "曲を追加" },
+  { key: "jobs", label: "取り込み状況" },
+  { key: "sync", label: "端末と同期" },
 ];
 
 type Props = {
@@ -80,6 +76,26 @@ export function Settings({
 }: Props) {
   const id = useId();
   const [focusedTab, setFocusedTab] = useState<SettingsTab | null>(null);
+  const tabList = useRef<HTMLDivElement>(null);
+
+  // 画面履歴やウィンドウの幅が変わっても、選択中のタブが見える位置まで横に寄せる。
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    if (!list) return;
+    const revealSelected = () => {
+      const selected = list.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+      const focused = document.activeElement;
+      if (!selected || (focused !== selected && list.contains(focused))) return;
+      const viewport = list.getBoundingClientRect();
+      const bounds = selected.getBoundingClientRect();
+      if (bounds.left < viewport.left) list.scrollLeft += bounds.left - viewport.left;
+      else if (bounds.right > viewport.right) list.scrollLeft += bounds.right - viewport.right;
+    };
+    revealSelected();
+    const observer = new ResizeObserver(revealSelected);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [tab, headSlot]);
 
   function openTab(next: SettingsTab) {
     document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
@@ -90,6 +106,12 @@ export function Settings({
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     const index = tabs.findIndex((button) => button === event.target);
     if (index < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // スペースをプレーヤーまで渡さず、いまフォーカスのあるタブを開く。
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) tabs[index].click();
+      return;
+    }
     let next: number;
     switch (event.key) {
       case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
@@ -133,37 +155,34 @@ export function Settings({
   const head = (
     <div className="settings-head">
       <div className="settings-wrap">
-          <h1 className="page-title">設定</h1>
-          <div
-            className="set-tabs"
-            role="tablist"
-            aria-label="設定の種類"
-            onKeyDown={moveTabFocus}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
-            }}
-          >
-            {TAB_GROUPS.map((group) => (
-              <div key={group[0].key} className="set-tab-group" role="presentation">
-                {group.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    id={`${id}-tab-${key}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === key}
-                    aria-controls={`${id}-panel-${key}`}
-                    tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
-                    className="set-tab"
-                    onFocus={() => setFocusedTab(key)}
-                    onClick={() => onTab(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
+        <h1 className="page-title">設定</h1>
+        <div
+          ref={tabList}
+          className="set-tabs settings-tabs"
+          role="tablist"
+          aria-label="設定の種類"
+          onKeyDown={moveTabFocus}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+          }}
+        >
+          {TABS.map(({ key, label }) => (
+            <button
+              key={key}
+              id={`${id}-tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              aria-controls={`${id}-panel-${key}`}
+              tabIndex={(focusedTab ?? tab) === key ? 0 : -1}
+              className="set-tab"
+              onFocus={() => setFocusedTab(key)}
+              onClick={() => onTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -171,7 +190,7 @@ export function Settings({
   return (
     <div className="settings-wrap">
       {headSlot ? createPortal(head, headSlot) : head}
-      {TAB_GROUPS.flat().map(({ key }) => (
+      {TABS.map(({ key }) => (
         <div
           key={key}
           id={`${id}-panel-${key}`}
@@ -316,9 +335,11 @@ function DisplaySettings({
             <span className="set-artwork-blur">
               <input
                 type="range"
+                className="set-range-control"
                 min={ARTWORK_BLUR_MIN}
                 max={ARTWORK_BLUR_MAX}
                 value={artworkBlur}
+                style={{ "--dpgk-range-position": `${(artworkBlur - ARTWORK_BLUR_MIN) / (ARTWORK_BLUR_MAX - ARTWORK_BLUR_MIN) * 100}%` } as CSSProperties}
                 aria-valuetext={`${artworkBlur} ピクセル`}
                 disabled={!artworkBackground}
                 onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}

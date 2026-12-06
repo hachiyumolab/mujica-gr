@@ -10,6 +10,7 @@ import { BackIcon, NoteIcon, PlusIcon } from "../icons";
 import { DopagakiSpectrum } from "../DopagakiSpectrum";
 import { startTrackDrag, useLibrary } from "../library/LibraryContext";
 import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
+import { usePlayerSwipe } from "./usePlayerSwipe";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -86,6 +87,8 @@ function NowPlayingPlaylistButton({ trackId, notify }: { trackId: string; notify
 
 export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
   const p = usePlayer();
+  const screenRef = useRef<HTMLElement>(null);
+  const swipe = usePlayerSwipe(screenRef, p);
   const { byId } = useLibrary();
   const [nextLimit, setNextLimit] = useState(NEXT_PAGE);
   const allUpcoming = p.upcoming();
@@ -112,9 +115,11 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
   const art = track.art;
   const catalogId = byId.get(track.id)?.track.id;
   const canDrag = canDragToPlaylist && !!catalogId;
+  const swipeOffset = swipe ? swipe.ratio * (swipe.dir === "right" ? 32 : -32) : 0;
 
   return (
-    <section className="now" aria-label="再生画面">
+    <section ref={screenRef} className="now" aria-label="再生画面" data-swiping={swipe ? "" : undefined}
+      style={{ "--now-swipe-x": `${swipeOffset}px` } as CSSProperties}>
       {/* 背景：ジャケットをぼかして敷く（無ければブランドのグラデ） */}
       {art && (
         <div className="now-bg" style={{ "--now-art": `url("${art}")` } as CSSProperties} aria-hidden="true" />
@@ -137,10 +142,12 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist }: Props) {
           </div>
         </div>
         <div className="now-info">
-          <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
-          <h2 className="now-title">{track.title}</h2>
-          <div className="now-artist">{track.artist}</div>
-          <div className="now-album">{track.album}</div>
+          <div className="now-track-details">
+            <div className="now-kind">{p.isPlaying ? "再生中" : "一時停止中"}</div>
+            <h2 className="now-title">{track.title}</h2>
+            <div className="now-artist">{track.artist}</div>
+            <div className="now-album">{track.album}</div>
+          </div>
           {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}
           <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} />
 

@@ -13,13 +13,24 @@
 
 /* 背景をまとめて角丸にし、ボタンや再生キューはその外側にも表示できるようにする。 */
 .pl-surface {
+  --pl-surface-radius: max(14px, var(--radius-lg));
   position: absolute;
   inset: 0;
   z-index: 0;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--pl-surface-radius);
+  /* 画像のフェードや背景ぼかしで別の描画層になっても、すべて同じ角丸で切り抜く。 */
+  clip-path: inset(0 round var(--pl-surface-radius));
   background: var(--surface);
   pointer-events: none;
+}
+.pl-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 75%, transparent);
 }
 
 /* ジャケットの異なる部分を重ね、輪郭が残らない程度にぼかしてプレーヤー全体に敷く。 */
@@ -30,13 +41,15 @@
   inset: 0;
   z-index: 0;
   overflow: hidden;
+  border-radius: inherit;
   background: var(--pl-artwork-base);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.32s ease;
 }
 :root[data-tone="dark"] .pl-artwork-backdrop {
-  --pl-artwork-base: var(--canvas);
+  /* 画像が出たあとも、プレーヤーの面をウィンドウの土台と区別できる濃さにする。 */
+  --pl-artwork-base: color-mix(in srgb, var(--surface) 72%, var(--canvas));
   --pl-artwork-strength: 0.22;
 }
 .pl-artwork-backdrop[data-ready="true"] {
