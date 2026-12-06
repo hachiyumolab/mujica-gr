@@ -1,7 +1,7 @@
 // Dpgk-Remix の DJ の技の試し音声。アプリと同じエンジン（src/player/djfxEngine.ts）と時間割（djfxPlan.ts）で、
 // 2 曲のつなぎ目を作って m4a に書き出す。サーバーは読むだけ。ffmpeg が要る。
 //   使い方：node --import tsx scripts/audio-check/djfx.ts <サーバーの URL> <技> <前の曲 ID> <次の曲 ID> <書き出す m4a>
-//   技：buildup echoOut filterSwap backspin brake scratch reverbWash gate reverse impact
+//   技：buildup echoOut filterSwap backspin brake scratch reverbWash reverse impact
 import { spawnSync } from "node:child_process";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

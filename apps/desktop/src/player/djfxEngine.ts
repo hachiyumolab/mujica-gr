@@ -16,7 +16,6 @@ export type Technique =
   | "brake" // ブレーキ（テープストップ）
   | "scratch" // スクラッチ
   | "reverbWash" // リバーブウォッシュ
-  | "gate" // ゲート
   | "reverse" // リバース
   | "impact"; // インパクト
 
@@ -27,7 +26,7 @@ export type Technique =
 export type FxTimeline = {
   technique: Technique;
   beat: number; // 1 拍の長さ（秒）。拍が読めないときは仮の値
-  beatLocked: boolean; // 拍がそろっている（ループ・ゲートを拍に合わせてよい）
+  beatLocked: boolean; // 拍がそろっている（ループを拍に合わせてよい）
   fxStart: number; // 技が前の曲に掛かり始める
   fromExit: number; // 前の曲（生の音・録った音とも）が聞こえなくなる
   toEntry: number; // 次の曲が鳴り始める
@@ -397,7 +396,7 @@ export class FxEngine {
       this.toHigh.set(m.toHigh); this.toLow.set(m.toLow);
       if (m.riser >= 0) this.riserBand.set(sweep(300, 9000, m.riser), 1);
     } else if (PER_SAMPLE.has(tl.technique) && t >= tl.fxStart - 0.01 && t < 0.05) {
-      mixAt(tl, t, m, this.rate, run); // 読む位置やゲートの開け閉めは、1 サンプルずつ決める
+      mixAt(tl, t, m, this.rate, run); // 読む位置は、1 サンプルずつ決める
     }
     spin(tl, t, m, run);
     // 次の曲が届いた時刻を測る（再生器の遅れの分を、次からの時間割に足すため）
@@ -516,8 +515,8 @@ function cutFrom(tl: FxTimeline, t: number, m: Mix): void {
   if (t >= 0) m.fromGain = fadeOut(span(t, 0, Math.max(0.008, tl.fromExit)));
 }
 
-// 1 サンプルずつ掛け方を決める技（読む位置が式で決まる・ゲートの端が短い）
-const PER_SAMPLE = new Set<Technique>(["scratch", "reverse", "buildup", "gate"]);
+// 1 サンプルずつ掛け方を決める技（録った音を読む位置が、式で決まる）
+const PER_SAMPLE = new Set<Technique>(["scratch", "reverse", "buildup"]);
 
 /** t の時点の掛け方を決める */
 function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: number; switchFrame: number }): void {
@@ -583,18 +582,6 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         m.fromSource = "none";
         m.fromGain = 0;
       }
-      break;
-    }
-    case "gate": {
-      // 音を拍に合わせてぶつ切りにする。後半は刻みを倍に細かく
-      if (t >= tl.fxStart && t < 0) {
-        const period = t < tl.fxStart / 2 ? b / 2 : b / 4;
-        const phase = ((t - tl.fxStart) / period) % 1;
-        const edge = 0.004 / period;
-        m.fromGain = phase < 0.5 ? Math.min(1, phase / edge, (0.5 - phase) / edge) : 0;
-        m.fromHigh = sweep(20, 500, span(t, tl.fxStart, 0));
-      }
-      cutFrom(tl, t, m);
       break;
     }
     case "reverse": {
