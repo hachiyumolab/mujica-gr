@@ -56,6 +56,9 @@ pub struct Track {
     pub has_cover: bool,
     // 内容のハッシュ（SHA-256 の 16 進数）。取り込みのときに計算する。まだ無い曲は null
     pub content_hash: Option<String>,
+    // ジャケット画像の指紋（画像の SHA-256 の先頭 16 文字）。同じ絵の曲を見分けて、
+    // アルバムにジャケットが何種類あるかを知るのに使う。ジャケットの無い曲は null
+    pub cover_hash: Option<String>,
 }
 
 // 同期の一覧（端末とサーバーの比べ合わせ用）の曲。

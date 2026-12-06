@@ -18,6 +18,8 @@ import {
   moveBefore,
   sortByOrder,
   groupAlbums,
+  pickCovers,
+  MAX_STACKED_COVERS,
   coverUrl,
   suggestFolder,
   sortTracks,
@@ -213,6 +215,43 @@ test("アルバム：アーティストとアルバムの組でまとめ、初�
 test("アルバム：ジャケットが無ければ coverTrackId は null", () => {
   const albums = groupAlbums([{ ...track("1"), albumArtist: "A", album: "X" }]);
   assert.equal(albums[0].coverTrackId, null);
+});
+
+test("アルバム：ジャケットの種類ごとに 1 曲ずつ集める（同じ指紋は 1 種類。指紋の無い曲はまとめて 1 種類）", () => {
+  const album = (id: string, coverHash?: string, hasCover = true): Track =>
+    ({ ...track(id), albumArtist: "A", album: "X", hasCover, ...(coverHash ? { coverHash } : {}) });
+  const [many] = groupAlbums([album("1", "aa"), album("2", "aa"), album("3", "bb"), album("4", undefined, false), album("5", "cc"), album("6", "bb")]);
+  assert.deepEqual(many.coverTrackIds, ["1", "3", "5"]);
+  assert.equal(many.coverTrackId, "1");
+  // 古いサーバー（指紋なし）は見分けられないので、1 種類として扱い、今までどおり 1 枚で見せる
+  const [old] = groupAlbums([album("1"), album("2"), album("3")]);
+  assert.deepEqual(old.coverTrackIds, ["1"]);
+  const [none] = groupAlbums([album("1", undefined, false)]);
+  assert.deepEqual(none.coverTrackIds, []);
+});
+
+test("toTrack：ジャケットの指紋は、ジャケットがあるときだけ持つ", () => {
+  assert.equal(toTrack({ ...full, has_cover: true, cover_hash: "0123456789abcdef" }).coverHash, "0123456789abcdef");
+  assert.equal(toTrack({ ...full, has_cover: false, cover_hash: "0123456789abcdef" }).coverHash, undefined);
+  assert.equal(toTrack({ ...full, has_cover: true }).coverHash, undefined);
+});
+
+test("重ねるジャケット：種が同じなら同じ選び方、種を変えると選び直す。枚数は最大 5 枚で、重複しない", () => {
+  const ids = Array.from({ length: 19 }, (_, i) => `c${i}`);
+  const first = pickCovers(ids, 42, "アルバム");
+  assert.equal(first.length, MAX_STACKED_COVERS);
+  assert.equal(new Set(first).size, first.length);
+  assert.ok(first.every((id) => ids.includes(id)));
+  assert.deepEqual(pickCovers(ids, 42, "アルバム"), first);
+  // いろいろな種で選ぶと、表の 1 枚がばらける（いつも同じ絵が表にならない）
+  const fronts = new Set(Array.from({ length: 60 }, (_, seed) => pickCovers(ids, seed, "アルバム")[0]));
+  assert.ok(fronts.size >= 10, `${fronts.size}`);
+  // 同じ種でも、アルバムが違えば選び方が違う
+  assert.notDeepEqual(pickCovers(ids, 42, "別のアルバム"), first);
+  // 種類が少なければ全部（順番は入れ替わる）。1 種類以下はそのまま
+  assert.deepEqual([...pickCovers(["a", "b", "c"], 7, "x")].sort(), ["a", "b", "c"]);
+  assert.deepEqual(pickCovers(["a"], 7, "x"), ["a"]);
+  assert.deepEqual(pickCovers([], 7, "x"), []);
 });
 
 test("再生 URL：接続先の末尾の / を取り除き、曲 ID をエスケープする", () => {

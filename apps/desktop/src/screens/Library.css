@@ -697,6 +697,79 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* ===== ジャケットが何種類もあるアルバム：数枚を重ねる =====
+   ふだんは、表の 1 枚を左下に置き、後ろの絵を右上へ少しずつずらして、交互に少し傾けて重ねる（奥ほど少し暗く）。
+   マウスを乗せると、カードゲームのデッキのパッケージのように、表を真ん中に立て、ほかを左右対称に外向きに傾けて並べる。
+   位置と角度は coverStack.ts で計算して、カードごとの変数で渡す。タイル全体の大きさは、ほかのアルバムとそろえる */
+.lib-album-cover.stack {
+  position: relative;
+  display: block;
+  background: transparent;
+  overflow: visible;
+  box-shadow: none;
+}
+.lib-album:hover .lib-album-cover.stack {
+  box-shadow: none;
+}
+/* 並べたカードが、となりのタイルより手前に出るように */
+.lib-album:hover:has(.lib-album-cover.stack),
+.lib-album:focus-within:has(.lib-album-cover.stack) {
+  position: relative;
+  z-index: 2;
+}
+.lib-stack-card {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--bottom);
+  z-index: calc(10 - var(--depth));
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--field);
+  /* 似た絵が重なっても縁が見分けられるよう、細い縁取りと影を付ける */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--canvas) 55%, transparent), var(--shadow-sm);
+  filter: brightness(calc(1 - var(--depth) * 0.07));
+  transform: rotate(var(--tilt));
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15), filter 0.28s ease, box-shadow 0.28s ease;
+}
+.lib-stack-card.front {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--canvas) 55%, transparent), var(--shadow-md);
+}
+.lib-album:hover .lib-stack-card,
+.lib-album:focus-within .lib-stack-card {
+  transform: translate(var(--spread-x), var(--spread-y)) rotate(var(--spread-tilt)) scale(var(--spread-scale));
+  filter: brightness(calc(1 - var(--depth) * 0.03));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--canvas) 55%, transparent), var(--shadow-md);
+}
+/* 何種類あるかの小さな札。右下は再生ボタンが出るので、左下に置く。並べている間は、絵を見せるために消す */
+.lib-stack-count {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 11;
+  padding: 2px var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--canvas) 72%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.lib-album:hover .lib-stack-count,
+.lib-album:focus-within .lib-stack-count {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-stack-card {
+    transition: none;
+  }
+}
 .lib-album-text {
   display: flex;
   flex-direction: column;

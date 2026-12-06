@@ -19,7 +19,8 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 - 移動先を指定して曲 ID を保ちながら参照先を更新する。
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
 - 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
-- 取り込みのとき、ファイルの内容の SHA-256 を計算して保存する（`content_hash`）。`GET /api/v1/library/tracks/by-hash?hash=` で、同じ内容の曲を探せる（端末とサーバーの同じ曲の突き合わせ用）。
+- 取り込みのとき、ファイルの内容の SHA-256 を計算して保存する（`content_hash`）。
+- ジャケットの指紋（`cover_hash`）：保存したジャケット画像の SHA-256 の先頭 16 文字。同じ絵の曲は同じ値になり、アルバムにジャケットが何種類あるかを見分けるのに使う。ジャケットが無い曲は `null`。`GET /api/v1/library/tracks/by-hash?hash=` で、同じ内容の曲を探せる（端末とサーバーの同じ曲の突き合わせ用）。
 - 端末の音声を受け取って Qi Drive に保存し、登録する（`PUT /api/v1/library/upload`）。同じ内容（ハッシュ）の曲が既にあれば、保存せずその曲を 200 で返す。
 - 同期の一覧：`GET /api/v1/sync/manifest` で、曲（ID・保存先・内容のハッシュ・タグ・更新日時）とプレイリスト（並び順どおりの曲 ID）をまとめて返す。端末はこれを比べて、同じ曲を見分ける。
   ページ単位で返す（`?after=<曲ID>&limit=<1〜1000、既定 500>`）。応答の `next_after` が無くなるまで続けて読む。プレイリストは最初のページだけに入る。
@@ -128,7 +129,8 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
       "added_at": "2026-11-20 00:00:00",
       "updated_at": "2026-11-20 00:00:00",
       "source_missing": false,
-      "has_cover": true
+      "has_cover": true,
+      "cover_hash": "3f9a1c0b7d2e4a65"
     }
   ],
   "total": 1,
@@ -296,7 +298,8 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 7: 曲の内容ハッシュ用の列と index を追加して version 8 にする。
 - version 8: プレイリストの古い版を残す `playlist_versions` を追加して version 9 にする。
 - version 9: `playlists.sort_order`（プレイリストの並び順。今までの並びは作った順の番号で引き継ぐ）を追加して version 10 にする。
-- version 10: そのまま起動する。
+- version 10: `tracks.cover_hash`（ジャケットの指紋）を追加し、保存済みのジャケット画像から計算して埋めて version 11 にする（列を足すだけで、データは消さない。取り込み直しは要らない）。
+- version 11: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
