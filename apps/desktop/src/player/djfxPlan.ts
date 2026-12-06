@@ -33,6 +33,14 @@ const DROP_STRENGTH = 0.4;
 const MAX_INTRO_SKIP = 16; // 次の曲の静かな始まりを、これより長くは飛ばさない
 const DEFAULT_BEAT = 0.5; // 拍が読めないときの、仮の 1 拍
 const DEFAULT_LEVEL = 0.85;
+const BUILDUP_SECONDS = 10; // ループロール→ライザー→ドロップの助走の、いちばん短い長さ
+const BUILDUP_SECONDS_FREE = 10; // 拍が読めないとき
+
+/** 助走の小節数。10 秒以上になる、いちばん短い偶数（4〜12 小節）。どのテンポでも 10〜15 秒になる */
+export function buildupBars(beat: number): number {
+  const bars = Math.ceil(BUILDUP_SECONDS / (4 * beat) / 2) * 2;
+  return Math.max(4, Math.min(12, bars));
+}
 
 /** 計画に使う、1 曲分の情報（秒）。audioProfile の計測結果から作る */
 export type FxSide = {
@@ -203,7 +211,8 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       tl.end = 0.2;
       break;
     case "buildup":
-      tl.fxStart = locked ? -(8 * beat <= 6 ? 8 * beat : 4 * beat) : -4;
+      // 助走は 10〜15 秒。拍が読めれば小節単位（4〜12 小節、偶数）にそろえる
+      tl.fxStart = locked ? -buildupBars(beat) * 4 * beat : -BUILDUP_SECONDS_FREE;
       if (drop !== null) toStart = drop - 0.01;
       tl.end = 3.5;
       break;

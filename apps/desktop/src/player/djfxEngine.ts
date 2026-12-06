@@ -599,7 +599,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       break;
     }
     case "buildup": {
-      // 助走：低音を削りながらライザーを上げ、最後の 2 小節はスネアロール、最後の 1 小節はループをどんどん細かく刻む。
+      // 助走（10〜15 秒）：低音を削りながらライザーを上げ、最後の 4 小節はスネアロール、最後の 2 小節はループをどんどん細かく刻む。
       // ドロップの直前に一瞬の無音（溜め）を入れて、切り替えの瞬間にドロップ
       const gap = tl.beatLocked ? Math.min(b / 4, 0.15) : 0.12;
       if (t >= -gap && t < 0) {
@@ -608,15 +608,15 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       } else if (t >= tl.fxStart && t < 0) {
         m.riser = span(t, tl.fxStart, 0);
         m.fromHigh = sweep(20, 1400, m.riser);
-        if (tl.beatLocked && t >= -8 * b) {
-          const rolls: [number, number][] = [[-8 * b, b], [-4 * b, b / 2], [-2 * b, b / 4], [-b, b / 8]];
+        if (tl.beatLocked && t >= -16 * b) {
+          const rolls: [number, number][] = [[-16 * b, b], [-8 * b, b / 2], [-4 * b, b / 4], [-2 * b, b / 8]];
           let begin = rolls[0][0], period = rolls[0][1];
           for (const [from, length] of rolls) if (t >= from) { begin = from; period = length; }
           m.snare = (t - begin) % period;
-          m.snareGain = 0.35 + 0.65 * span(t, -8 * b, 0);
+          m.snareGain = 0.3 + 0.7 * span(t, -16 * b, 0);
         }
-        if (tl.beatLocked && t >= -4 * b) {
-          const steps: [number, number][] = [[-4 * b, b], [-2 * b, b / 2], [-b, b / 4], [-b / 2, b / 8]];
+        if (tl.beatLocked && t >= -8 * b) {
+          const steps: [number, number][] = [[-8 * b, b], [-4 * b, b / 2], [-2 * b, b / 4], [-b, b / 8]];
           let begin = steps[0][0], size = steps[0][1];
           for (const [from, length] of steps) if (t >= from) { begin = from; size = length; }
           m.fromSource = "read";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidates, chooseTechnique, planSkip, planTechnique, type FxSide } from "./djfxPlan";
+import { buildupBars, candidates, chooseTechnique, planSkip, planTechnique, type FxSide } from "./djfxPlan";
 
 const beat = (bpm: number, confidence = 0.6) => ({ bpm, confidence, head: { offset: 0.5, downbeat: 0.5 }, tail: { offset: 0.5, downbeat: 0.5 } });
 
@@ -83,4 +83,13 @@ test("「次の曲」を押したときは、待たせない短い技で、直�
     assert.notEqual(tl.technique, "backspin");
     assert.ok(tl.toEntry <= 1, `${tl.toEntry}`);
   }
+});
+
+test("ループロール→ライザー→ドロップの助走は、10 秒以上のいちばん短い偶数小節（4〜12 小節）", () => {
+  assert.equal(buildupBars(0.5), 6); // 120 BPM：1 小節 2 秒 → 6 小節＝12 秒
+  assert.equal(buildupBars(60 / 200), 10); // 速い曲は小節が短いので多め（1.2 秒 × 10 小節）
+  assert.equal(buildupBars(60 / 78), 4); // 遅い曲でも 4 小節は溜める
+  assert.equal(buildupBars(60 / 100), 6); // 4 小節（9.6 秒）では短いので 6 小節（14.4 秒）
+  const plan = planTechnique("buildup", side({ outroSec: 0.4, beat: beat(120) }), side({ beat: beat(120) }));
+  assert.ok(plan && Math.abs(plan.timeline.fxStart + 12) < 1e-9, `${plan?.timeline.fxStart}`);
 });

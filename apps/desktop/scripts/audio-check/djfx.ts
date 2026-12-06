@@ -52,8 +52,8 @@ if (!plan) {
 }
 const tl = plan.timeline;
 const engine = new FxEngine(PLAY);
-// 切り替えの瞬間の 12 秒前から書き出す。前の曲は、アプリと同じく release の時刻に再生器を止める
-const before = 12;
+// 切り替えの瞬間の 12 秒前（技がもっと前から始まるなら、その 5 秒前）から書き出す。前の曲は、アプリと同じく release の時刻に再生器を止める
+const before = Math.max(12, 5 - Math.min(tl.fxStart, tl.toEntry));
 const after = Math.max(9, tl.end + 3);
 const length = Math.round((before + after) * PLAY);
 const switchFrame = Math.round(before * PLAY);
@@ -94,4 +94,4 @@ const encoded = spawnSync("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-f
 unlinkSync(raw);
 if (encoded.status !== 0) throw new Error(encoded.stderr.toString());
 const f = (x: number) => x.toFixed(1);
-console.log(`${TECHNIQUE_LABELS[tl.technique]}：切り替えは ${before} 秒目（前の曲の ${f(plan.fromAt)} 秒）。次の曲は ${f(plan.toStart)} 秒目から。拍そろえ ${tl.beatLocked ? "あり" : "なし"}`);
+console.log(`${TECHNIQUE_LABELS[tl.technique]}：切り替えは ${f(before)} 秒目（前の曲の ${f(plan.fromAt)} 秒）。次の曲は ${f(plan.toStart)} 秒目から。拍そろえ ${tl.beatLocked ? "あり" : "なし"}`);
