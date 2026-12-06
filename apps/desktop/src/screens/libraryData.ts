@@ -15,6 +15,7 @@ export type Track = {
   durationSec: number;
   missing: boolean;
   hasCover: boolean;
+  coverHash?: string; // ジャケット画像の指紋（同じ絵なら同じ値。古いサーバーや端末の曲には無い）
   sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
   format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
   addedAt: string; // ライブラリに登録された日時（「最近追加」の並びに使う。分からなければ空文字）
@@ -42,6 +43,7 @@ export function toTrack(raw: ApiTrack): Track {
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
     missing: raw.source_missing === true,
     hasCover: raw.has_cover === true,
+    ...(raw.has_cover === true && raw.cover_hash ? { coverHash: raw.cover_hash } : {}),
     sourcePath: raw.source_path,
     format: raw.format?.trim() ?? "",
     addedAt: raw.added_at?.trim() ?? "",
@@ -222,22 +224,59 @@ export type Album = {
   artist: string;
   trackIds: string[];
   coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
+  // ジャケットの種類ごとに 1 曲ずつ（出てきた順）。1 種類なら [coverTrackId]、ジャケットが無ければ空。
+  // 指紋の無い曲（古いサーバー）は、見分けられないので、まとめて 1 種類に数える
+  coverTrackIds: string[];
 };
 
 // 曲をアルバム（アーティストとアルバム名の組）ごとにまとめる。並びは曲の並びの順（初めて出た順）。
 export function groupAlbums(tracks: Track[]): Album[] {
   const byKey = new Map<string, Album>();
+  const seen = new Map<string, Set<string>>(); // アルバムごとに、見たジャケットの指紋
   for (const t of tracks) {
     const key = `${t.albumArtist}\u0000${t.album}`;
     let album = byKey.get(key);
     if (!album) {
-      album = { key, title: t.album, artist: t.albumArtist, trackIds: [], coverTrackId: null };
+      album = { key, title: t.album, artist: t.albumArtist, trackIds: [], coverTrackId: null, coverTrackIds: [] };
       byKey.set(key, album);
+      seen.set(key, new Set());
     }
     album.trackIds.push(t.id);
-    if (album.coverTrackId === null && t.hasCover) album.coverTrackId = t.id;
+    if (!t.hasCover) continue;
+    if (album.coverTrackId === null) album.coverTrackId = t.id;
+    const kinds = seen.get(key)!;
+    const kind = t.coverHash ?? "";
+    if (!kinds.has(kind)) {
+      kinds.add(kind);
+      album.coverTrackIds.push(t.id);
+    }
   }
   return [...byKey.values()];
+}
+
+// 重ねて見せるジャケットの、いちばん多い枚数（表の 1 枚＋後ろ 4 枚）。小さいタイルでこれより重ねると、縁が細い線の束になって読めない
+export const MAX_STACKED_COVERS = 5;
+
+// ジャケットが何種類もあるアルバムで、重ねて見せる曲を選ぶ（先頭が表の 1 枚）。
+// seed が同じなら同じ選び方（ページを開いている間は変えない）、seed を変えると選び直す。salt（アルバムのキー）で、アルバムごとに違う選び方にする
+export function pickCovers(ids: readonly string[], seed: number, salt: string, max = MAX_STACKED_COVERS): string[] {
+  if (ids.length <= 1) return [...ids];
+  let state = seed >>> 0;
+  for (const char of salt) state = Math.imul(state ^ char.charCodeAt(0), 16777619) >>> 0; // FNV の混ぜ方
+  const random = () => {
+    // mulberry32：小さくて速い、決まった種の乱数
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const shuffled = [...ids];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, max);
 }
 
 // 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。
