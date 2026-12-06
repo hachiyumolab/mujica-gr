@@ -1,4 +1,4 @@
-// 背景の主役をスキンごとに描く。座標は中心を原点、半径を 1 として作る。
+// Orb（オーブ）をスキンごとに描く。座標は中心を原点、半径を 1 として作る。
 import type { ViewAngles } from "./dopagakiSpace";
 
 type Point = readonly [number, number];
@@ -41,38 +41,66 @@ export function themedCenter(theme: string | undefined, clock: number, bass: num
           0.54 - i * 0.11 - curl * (0.46 + i * 0.074) * swell + sway * curl * 0.16];
       });
       break;
-    case "forest":
-      // 3 枚の葉が茎から伸び、光る葉脈が扇のように広がる。
-      for (let i = -1; i <= 1; i += 1) {
-        const angle = i * 0.78 + Math.sin(clock / 1600 + i) * (0.08 + bass * 0.12);
-        const length = (i === 0 ? 1.66 : 1.34) * swell;
-        const leaf = (t: number, edge = 0): Point => [
-          Math.sin(angle) * length * t + Math.cos(angle) * edge,
-          0.73 - Math.cos(angle) * length * t + Math.sin(angle) * edge,
+    case "forest": {
+      // 一枚の葉を、横顔の輪郭と茎から立ち上がる筋だけで見せる。
+      const sway = 0.47 + view.yaw * 0.12 + Math.sin(clock / 1700) * 0.12;
+      const leaf = (t: number, spread: number): Point => {
+        const width = Math.max(0, Math.sin(t * Math.PI)) ** 1.1;
+        const bend = width * Math.sin(t * 7 + clock / 1050) * (0.06 + bass * 0.09);
+        return [
+          (t - 0.5) * 2 * sway + width * (spread + bend),
+          (0.77 - t * 1.74) * swell + 0.19 * width * spread,
         ];
-        for (const side of [-1, 1]) {
-          trace(front, 32, (t) => leaf(t, side * 0.3 * Math.sin(t * Math.PI) ** 1.35));
-          for (let vein = 2; vein <= 7; vein += 1) {
-            const stem = vein / 10;
-            trace(back, 8, (t) => leaf(stem + 0.14 * t, side * 0.29 * Math.sin((stem + 0.14 * t) * Math.PI) ** 1.35 * t));
-          }
+      };
+      trace(front, 14, (t) => leaf(t * 1.06 - 0.06, 0));
+      for (const side of [-1, 1]) {
+        for (let line = 0; line < 4; line += 1) {
+          const spread = side * (0.68 - line * 0.16);
+          const from = 0.03 + line * 0.085;
+          const to = 0.99 - line * 0.055;
+          trace(line % 2 === 0 ? front : back, 13 - line, (t) => leaf(from + (to - from) * t, spread));
         }
-        trace(front, 16, (t) => leaf(t));
+        for (let vein = 0; vein < 4; vein += 1) {
+          const from = 0.21 + vein * 0.15 + (side > 0 ? 0.035 : 0);
+          trace(back, 5, (t) => leaf(from + 0.20 * t, side * (0.7 - vein * 0.06) * t));
+        }
       }
       break;
-    case "latte":
-      // カップの輪郭と縁から、細い湯気が編み目を作りながら立ち上がる。
-      front.moveTo(-0.79, 0.18);
-      front.bezierCurveTo(-0.77, 1.06, 0.73, 1.06, 0.79, 0.18);
-      front.moveTo(0.78, 0.27);
-      front.bezierCurveTo(1.33, 0.1, 1.31, 0.7, 0.59, 0.63);
-      front.moveTo(0.79, 0.18);
-      front.ellipse(0, 0.18, 0.79, 0.2, 0, 0, TAU);
-      for (let i = 0; i < 6; i += 1) trace(i % 2 === 0 ? front : back, 48, (t) => {
-        const drift = Math.sin(t * 7.7 - clock / 900 + i * 0.66 + view.yaw);
-        return [(i - 2.5) * 0.105 + drift * (0.11 + t * 0.26) * swell, 0.16 - t * (1.25 + i * 0.055)];
-      });
+    }
+    case "latte": {
+      // 円弧の切れ目と粗い折れ線を重ね、器の口、取っ手、立ち上る湯気を残す。
+      const tilt = Math.max(0.12, 0.23 + view.pitch * 0.08);
+      const rim = -0.25;
+      const phase = clock / 1450;
+      for (let ring = 0; ring < 7; ring += 1) {
+        const depth = ring / 6;
+        const radius = (0.87 - 0.30 * depth ** 1.6) * swell;
+        const centerY = rim + depth * 0.82;
+        for (const near of [false, true]) {
+          const seam = 0.23 * Math.sin(ring * 2.3) + view.yaw * 0.15;
+          trace(near ? front : back, 13, (t) => {
+            const angle = seam + (near ? 0 : Math.PI) + t * (Math.PI - 0.14 - 0.20 * depth);
+            const r = radius * (1 + Math.sin(angle * 3 + phase + ring * 0.6) * (0.018 + bass * 0.05));
+            return [Math.cos(angle) * r, centerY + Math.sin(angle) * r * (tilt - 0.11 * depth)];
+          });
+        }
+      }
+      // 取っ手も輪郭を閉じず、器から伸びる二本の線で描く。
+      for (let line = 0; line < 2; line += 1) {
+        trace(line === 0 ? front : back, 11, (t) => {
+          const angle = (-0.57 + t * 1.22) * Math.PI;
+          return [swell * (0.77 + Math.cos(angle) * (0.51 - line * 0.15)), 0.14 + Math.sin(angle) * (0.28 - line * 0.08)];
+        });
+      }
+      for (let line = 0; line < 4; line += 1) {
+        const offset = (line - 1.5) * 0.26;
+        trace(line % 2 ? back : front, 11, (t) => {
+          const drift = Math.sin(t * 5.8 - phase + line * 0.95 + view.yaw) * (0.06 + t * 0.25);
+          return [offset + drift, rim - 0.17 - t * (0.66 + line * 0.10)];
+        });
+      }
       break;
+    }
     case "terminal": {
       // 回転する立方体。辺と面の分割線を別の濃さで描く。
       const yaw = clock / 3400 + view.yaw + 0.65;

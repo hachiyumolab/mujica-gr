@@ -325,6 +325,17 @@ test("アーティストの一覧：セミコロン区切りの参加者ごと�
   ]);
 });
 
+test("アルバムアーティストのみ：タグの名義全体でまとめ、未設定の曲は除く", () => {
+  const list = [
+    toTrack({ ...full, id: "1", artist: "客演A; 客演B", album_artist: " A; B " }),
+    toTrack({ ...full, id: "2", artist: "A; B", album_artist: null }),
+    toTrack({ ...full, id: "3", artist: "客演C", album_artist: "A; B" }),
+  ];
+  assert.deepEqual(groupArtists(list, true).map(({ name, trackIds }) => [name, trackIds]), [
+    ["A; B", ["1", "3"]],
+  ]);
+});
+
 test("キャラソン：キャラと声優を分類し、単独で併記された声優は重複させない", () => {
   assert.deepEqual(
     artistNames("声優X; キャラA（CV: 声優X）; キャラB （CV: 声優Y）;"),

@@ -1,10 +1,11 @@
 // ドパガキの強さをすぐ触れるボタン。「光の音量」なので、プレーヤーの右側、音量の隣に置く（どの画面でも見える）。
-// ドパガキモードがオフのときは、ボタンごと出さない。押すとボタンの上に小さな窓が開き、スライダー（限界突破の押し込みも）を触れる。
+// ドパガキモードがオフでも、ボタンは出し続ける（ゲージでオフにしたあと、ここからオンに戻せるように）。オフのときは色を薄くする。
+// 押すとボタンの上に小さな窓が開き、オンのときはスライダー（限界突破の押し込みも）を、オフのときは「オンにする」ボタンを出す。
 // 窓はボタンの真ん中にそろえて開き、窓の右端に寄りすぎるときだけ左へずらす。スライダーの右に、限界突破で押し込む余白を残すため。
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { useDopagaki } from "./Dopagaki";
+import { saveDopagaki, useDopagaki } from "./Dopagaki";
 import { DopagakiSlider } from "./DopagakiSlider";
 import { MAX_DOPAGAKI_INTENSITY, shownIntensity } from "./dopagakiSpace";
 import { SparkleIcon } from "./icons";
@@ -69,17 +70,12 @@ export function DopagakiQuick({ className }: { className: string }) {
     };
   }, [open]);
 
-  // オフにしたら、小窓も閉じた状態に戻す（次にオンにしたとき、開いたまま出てこないように）
-  useEffect(() => {
-    if (!preferences.enabled) setOpen(false);
-  }, [preferences.enabled]);
-
-  if (!preferences.enabled) return null;
-  const limit = preferences.intensity > MAX_DOPAGAKI_INTENSITY;
-  const label = `D.P.G.K. の強さ（${limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}）`;
+  const { enabled } = preferences;
+  const limit = enabled && preferences.intensity > MAX_DOPAGAKI_INTENSITY;
+  const label = enabled ? `D.P.G.K. の強さ（${limit ? "限界突破" : `${shownIntensity(preferences.intensity)}%`}）` : "D.P.G.K.モード（オフ）";
   return (
     <div className="dopa-quick">
-      <button ref={button} type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit"].filter(Boolean).join(" ")}
+      <button ref={button} type="button" className={[className, "dopa-quick-btn", open && "open", limit && "dopa-limit", !enabled && "off"].filter(Boolean).join(" ")}
         aria-label={label} title={label} aria-expanded={open} aria-controls={open ? popId : undefined} aria-haspopup="dialog"
         onClick={(event) => {
           byKey.current = event.detail === 0;
@@ -88,9 +84,14 @@ export function DopagakiQuick({ className }: { className: string }) {
         <SparkleIcon />
       </button>
       {open && createPortal(
-        <div ref={panel} id={popId} className="dopa-quick-pop" role="dialog" aria-label="D.P.G.K. の強さ"
+        <div ref={panel} id={popId} className="dopa-quick-pop" role="dialog" aria-label={enabled ? "D.P.G.K. の強さ" : "D.P.G.K.モード"}
           style={{ "--anchor-x": `${position.center}px`, "--anchor-bottom": `${position.bottom}px` } as CSSProperties}>
-          <DopagakiSlider compact />
+          {enabled ? <DopagakiSlider compact /> : (
+            <div className="dopa-quick-off">
+              <span>D.P.G.K.モードはオフです</span>
+              <button type="button" className="btn primary" onClick={() => saveDopagaki({ ...preferences, enabled: true })}>オンにする</button>
+            </div>
+          )}
         </div>,
         button.current?.closest(".app") ?? document.body,
       )}

@@ -1,12 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { saveDopagaki, useDopagaki } from "../Dopagaki";
 import { DopagakiSlider } from "../DopagakiSlider";
-import { THEMES, THEME_CHOICES, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
-import { CheckIcon, PlayIcon } from "../icons";
-import { ARTWORK_BLUR_MAX, ARTWORK_BLUR_MIN, MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
+import { THEMES, THEME_CHOICES, type Theme, type ThemeAppearance, type ThemePref, type ThemeTone } from "../themes";
+import { CheckIcon, ChevronRightIcon, PlayIcon } from "../icons";
+import { MIX_MODES, mixModeOf, withMixMode, type PlaybackPreferences } from "../player/playbackPreferences";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
@@ -59,8 +59,6 @@ type Props = {
   onChooseTheme: (pref: ThemePref) => void;
   artworkBackground: boolean;
   onChooseArtworkBackground: (enabled: boolean) => void;
-  artworkBlur: number;
-  onChooseArtworkBlur: (blur: number) => void;
   playbackPreferences: PlaybackPreferences;
   onChoosePlaybackPreferences: (next: PlaybackPreferences) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
@@ -71,7 +69,6 @@ type Props = {
 
 export function Settings({
   tab, onTab, themePref, themeTone, onChooseTheme, artworkBackground, onChooseArtworkBackground,
-  artworkBlur, onChooseArtworkBlur,
   playbackPreferences, onChoosePlaybackPreferences, health, onJobStarted, onBaseUrl, headSlot,
 }: Props) {
   const id = useId();
@@ -130,7 +127,6 @@ export function Settings({
       <DisplaySettings
         themePref={themePref} themeTone={themeTone} onChooseTheme={onChooseTheme}
         artworkBackground={artworkBackground} onChooseArtworkBackground={onChooseArtworkBackground}
-        artworkBlur={artworkBlur} onChooseArtworkBlur={onChooseArtworkBlur}
       />
     ),
     playback: (
@@ -251,6 +247,27 @@ function SettingChoices<T extends string>({ label, items, value, onChange, dopa 
   );
 }
 
+const THEME_DESCRIPTIONS: Record<Theme, string> = {
+  standard: "すっきりした配色に、青のアクセント。",
+  nebula: "星雲を思わせる藍と紫に、水色とピンクの光。",
+  latte: "エスプレッソの茶色と、ミルクのクリーム色。",
+  terminal: "端末画面を思わせる緑と、タイプ文字。",
+  ocean: "ライトは青緑の浅瀬。ダークは夜光虫が光る深い海。",
+  forest: "苔の緑と木の幹の茶色に、木漏れ日の金色。",
+};
+
+function ThemePreview({ theme, tone }: { theme: Theme; tone: ThemeTone }) {
+  return (
+    <span className="set-theme-preview" data-theme-preview="" data-theme={theme} data-tone={tone} aria-hidden="true">
+      <span className="set-theme-preview-sidebar" />
+      <span className="set-theme-preview-content">
+        <span className="set-theme-preview-lines" />
+        <span className="set-theme-preview-play"><PlayIcon /></span>
+      </span>
+    </span>
+  );
+}
+
 // 「表示」のタブ：テーマ・表示の大きさ・ジャケット色の背景
 function DisplaySettings({
   themePref,
@@ -258,11 +275,11 @@ function DisplaySettings({
   onChooseTheme,
   artworkBackground,
   onChooseArtworkBackground,
-  artworkBlur,
-  onChooseArtworkBlur,
-}: Pick<Props, "themePref" | "themeTone" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground" | "artworkBlur" | "onChooseArtworkBlur">) {
+}: Pick<Props, "themePref" | "themeTone" | "onChooseTheme" | "artworkBackground" | "onChooseArtworkBackground">) {
   const [zoom, setZoom] = useState(loadZoom()); // 表示の大きさ（1 が 100%）
   const themeRadioName = useId();
+  const themeListId = useId();
+  const [themesOpen, setThemesOpen] = useState(false);
 
   // 表示の大きさを変える（保存して、アプリに反映する）
   function changeZoom(next: number) {
@@ -275,27 +292,37 @@ function DisplaySettings({
     <div className="set-stack">
       <section className="set-section">
         <h2>アプリの外観</h2>
-        <fieldset className="set-themes">
-          <legend className="set-label">テーマ</legend>
-          <div className="set-theme-grid">
+        <div className="set-themes">
+          <button type="button" className="set-theme-card set-theme-trigger"
+            aria-expanded={themesOpen} aria-controls={themeListId} onClick={() => setThemesOpen((open) => !open)}>
+            <ThemePreview theme={themePref.theme} tone={themeTone} />
+            <span className="set-switch-copy">
+              <span className="set-note">テーマ</span>
+              <span className="set-label">{THEMES[themePref.theme]}</span>
+            </span>
+            <ChevronRightIcon className="set-theme-chevron" aria-hidden="true" />
+          </button>
+          <fieldset className="set-theme-list" id={themeListId} hidden={!themesOpen} aria-label="テーマ">
             {THEME_CHOICES.map((key) => (
               <label className="set-theme" key={key}>
                 <input type="radio" name={themeRadioName} value={key} checked={themePref.theme === key}
                   onChange={() => onChooseTheme({ ...themePref, theme: key })} />
                 <span className="set-theme-card">
-                  <span className="set-theme-preview" data-theme-preview="" data-theme={key} data-tone={themeTone} aria-hidden="true">
-                    <span className="set-theme-preview-sidebar" />
-                    <span className="set-theme-preview-content">
-                      <span className="set-theme-preview-lines" />
-                      <span className="set-theme-preview-play"><PlayIcon /></span>
-                    </span>
+                  <ThemePreview theme={key} tone={themeTone} />
+                  <span className="set-switch-copy">
+                    <span className="set-label">{THEMES[key]}</span>
+                    <span className="set-note">{THEME_DESCRIPTIONS[key]}</span>
                   </span>
-                  <span className="set-theme-name">{THEMES[key]}<CheckIcon /></span>
+                  {themePref.theme === key && (
+                    <span className="set-theme-status" aria-hidden="true">
+                      <CheckIcon className="set-theme-check" />適用中
+                    </span>
+                  )}
                 </span>
               </label>
             ))}
-          </div>
-        </fieldset>
+          </fieldset>
+        </div>
         <div className="set-pref-list">
           <div className="set-pref-row">
             <span className="set-label">明るさ</span>
@@ -330,23 +357,6 @@ function DisplaySettings({
             enabled={artworkBackground}
             onChange={onChooseArtworkBackground}
           />
-          <label className="set-pref-row">
-            <span className="set-label">背景のぼかし</span>
-            <span className="set-artwork-blur">
-              <input
-                type="range"
-                className="set-range-control"
-                min={ARTWORK_BLUR_MIN}
-                max={ARTWORK_BLUR_MAX}
-                value={artworkBlur}
-                style={{ "--dpgk-range-position": `${(artworkBlur - ARTWORK_BLUR_MIN) / (ARTWORK_BLUR_MAX - ARTWORK_BLUR_MIN) * 100}%` } as CSSProperties}
-                aria-valuetext={`${artworkBlur} ピクセル`}
-                disabled={!artworkBackground}
-                onChange={(event) => onChooseArtworkBlur(event.currentTarget.valueAsNumber)}
-              />
-              <span aria-hidden="true">{artworkBlur} px</span>
-            </span>
-          </label>
         </div>
       </section>
       <section className="set-section">

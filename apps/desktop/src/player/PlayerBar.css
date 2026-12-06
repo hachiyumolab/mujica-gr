@@ -58,7 +58,7 @@
 .pl-artwork-tints {
   position: absolute;
   inset: -42px;
-  filter: blur(var(--pl-artwork-blur)) saturate(1.15);
+  filter: blur(6px) saturate(1.15);
   opacity: var(--pl-artwork-strength);
 }
 .pl-artwork-tints img {

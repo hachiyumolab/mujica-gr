@@ -21,6 +21,7 @@ import {
 import { formatSize } from "../qiDrive/paths";
 import type { LibraryPlaylist } from "../library/catalog";
 import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View } from "../library/LibraryContext";
+import { watchListening } from "../listening/listeningStore";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import {
@@ -30,7 +31,7 @@ import {
   coverUrl,
   groupAlbums,
   groupArtists,
-  artistNames,
+  artistNamesOf,
   groupGenres,
   moveTrackId,
   moveTrackIdTo,
@@ -145,7 +146,7 @@ type Props = {
   active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
   baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
   view: View; // 見ている一覧（サイドバーで選ぶ）
-  detail: { album: string | null; artist: string | null; genre: string | null; reflectionTab?: ReflectionTab };
+  detail: { album: string | null; artist: string | null; artistAlbumOnly?: true; genre: string | null; reflectionTab?: ReflectionTab };
   onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
   headSlot: HTMLElement | null; // 一覧の見出しを置く場所（上部のバーのすぐ下。スクロールする本文の外）
@@ -165,10 +166,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const setSource = onView;
   const albumKey = detail.album; // アルバムの一覧で開いているアルバム
   const artistKey = detail.artist; // アーティストの一覧で開いているアーティスト
+  const [albumArtistsOnly, setAlbumArtistsOnly] = useState(() =>
+    readPref("artists.albumOnly", false, (value): value is boolean => typeof value === "boolean"),
+  );
   const genreKey = detail.genre; // ジャンルの一覧で開いているジャンル
   // 詳細を開く・閉じる（履歴に残るので、戻るで元の一覧に戻れる）
   const setAlbumKey = (key: string | null) => onView(source, { detail: { album: key } });
-  const setArtistKey = (key: string | null) => onView(source, { detail: { artist: key } });
+  const setArtistKey = (key: string | null) => onView(source, {
+    detail: { artist: key, artistAlbumOnly: key !== null && albumArtistsOnly ? true : undefined },
+  });
   const setGenreKey = (key: string | null) => onView(source, { detail: { genre: key } });
   const [recent, setRecent] = useState<string[]>(() => loadRecent("unified").length ? loadRecent("unified") : [...loadRecent("server"), ...loadRecent("device")]); // 最近聴いた曲（新しい順）。ホームに使う
   const [sort, setSort] = useState<Sort>(null); // 曲の表の並べ替え（「曲」の一覧だけ。null は元の並び）
@@ -293,14 +299,18 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 曲を聴き始めたら、「最近聴いた曲」に足して残す（ホームの「続きから」「最近聴いたアルバム」に使う）
   const currentId = player.current?.id ?? null;
   const playingId = currentId ? (byId.get(currentId)?.track.id ?? currentId) : null;
+  const isPlaying = player.isPlaying;
+  useEffect(() => watchListening((change) => {
+    if ("historyReset" in change) setRecent([]);
+  }), []);
   useEffect(() => {
-    if (!playingId) return;
+    if (!playingId || !isPlaying) return;
     setRecent((cur) => {
       const next = pushRecent(cur, playingId);
       if (next !== cur) saveRecent("unified", next);
       return next;
     });
-  }, [playingId]);
+  }, [playingId, isPlaying]);
 
   // ホームの「アルバムを開く」：アルバムの一覧へ移り、そのアルバムを開く
   function openAlbumFromHome(key: string) {
@@ -389,7 +399,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
   // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
   const sortable = source === "songs";
-  const artists = useMemo(() => (source === "artists" ? groupArtists(visible) : []), [source, visible]);
+  const artists = useMemo(() => (source === "artists" ? groupArtists(visible, albumArtistsOnly) : []), [source, visible, albumArtistsOnly]);
   const genres = useMemo(() => (source === "genres" ? groupGenres(visible) : []), [source, visible]);
   // 曲ごとの、最後に聴いた時刻（ミリ秒。30 秒以上聴いた回だけ）。スマートダウンロードで、聴かなくなった曲を見分けるのに使う
   const lastHeard = useMemo(() => {
@@ -412,11 +422,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const shown: Track[] = useMemo(() => {
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
     if (source === "artists" && artistKey !== null) {
-      return visible.filter((track) => artistNames(track.artist).includes(artistKey));
+      return visible.filter((track) => artistNamesOf(track, !!detail.artistAlbumOnly).includes(artistKey));
     }
     if (source === "genres" && genreKey !== null) return visible.filter((t) => t.genre === genreKey);
     return sortable ? sortTracks(visible, sort, playsOf) : visible;
-  }, [visible, album, source, artistKey, genreKey, sortable, sort, playsOf]);
+  }, [visible, album, source, artistKey, detail.artistAlbumOnly, genreKey, sortable, sort, playsOf]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   // 一覧（タイル）を出すか：アルバムなどで、個別の詳細を開いていないとき
   const gridKind: "home" | GridKind | null =
@@ -1595,6 +1605,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 一覧が空のときに出す文言
   function emptyText(): { title: string; body: string } {
     if (playlistIndex) return { title: playlistSearch ? "プレイリストが見つかりません" : "プレイリストがありません", body: "" };
+    if (noAlbumArtistMatches) return { title: "アルバムアーティストが見つかりません", body: "絞り込みを解除すると、参加アーティストを表示できます。" };
     if (deviceOnly) return search
       ? { title: "この端末では見つかりませんでした", body: `「${search}」でライブラリ全体を検索できます。` }
       : { title: "この端末にある曲はありません", body: "" };
@@ -1634,10 +1645,20 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }
 
   const collectionPlayback = (
-    <CollectionPlayback key={JSON.stringify([source, albumKey, artistKey, genreKey])}
+    <CollectionPlayback key={JSON.stringify([source, albumKey, artistKey, genreKey, gridKind === "artists" ? albumArtistsOnly : detail.artistAlbumOnly])}
       canPlay={playableCount > 0} canShuffle={playableCount > 1} onAction={playCollection} />
   );
+  const noAlbumArtistMatches = gridKind === "artists" && albumArtistsOnly && visible.length > 0 && artists.length === 0;
   const emptyLibrary = emptyText();
+
+  function toggleAlbumArtists() {
+    const next = !albumArtistsOnly;
+    anchorTileRef.current = null;
+    clearSelection();
+    setCardMenu(null);
+    setAlbumArtistsOnly(next);
+    writePref("artists.albumOnly", next);
+  }
   // 「ダウンロード済みだけ表示」のフィルター。押すと入・切が替わるチップ（アイコン＋文字）にする。
   // ライブラリ全体に効く設定なので、ページごとではなく、上のバー（検索の隣）に 1 つだけ置く。
   // 入っているときは色が付く（もう一度押すと切れる。×は「チップを消す」合図なので付けない）
@@ -1932,7 +1953,18 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       {active && browseTitle && headSlot && createPortal(
         <>
           <header className={gridKind && gridKind !== "home" ? "lib-browse-head over-grid" : "lib-browse-head"}>
-            <div className="lib-browse-title"><h1 className="page-title">{browseTitle}</h1>{!playlistIndex && sortControl}</div>
+            <div className={gridKind === "artists" ? "lib-browse-title lib-artist-browse-title" : "lib-browse-title"}>
+              <h1 className="page-title">{browseTitle}</h1>
+              {gridKind === "artists" ? (
+                <div className="lib-artist-tools">
+                  {sortControl}
+                  <button type="button" className={albumArtistsOnly ? "lib-filter-chip on" : "lib-filter-chip"}
+                    aria-pressed={albumArtistsOnly} onClick={toggleAlbumArtists}>
+                    アルバムアーティストのみ
+                  </button>
+                </div>
+              ) : !playlistIndex && sortControl}
+            </div>
             {!playlistIndex && collectionPlayback}
           </header>
           <div className="lib-col-head" ref={setColHead} />
@@ -2097,7 +2129,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             })()}
           </div>
           <div className="lib-head-info">
-            <div className="lib-head-kind">アーティスト</div>
+            <div className="lib-head-kind">{detail.artistAlbumOnly ? "アルバムアーティスト" : "アーティスト"}</div>
             <div className="lib-detail-title">
               <h2 ref={detailTitle} tabIndex={-1} className="lib-head-title">
                 <MarqueeLabel className="lib-head-label" text={artistKey} />
@@ -2596,17 +2628,18 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <div className="empty-icon">{search ? <SearchIcon /> : <NoteIcon />}</div>
           <h2>{emptyLibrary.title}</h2>
           {emptyLibrary.body && <p>{emptyLibrary.body}</p>}
-          {deviceOnly && <button type="button" className="btn" onClick={() => setLibraryScope("all")}>すべて表示</button>}
+          {noAlbumArtistMatches ? <button type="button" className="btn" onClick={toggleAlbumArtists}>絞り込みを解除</button>
+            : deviceOnly && <button type="button" className="btn" onClick={() => setLibraryScope("all")}>すべて表示</button>}
           {/* 開いていたプレイリストが無いとき（ほかの端末で消したなど）は、プレイリストの一覧へ */}
           {!playlist && source.startsWith("pl:") && (
             <button type="button" className="btn" onClick={() => setSource("playlists", { replace: true })}>プレイリストの一覧へ</button>
           )}
-          {!playlistIndex && !search && !playlist && !source.startsWith("pl:") && !deviceOnly && baseUrl && (
+          {!noAlbumArtistMatches && !playlistIndex && !search && !playlist && !source.startsWith("pl:") && !deviceOnly && baseUrl && (
             <button type="button" className="btn primary" onClick={onOpenQiDrive}>
               Qi Drive を開く
             </button>
           )}
-          {!playlistIndex && !search && !playlist && !deviceOnly && !baseUrl && !demo && (
+          {!noAlbumArtistMatches && !playlistIndex && !search && !playlist && !deviceOnly && !baseUrl && !demo && (
             <button type="button" className="btn primary" onClick={onOpenDeviceSync}>端末の音声を取り込む</button>
           )}
         </div>

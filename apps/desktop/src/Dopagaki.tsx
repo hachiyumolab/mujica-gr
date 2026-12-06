@@ -4,7 +4,7 @@ import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/aud
 import { usePlayer } from "./player/PlayerContext";
 import { addSpectrumAt } from "./player/spectrum";
 import { publishDopaFrame, silentFrame } from "./dopagakiBus";
-import { automixKindOf, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
+import { mixPressKind, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
 import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
 import { deckLevel } from "./player/djfxGraph";
@@ -13,6 +13,7 @@ const KEY = "mujica.dopagaki";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const CHARGE_SECONDS = 0.7; // 盛り上がりの入りの、この秒数前から溜める
 const DEFAULT_INTENSITY = 65;
+const EXIT_MS = 360; // フェードを終えてから描画を外す
 export { MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY };
 
 type DopagakiPreferences = { enabled: boolean; intensity: number };
@@ -36,7 +37,17 @@ function loadPreferences(): DopagakiPreferences {
 }
 
 let preferences = loadPreferences();
+let exitTimer: number | undefined;
 export function saveDopagaki(next: DopagakiPreferences) {
+  if (next.enabled) {
+    window.clearTimeout(exitTimer);
+    exitTimer = undefined;
+  } else if (preferences.enabled && !window.matchMedia(REDUCED_MOTION).matches) {
+    exitTimer = window.setTimeout(() => {
+      exitTimer = undefined;
+      listeners.forEach((listener) => listener());
+    }, EXIT_MS);
+  }
   preferences = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -58,6 +69,10 @@ export function useDopagaki() {
 // 見た目を切り替える側は、強さのスライダーを動かすたびに描き直さなくてよい。
 export function useDopagakiEnabled() {
   return useSyncExternalStore(subscribe, () => preferences.enabled);
+}
+
+export function useDopagakiExiting() {
+  return useSyncExternalStore(subscribe, () => exitTimer !== undefined);
 }
 
 function addEffect(layer: HTMLElement, className: string, styles: Record<string, string> = {}) {
@@ -94,9 +109,10 @@ function useReducedMotion() {
 
 // 演出を出してよいか（オンで、視差効果を減らす設定でない）
 export function useDopagakiActive() {
-  const { enabled } = useDopagaki();
+  const enabled = useDopagakiEnabled();
+  const exiting = useDopagakiExiting();
   const reduced = useReducedMotion();
-  return enabled && !reduced;
+  return (enabled || exiting) && !reduced;
 }
 
 export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: boolean }) {
@@ -113,19 +129,38 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     const layer = layerRef.current;
     if (!active || !layer) return;
     const effects = layer;
+    const mixRims = new Map<HTMLElement, number>();
+    function celebrateMix(option: HTMLElement, surface: HTMLElement) {
+      const kind = mixPressKind(option.getAttribute("data-mix"));
+      if (!kind || !windowVisible()) return;
+      burstDopaGlitter({ kind: "press", press: kind, row: surface });
+      const rim = kind === "mix-off" ? "dopa-unmixing" : kind === "automix" ? "dopa-mixing" : "dopa-remixing";
+      window.clearTimeout(mixRims.get(surface));
+      surface.classList.remove("dopa-mixing", "dopa-unmixing", "dopa-remixing");
+      void surface.offsetWidth;
+      surface.classList.add(rim);
+      mixRims.set(surface, window.setTimeout(() => {
+        surface.classList.remove(rim);
+        mixRims.delete(surface);
+      }, 950));
+    }
+
+    // ラジオの change を拾うと、ラベルのクリックでも矢印キーでも一度だけ光る。
+    function change(event: Event) {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || input.type !== "radio" || !input.checked) return;
+      const option = input.closest<HTMLElement>('label[data-dopa="automix"][data-mix]');
+      const surface = input.nextElementSibling;
+      if (option && surface instanceof HTMLElement) celebrateMix(option, surface);
+    }
+
     function click(event: MouseEvent) {
       const target = event.target instanceof Element ? event.target : null;
-      // オートミックスの切り替え（キューのボタンと、設定のスイッチ）：2 本の光が交わって溶け合う／ほどける
-      const mixer = target?.closest('[data-dopa="automix"]');
-      // 設定の選択肢（ラベルの中のラジオボタン）は、ラベルとボタンの 2 回クリックが届くので、ボタンの 1 回だけで光らせる
-      if (mixer?.tagName === "LABEL" && !(target instanceof HTMLInputElement)) return;
-      if (mixer && windowVisible()) {
-        // 3 つから選ぶとき（data-mix）は、オフを選べば「ほどける」、AutoMix・Dpgk-Remix を選べば「交わる」
-        const chosen = mixer.getAttribute("data-mix");
-        const kind = chosen ? (chosen === "off" ? "automix-off" : "automix-on")
-          : automixKindOf({ pressed: mixer.getAttribute("aria-pressed"), checked: mixer instanceof HTMLInputElement ? mixer.checked : null });
-        burstDopaGlitter({ kind: "press", press: kind, row: mixer.closest(".set-switch-control") ?? mixer });
-        if (mixer.tagName === "BUTTON") crossfade(mixer as HTMLElement, kind === "automix-on");
+      const mixer = target?.closest<HTMLElement>('[data-dopa="automix"][data-mix]');
+      if (mixer) {
+        if (mixer instanceof HTMLButtonElement && !mixer.disabled && mixer.getAttribute("aria-pressed") !== "true") {
+          celebrateMix(mixer, mixer);
+        }
         return;
       }
       const button = target?.closest("button, a, [role=button], [role=menuitem], [role=tab]");
@@ -168,23 +203,6 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       const button = target instanceof Element ? target.closest("button, a, [role=button], [role=menuitem], [role=tab]") : null;
       return button && !button.matches(':disabled, [aria-disabled="true"]') ? button : null;
     }
-    // オートミックスのボタンの縁を、クロスフェーダーのように光が滑る（オンは左から右、オフは右から左）
-    function crossfade(button: HTMLElement, on: boolean) {
-      const style = getComputedStyle(document.documentElement);
-      const pink = style.getPropertyValue("--dopa-3").trim();
-      const accent = style.getPropertyValue("--dopa-1").trim();
-      const glow = (color: string, size: number) => `0 0 ${size}px ${size / 3}px color-mix(in srgb, ${color} 55%, transparent)`;
-      button.animate(
-        on
-          ? [{ boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }, { boxShadow: `${glow(pink, 14)}, ${glow(accent, 4)}`, offset: 0.35 }, { boxShadow: glow(accent, 0), backgroundPosition: "100% 0" }]
-          : [{ boxShadow: glow(accent, 10), backgroundPosition: "100% 0" }, { boxShadow: glow(pink, 0), backgroundPosition: "0% 0" }],
-        { duration: on ? 900 : 500, easing: "ease-out" },
-      );
-      button.classList.remove("dopa-mixing", "dopa-unmixing");
-      void button.offsetWidth; // 連打しても、最初から流し直す
-      button.classList.add(on ? "dopa-mixing" : "dopa-unmixing");
-      window.setTimeout(() => button.classList.remove("dopa-mixing", "dopa-unmixing"), 950);
-    }
     function bounce(button: Element) {
       sinking.get(button)?.cancel();
       sinking.delete(button);
@@ -209,8 +227,14 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     }
     document.addEventListener("pointerdown", sink, true);
     document.addEventListener("click", click, true);
+    document.addEventListener("change", change, true);
     return () => {
       document.removeEventListener("click", click, true);
+      document.removeEventListener("change", change, true);
+      for (const [surface, timer] of mixRims) {
+        window.clearTimeout(timer);
+        surface.classList.remove("dopa-mixing", "dopa-unmixing", "dopa-remixing");
+      }
       document.removeEventListener("pointerdown", sink, true);
     };
   }, [active]);

@@ -1,7 +1,6 @@
 // 端末バックアップの形式。保存対象を明示し、ファイル全体を検証してから復元する。
 import { THEME_CHOICES } from "../themes";
 import { SMART_CAPS_GB } from "../library/smartDownload";
-import { ARTWORK_BLUR_MIN, ARTWORK_BLUR_MAX } from "../player/playbackPreferences";
 import { ZOOM_MIN, ZOOM_MAX } from "../zoom";
 import { LIMIT_BREAK_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "../dopagakiSpace";
 import type { Listen, ListeningProfile, PastList, TrackMemory } from "../listening/listeningData";
@@ -97,7 +96,6 @@ const validators = {
   },
   "mujica.zoom": (value: string) => numeric(value, ZOOM_MIN, ZOOM_MAX),
   "mujica.playerArtworkBackground": (value: string) => value === "on" || value === "off",
-  "mujica.playerArtworkBlur": (value: string) => numeric(value, ARTWORK_BLUR_MIN, ARTWORK_BLUR_MAX),
   "mujica.playbackPreferences": (value: string) => {
     const { transition, remix, normalize } = fields(value);
     return typeof transition === "boolean" && typeof normalize === "boolean" && (remix === undefined || typeof remix === "boolean");

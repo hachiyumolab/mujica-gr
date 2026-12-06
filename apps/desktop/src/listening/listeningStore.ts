@@ -31,7 +31,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 type Change = { scope: string; profile: ListeningProfile } | { scope: string; listen: Listen } |
-  { scope: string; writeFailed: true } | { scope: string; restored: true };
+  { scope: string; writeFailed: true } | { scope: string; restored: true } | { historyReset: true };
 const listeners = new Set<(change: Change) => void>();
 let channel: BroadcastChannel | undefined;
 
@@ -77,6 +77,18 @@ export async function loadProfile(scope: string): Promise<ListeningProfile> {
 export async function loadListens(scope: string): Promise<Listen[]> {
   const db = await openDatabase();
   return read(db.transaction("listens").objectStore("listens").index("scope").getAll(scope));
+}
+
+export async function resetListeningHistory(): Promise<void> {
+  const db = await openDatabase();
+  const tx = db.transaction("listens", "readwrite");
+  tx.objectStore("listens").clear();
+  await committed(tx);
+  // ホーム用の最近の曲は旧版の保存先も消しておく。
+  for (const mode of ["unified", "server", "device"]) {
+    try { localStorage.removeItem(`mujica.recent.${mode}`); } catch { /* 保存領域が使えない場合も表示は更新する。 */ }
+  }
+  notify({ historyReset: true });
 }
 
 export async function readListeningBackup(scope: string): Promise<{ profile: ListeningProfile; listens: Listen[] }> {
@@ -171,9 +183,22 @@ export async function saveListen(listen: Listen): Promise<void> {
   try {
     const db = await openDatabase();
     const tx = db.transaction("listens", "readwrite");
-    tx.objectStore("listens").put(listen);
-    await committed(tx);
-    notify({ scope: listen.scope, listen });
+    const done = committed(tx);
+    const store = tx.objectStore("listens");
+    let saved = !listen.counted;
+    if (listen.counted) {
+      // リセットで消えた再生記録を、再生中の集計処理で作り直さない。
+      const lookup = store.getKey([listen.scope, listen.id]);
+      lookup.onsuccess = () => {
+        if (lookup.result === undefined) return;
+        saved = true;
+        store.put(listen);
+      };
+    } else {
+      store.put(listen);
+    }
+    await done;
+    if (saved) notify({ scope: listen.scope, listen });
   } catch {
     // 記録の失敗を表示し、音声再生は続ける。
     notify({ scope: listen.scope, writeFailed: true });

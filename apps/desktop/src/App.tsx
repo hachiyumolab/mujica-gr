@@ -5,8 +5,8 @@ import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
 import {
-  loadPlaybackPreferences, loadPlayerArtworkBackground, loadPlayerArtworkBlur,
-  savePlaybackPreferences, savePlayerArtworkBackground, savePlayerArtworkBlur,
+  loadPlaybackPreferences, loadPlayerArtworkBackground,
+  savePlaybackPreferences, savePlayerArtworkBackground,
   type PlaybackPreferences,
 } from "./player/playbackPreferences";
 import { NowPlaying } from "./player/NowPlaying";
@@ -21,7 +21,7 @@ import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon, NoteIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
-import { DopagakiEffects, useDopagakiEnabled } from "./Dopagaki";
+import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
 import { DopagakiTrail } from "./DopagakiTrail";
 import { noteDopaNav } from "./dopagakiBus";
@@ -43,6 +43,7 @@ type Place = {
   tab: SettingsTab;
   album: string | null;
   artist: string | null;
+  artistAlbumOnly?: true; // アルバム名義から開いた詳細か
   genre: string | null;
   reflectionTab?: ReflectionTab;
 };
@@ -56,13 +57,14 @@ function samePlace(a: Place, b: Place): boolean {
     (a.screen !== "reflection" || (a.reflectionTab ?? "history") === (b.reflectionTab ?? "history")) &&
     a.album === b.album &&
     a.artist === b.artist &&
+    a.artistAlbumOnly === b.artistAlbumOnly &&
     a.genre === b.genre
   );
 }
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "genre" | "reflectionTab">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "artistAlbumOnly" | "genre" | "reflectionTab">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
 };
 
@@ -103,12 +105,12 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // プレーヤーの曲名を押したときの合図（同じ曲を続けて押しても伝わるよう、毎回 n を変える）
   const [reveal, setReveal] = useState<{ id: string; n: number; detail?: true } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
+  const [sidebarDragOpen, setSidebarDragOpen] = useState(false); // 曲を落とす間だけレールを開く
   const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
   const closeNow = useCallback(() => setNowOpen(false), []);
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
   const [artworkBackground, setArtworkBackground] = useState(loadPlayerArtworkBackground);
-  const [artworkBlur, setArtworkBlur] = useState(loadPlayerArtworkBlur);
   const [playbackPreferences, setPlaybackPreferences] = useState(loadPlaybackPreferences);
   const [osDark, setOsDark] = useState(() => window.matchMedia(DARK_QUERY).matches); // OS がダークか
   const { theme, appearance } = themePref;
@@ -155,15 +157,19 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 段階が変わったら既定に戻す（広い=全開／中間=レール、オーバーレイは閉じる）
   useEffect(() => {
     setDrawerOpen(false);
+    setSidebarDragOpen(false);
     if (isWide) setCollapsed(false);
   }, [isMobile, isMedium, isWide]);
 
-  const railVisual = (isWide && collapsed) || (isMedium && !drawerOpen); // アイコンレール表示か
+  const railCollapsed = (isWide && collapsed) || (isMedium && !drawerOpen);
+  const railVisual = railCollapsed && !sidebarDragOpen;
   const dpgkEnabled = useDopagakiEnabled();
+  const dpgkExiting = useDopagakiExiting();
   const overlayOpen = drawerOpen && (isMedium || isMobile); // 暗幕付きオーバーレイ表示中か
   const appClass = [
     "app",
     railVisual && "collapsed",
+    railCollapsed && sidebarDragOpen && "rail-drag-open",
     isMedium && "medium",
     isMobile && "mobile",
     overlayOpen && "drawer-open",
@@ -231,11 +237,6 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   function chooseArtworkBackground(enabled: boolean) {
     setArtworkBackground(enabled);
     savePlayerArtworkBackground(enabled);
-  }
-
-  function chooseArtworkBlur(next: number) {
-    setArtworkBlur(next);
-    savePlayerArtworkBlur(next);
   }
 
   function choosePlaybackPreferences(next: PlaybackPreferences) {
@@ -387,7 +388,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
   return (
     <PlayerProvider preferences={playbackPreferences} onPreferences={choosePlaybackPreferences}>
-      <div className={appClass} data-dpgk={dpgkEnabled ? "on" : undefined} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
+      <div className={appClass} data-dpgk={dpgkEnabled || dpgkExiting ? "on" : undefined}
+        data-dpgk-exit={dpgkExiting ? "" : undefined} data-titlebar={TITLEBAR_OVERLAY ? "overlay" : undefined}>
         <DopagakiGalaxy nowOpen={nowOpen} />
         <DopagakiTrail />
         <DopagakiEffects page={place} nowOpen={nowOpen} />
@@ -402,29 +404,28 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           serverDown={!!baseUrl && health === "ng"}
           importing={importing.active}
           notify={notify}
+          railCollapsed={railCollapsed}
+          onDragReveal={setSidebarDragOpen}
           brand={
             <div className="brand">
-              {!railVisual && (
-                <>
-                  <span className="mark"><NoteIcon className="mark-note" /></span>
-                  <span className="wordmark">Mujic@ GR</span>
-                </>
-              )}
-              {!isMobile && (
-                <button
-                  type="button"
-                  className="collapse"
-                  aria-expanded={!railVisual}
-                  aria-label={railVisual ? "サイドバーを展開" : "サイドバーを閉じる"}
-                  title={railVisual ? "サイドバーを展開" : "サイドバーを閉じる"}
-                  onClick={() => {
-                    if (isMedium) setDrawerOpen((v) => !v);
-                    else setCollapsed((v) => !v);
-                  }}
-                >
-                  {railVisual ? <NoteIcon className="mark-note" /> : <BackIcon />}
-                </button>
-              )}
+              <button
+                type="button"
+                className="brand-toggle"
+                aria-expanded={isMobile ? drawerOpen : !railVisual}
+                aria-label={railVisual ? "サイドバーを展開" : isMobile ? "サイドバーを閉じる" : "サイドバーを折りたたむ"}
+                title={railVisual ? "サイドバーを展開" : isMobile ? "サイドバーを閉じる" : "サイドバーを折りたたむ"}
+                onClick={() => {
+                  if (sidebarDragOpen) {
+                    setSidebarDragOpen(false);
+                    return;
+                  }
+                  if (isMobile || isMedium) setDrawerOpen((open) => !open);
+                  else setCollapsed((closed) => !closed);
+                }}
+              >
+                <span className="mark"><NoteIcon className="mark-note" /></span>
+                {!railVisual && <><span className="wordmark">Mujic@ GR</span><BackIcon className="brand-chevron" /></>}
+              </button>
             </div>
           }
         />
@@ -433,7 +434,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         <div className="main" ref={mainRef}>
           <SwipeHint progress={mainSwipe} label={{ right: "前のページへ戻る", left: "次のページへ進む" }} />
           <div className="topbar">
-            <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)} aria-label="メニューを開く" title="メニュー">
+            <button className="hamburger" onClick={() => setDrawerOpen((v) => !v)}
+              aria-expanded={drawerOpen} aria-label={drawerOpen ? "サイドバーを閉じる" : "メニューを開く"} title="メニュー">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
             {/* 戻る・進む（定番の場所、上のバーの左端） */}
@@ -499,8 +501,6 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 onChooseTheme={chooseTheme}
                 artworkBackground={artworkBackground}
                 onChooseArtworkBackground={chooseArtworkBackground}
-                artworkBlur={artworkBlur}
-                onChooseArtworkBlur={chooseArtworkBlur}
                 playbackPreferences={playbackPreferences}
                 onChoosePlaybackPreferences={choosePlaybackPreferences}
                 health={baseUrl ? health : null}
@@ -513,7 +513,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-foot" ref={setFootSlot} />
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
-          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={isWide && !railVisual}
+          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={!isMobile}
             onOpenTrackDetail={openTrackDetail} />}
         </div>
 
@@ -521,7 +521,6 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         <PlayerBar
           nowOpen={nowOpen}
           artworkBackground={artworkBackground}
-          artworkBlur={artworkBlur}
           onToggleNow={() => setNowOpen((v) => !v)}
           onOpenTrackDetail={openTrackDetail}
           onReveal={(id) => {

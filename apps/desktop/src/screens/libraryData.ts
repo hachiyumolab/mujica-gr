@@ -9,6 +9,7 @@ export type Track = {
   title: string;
   artist: string;
   albumArtist: string; // アルバムアーティスト（無ければアーティスト）
+  taggedAlbumArtist?: string; // タグに書かれたアルバムアーティスト
   album: string;
   genre: string;
   durationSec: number;
@@ -28,12 +29,14 @@ const UNSET = {
 
 // Mujica API の曲を画面の形に変える。タグがない項目は表示用の文言にする。
 export function toTrack(raw: ApiTrack): Track {
+  const taggedAlbumArtist = raw.album_artist?.trim();
   return {
     id: raw.id,
     ...(raw.content_hash ? { contentHash: raw.content_hash } : {}),
     title: raw.title?.trim() || UNSET.title,
     artist: raw.artist?.trim() || UNSET.artist,
-    albumArtist: raw.album_artist?.trim() || raw.artist?.trim() || UNSET.artist,
+    albumArtist: taggedAlbumArtist || raw.artist?.trim() || UNSET.artist,
+    ...(taggedAlbumArtist ? { taggedAlbumArtist } : {}),
     album: raw.album?.trim() || UNSET.album,
     genre: raw.genre?.trim() ?? "",
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
@@ -296,7 +299,7 @@ export function nextSort(current: Sort, key: SortKey): Sort {
   return null;
 }
 
-// アーティストの一覧の 1 項目。アーティストはアルバムアーティスト（無ければアーティスト）でまとめる（アルバムと同じ考え方）。
+// アーティストの一覧の 1 項目。
 export type ArtistGroup = {
   name: string;
   trackIds: string[];
@@ -324,11 +327,16 @@ export function artistNames(value: string): string[] {
   return names.size ? [...names] : [UNSET.artist];
 }
 
-// 参加アーティストごとに曲をまとめる。
-export function groupArtists(tracks: Track[]): ArtistGroup[] {
+// アルバム名義はタグ全体で扱い、未設定の場合はグループに加えない。
+export function artistNamesOf(track: Track, albumOnly: boolean): string[] {
+  if (!albumOnly) return artistNames(track.artist);
+  return track.taggedAlbumArtist ? [track.taggedAlbumArtist] : [];
+}
+
+export function groupArtists(tracks: Track[], albumOnly = false): ArtistGroup[] {
   const byName = new Map<string, ArtistGroup & { albums: Set<string> }>();
   for (const t of tracks) {
-    for (const name of artistNames(t.artist)) {
+    for (const name of artistNamesOf(t, albumOnly)) {
       let group = byName.get(name);
       if (!group) {
         group = { name, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };

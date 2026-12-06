@@ -7,6 +7,7 @@ import { useDopagaki, useDopagakiActive } from "./Dopagaki";
 import { subscribeDopaFrames } from "./dopagakiBus";
 import { currentMotif, drawBackdrop, drawShard } from "./dopagakiBackdrop";
 import { drawLimitRibbons, themedCenter } from "./dopagakiCenter";
+import { createDrifters, drawDrifter } from "./dopagakiDrifters";
 import { useArtworkTint } from "./dopagakiTint";
 import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type LaserPattern } from "./dopagakiLaser";
 import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
@@ -34,6 +35,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   const { isPlaying, current } = usePlayer();
   useArtworkTint(active, current?.art ?? null); // 標準スキンでは、演出の色をジャケットの色にする
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const driftersRef = useRef<HTMLCanvasElement>(null);
   const state = useRef({ intensity, isPlaying, nowOpen });
   state.current = { intensity, isPlaying, nowOpen };
   const veilRef = useRef<HTMLDivElement>(null);
@@ -55,6 +57,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     if (!active || !element || !context) return;
     const canvas = element;
     const g = context;
+    const drifters = driftersRef.current;
+    const drifterContext = drifters?.getContext("2d");
+    let drifterDrawn = false;
     const levels = new Float32Array(SPECTRUM_BANDS);
     const incoming = new Float32Array(SPECTRUM_BANDS);
     const target: ViewAngles = { yaw: 0, pitch: 0 };
@@ -67,6 +72,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     let waves: { start: number; strength: number }[] = [];
     let burst = 0;
     let clock = 0;
+    const driftersAt = createDrifters();
     let beat = false;
     let kick = 0; // 次に使う拍の強さ
     let drive = 0.5; // 曲のノリ（なめらかに追う）
@@ -208,6 +214,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const palette = [token("--dopa-1"), token("--dopa-2"), token("--dopa-3")];
       const [accent, purple, pink] = palette;
       const dark = document.documentElement.dataset.tone === "dark";
+      const theme = document.documentElement.dataset.theme;
       const motif = currentMotif(); // スキンごとの着せ替え（背景のモチーフと破片の形）
 
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -249,6 +256,29 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         }
       } else {
         drawBackdrop(motif, { g, width, height, clock, yaw: view.yaw, pitch: view.pitch, bass, high, power, dark, colors: [accent, purple, pink], ink: token("--text"), seeds: STARS });
+      }
+      const floating = driftersAt(theme, time, value);
+      if (drifters && drifterContext && (floating.length > 0 || drifterDrawn)) {
+        // タイルや表の背景の上を横切る。表示がないフレームはこの面を描き直さない。
+        if (drifters.width !== canvas.width || drifters.height !== canvas.height) {
+          drifters.width = canvas.width;
+          drifters.height = canvas.height;
+        }
+        drifterContext.setTransform(1, 0, 0, 1, 0, 0);
+        drifterContext.clearRect(0, 0, drifters.width, drifters.height);
+        if (floating.length > 0) {
+          drifterContext.save();
+          drifterContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+          drifterContext.translate(main.left - box.left, main.top - box.top);
+          drifterContext.beginPath();
+          drifterContext.rect(0, 0, main.width, main.height);
+          drifterContext.clip();
+          for (const drifter of floating) {
+            drawDrifter(drifterContext, drifter, time, main.width, main.height, palette, token("--text"), dark);
+          }
+          drifterContext.restore();
+        }
+        drifterDrawn = floating.length > 0;
       }
 
       // 盛り上がりの入りのレーザー（3D）：発射口は固定で、出し方を入りのたびに変える。球体と一緒に回る（球体より奥に描く）
@@ -310,7 +340,9 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       const radius = place.radius * (1 + bass * 0.16 * power + burst * 0.09 * power - charge * 0.14 * power);
       const spin = clock / 4200;
       glow(place.x, place.y, radius * 1.9, purple, presence * (0.14 + bass * 0.3 * power) * (dark ? 1 : 0.7));
-      const form = themedCenter(document.documentElement.dataset.theme, clock, bass * power, view);
+      const form = themedCenter(theme, clock, bass * power, view);
+      const sketch = theme === "forest" || theme === "latte";
+      const shapePresence = sketch ? Math.max(presence, 0.74) : presence;
       const points = form ? [] : Array.from({ length: LAT + 1 }, (_, i) => {
         const phi = (Math.PI * i) / LAT;
         const band = levels[Math.min(SPECTRUM_BANDS - 1, Math.floor(((LAT - i) / LAT) * (SPECTRUM_BANDS - 1)))];
@@ -325,8 +357,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       });
       const line = g.createLinearGradient(place.x, place.y + radius, place.x, place.y - radius);
       line.addColorStop(0, accent);
-      line.addColorStop(0.5, purple);
-      line.addColorStop(1, pink);
+      line.addColorStop(0.5, sketch ? token("--accent") : purple);
+      line.addColorStop(1, theme === "forest" && !dark ? purple : pink);
       if (levelsNow.limit) {
         g.save();
         g.translate(place.x, place.y);
@@ -341,7 +373,6 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       g.scale(1 + stretch, 1 - stretch * 0.6);
       g.rotate(-heading);
       g.translate(-place.x, -place.y);
-      // 主役の線を引く（front が真なら手前側、偽なら奥側）
       const strokeCenter = (front: boolean) => {
         if (form) {
           g.save();
@@ -387,8 +418,8 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
         g.strokeStyle = line;
       }
       for (const front of [false, true]) {
-        g.globalAlpha = presence * (front ? 0.8 : 0.22);
-        g.lineWidth = front ? 1.4 : 0.8;
+        g.globalAlpha = shapePresence * (front ? 0.8 : 0.22);
+        g.lineWidth = front ? (sketch ? 1.85 : 1.4) : 0.8;
         strokeCenter(front);
       }
       g.restore();
@@ -533,6 +564,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
   return active ? (
     <>
       <canvas ref={canvasRef} className="dopa-space" aria-hidden="true" />
+      <canvas ref={driftersRef} className="dopa-drifters" aria-hidden="true" />
       <div ref={dimRef} className="dopa-dim" aria-hidden="true" />
       <div ref={veilRef} className="dopa-veil" aria-hidden="true" />
     </>
