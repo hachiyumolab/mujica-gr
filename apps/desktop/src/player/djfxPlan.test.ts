@@ -93,3 +93,18 @@ test("ループロール→ライザー→ドロップの助走は、10 秒以�
   const plan = planTechnique("buildup", side({ outroSec: 0.4, beat: beat(120) }), side({ beat: beat(120) }));
   assert.ok(plan && Math.abs(plan.timeline.fxStart + 12) < 1e-9, `${plan?.timeline.fxStart}`);
 });
+
+test("次の曲が入ってくる側の演出：切り替えで次の曲がいきなり始まる技には付ける。技そのものが入り方を作るものには付けない", () => {
+  const from = side({ outroSec: 0.4, beat: beat(128) });
+  const to = side({ beat: beat(128), impacts: [{ time: 12, strength: 0.8 }] });
+  for (const technique of ["echoOut", "scratch", "gate", "reverse", "brake", "backspin"] as const) {
+    const plan = planTechnique(technique, from, to);
+    assert.ok(plan && plan.timeline.entrance > 0, technique);
+  }
+  for (const technique of ["buildup", "impact", "filterSwap", "reverbWash"] as const) {
+    const plan = planTechnique(technique, from, to);
+    assert.equal(plan?.timeline.entrance, 0, technique);
+  }
+  // 「次の曲」を押したときも、バックスピン・ブレーキ・エコーアウトのどれでも付く
+  for (const value of [0, 0.5, 0.99]) assert.ok(planSkip({ recent: [], random: always(value) }, null).entrance > 0);
+});
