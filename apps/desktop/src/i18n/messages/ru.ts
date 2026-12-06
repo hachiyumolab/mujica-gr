@@ -342,7 +342,7 @@ export const ru: Messages = {
   "backup.playlistRestoreFailed": "Не удалось восстановить «{name}».",
   "backup.restoredSuffix": " (восстановлен)",
   "backup.restoredSuffixN": " (восстановлен {n})",
-  "diag.title": "Диагностика Mujic@ GR",
+  "diag.title": "Диагностика Mujic@",
   "diag.version": "Версия: {value}",
   "diag.platform": "Платформа: {value}",
   "diag.userAgent": "User-Agent: {value}",

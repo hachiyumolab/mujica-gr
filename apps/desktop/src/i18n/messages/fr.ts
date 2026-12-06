@@ -327,7 +327,7 @@ export const fr: Messages = {
   "backup.playlistRestoreFailed": "Impossible de restaurer « {name} ».",
   "backup.restoredSuffix": " (restaurée)",
   "backup.restoredSuffixN": " (restaurée {n})",
-  "diag.title": "Diagnostic de Mujic@ GR",
+  "diag.title": "Diagnostic de Mujic@",
   "diag.version": "Version : {value}",
   "diag.platform": "Plateforme : {value}",
   "diag.userAgent": "User-agent : {value}",

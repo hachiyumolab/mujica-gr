@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "jp.mujica.gr"
+    namespace = "jp.mujica"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "jp.mujica.gr"
+        applicationId = "jp.mujica"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

@@ -7,6 +7,7 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 mod backup_file;
+mod legacy;
 
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -495,9 +496,9 @@ async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) 
         let Some(selection) = app
             .dialog()
             .file()
-            .set_title("Mujic@ GR のバックアップを保存")
+            .set_title("Mujic@ のバックアップを保存")
             .set_file_name(name)
-            .add_filter("Mujic@ GR バックアップ", &["json"])
+            .add_filter("Mujic@ バックアップ", &["json"])
             .blocking_save_file()
         else {
             return Ok(false);
@@ -515,6 +516,12 @@ async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            // 名前を変える前の保存先に端末のライブラリ・オフラインの曲があれば、一度だけ引き継ぐ（失敗しても普通に始める）
+            if let Ok(current) = app.path().app_data_dir() {
+                if let Some(old) = legacy::legacy_dir(&current) {
+                    let _ = legacy::migrate(&current, &old);
+                }
+            }
             #[cfg(target_os = "macos")]
             if let Some(webview) = app.get_webview_window("main") {
                 trackpad::install(webview);

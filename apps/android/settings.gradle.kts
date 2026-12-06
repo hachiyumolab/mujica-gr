@@ -1,4 +1,4 @@
-// Mujica@ GR の Android アプリの設定（プロジェクト名と、取り込むモジュール）
+// Mujic@ の Android アプリの設定（プロジェクト名と、取り込むモジュール）
 pluginManagement {
     repositories {
         google()

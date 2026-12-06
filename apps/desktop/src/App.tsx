@@ -427,7 +427,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 }}
               >
                 <span className="mark"><NoteIcon className="mark-note" /></span>
-                {!railVisual && <><span className="wordmark">Mujic@ GR</span><BackIcon className="brand-chevron" /></>}
+                {!railVisual && <><span className="wordmark">Muj¡c@</span><BackIcon className="brand-chevron" /></>}
               </button>
             </div>
           }

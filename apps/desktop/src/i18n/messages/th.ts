@@ -327,7 +327,7 @@ export const th: Messages = {
   "backup.playlistRestoreFailed": "กู้คืน “{name}” ไม่ได้",
   "backup.restoredSuffix": " (กู้คืน)",
   "backup.restoredSuffixN": " (กู้คืน {n})",
-  "diag.title": "ข้อมูลวินิจฉัยของ Mujic@ GR",
+  "diag.title": "ข้อมูลวินิจฉัยของ Mujic@",
   "diag.version": "เวอร์ชัน: {value}",
   "diag.platform": "สภาพแวดล้อม: {value}",
   "diag.userAgent": "User agent: {value}",

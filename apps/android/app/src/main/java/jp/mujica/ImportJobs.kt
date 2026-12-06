@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package jp.mujica
 
 // フォルダの一括取り込み（取り込みジョブ）の、表示と操作の決まりごと。通信はしないので、そのままテストできる。
 object ImportJobs {

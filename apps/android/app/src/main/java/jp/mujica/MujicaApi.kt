@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package jp.mujica
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

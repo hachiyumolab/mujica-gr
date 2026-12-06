@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package jp.mujica
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

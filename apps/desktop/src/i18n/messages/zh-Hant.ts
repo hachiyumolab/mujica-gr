@@ -327,7 +327,7 @@ export const zhHant: Messages = {
   "backup.playlistRestoreFailed": "無法還原「{name}」。",
   "backup.restoredSuffix": "（已還原）",
   "backup.restoredSuffixN": "（已還原 {n}）",
-  "diag.title": "Mujic@ GR 診斷資訊",
+  "diag.title": "Mujic@ 診斷資訊",
   "diag.version": "版本：{value}",
   "diag.platform": "環境：{value}",
   "diag.userAgent": "使用者代理：{value}",

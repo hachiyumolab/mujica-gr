@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package jp.mujica
 
 import android.content.ComponentName
 import android.content.Context
@@ -318,7 +318,7 @@ fun MujicaScreen() {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(text = "Mujic@ GR", style = MaterialTheme.typography.headlineSmall)
+        Text(text = "Muj¡c@", style = MaterialTheme.typography.headlineSmall)
 
         // 接続先の設定。保存すると、そのまま一覧を読む
         if (editingUrl) {

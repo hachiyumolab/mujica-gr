@@ -1,4 +1,4 @@
-# Android アプリ（Mujic@ GR）
+# Android アプリ（Mujic@）
 
 Kotlin と Jetpack Compose で作る、Android 向けの音楽アプリです。Mujica API に接続し、曲を一覧・検索・再生します。
 

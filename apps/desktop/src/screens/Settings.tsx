@@ -550,7 +550,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
 
       <footer className="set-about">
         <div>
-          <span className="set-label">Mujic@ GR</span>
+          <span className="set-label">Mujic@</span>
           <span className="set-note">{version ? t("settings.version", { version }) : t("settings.inBrowser")}</span>
         </div>
         <div>

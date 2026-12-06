@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package jp.mujica
 
 import android.content.Intent
 import androidx.media3.common.AudioAttributes

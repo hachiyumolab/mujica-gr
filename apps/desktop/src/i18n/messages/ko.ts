@@ -327,7 +327,7 @@ export const ko: Messages = {
   "backup.playlistRestoreFailed": "‘{name}’을(를) 복원할 수 없습니다.",
   "backup.restoredSuffix": " (복원됨)",
   "backup.restoredSuffixN": " (복원됨 {n})",
-  "diag.title": "Mujic@ GR 진단 정보",
+  "diag.title": "Mujic@ 진단 정보",
   "diag.version": "버전: {value}",
   "diag.platform": "환경: {value}",
   "diag.userAgent": "사용자 에이전트: {value}",

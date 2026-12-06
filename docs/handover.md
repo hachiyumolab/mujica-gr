@@ -1,4 +1,4 @@
-# 引き継ぎ書（Mujic@ GR）
+# 引き継ぎ書（Mujic@）
 
 ## 再生の選択と再起動後の復元（`feat/queue-replacement-choice`）
 
