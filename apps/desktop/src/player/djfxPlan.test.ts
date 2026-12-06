@@ -18,9 +18,9 @@ test("だんだん消える曲は、フィルター＋ベーススワップ・�
   assert.deepEqual(candidates(side({ outroSec: 8 }), side()), ["filterSwap", "reverbWash"]);
 });
 
-test("拍がはっきりした曲どうしなら、ループロールとゲートも候補。拍があいまいなら入れない（迷ったら控えめ）", () => {
-  assert.ok(candidates(side({ beat: beat(128) }), side({ beat: beat(126) })).includes("gate"));
-  assert.ok(!candidates(side({ beat: beat(128, 0.3) }), side({ beat: beat(126) })).includes("gate"));
+test("拍がはっきりした曲どうしなら、ループロールも候補。拍があいまいなら入れない（迷ったら控えめ）", () => {
+  assert.ok(candidates(side({ beat: beat(128) }), side({ beat: beat(126) })).includes("buildup"));
+  assert.ok(!candidates(side({ beat: beat(128, 0.3) }), side({ beat: beat(126) })).includes("buildup"));
 });
 
 test("次の曲に盛り上がりの入りがあれば、インパクトも候補", () => {
@@ -43,11 +43,6 @@ test("大技のあと 2 回は、控えめな技にする", () => {
     const chosen = chooseTechnique(from, to, { recent: ["echoOut", "backspin"], random: always(value) });
     assert.ok(["echoOut", "filterSwap", "reverbWash", "reverse"].includes(chosen), chosen);
   }
-});
-
-test("ゲートは、拍がそろわなければ掛けない", () => {
-  assert.equal(planTechnique("gate", side(), side()), null);
-  assert.ok(planTechnique("gate", side({ beat: beat(128) }), side({ beat: beat(128) })));
 });
 
 test("時間割：技の始まりは前の曲が鳴り始めてから、切り替えは曲の終わりより前", () => {
@@ -92,4 +87,22 @@ test("ループロール→ライザー→ドロップの助走は、10 秒以�
   assert.equal(buildupBars(60 / 100), 6); // 4 小節（9.6 秒）では短いので 6 小節（14.4 秒）
   const plan = planTechnique("buildup", side({ outroSec: 0.4, beat: beat(120) }), side({ beat: beat(120) }));
   assert.ok(plan && Math.abs(plan.timeline.fxStart + 12) < 1e-9, `${plan?.timeline.fxStart}`);
+});
+
+test("次の曲が入ってくる側の演出：切り替えで次の曲がいきなり始まる技には付ける。技そのものが入り方を作るものには付けない", () => {
+  const from = side({ outroSec: 0.4, beat: beat(128) });
+  const to = side({ beat: beat(128), impacts: [{ time: 12, strength: 0.8 }] });
+  for (const technique of ["echoOut", "reverse", "brake"] as const) {
+    const plan = planTechnique(technique, from, to);
+    assert.ok(plan && plan.timeline.entrance > 0, technique);
+  }
+  for (const technique of ["buildup", "impact", "filterSwap", "reverbWash", "scratch", "backspin"] as const) {
+    const plan = planTechnique(technique, from, to);
+    assert.equal(plan?.timeline.entrance, 0, technique);
+  }
+  // 「次の曲」を押したときは、ブレーキ・エコーアウトには付き、バックスピンには付かない（技のほうの扱いと同じ）
+  for (const value of [0, 0.5, 0.99]) {
+    const tl = planSkip({ recent: [], random: always(value) }, null);
+    assert.equal(tl.entrance > 0, tl.technique !== "backspin", tl.technique);
+  }
 });

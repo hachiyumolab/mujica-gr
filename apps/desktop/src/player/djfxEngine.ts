@@ -16,7 +16,6 @@ export type Technique =
   | "brake" // ブレーキ（テープストップ）
   | "scratch" // スクラッチ
   | "reverbWash" // リバーブウォッシュ
-  | "gate" // ゲート
   | "reverse" // リバース
   | "impact"; // インパクト
 
@@ -27,14 +26,15 @@ export type Technique =
 export type FxTimeline = {
   technique: Technique;
   beat: number; // 1 拍の長さ（秒）。拍が読めないときは仮の値
-  beatLocked: boolean; // 拍がそろっている（ループ・ゲートを拍に合わせてよい）
+  beatLocked: boolean; // 拍がそろっている（ループを拍に合わせてよい）
   fxStart: number; // 技が前の曲に掛かり始める
   fromExit: number; // 前の曲（生の音・録った音とも）が聞こえなくなる
   toEntry: number; // 次の曲が鳴り始める
   toFade: number; // 次の曲を上げきるまでの長さ
   end: number; // 残響・効果音も含めて、技が全部終わる
   spin: number; // バックスピン・ブレーキの長さ
-  echoDelay: number; // エコーの間隔
+  echoDelay: number; // エコーの間隔（バックスピンのこだま）
+  entrance: number; // 次の曲が入る瞬間の演出の強さ（0〜1）。入る直前に膨らむ音・入った瞬間の「ドン」・こもった音が開く動き。0 なら付けない
   level: number; // 効果音・残響の強さ（0〜1）
 };
 
@@ -54,6 +54,8 @@ const LIMIT_RELEASE_SECONDS = 0.15;
 const VOLUME_SECONDS = 0.01; // 音量の指示を、この時間をかけてなめらかに当てる（ぷつっと鳴らない）
 const CANCEL_SECONDS = 0.05; // 途中でやめるとき、効果音や残響を消す長さ
 const ARRIVAL_THRESHOLD = 1e-4;
+const ECHO_FEEDBACK = 0.58; // エコーのくり返しの標準の強さ
+const ENTRANCE_OPEN_SECONDS = 1; // 入ってきた曲の、こもった音が開くまでの長さ
 const TAIL_SECONDS = 6; // 技が終わったあと、エコー・残響の残りを鳴らす長さの上限
 const TAIL_QUIET = 1e-5; // 残りがこれより小さいまま 0.1 秒続いたら、鳴らし終える // これより大きければ「音が届いた」（デコードした音は、鳴り始めればふつうこれを超える）
 
@@ -256,9 +258,12 @@ type Mix = {
   toHigh: number;
   toLow: number;
   echoSend: number;
+  echoGain: number; // エコーの大きさ（1 が標準）
+  echoFeedback: number; // エコーのくり返しの強さ（大きいほど長く残る）
   reverbSend: number;
   riser: number; // ライザーの進み具合（0〜1）。-1 なら鳴らさない
   impact: number; // インパクトが鳴ってからの秒。-1 なら鳴らさない
+  impactGain: number; // インパクトの大きさ（1 が全力）
   swell: number; // インパクトの前に膨らむ「シュワァ」の大きさ（0〜1）。-1 なら鳴らさない
   snare: number; // スネアロールの、直前の 1 打からの秒。-1 なら鳴らさない
   snareGain: number; // スネアロールの大きさ（だんだん大きくする）
@@ -286,7 +291,7 @@ export class FxEngine {
   private extraGain = 1; // 途中でやめたとき、効果音と残響を消していく
   private readonly mix: Mix = {
     fromSource: "live", readAt: 0, fromGain: 1, fromHigh: 20, fromLow: 20000,
-    toGain: 1, toHigh: 20, toLow: 20000, echoSend: 0, reverbSend: 0, riser: -1, impact: -1, swell: -1, snare: -1, snareGain: 0,
+    toGain: 1, toHigh: 20, toLow: 20000, echoSend: 0, echoGain: 1, echoFeedback: 0.58, reverbSend: 0, riser: -1, impact: -1, impactGain: 1, swell: -1, snare: -1, snareGain: 0,
   };
   private readonly scratch = { l: 0, r: 0 };
   private readonly wet = { l: 0, r: 0 };
@@ -391,7 +396,7 @@ export class FxEngine {
       this.toHigh.set(m.toHigh); this.toLow.set(m.toLow);
       if (m.riser >= 0) this.riserBand.set(sweep(300, 9000, m.riser), 1);
     } else if (PER_SAMPLE.has(tl.technique) && t >= tl.fxStart - 0.01 && t < 0.05) {
-      mixAt(tl, t, m, this.rate, run); // 読む位置やゲートの開け閉めは、1 サンプルずつ決める
+      mixAt(tl, t, m, this.rate, run); // 読む位置は、1 サンプルずつ決める
     }
     spin(tl, t, m, run);
     // 次の曲が届いた時刻を測る（再生器の遅れの分を、次からの時間割に足すため）
@@ -430,9 +435,10 @@ export class FxEngine {
 
     // エコーと残響（前の曲の音を送る）
     const level = tl.level * this.extraGain;
-    this.echo.process(fl * m.echoSend, fr * m.echoSend, 0.58, this.wet);
-    const duck = 1 - 0.35 * clamp01(m.toGain); // 次の曲が入ったら、エコーを少し引っ込める
-    outLeft += this.wet.l * level * duck; outRight += this.wet.r * level * duck;
+    this.echo.process(fl * m.echoSend, fr * m.echoSend, m.echoFeedback, this.wet);
+    // 次の曲が入ったら、エコーを少し引っ込める（エコーアウトは、こだまを次の曲の入りの上に残したいので、ほとんど引っ込めない）
+    const duck = 1 - (tl.technique === "echoOut" ? 0.1 : 0.35) * clamp01(m.toGain);
+    outLeft += this.wet.l * level * duck * m.echoGain; outRight += this.wet.r * level * duck * m.echoGain;
     let impactSend = 0;
     // 効果音：ライザー（シュゥゥ〜と上り詰める）とインパクト（ドォン）
     let fxl = 0, fxr = 0;
@@ -462,9 +468,12 @@ export class FxEngine {
       const sub = Math.sin(this.impactPhase) * Math.exp(-s / 0.9) * 1.1;
       const punch = this.impactTone.left(this.noise.next()) * Math.exp(-s / 0.05) * 0.8;
       const crash = Math.exp(-s / 0.8) * 0.3;
-      fxl += (sub + punch + this.crashHigh.left(this.noise.next()) * crash) * loud;
-      fxr += (sub + punch + this.crashHigh.right(this.noise.next()) * crash) * loud;
-      impactSend = Math.exp(-s / 0.4) * 0.9;
+      const power = loud * m.impactGain;
+      fxl += (sub + punch + this.crashHigh.left(this.noise.next()) * crash) * power;
+      fxr += (sub + punch + this.crashHigh.right(this.noise.next()) * crash) * power;
+      impactSend = Math.exp(-s / 0.4) * 0.9 * m.impactGain;
+    } else {
+      this.impactPhase = 0; // 次の「ドン」は、いつも同じ位相から始める（始まりでぷちっと鳴らない）
     }
     this.reverb.process(fl * m.reverbSend + fxl * impactSend, fr * m.reverbSend + fxr * impactSend, 0.86, 0.3, this.wet);
     outLeft += this.wet.l * level + fxl;
@@ -493,7 +502,7 @@ export class FxEngine {
 function reset(m: Mix): void {
   m.fromSource = "live"; m.fromGain = 1; m.fromHigh = 20; m.fromLow = 20000;
   m.toGain = 1; m.toHigh = 20; m.toLow = 20000;
-  m.echoSend = 0; m.reverbSend = 0; m.riser = -1; m.impact = -1; m.swell = -1; m.snare = -1; m.snareGain = 0;
+  m.echoSend = 0; m.echoGain = 1; m.echoFeedback = ECHO_FEEDBACK; m.reverbSend = 0; m.riser = -1; m.impact = -1; m.impactGain = 1; m.swell = -1; m.snare = -1; m.snareGain = 0;
 }
 
 // 次の曲の上げ方（toEntry から toFade かけて上げる。それより前は鳴らさない）
@@ -506,8 +515,8 @@ function cutFrom(tl: FxTimeline, t: number, m: Mix): void {
   if (t >= 0) m.fromGain = fadeOut(span(t, 0, Math.max(0.008, tl.fromExit)));
 }
 
-// 1 サンプルずつ掛け方を決める技（読む位置が式で決まる・ゲートの端が短い）
-const PER_SAMPLE = new Set<Technique>(["scratch", "reverse", "buildup", "gate"]);
+// 1 サンプルずつ掛け方を決める技（録った音を読む位置が、式で決まる）
+const PER_SAMPLE = new Set<Technique>(["scratch", "reverse", "buildup"]);
 
 /** t の時点の掛け方を決める */
 function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: number; switchFrame: number }): void {
@@ -534,8 +543,10 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       break;
     }
     case "echoOut": {
-      // 最後の言葉や音を、こだまさせて消す
+      // 最後の言葉や音を、こだまさせて消す。切り替えの瞬間に前の曲をすぱっと切り、こだまだけを次の曲の入りの上に残す
       m.echoSend = t >= tl.fxStart && t < tl.fromExit ? 1 : 0;
+      m.echoGain = 1.8;
+      m.echoFeedback = 0.7;
       cutFrom(tl, t, m);
       break;
     }
@@ -571,18 +582,6 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         m.fromSource = "none";
         m.fromGain = 0;
       }
-      break;
-    }
-    case "gate": {
-      // 音を拍に合わせてぶつ切りにする。後半は刻みを倍に細かく
-      if (t >= tl.fxStart && t < 0) {
-        const period = t < tl.fxStart / 2 ? b / 2 : b / 4;
-        const phase = ((t - tl.fxStart) / period) % 1;
-        const edge = 0.004 / period;
-        m.fromGain = phase < 0.5 ? Math.min(1, phase / edge, (0.5 - phase) / edge) : 0;
-        m.fromHigh = sweep(20, 500, span(t, tl.fxStart, 0));
-      }
-      cutFrom(tl, t, m);
       break;
     }
     case "reverse": {
@@ -643,6 +642,15 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
     }
   }
   if (t >= tl.fromExit && m.fromSource === "live" && tl.technique !== "filterSwap" && tl.technique !== "reverbWash") m.fromGain = 0;
+  // 次の曲が入ってくる側の演出。前の曲にだけ効果が掛かって、次の曲が途中からいきなり始まるように聞こえないようにする：
+  // 入る直前に「シュワァ」と膨らみ、入った瞬間に軽い「ドン」。入ったあとは、こもった音が約 1 秒で明るく開く
+  if (tl.entrance > 0) {
+    const e = tl.entrance;
+    const lead = Math.max(0.2, Math.min(0.6, b));
+    if (t >= tl.toEntry - lead && t < tl.toEntry) m.swell = Math.max(m.swell, span(t, tl.toEntry - lead, tl.toEntry) * e);
+    if (t >= tl.toEntry && t < tl.toEntry + 3) { m.impact = t - tl.toEntry; m.impactGain = 0.6 * e; }
+    m.toLow = t < tl.toEntry ? 1200 : sweep(1200, 20000, span(t, tl.toEntry, tl.toEntry + ENTRANCE_OPEN_SECONDS));
+  }
 }
 
 // バックスピン・ブレーキで、録った音を読む位置を 1 サンプル分進める

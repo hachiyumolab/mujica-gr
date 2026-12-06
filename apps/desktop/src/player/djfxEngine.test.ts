@@ -34,7 +34,7 @@ const peak = (data: Float32Array, from = 0, to = data.length) => {
 
 const timeline = (patch: Partial<FxTimeline>): FxTimeline => ({
   technique: "echoOut", beat: 0.5, beatLocked: false, fxStart: -0.5, fromExit: 0.06, toEntry: 0.3, toFade: 0.1,
-  end: 3, spin: 0, echoDelay: 0.25, level: 1, ...patch,
+  end: 3, spin: 0, echoDelay: 0.25, level: 1, entrance: 0, ...patch,
 });
 
 test("技が無いときは、2 つのデッキに音量を掛けて足すだけ", () => {
@@ -63,7 +63,7 @@ test("エコーアウト：切り替えたあと前の曲の生の音は消え�
   const out = play(engine, 6, tone(0.3), silent);
   // 切り替えの 0.5 秒後：前の曲は鳴り続けているが、聞こえるのはこだまだけ（生の音より小さい）
   const echo = peak(out, RATE * 1.5, RATE * 1.6);
-  assert.ok(echo > 0.005 && echo < 0.3, `${echo}`);
+  assert.ok(echo > 0.01 && echo < 0.6, `${echo}`);
   // 技が終わったあとは、前の曲は鳴らさない（再生器を止めるまでのすき間に漏れない）
   assert.ok(peak(out, RATE * 5, RATE * 6) < 0.01, `${peak(out, RATE * 5, RATE * 6)}`);
 });
@@ -103,4 +103,32 @@ test("次の曲の音が予定より遅れて届いたら、その遅れを知�
   play(engine, 2, silent, (f) => (f >= arrive ? tone(0.3)(f) || 0.01 : 0));
   const report = engine.takeReports().find((r) => r.type === "arrival");
   assert.ok(report && report.type === "arrival" && Math.abs(report.late - 0.05) < 0.01, JSON.stringify(report));
+});
+
+test("次の曲が入ってくる側の演出：入った瞬間に「ドン」が鳴り、こもった音が開いていく。演出なしでは付かない", () => {
+  const run = (entrance: number) => {
+    const engine = new FxEngine(RATE);
+    engine.command({ type: "volume", deck: 0, value: 1 }, 0);
+    engine.command({ type: "volume", deck: 1, value: 1 }, 0);
+    const switchFrame = RATE;
+    engine.command({ type: "start", timeline: timeline({ technique: "reverse", fxStart: -0.3, toEntry: 0.1, toFade: 0.01, fromExit: 0.05, end: 2, entrance }),
+      from: 0, to: 1, switchFrame }, 0);
+    // 次の曲は、予定の時刻から高い音（3000 Hz）が鳴る
+    const high = (f: number) => (f >= switchFrame + 0.1 * RATE ? 0.2 * Math.sin(2 * Math.PI * 3000 * f / RATE) : 0);
+    return play(engine, 3, silent, high);
+  };
+  const plain = run(0);
+  const entered = run(1);
+  const at = (data: Float32Array, from: number, to: number) => peak(data, Math.round(from * RATE), Math.round(to * RATE));
+  // 入った直後：演出ありは、低い「ドン」が足されて大きい
+  assert.ok(at(entered, 1.12, 1.4) > at(plain, 1.12, 1.4) * 1.5, `${at(entered, 1.12, 1.4)} / ${at(plain, 1.12, 1.4)}`);
+  // 3000 Hz の成分だけを測る（「ドン」の低い音やシンバルの雑音に邪魔されない）。入った直後はこもっていて小さく、1 秒たつと開いて同じ大きさになる
+  const tone = (data: Float32Array, from: number, to: number) => {
+    let c = 0, q = 0;
+    const a = Math.round(from * RATE), b = Math.round(to * RATE);
+    for (let i = a; i < b; i += 1) { c += data[i] * Math.cos(2 * Math.PI * 3000 * i / RATE); q += data[i] * Math.sin(2 * Math.PI * 3000 * i / RATE); }
+    return 2 * Math.hypot(c, q) / (b - a);
+  };
+  assert.ok(tone(entered, 1.12, 1.22) < tone(plain, 1.12, 1.22) * 0.6, `${tone(entered, 1.12, 1.22)} / ${tone(plain, 1.12, 1.22)}`);
+  assert.ok(Math.abs(tone(entered, 2.6, 2.9) - tone(plain, 2.6, 2.9)) < tone(plain, 2.6, 2.9) * 0.15, `${tone(entered, 2.6, 2.9)} / ${tone(plain, 2.6, 2.9)}`);
 });

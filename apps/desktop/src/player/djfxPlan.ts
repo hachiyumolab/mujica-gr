@@ -15,13 +15,12 @@ export const TECHNIQUE_LABELS: Record<Technique, string> = {
   brake: "ブレーキ",
   scratch: "スクラッチ",
   reverbWash: "リバーブウォッシュ",
-  gate: "ゲート",
   reverse: "リバース",
   impact: "インパクト",
 };
 
 // 派手な技。続けると特別感がなくなるので、使ったあと 2 回は控えめな技にする
-const BIG = new Set<Technique>(["buildup", "backspin", "scratch", "impact", "gate", "brake"]);
+const BIG = new Set<Technique>(["buildup", "backspin", "scratch", "impact", "brake"]);
 const CALM: Technique[] = ["echoOut", "filterSwap", "reverbWash", "reverse"];
 const BEAT_CONFIDENCE = 0.35; // 拍に合わせる技は、これより拍がはっきりしているときだけ（迷ったら使わない）
 const ABRUPT_OUTRO = 1.5; // 消え際がこれより短ければ「急に終わる」
@@ -33,6 +32,10 @@ const DROP_STRENGTH = 0.4;
 const MAX_INTRO_SKIP = 16; // 次の曲の静かな始まりを、これより長くは飛ばさない
 const DEFAULT_BEAT = 0.5; // 拍が読めないときの、仮の 1 拍
 const DEFAULT_LEVEL = 0.85;
+// 次の曲が入ってくる側の演出の強さ（技ごと）。ここに無い技は付けない：ループロール・インパクト・フィルター・リバーブは技そのものが入り方を作る。
+// バックスピン・スクラッチは、付けない作りのほうが好みだと、利用者が聴いて選んだ
+const ENTRANCE: Partial<Record<Technique, number>> = { echoOut: 0.6, reverse: 0.7, brake: 0.6 };
+const SKIP_ENTRANCE = 0.5;
 const BUILDUP_SECONDS = 10; // ループロール→ライザー→ドロップの助走の、いちばん短い長さ
 const BUILDUP_SECONDS_FREE = 10; // 拍が読めないとき
 
@@ -83,7 +86,7 @@ export function candidates(from: FxSide, to: FxSide): Technique[] {
   const beats = confident(from.beat) && confident(to.beat);
   if (from.outroSec < ABRUPT_OUTRO) pool.push("echoOut", "brake", "reverse");
   if (from.outroSec >= FADING_OUTRO) pool.push("filterSwap", "reverbWash");
-  if (beats) pool.push("buildup", "gate", "filterSwap");
+  if (beats) pool.push("buildup", "filterSwap");
   if (dropOf(to) !== null) pool.push("buildup", "impact");
   if (from.drive >= ENERGETIC_DRIVE && to.drive >= ENERGETIC_DRIVE) pool.push("backspin", "scratch");
   return pool;
@@ -153,7 +156,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
   const drop = dropOf(to);
   const tl: FxTimeline = {
     technique, beat, beatLocked: locked, fxStart: 0, fromExit: 0.012, toEntry: 0, toFade: 0.012, end: 0,
-    spin: 0, echoDelay: locked ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level,
+    spin: 0, echoDelay: locked ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level, entrance: ENTRANCE[technique] ?? 0,
   };
   let fromAt = downbeatBefore(from, fullEnd + 0.05);
   let toStart = strongEntry(to, introEnd);
@@ -178,9 +181,9 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       tl.end = tl.fromExit + 5;
       break;
     case "echoOut":
-      // 締めは最後まで聞かせて、その最後の音をこだまさせる
+      // 締めは最後まで聞かせて、その最後の音をこだまさせる。前の曲は 2 拍（拍が読めなければ 0.9 秒）前から、こだまへ送り始める
       fromAt = Math.max(fullEnd, fromEnd - 0.05);
-      tl.fxStart = -(locked ? beat : 0.6);
+      tl.fxStart = -(locked ? 2 * beat : 0.9);
       tl.fromExit = 0.06;
       tl.toEntry = locked ? beat : 0.3;
       tl.toFade = 0.35;
@@ -199,11 +202,6 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       break;
     case "scratch":
       tl.fxStart = -(locked ? 2 * beat : 0.8);
-      tl.end = 0.2;
-      break;
-    case "gate":
-      if (!locked) return null;
-      tl.fxStart = -8 * beat;
       tl.end = 0.2;
       break;
     case "reverse":
@@ -259,7 +257,7 @@ export function planSkip(options: ChooseOptions, beatSeconds: number | null, lev
   const beat = beatSeconds ?? DEFAULT_BEAT;
   const tl: FxTimeline = {
     technique, beat, beatLocked: false, fxStart: 0, fromExit: 0.06, toEntry: 0.05, toFade: 0.3, end: 0,
-    spin: 0, echoDelay: beatSeconds ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level,
+    spin: 0, echoDelay: beatSeconds ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level, entrance: technique === "backspin" ? 0 : SKIP_ENTRANCE,
   };
   if (technique === "echoOut") {
     tl.fxStart = -Math.min(beat, 0.6); // 押す直前の音をこだまさせる

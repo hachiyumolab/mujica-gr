@@ -2,7 +2,7 @@
 
 ## 0000. 最新（2026-12-06：Dpgk-Remix に DJ の技。ブランチ `feat/dpgk-remix-effects`）
 
-- DJ の技 10 種類：`player/djfxEngine.ts`（1 サンプルずつの計算。AudioWorklet と試し音声の道具で共用）、`djfxPlan.ts`（選び方・時間割）、`djfx.worklet.ts`、`djfxGraph.ts`（再生器を作業場所に通す・CORS の確かめ・音量）。`useAudioEffects.ts` の `startFxMix` と `startSkip` から使う。仕様は `playback-spec.md` の「DJ の技」、解説は教科書 10 章。
+- DJ の技 9 種類（ゲートは聴いて聞き取りにくかったので外した）：`player/djfxEngine.ts`（1 サンプルずつの計算。AudioWorklet と試し音声の道具で共用）、`djfxPlan.ts`（選び方・時間割）、`djfx.worklet.ts`、`djfxGraph.ts`（再生器を作業場所に通す・CORS の確かめ・音量）。`useAudioEffects.ts` の `startFxMix` と `startSkip` から使う。仕様は `playback-spec.md` の「DJ の技」、解説は教科書 10 章。
 - 作業場所に通したあとは、再生器の `volume` は 1 のまま。音量は必ず `setDeckVolume`／`deckLevel` を使う（直接 `volume` を触ると二重に掛かる）。
 - サーバー：アプリの画面にだけ CORS を返す（`server/src/api.rs` の `allow_app_origin`）。**配備するまでは、サーバーの曲には技が掛からない**（今までのつなぎで鳴る）。オフライン保存の曲は配備なしで掛かる。
 - 確認：テスト（画面 296・サーバー 44）、試し音声 10 本、ブラウザー（自動のつなぎ・「次の曲」）。**Mac の実機（WebKit）での確認と、利用者が聴いて技を選ぶのはまだ。**
