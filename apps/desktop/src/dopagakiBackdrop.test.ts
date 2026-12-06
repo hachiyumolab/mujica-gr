@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { glyphOf, motifOf } from "./dopagakiBackdrop";
-import { createDrifters, drifterPace } from "./dopagakiDrifters";
+import { createDrifters, drawDrifter, drifterPace, type Drifter } from "./dopagakiDrifters";
 
 test("スキンの名前から着せ替えを選ぶ。標準や知らない名前は宇宙", () => {
   assert.equal(motifOf("ocean"), "ocean");
@@ -71,4 +71,97 @@ test("ゲージが強いほど、同時に出る数が増え、出る間隔が�
   // 限界突破でも、同時に出る数の上限を超えない
   const at = createDrifters(() => 0.5);
   for (let time = 0; time < 60000; time += 100) assert.ok(at("standard", time, 101).length <= 6);
+});
+
+test("ネビュラでは、ロケットは流れ星の半分の頻度で、そのぶん UFO が出る", () => {
+  const at = createDrifters(() => 0);
+  const counts = new Map<string, number>();
+  const seen = new Set<number>();
+  for (let time = 0; time < 120000; time += 100) {
+    for (const drifter of at("nebula", time, 100)) {
+      if (seen.has(drifter.start)) continue;
+      seen.add(drifter.start);
+      counts.set(drifter.kind, (counts.get(drifter.kind) ?? 0) + 1);
+    }
+  }
+  const rocket = counts.get("rocket") ?? 0, ufo = counts.get("ufo") ?? 0, meteor = counts.get("meteor") ?? 0;
+  assert.ok(rocket > 5 && ufo > 5, JSON.stringify([...counts]));
+  assert.ok(Math.abs(rocket - ufo) <= 1, `ロケットと UFO は同じ数：${rocket} / ${ufo}`);
+  assert.ok(Math.abs(meteor - (rocket + ufo)) <= 2, `流れ星は、ロケットと UFO を合わせた数：${meteor}`);
+});
+
+// 描画の呼び出しを記録するだけの、偽の canvas
+function recorder() {
+  const calls: { name: string; args: number[] }[] = [];
+  const gradient = { addColorStop() {} };
+  const g = new Proxy({}, {
+    get: (_target, name: string) => {
+      if (name === "createLinearGradient") return () => gradient;
+      return (...args: unknown[]) => { calls.push({ name, args: args.filter((a): a is number => typeof a === "number") }); };
+    },
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  return { g, calls };
+}
+
+test("ロケットは、まっすぐ飛ぶだけ：位置は一直線に並び、機首は常にその向きを向く", () => {
+  const rocket: Drifter = { kind: "rocket", start: 0, duration: 4000, direction: 1, x: 0.5, y: 0.5, size: 30, tint: 0 };
+  const width = 900, height = 600;
+  const points: [number, number][] = [];
+  const angles: number[] = [];
+  for (let progress = 0.2; progress <= 0.8; progress += 0.1) {
+    const { g, calls } = recorder();
+    drawDrifter(g, rocket, rocket.duration * progress, width, height, ["#f00", "#0f0", "#00f"], "#fff", true);
+    const move = calls.find((c) => c.name === "translate")!.args;
+    points.push([move[0], move[1]]);
+    angles.push(calls.find((c) => c.name === "rotate")!.args[0]);
+  }
+  // 向きは、ずっと同じ
+  for (const angle of angles) assert.ok(Math.abs(angle - angles[0]) < 1e-9, `機首の向きが変わった：${angles}`);
+  // 位置は、その向きの直線上（機首の向き＝進む向き）
+  const [x0, y0] = points[0];
+  for (const [x, y] of points.slice(1)) {
+    const along = Math.atan2(y - y0, x - x0);
+    assert.ok(Math.abs(along - angles[0]) < 1e-6, `進む向きと機首がずれている：${along} / ${angles[0]}`);
+  }
+  // 反対向きに飛ぶものも、まっすぐ（左右を入れ替えるだけ）
+  const left = { ...rocket, direction: -1 };
+  const { g, calls } = recorder();
+  drawDrifter(g, left, 2000, width, height, ["#f00", "#0f0", "#00f"], "#fff", true);
+  assert.ok(calls.some((c) => c.name === "scale" && c.args[0] < 0));
+});
+
+test("ラテでは、コーヒー豆・ビスケット・ハート・湯気が順に昇ってくる。", () => {
+  const at = createDrifters(() => 0);
+  const kinds = new Set<string>();
+  for (let time = 0; time < 60000; time += 100) for (const drifter of at("latte", time, 100)) kinds.add(drifter.kind);
+  assert.deepEqual([...kinds].sort(), ["bean", "biscuit", "heart", "steam"]);
+  const first = createDrifters(() => 0);
+  first("latte", 0);
+  assert.equal(first("latte", 650)[0].kind, "bean");
+});
+
+test("どのドリフターも、線だけで描く（塗らない）", () => {
+  const all = ["fish", "bird", "leaf", "rocket", "meteor", "ufo", "quarter", "eighth", "beamed", "clef", "bean", "biscuit", "heart", "steam", "jellyfish", "brace", "tilde", "prompt"] as const;
+  for (const kind of all) {
+    const drifter: Drifter = { kind, start: 0, duration: 4000, direction: 1, x: 0.5, y: 0.5, size: 30, tint: 1 };
+    const { g, calls } = recorder();
+    drawDrifter(g, drifter, 2000, 900, 600, ["#f00", "#0f0", "#00f"], "#fff", true);
+    assert.ok(calls.some((c) => c.name === "stroke"), `${kind}：線を描く`);
+    assert.ok(!calls.some((c) => c.name === "fill" || c.name === "fillRect"), `${kind}：塗らない`);
+  }
+});
+
+test("オーシャンでは、魚とクラゲが交互に出る", () => {
+  const at = createDrifters(() => 0);
+  const kinds = new Set<string>();
+  for (let time = 0; time < 60000; time += 100) for (const drifter of at("ocean", time, 100)) kinds.add(drifter.kind);
+  assert.deepEqual([...kinds].sort(), ["fish", "jellyfish"]);
+});
+
+test("ターミナルでは、波括弧・チルダ・プロンプトが昇ってくる", () => {
+  const at = createDrifters(() => 0);
+  const kinds = new Set<string>();
+  for (let time = 0; time < 60000; time += 100) for (const drifter of at("terminal", time, 100)) kinds.add(drifter.kind);
+  assert.deepEqual([...kinds].sort(), ["brace", "prompt", "tilde"]);
 });
