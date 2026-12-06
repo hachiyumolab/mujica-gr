@@ -256,9 +256,7 @@
 .app[data-dpgk="on"] .set-range-control {
   --dpgk-range-color: var(--accent);
   --dpgk-range-fill: color-mix(in srgb, var(--dpgk-range-color) 74%, transparent);
-  --dpgk-range-track: linear-gradient(to right,
-    var(--dpgk-range-fill) 0 var(--dpgk-range-position),
-    var(--dpgk-control-surface) var(--dpgk-range-position) 100%);
+  --dpgk-range-track: var(--dpgk-bar-fill) 0 0 / var(--dpgk-range-position) 100% no-repeat, var(--dpgk-control-surface);
   appearance: none;
   -webkit-appearance: none;
   block-size: 24px;
@@ -267,6 +265,9 @@
 }
 .app[data-dpgk="on"] .dopa-limit .set-range-control {
   --dpgk-range-color: var(--dopa-3);
+  --dpgk-range-track: linear-gradient(to right,
+    color-mix(in srgb, var(--dopa-3) 74%, transparent) 0 var(--dpgk-range-position),
+    var(--dpgk-control-surface) var(--dpgk-range-position) 100%);
 }
 .app[data-dpgk="on"] .set-range-control:disabled {
   cursor: default;
@@ -530,4 +531,58 @@
 }
 @keyframes dopa-quick-in {
   from { opacity: 0; transform: translateY(4px); }
+}
+
+/* ===== 色の付いたボタン・バーのグラデーション =====
+   ボタンの塗りや、スライダー・進み具合のバーの済んだ所を、accent 1 色ではなく、テーマごとの 3 色（index.css の --dpgk-btn-1〜3）のグラデーションにする。
+   ボタンの文字との対比は、テーマごとに 4.5 以上を確かめてある。ポータルに出る部品にも効くよう、:root にぶら下げる */
+:root[data-tone]:has(.app[data-dpgk="on"]) {
+  --dpgk-btn-fill: linear-gradient(135deg, var(--dpgk-btn-1), var(--dpgk-btn-2) 55%, var(--dpgk-btn-3));
+  --dpgk-bar-fill: linear-gradient(90deg, var(--dpgk-btn-1), var(--dpgk-btn-2) 55%, var(--dpgk-btn-3));
+}
+/* 色の間を、灰色に濁らない OKLab で混ぜる（使えない環境では、上の sRGB のまま） */
+@supports (background: linear-gradient(in oklab, red, blue)) {
+  :root[data-tone]:has(.app[data-dpgk="on"]) {
+    --dpgk-btn-fill: linear-gradient(135deg in oklab, var(--dpgk-btn-1), var(--dpgk-btn-2) 55%, var(--dpgk-btn-3));
+    --dpgk-bar-fill: linear-gradient(90deg in oklab, var(--dpgk-btn-1), var(--dpgk-btn-2) 55%, var(--dpgk-btn-3));
+  }
+}
+/* 再生ボタン・主役のボタン・アルバムの上の再生ボタン。ライトの標準・ラテにある「縁だけグラデーション」より強く効かせる */
+:root[data-tone]:has(.app[data-dpgk="on"]) :is(.pl-play, .btn.primary, .lib-album-play):not(:disabled) {
+  background: var(--dpgk-btn-fill);
+  box-shadow: var(--shadow-sm), 0 0 calc(6px + var(--dopa-energy, 0) * 20px) color-mix(in srgb, var(--dpgk-btn-2) 55%, transparent);
+}
+:root[data-tone]:has(.app[data-dpgk="on"]) :is(.pl-play, .btn.primary, .lib-album-play):hover:not(:disabled) {
+  filter: brightness(1.1) saturate(1.05);
+}
+:root[data-tone]:has(.app[data-dpgk="on"]) :is(.pl-play, .btn.primary, .lib-album-play):active:not(:disabled) {
+  filter: brightness(0.94);
+  box-shadow: none;
+}
+/* プレーヤーのシーク・音量、ライブラリの大きさのスライダー：済んだ所（--pct、--fill）だけを塗る */
+:root:has(.app[data-dpgk="on"]) .pl-range:not(:disabled)::-webkit-slider-runnable-track {
+  background: var(--dpgk-bar-fill) 0 0 / var(--pct, 0%) 100% no-repeat, var(--field);
+}
+:root:has(.app[data-dpgk="on"]) .pl-range:not(:disabled)::-moz-range-track {
+  background: var(--dpgk-bar-fill) 0 0 / var(--pct, 0%) 100% no-repeat, var(--field);
+}
+:root:has(.app[data-dpgk="on"]) .lib-range::-webkit-slider-runnable-track {
+  background: var(--dpgk-bar-fill) 0 0 / var(--fill, 50%) 100% no-repeat, var(--border);
+}
+:root:has(.app[data-dpgk="on"]) .lib-range::-moz-range-track {
+  background: var(--dpgk-bar-fill) 0 0 / var(--fill, 50%) 100% no-repeat, var(--border);
+}
+/* 設定のスイッチ（入っているとき）。ほかの設定の部品と同じ半透明のまま、3 色にする */
+.app[data-dpgk="on"] .set-panel .set-switch-control input:checked + .set-switch-track {
+  background-image: linear-gradient(90deg,
+    color-mix(in srgb, var(--dpgk-btn-1) 78%, transparent),
+    color-mix(in srgb, var(--dpgk-btn-2) 78%, transparent),
+    color-mix(in srgb, var(--dpgk-btn-3) 78%, transparent));
+}
+/* 進み具合のバー（取り込み・ダウンロード・ジョブ）と、サイドバーの選択中の印 */
+:root:has(.app[data-dpgk="on"]) :is(.imp-bar span, .dl-bar > i, .job-bar-fill) {
+  background: var(--dpgk-bar-fill);
+}
+:root:has(.app[data-dpgk="on"]) .nav.active::before {
+  background: linear-gradient(180deg, var(--dpgk-btn-1), var(--dpgk-btn-2), var(--dpgk-btn-3));
 }
