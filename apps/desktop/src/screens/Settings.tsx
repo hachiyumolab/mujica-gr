@@ -102,6 +102,21 @@ export function Settings({
     onTab(next);
   }
 
+  // Ctrl+Tab で次のタブ、Ctrl+Shift+Tab で前のタブ（macOS の ⌘Tab はアプリの切り替えなので、Mac も Ctrl）。
+  // 設定画面のどこにフォーカスがあっても効く。ふつうのブラウザのタブで開いているときは、ブラウザが先に受け取る
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Tab" || !event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // 小窓を開いている間は動かさない
+      event.preventDefault();
+      const next = TABS[(TABS.indexOf(tab) + (event.shiftKey ? TABS.length - 1 : 1)) % TABS.length];
+      onTab(next);
+      document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, onTab, id]);
+
   function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     const index = tabs.findIndex((button) => button === event.target);
