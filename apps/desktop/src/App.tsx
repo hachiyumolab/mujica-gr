@@ -24,6 +24,7 @@ import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
+import { useDrawerSwipe } from "./useDrawerSwipe";
 import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
 import { DopagakiTrail } from "./DopagakiTrail";
@@ -344,6 +345,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     canSwipe: (dir) => (dir === "right" ? backEnabled : forwardEnabled),
     onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
   });
+
+  // スマホ：指を右へ払うとサイドバーが開き、開いているときに左へ払うと閉じる
+  useDrawerSwipe({ enabled: isMobile && !nowOpen, open: drawerOpen, onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
 
   // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
   useEffect(() => {

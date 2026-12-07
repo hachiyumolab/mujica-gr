@@ -79,20 +79,29 @@
 }
 
 /* ===== 上のバー：幅が足りないので、検索欄を主役にする =====
-   戻る・進むは、画面のふちからのスワイプ（SwipeHint）で使う。ボタンは指で押せる大きさ（44px）にする。 */
+   スマホでは、戻るボタンだけ残す。ボタンは指で押せる大きさ（44px）にする。 */
 .app.mobile .topbar {
   gap: var(--space-2);
   padding: 10px var(--space-3);
 }
-.app.mobile .nav-hist,
+/* 戻るボタンだけ残す（戻れるときだけ表示）。進むは、スマホでは使わない。
+   指の横の払いは、サイドバーを開け閉めするのに使う */
+.app.mobile .nav-hist button:nth-child(2),
+.app.mobile .nav-hist button:disabled,
 .app.mobile .topbar > .grow {
   display: none;
+}
+.app.mobile .nav-hist button {
+  width: 44px;
+  height: 44px;
 }
 .app.mobile .topbar-slot {
   flex: 1;
 }
 .app.mobile .topbar .topbar-slot .lib-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }
 .app.mobile .topbar .hamburger,
 .app.mobile .topbar .tgl {
@@ -237,4 +246,18 @@
   /* 後ろの再生画面が透けて、文字が重ならないようにする。窓の外は、暗くして目立たせる */
   background: var(--bg);
   box-shadow: 0 0 0 100vmax var(--scrim);
+}
+
+/* ===== 横には動かさない =====
+   画面全体のゴムのような伸びは、index.css で止めてある（html・body の overscroll-behavior）。
+   それでも、中身が画面より横に広いと、本文（.content）の中で横にずれてしまうので、横スクロールは本文では許さない。
+   （横に流す列は、それぞれの列が自分でスクロールする。縦は、端で弾んでよい） */
+.app.mobile .content,
+.app.mobile .now-main {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+/* ホームの大きなカードは、幅が足りなければ 1 列にする（400px の下限があると、画面からはみ出す） */
+.app.mobile .home-hero {
+  grid-template-columns: minmax(0, 1fr);
 }
