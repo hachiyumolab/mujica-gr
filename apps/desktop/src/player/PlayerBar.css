@@ -607,3 +607,27 @@ button.queue-row:hover {
 .pl-seek {
   touch-action: none;
 }
+
+/* 指で操作する端末：再生位置のバーは、押せる高さを広く取り、つまみを常に見せる（指は乗せるだけの状態が作れない） */
+@media (pointer: coarse) {
+  .pl-seek {
+    height: 44px;
+    margin-block: -14px; /* 高くした分で、まわりの配置がずれないようにする */
+  }
+  .pl-seek::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    opacity: 1;
+  }
+  .pl-seek::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    opacity: 1;
+  }
+  /* 広げた範囲が、再生などのボタンを覆わないようにする */
+  .pl-btns {
+    position: relative;
+    z-index: 2;
+  }
+}
