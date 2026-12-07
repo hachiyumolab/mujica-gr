@@ -1,5 +1,6 @@
 // 再生画面（プレーヤーのジャケットを押すと開く）。
 // 今の曲を大きなジャケットで見せる。操作は画面下部のプレーヤーをそのまま使う（同じボタンを二重に置かない）。
+import { NowControls } from "./NowControls";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { CSSProperties, RefObject } from "react";
@@ -27,6 +28,7 @@ type Props = {
   notify: (message: string) => void;
   canDragToPlaylist: boolean; // 再生画面とサイドバーの一覧を同時に操作できる幅か
   onOpenTrackDetail: OpenTrackDetail;
+  mobile?: boolean; // スマホ幅か（操作ボタンをこの画面の中に出す）
 };
 
 function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
@@ -167,7 +169,7 @@ function NewPlaylistDialog({ track, onClose, notify }: {
   );
 }
 
-export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail }: Props) {
+export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile }: Props) {
   const p = usePlayer();
   const screenRef = useRef<HTMLElement>(null);
   const dragPreview = useRef<HTMLSpanElement>(null);
@@ -250,6 +252,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
             <TrackMetadataLink kind="album" text={track.album} className="now-album"
               onOpen={catalogId ? () => onOpenTrackDetail("album", catalogId) : undefined} />
           </div>
+          {mobile && <NowControls />}
           {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}
           <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} trigger={playlistTrigger}
             onCreate={(id) => setNewPlaylistTrack({ id, title: track.title })} />

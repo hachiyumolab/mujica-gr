@@ -5,6 +5,7 @@ import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
+import "./MobileLayout.css";
 import {
   loadPlaybackPreferences, loadPlayerArtworkBackground,
   savePlaybackPreferences, savePlayerArtworkBackground,
@@ -23,6 +24,7 @@ import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
+import { useDrawerSwipe } from "./useDrawerSwipe";
 import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
 import { DopagakiTrail } from "./DopagakiTrail";
@@ -176,6 +178,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     railCollapsed && sidebarDragOpen && "rail-drag-open",
     isMedium && "medium",
     isMobile && "mobile",
+    isMobile && nowOpen && "now-open",
     overlayOpen && "drawer-open",
   ]
     .filter(Boolean)
@@ -342,6 +345,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     canSwipe: (dir) => (dir === "right" ? backEnabled : forwardEnabled),
     onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
   });
+
+  // スマホ：指を右へ払うとサイドバーが開き、開いているときに左へ払うと閉じる
+  useDrawerSwipe({ enabled: isMobile && !nowOpen, open: drawerOpen, onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
 
   // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
   useEffect(() => {
@@ -518,7 +524,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content-foot" ref={setFootSlot} />
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
-          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={!isMobile}
+          {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={!isMobile} mobile={isMobile}
             onOpenTrackDetail={openTrackDetail} />}
         </div>
 
