@@ -26,6 +26,10 @@ pub struct AudioMetadata {
     pub cover: Option<(&'static str, Vec<u8>)>,
 }
 
+// ジャケットとして受け付ける大きさ。高い解像度の画像は 5MB を超えることがある
+// （一覧や画面には、縮小した版を配るので、元の画像が大きくても表示は重くならない）
+const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
+
 pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
     let tagged = Probe::open(path)
         .map_err(|e| {
@@ -56,7 +60,7 @@ pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
         .flat_map(|tag| tag.pictures())
         .filter_map(|picture| {
             let bytes = picture.data();
-            if bytes.len() > 5 * 1024 * 1024 {
+            if bytes.len() > MAX_COVER_BYTES {
                 return None;
             }
             let mime = cover_mime(bytes)?;
