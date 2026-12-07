@@ -538,6 +538,7 @@ export const fr: Messages = {
   "data.qualityNote": "S’applique aux morceaux enregistrés sur cet appareil.",
   "data.streamQuality": "Qualité de lecture en continu",
   "data.streamQualityNote": "Utilisée pour la lecture depuis le serveur. Si la lecture saccade à l’extérieur, choisissez Standard ou la qualité économique. S’applique à partir du prochain morceau lancé.",
+  "data.streamSaverNote": "Pour économiser les données, l’égalisation du volume et les enchaînements (AutoMix, Dpgk-Remix) sont suspendus pour les morceaux lus depuis le serveur. Ils fonctionnent avec les morceaux enregistrés sur cet appareil.",
   "data.per100": "Environ {size} pour 100 morceaux",
   "data.otherQuality": { one: "{count} morceau enregistrés ont une autre qualité.", other: "{count} morceaux enregistrés ont une autre qualité." },
   "data.redo": "Réenregistrer dans cette qualité…",

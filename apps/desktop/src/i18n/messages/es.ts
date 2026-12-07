@@ -538,6 +538,7 @@ export const es: Messages = {
   "data.qualityNote": "Se aplica a las canciones guardadas en este dispositivo.",
   "data.streamQuality": "Calidad de reproducción en streaming",
   "data.streamQualityNote": "Se usa al reproducir desde el servidor. Si se corta fuera de casa, elige Estándar o ahorro de espacio. Se aplica desde la siguiente canción que reproduzcas.",
+  "data.streamSaverNote": "Para ahorrar datos, la nivelación de volumen y las transiciones (AutoMix, Dpgk-Remix) se pausan en las canciones reproducidas desde el servidor. Siguen funcionando con las canciones guardadas en este dispositivo.",
   "data.per100": "Unos {size} por cada 100 canciones",
   "data.otherQuality": { one: "{count} canción guardadas usan otra calidad.", other: "{count} canciones guardadas usan otra calidad." },
   "data.redo": "Volver a guardar con esta calidad…",

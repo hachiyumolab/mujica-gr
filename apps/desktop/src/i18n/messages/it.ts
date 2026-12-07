@@ -538,6 +538,7 @@ export const it: Messages = {
   "data.qualityNote": "Si applica ai brani salvati su questo dispositivo.",
   "data.streamQuality": "Qualità di riproduzione in streaming",
   "data.streamQualityNote": "Usata per la riproduzione dal server. Se fuori casa la musica si interrompe, scegli Standard o il risparmio di spazio. Vale dal prossimo brano avviato.",
+  "data.streamSaverNote": "Per risparmiare dati, l’uniformazione del volume e le transizioni (AutoMix, Dpgk-Remix) sono sospese per i brani in streaming dal server. Funzionano con i brani salvati su questo dispositivo.",
   "data.per100": "Circa {size} ogni 100 brani",
   "data.otherQuality": { one: "{count} brano salvati hanno un’altra qualità.", other: "{count} brani salvati hanno un’altra qualità." },
   "data.redo": "Risalva con questa qualità…",

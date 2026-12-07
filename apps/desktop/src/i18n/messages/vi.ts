@@ -538,6 +538,7 @@ export const vi: Messages = {
   "data.qualityNote": "Áp dụng cho bài hát lưu trên thiết bị này.",
   "data.streamQuality": "Chất lượng phát trực tuyến",
   "data.streamQualityNote": "Dùng khi phát từ máy chủ. Nếu nhạc bị gián đoạn khi ra ngoài, hãy chọn Tiêu chuẩn hoặc tiết kiệm dung lượng. Áp dụng từ bài tiếp theo được phát.",
+  "data.streamSaverNote": "Để tiết kiệm dữ liệu, cân bằng âm lượng và chuyển bài (AutoMix, Dpgk-Remix) tạm dừng với bài phát từ máy chủ. Vẫn hoạt động với bài lưu trên thiết bị này.",
   "data.per100": "Khoảng {size} cho 100 bài",
   "data.otherQuality": "{count} bài đã lưu dùng chất lượng khác.",
   "data.redo": "Lưu lại với chất lượng này…",

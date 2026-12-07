@@ -538,6 +538,7 @@ export const ko: Messages = {
   "data.qualityNote": "기기에 저장할 때 적용됩니다.",
   "data.streamQuality": "재생 음질",
   "data.streamQualityNote": "서버에서 재생할 때의 음질입니다. 밖에서 끊기면 표준이나 절약을 선택하세요. 다음에 재생하는 곡부터 적용됩니다.",
+  "data.streamSaverNote": "데이터를 아끼기 위해 서버에서 재생하는 곡에는 음량 맞추기와 곡 연결(AutoMix, Dpgk-Remix)이 쉽니다. 기기에 저장한 곡에서는 작동합니다.",
   "data.per100": "100곡에 약 {size}",
   "data.otherQuality": "저장된 {count}곡은 다른 음질로 저장되어 있습니다.",
   "data.redo": "이 음질로 다시 저장…",

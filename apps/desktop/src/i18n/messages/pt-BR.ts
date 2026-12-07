@@ -538,6 +538,7 @@ export const ptBR: Messages = {
   "data.qualityNote": "Vale para as músicas salvas neste dispositivo.",
   "data.streamQuality": "Qualidade de streaming",
   "data.streamQualityNote": "Usada ao tocar a partir do servidor. Se a música falhar fora de casa, escolha Padrão ou economia de espaço. Vale a partir da próxima música tocada.",
+  "data.streamSaverNote": "Para economizar dados, o nivelamento de volume e as transições (AutoMix, Dpgk-Remix) ficam pausados nas músicas tocadas do servidor. Continuam funcionando nas músicas salvas neste dispositivo.",
   "data.per100": "Cerca de {size} a cada 100 músicas",
   "data.otherQuality": { one: "{count} música salvas usam outra qualidade.", other: "{count} músicas salvas usam outra qualidade." },
   "data.redo": "Salvar de novo nesta qualidade…",

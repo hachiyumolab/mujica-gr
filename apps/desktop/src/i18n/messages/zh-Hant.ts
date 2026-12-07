@@ -538,6 +538,7 @@ export const zhHant: Messages = {
   "data.qualityNote": "套用於儲存到本裝置的歌曲。",
   "data.streamQuality": "播放音質",
   "data.streamQualityNote": "從伺服器播放時使用。外出時如果經常中斷，請選擇標準或節省空間。從下一首播放的歌曲起生效。",
+  "data.streamSaverNote": "為節省流量，從伺服器播放的歌曲會暫停音量均衡與曲間銜接（AutoMix、Dpgk-Remix）。儲存到本裝置的歌曲仍然有效。",
   "data.per100": "每 100 首約 {size}",
   "data.otherQuality": "已儲存的 {count} 首歌曲使用了其他音質。",
   "data.redo": "以此音質重新儲存…",

@@ -6,7 +6,7 @@ import { SEEK_FADE_MIN, cachedProfile, crossfadeVolumes, fadeAfterSeek, leadChan
 import { MIN_CONFIDENCE, planRemix, type RemixPlan, type RemixSide } from "./remix";
 import { cancelFx, deckLevel, fxReady, prepareSource, registerDecks, setDeckVolume, startFx, wantFx } from "./djfxGraph";
 import type { Technique } from "./djfxEngine";
-import { isSavingStream } from "../library/streamQuality";
+import { isSavingStream } from "../library/savingStream";
 import { planFx, planSkip, type FxPlan, type FxSide } from "./djfxPlan";
 
 // Dpgk-Remix：つなぐ位置の、この秒数前になったら、ぴったりの時刻に始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）

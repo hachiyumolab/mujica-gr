@@ -44,8 +44,3 @@ export function useStreamQuality(): DownloadQuality {
     getStreamQuality,
   );
 }
-
-// サーバーから、小さくした音声を流す URL か
-export function isSavingStream(src: string): boolean {
-  return /\/api\/v1\/library\/tracks\/[^/?#]+\/audio\?quality=(standard|saver)$/.test(src);
-}
