@@ -26,6 +26,7 @@ Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再ス
 
 - [ブランドマニュアル（PDF）](Mujica_Brand_Identity_v1.3.0/01_Brand_Manual/brand-manual.pdf) — ブランドの説明とアイコン・ロゴの使い方。
 - [ブランド資料一式](Mujica_Brand_Identity_v1.3.0/README.md) — マニュアル、マスター素材、各端末向けアイコン。
+- [インストーラー（Windows `.exe`・Mac `.dmg`）](installer.md) — 作り方、最初に開くときの警告、入れ替えの注意。
 - [こだわりと自慢ポイント（Desktop 版）](highlights.md) — 紹介文や PR に使う、実装してある機能の一覧。
 - [要件定義](requirements.md) — 何を作るか、対応 OS、MVP と後続機能。
 - [音楽ファイルのタグと音声情報](tag-spec.md) — 読み取る項目、ジャケット、アーティスト分類と再スキャン。

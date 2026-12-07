@@ -1,5 +1,11 @@
 # 引き継ぎ書（Muj¡c@）
 
+## インストーラー（2026-12-07：ブランチ `feat/installers`）
+
+- `.github/workflows/release.yml`：Windows は NSIS の `.exe`、Mac は universal の `.dmg`。タグ `v*`、または手動（「公開する」にチェック）で、**下書きのリリース**に置く。このファイルと `tauri.conf.json` を変える PR では、ビルドして成果物（artifact）に残すだけ。署名なし。手順は `docs/installer.md`。
+- `tauri.conf.json`：NSIS をユーザー単位（`installMode: currentUser`）、言語を日本語・英語にした。
+- **まだ**：実機で入れて起動・再生できること（Mac の「壊れている」の対処を含む）、最初のリリース（`v0.1.0`）を出すこと。`productName` が `Muj¡c@`（非 ASCII）なので、ファイル名・保存先・リリースの添付名で問題が出ないかを、最初のビルドで確かめる。自動更新はなし。
+
 ## 再生の選択と再起動後の復元（`feat/queue-replacement-choice`）
 
 - ライブラリから再生を開始し、すでに再生中の曲がある場合は、今すぐ再生・次に再生・最後に追加を選ぶ。再生画面のキュー内移動は直接行う。
