@@ -191,7 +191,7 @@ export const id: Messages = {
   "player.errorPlayCheck": "Tidak dapat memutar. Periksa server dan lagunya.",
   "player.errorLoad": "Tidak dapat memuat audio (berkas di Qi Drive mungkin telah dipindahkan atau dihapus).",
   "queueChoice.title": "Putar pilihan",
-  "queueChoice.description": "Pilih kapan diputar.",
+  "queueChoice.description": "Berikutnya berisi lagu yang Anda tambahkan atau urutkan.",
   "queueChoice.replace": "Putar sekarang",
   "queueChoice.replaceNote": "Mengganti antrean saat ini",
   "queueChoice.next": "Putar berikutnya",

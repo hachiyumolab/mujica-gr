@@ -191,7 +191,7 @@ export const zhHans: Messages = {
   "player.errorPlayCheck": "无法播放。请检查服务器和歌曲的状态。",
   "player.errorLoad": "无法加载音频（Qi Drive 上的文件可能已被移动或删除）。",
   "queueChoice.title": "播放所选歌曲",
-  "queueChoice.description": "请选择播放的时机。",
+  "queueChoice.description": "“接下来播放”中有您添加或调整过顺序的歌曲。",
   "queueChoice.replace": "立即播放",
   "queueChoice.replaceNote": "替换当前的播放顺序",
   "queueChoice.next": "下一首播放",

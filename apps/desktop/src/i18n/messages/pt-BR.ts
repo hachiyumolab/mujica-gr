@@ -191,7 +191,7 @@ export const ptBR: Messages = {
   "player.errorPlayCheck": "Não foi possível tocar. Verifique o servidor e a música.",
   "player.errorLoad": "Não foi possível carregar o áudio (o arquivo no Qi Drive pode ter sido movido ou excluído).",
   "queueChoice.title": "Tocar a seleção",
-  "queueChoice.description": "Escolha quando tocar.",
+  "queueChoice.description": "A fila tem músicas que você adicionou ou reordenou.",
   "queueChoice.replace": "Tocar agora",
   "queueChoice.replaceNote": "Substitui a fila atual",
   "queueChoice.next": "Tocar em seguida",

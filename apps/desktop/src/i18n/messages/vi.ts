@@ -191,7 +191,7 @@ export const vi: Messages = {
   "player.errorPlayCheck": "Không phát được. Hãy kiểm tra máy chủ và bài hát.",
   "player.errorLoad": "Không tải được âm thanh (tệp trên Qi Drive có thể đã bị di chuyển hoặc xóa).",
   "queueChoice.title": "Phát mục đã chọn",
-  "queueChoice.description": "Chọn thời điểm phát.",
+  "queueChoice.description": "Danh sách tiếp theo có bài bạn đã thêm hoặc sắp xếp lại.",
   "queueChoice.replace": "Phát ngay",
   "queueChoice.replaceNote": "Thay thế hàng chờ hiện tại",
   "queueChoice.next": "Phát tiếp theo",

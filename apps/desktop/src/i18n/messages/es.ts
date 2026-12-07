@@ -191,7 +191,7 @@ export const es: Messages = {
   "player.errorPlayCheck": "No se pudo reproducir. Revisa el servidor y la canción.",
   "player.errorLoad": "No se pudo cargar el audio (puede que el archivo en Qi Drive se haya movido o eliminado).",
   "queueChoice.title": "Reproducir la selección",
-  "queueChoice.description": "Elige cuándo reproducirla.",
+  "queueChoice.description": "A continuación hay canciones que añadiste o reordenaste.",
   "queueChoice.replace": "Reproducir ahora",
   "queueChoice.replaceNote": "Reemplaza la cola actual",
   "queueChoice.next": "Reproducir a continuación",

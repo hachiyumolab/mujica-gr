@@ -206,7 +206,7 @@ export const ru: Messages = {
   "player.errorPlayCheck": "Не удалось воспроизвести. Проверьте сервер и трек.",
   "player.errorLoad": "Не удалось загрузить аудио (файл на Qi Drive мог быть перемещён или удалён).",
   "queueChoice.title": "Воспроизвести выбранное",
-  "queueChoice.description": "Выберите, когда воспроизвести.",
+  "queueChoice.description": "В очереди есть треки, которые вы добавили или переставили.",
   "queueChoice.replace": "Воспроизвести сейчас",
   "queueChoice.replaceNote": "Заменяет текущую очередь",
   "queueChoice.next": "Следующим",

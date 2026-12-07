@@ -191,7 +191,7 @@ export const fr: Messages = {
   "player.errorPlayCheck": "Lecture impossible. Vérifiez le serveur et le morceau.",
   "player.errorLoad": "Impossible de charger l’audio (le fichier sur Qi Drive a peut-être été déplacé ou supprimé).",
   "queueChoice.title": "Lire la sélection",
-  "queueChoice.description": "Choisissez quand la lire.",
+  "queueChoice.description": "La file d’attente contient des morceaux que vous avez ajoutés ou déplacés.",
   "queueChoice.replace": "Lire maintenant",
   "queueChoice.replaceNote": "Remplace la file d’attente actuelle",
   "queueChoice.next": "Lire ensuite",

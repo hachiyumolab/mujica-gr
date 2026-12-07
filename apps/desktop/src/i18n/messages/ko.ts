@@ -191,7 +191,7 @@ export const ko: Messages = {
   "player.errorPlayCheck": "재생할 수 없습니다. 서버와 곡의 상태를 확인해 주세요.",
   "player.errorLoad": "오디오를 불러올 수 없습니다 (Qi Drive의 파일이 이동되었거나 삭제되었을 수 있습니다).",
   "queueChoice.title": "선택한 곡 재생",
-  "queueChoice.description": "언제 재생할지 골라 주세요.",
+  "queueChoice.description": "다음 재생에 직접 추가하거나 순서를 바꾼 곡이 있습니다.",
   "queueChoice.replace": "지금 재생",
   "queueChoice.replaceNote": "현재 재생 순서를 바꿉니다",
   "queueChoice.next": "다음에 재생",

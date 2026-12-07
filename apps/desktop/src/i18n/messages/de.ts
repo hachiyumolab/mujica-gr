@@ -191,7 +191,7 @@ export const de: Messages = {
   "player.errorPlayCheck": "Wiedergabe fehlgeschlagen. Prüfe den Server und den Song.",
   "player.errorLoad": "Audio konnte nicht geladen werden (die Datei auf Qi Drive wurde eventuell verschoben oder gelöscht).",
   "queueChoice.title": "Auswahl abspielen",
-  "queueChoice.description": "Wähle, wann abgespielt werden soll.",
+  "queueChoice.description": "Unter „Als Nächstes“ stehen Songs, die du hinzugefügt oder verschoben hast.",
   "queueChoice.replace": "Jetzt abspielen",
   "queueChoice.replaceNote": "Ersetzt die aktuelle Warteschlange",
   "queueChoice.next": "Als Nächstes",
