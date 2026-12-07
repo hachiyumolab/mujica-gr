@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { DopagakiQuick } from "../DopagakiQuick";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon } from "../icons";
 import { formatTime } from "../screens/playback";
+import { ModeFx } from "./ModeFx";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { QueuePanel } from "./QueuePanel";
 
@@ -58,7 +59,9 @@ export function NowControls() {
       <div className="now-transport">
         <button type="button" className={p.shuffle ? "pl-btn pl-mode on" : "pl-btn pl-mode"} onClick={p.toggleShuffle}
           aria-pressed={p.shuffle} aria-label={t("player.shuffle")} title={t(p.shuffle ? "player.shuffleOn" : "player.shuffleOff")}>
-          <ShuffleIcon />
+          <ModeFx state={p.shuffle ? "shuffle-on" : "shuffle-off"}>
+            <ShuffleIcon />
+          </ModeFx>
         </button>
         <button type="button" className="pl-btn" onClick={p.prev} disabled={!p.hasPrev}
           aria-label={t("player.prev")} title={t("player.prevHint")}>
@@ -74,7 +77,9 @@ export function NowControls() {
         </button>
         <button type="button" className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"} onClick={p.cycleRepeat}
           aria-label={t("player.repeat")} title={t(REPEAT_LABEL[p.repeat])}>
-          <RepeatIcon one={p.repeat === "one"} />
+          <ModeFx state={`repeat-${p.repeat}`}>
+            <RepeatIcon one={p.repeat === "one"} />
+          </ModeFx>
         </button>
       </div>
 
