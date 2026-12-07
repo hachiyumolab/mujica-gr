@@ -242,7 +242,9 @@
   overflow-y: auto;
   overscroll-behavior: contain; /* 端まで来ても、後ろの画面に続けてスクロールを渡さない */
 }
-.now-next button {
+.now-next li > button:first-child {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
   gap: var(--space-3);
@@ -257,7 +259,7 @@
   text-align: left;
   cursor: pointer;
 }
-.now-next button:hover {
+.now-next li > button:first-child:hover {
   background: var(--hover);
 }
 .now-next-title,

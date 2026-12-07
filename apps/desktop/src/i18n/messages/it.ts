@@ -204,6 +204,7 @@ export const it: Messages = {
   "queue.end": "Non ci sono altri brani dopo questo.",
   "queue.loop": "Alla fine, si ricomincia dall’inizio.",
   "queue.jump": "Vai a questo brano",
+  "queue.reorder": "Riordina “{title}” (trascina o usa i tasti ↑↓)",
   "queue.more": { one: "Altro {count} brano", other: "Altri {count} brani" },
   "now.label": "In riproduzione",
   "now.closeHint": "Chiudi (Esc)",

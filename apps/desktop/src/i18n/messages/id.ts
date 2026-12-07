@@ -204,6 +204,7 @@ export const id: Messages = {
   "queue.end": "Tidak ada lagu berikutnya.",
   "queue.loop": "Setelah selesai, pemutaran kembali ke awal.",
   "queue.jump": "Lompat ke lagu ini",
+  "queue.reorder": "Ubah urutan “{title}” (seret atau tombol ↑↓)",
   "queue.more": "{count} lagu lainnya",
   "now.label": "Sedang diputar",
   "now.closeHint": "Tutup (Esc)",

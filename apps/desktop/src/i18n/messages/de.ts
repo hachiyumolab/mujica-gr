@@ -204,6 +204,7 @@ export const de: Messages = {
   "queue.end": "Danach folgen keine Songs mehr.",
   "queue.loop": "Am Ende geht es von vorn los.",
   "queue.jump": "Zu diesem Song springen",
+  "queue.reorder": "„{title}“ verschieben (ziehen oder ↑↓-Tasten)",
   "queue.more": { one: "{count} weiterer Song", other: "{count} weitere Songs" },
   "now.label": "Läuft gerade",
   "now.closeHint": "Schließen (Esc)",

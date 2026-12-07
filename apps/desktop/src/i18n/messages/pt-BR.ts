@@ -204,6 +204,7 @@ export const ptBR: Messages = {
   "queue.end": "Não há mais músicas depois desta.",
   "queue.loop": "Ao chegar ao fim, volta ao começo.",
   "queue.jump": "Ir para esta música",
+  "queue.reorder": "Reordenar “{title}” (arraste ou use as teclas ↑↓)",
   "queue.more": { one: "Mais {count} música", other: "Mais {count} músicas" },
   "now.label": "Tocando agora",
   "now.closeHint": "Fechar (Esc)",

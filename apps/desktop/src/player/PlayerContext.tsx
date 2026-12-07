@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import type { AudioHTMLAttributes, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMediaSession } from "./useMediaSession";
-import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
+import { moveInOrder, insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
@@ -58,7 +58,8 @@ type Player = {
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void; // オフ → すべて → 1 曲 → オフ
-  upcoming: () => { item: QueueItem; pos: number }[]; // これから流れる曲（今の曲の次から、順番どおり）
+  upcoming: () => { item: QueueItem; pos: number; id: number }[]; // これから流れる曲（今の曲の次から、順番どおり）。id は並び替えても変わらない番号
+  move: (id: number, target: number, after: boolean) => void; // 次に再生の id の曲を、target の曲の前か後ろへ動かす
   playAt: (pos: number) => void; // 順番の pos 番目へ飛ぶ（キューの一覧から選んだとき）
   playNext: (items: QueueItem[]) => void; // 今の曲のすぐ後に、並べた順に差し込む（何も流れていなければ、すぐ流す）
   addToQueue: (items: QueueItem[]) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
@@ -152,6 +153,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const [currentSrc, setCurrentSrc] = useState("");
   const [pos, setPos] = useState(-1);
   const [queueLength, setQueueLength] = useState(0);
+  const [orderVersion, setOrderVersion] = useState(0); // 順番を手で並び替えた回数（一覧と、次に重ねる曲を作り直すため）
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(0);
@@ -328,7 +330,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     window.addEventListener("pagehide", save);
     return () => { window.clearInterval(timer); window.removeEventListener("pagehide", save); save(); };
     save();
-  }, [current, pos, queueLength, queueShuffle, mode.shuffle]);
+  }, [current, pos, queueLength, orderVersion, queueShuffle, mode.shuffle]);
 
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
   // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
@@ -411,11 +413,18 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     () =>
       orderRef.current
         .slice(posRef.current + 1)
-        .map((i, k) => ({ item: queueRef.current[i], pos: posRef.current + 1 + k })),
+        .map((i, k) => ({ item: queueRef.current[i], pos: posRef.current + 1 + k, id: i })),
     [],
   );
 
   const playAt = useCallback((p: number) => loadAt(p), [loadAt]);
+
+  const move = useCallback((id: number, target: number, after: boolean) => {
+    const moved = moveInOrder(orderRef.current, posRef.current, id, target, after);
+    if (moved === orderRef.current) return;
+    orderRef.current = moved;
+    setOrderVersion((version) => version + 1);
+  }, []);
 
   // キューに曲を足す。next が真なら今の曲のすぐ後（並べた順のまま）、偽なら最後。
   // 何も流れていなければ、足した曲だけで流し始める
@@ -636,6 +645,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       cycleRepeat,
       upcoming,
       playAt,
+      move,
       playNext,
       addToQueue,
       forget,
@@ -645,7 +655,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

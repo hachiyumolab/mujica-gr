@@ -214,6 +214,7 @@ export const ja = {
   "queue.end": "このあとに流れる曲はありません。",
   "queue.loop": "最後まで流れたら、最初に戻ります。",
   "queue.jump": "この曲へ飛ぶ",
+  "queue.reorder": "「{title}」を並べ替え（ドラッグまたは ↑↓ キー）",
   "queue.more": "ほか {count} 曲",
   "now.label": "再生画面",
   "now.closeHint": "閉じる（Esc）",

@@ -204,6 +204,7 @@ export const ko: Messages = {
   "queue.end": "이후에 재생할 곡이 없습니다.",
   "queue.loop": "끝까지 재생하면 처음으로 돌아갑니다.",
   "queue.jump": "이 곡으로 이동",
+  "queue.reorder": "“{title}” 순서 바꾸기(드래그 또는 ↑↓ 키)",
   "queue.more": "외 {count}곡",
   "now.label": "재생 화면",
   "now.closeHint": "닫기 (Esc)",
