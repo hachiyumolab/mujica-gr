@@ -1,5 +1,11 @@
 # 引き継ぎ書（Muj¡c@）
 
+## インストーラー（2026-12-07：ブランチ `feat/installers`）
+
+- `.github/workflows/release.yml`：Windows は NSIS の `.exe`、Mac は universal の `.dmg`。タグ `v*`、または手動（「公開する」にチェック）で、**下書きのリリース**に置く。このファイルと `tauri.conf.json` を変える PR では、ビルドして成果物（artifact）に残すだけ。署名なし。手順は `docs/installer.md`。
+- `tauri.conf.json`：NSIS をユーザー単位（`installMode: currentUser`）、言語を日本語・英語にした。
+- **まだ**：実機で入れて起動・再生できること（Mac の「壊れている」の対処を含む）、最初のリリース（`v0.1.0`）を出すこと。`productName` が `Muj¡c@`（非 ASCII）なので、ファイル名・保存先・リリースの添付名で問題が出ないかを、最初のビルドで確かめる。自動更新はなし。
+
 ## PWA をサーバーから配る（2026-12-07：ブランチ `feat/pwa-serve`）
 
 - `server/src/pwa.rs`：`MUJICA_PWA_DIR` に `dist-pwa/` を指定すると、API に当たらなかった GET / HEAD に画面のファイルを返す（`config.rs`・`main.rs` から有効にする。指定がなければ今までどおり）。依存は増やしていない。

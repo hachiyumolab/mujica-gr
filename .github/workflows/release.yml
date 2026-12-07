@@ -1,0 +1,90 @@
+# リリース：Windows のインストーラー（.exe）と、Mac のインストーラー（.dmg）を作る。
+# Tauri は、それぞれの OS の上でしか、その OS 向けのインストーラーを作れない。
+#
+# - タグ `v*` を push したとき、または Actions の画面から「公開する」を選んで手動で動かしたとき：
+#   できたインストーラーを、**下書き（draft）のリリース**に置く。下書きは、リポジトリに書き込める人にしか見えない。
+#   中身を確かめて、公開してよければ、GitHub の画面で公開する。
+# - このファイルや tauri.conf.json を変える PR：インストーラーが作れることだけを確かめ、
+#   できたものは、この実行の成果物（artifact）として残す。リリースは作らない。
+#
+# 署名はしていない（Windows と Mac が、最初に開くときに警告を出す）。手順は docs/installer.md。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "下書きのリリースに置く（外すと、ビルドして成果物を残すだけ）"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "apps/desktop/src-tauri/tauri.conf.json"
+      - "apps/desktop/src-tauri/Cargo.lock"
+      - "apps/desktop/package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    name: インストーラー（${{ matrix.label }}）
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # 下書きのリリースを作るために要る（作るのは、上の条件のときだけ）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows .exe
+            args: --bundles nsis
+            artifact: mujica-windows-exe
+            files: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          - os: macos-latest
+            label: Mac .dmg
+            # Apple Silicon と Intel の両方で動く 1 つの .dmg にする
+            args: --bundles dmg --target universal-apple-darwin
+            artifact: mujica-mac-dmg
+            files: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: 画面の部品を入れる
+        working-directory: apps/desktop
+        run: npm ci
+      - name: インストーラーを作る
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          args: ${{ matrix.args }}
+          # タグ名が空なら、ビルドだけ行い、リリースは作らない
+          tagName: ${{ (github.event_name == 'push' || inputs.publish) && 'v__VERSION__' || '' }}
+          releaseName: Muj¡c@ v__VERSION__
+          releaseDraft: true
+          releaseBody: |
+            署名のないインストーラーです。最初に開くとき、OS が警告を出します（手順は docs/installer.md）。
+            - Windows：`.exe` を開き、「WindowsによってPCが保護されました」と出たら、「詳細情報」→「実行」。
+            - Mac：`.dmg` を開いて、アプリを Applications へ入れる。最初は、アプリを右クリックして「開く」。「壊れている」と出たら、ターミナルで `xattr -cr "/Applications/Muj¡c@.app"` を実行する。
+            アプリの識別子を変えたあとの初回の更新は、設定と再生履歴を、先にバックアップして復元する必要があります（docs/desktop-backup-spec.md）。
+      - name: 成果物として残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
