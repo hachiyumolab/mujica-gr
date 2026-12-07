@@ -114,6 +114,7 @@ const validators = {
     return typeof enabled === "boolean" && typeof intensity === "number" &&
       intensity >= MIN_DOPAGAKI_INTENSITY && intensity <= LIMIT_BREAK_INTENSITY;
   },
+  "mujica.streamQuality": (value: string) => value === "original" || value === "standard" || value === "saver",
   "mujica.downloadPreferences": (value: string) => {
     const { quality, smart, smartCapGb } = fields(value);
     return ["original", "standard", "saver"].some((level) => level === quality) &&
