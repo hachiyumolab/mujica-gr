@@ -1,0 +1,9 @@
+{
+  "paths_identical": true,
+  "group_transforms_identical": true,
+  "alpha_pixels_identical_1024": true,
+  "path_count": 6,
+  "no_gradients": true,
+  "original_sha256": "e04521a1f6520b8d720eebbb40c9ad7e2f44af616feaee6cf388d68ba97c263f",
+  "micro_exception": "note omitted at <=24 px"
+}

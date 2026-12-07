@@ -24,6 +24,8 @@ Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再ス
 
 ## 仕様書と設計書
 
+- [ブランドマニュアル（PDF）](Mujica_Brand_Identity_v1.3.0/01_Brand_Manual/brand-manual.pdf) — ブランドの説明とアイコン・ロゴの使い方。
+- [ブランド資料一式](Mujica_Brand_Identity_v1.3.0/README.md) — マニュアル、マスター素材、各端末向けアイコン。
 - [こだわりと自慢ポイント（Desktop 版）](highlights.md) — 紹介文や PR に使う、実装してある機能の一覧。
 - [要件定義](requirements.md) — 何を作るか、対応 OS、MVP と後続機能。
 - [残っている作業と次の進め方](handover.md#4-残っている作業と次の進め方) — デスクトップの仕上げとモバイルの PWA 先行案。
