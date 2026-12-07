@@ -7,6 +7,7 @@ mod imports;
 mod metadata;
 mod models;
 mod playlists;
+mod pwa;
 mod transcode;
 mod uploads;
 
@@ -31,6 +32,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address: SocketAddr = config.bind_address.parse()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     eprintln!("Mujica API listening on {address}");
-    axum::serve(listener, api::router(state)).await?;
+    let app = api::router(state);
+    let app = match config.pwa_dir {
+        Some(dir) => {
+            eprintln!("PWA を配信します: {}", dir.display());
+            pwa::serve(app, dir)
+        }
+        None => app,
+    };
+    axum::serve(listener, app).await?;
     Ok(())
 }

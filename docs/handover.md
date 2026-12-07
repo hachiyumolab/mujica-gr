@@ -1,5 +1,12 @@
 # 引き継ぎ書（Muj¡c@）
 
+## PWA をサーバーから配る（2026-12-07：ブランチ `feat/pwa-serve`）
+
+- `server/src/pwa.rs`：`MUJICA_PWA_DIR` に `dist-pwa/` を指定すると、API に当たらなかった GET / HEAD に画面のファイルを返す（`config.rs`・`main.rs` から有効にする。指定がなければ今までどおり）。依存は増やしていない。
+- `server/Dockerfile`：Node の段で `npm run build:pwa` を実行し、`/app/pwa` に置く（`MUJICA_PWA_DIR` を設定）。`Dockerfile.dockerignore` に、画面のビルドに要るファイルだけを足した。
+- 確認：サーバーのテスト 49 件（`pwa.rs` の 3 件を含む）。実際のサーバーを立てて curl で、入口・マニフェスト・service-worker・アイコン・`assets/`・API・間違った URL・フォルダの外への URL の応答を確かめた。Docker を使わず、同じファイルの集まりで `npm ci` と `npm run build:pwa` が通ることも確かめた。
+- **まだ**：Docker のイメージを実際に作ること、サーバー機への配備、Tailscale の HTTPS（`docs/pwa.md` の手順 2 の書き方は未確認）、実際のスマホでの「ホーム画面に追加」と再生。
+
 ## 再生の選択と再起動後の復元（`feat/queue-replacement-choice`）
 
 - ライブラリから再生を開始し、すでに再生中の曲がある場合は、今すぐ再生・次に再生・最後に追加を選ぶ。再生画面のキュー内移動は直接行う。
