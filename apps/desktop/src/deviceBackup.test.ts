@@ -34,7 +34,7 @@ test("形式：名前を変える前の形式名（mujica-gr-desktop）のバッ
 
 test("形式：未知の版、範囲外の値、曲の欠落、集計値の型違いを拒否する", () => {
   const source = fixture();
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 2 })), /この版/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 2 })), /このバージョン/);
   assert.throws(() => parseBackup(JSON.stringify({ ...source, createdAt: 8.64e15 })), /正しく/);
   assert.throws(() => parseBackup(JSON.stringify({ ...source, preferences: { "mujica.zoom": "3" } })), /正しく/);
   assert.throws(() => parseBackup(JSON.stringify({ ...source, listens: [{ ...source.listens[0], counted: "true" }] })), /正しく/);
