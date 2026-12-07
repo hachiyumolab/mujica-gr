@@ -89,6 +89,25 @@ jobs:
             - Windows：`.exe` を開き、「WindowsによってPCが保護されました」と出たら、「詳細情報」→「実行」。
             - Mac：`.dmg` を開いて、アプリを Applications へ入れる。最初は、アプリを右クリックして「開く」。「壊れている」と出たら、ターミナルで `xattr -cr "/Applications/Muj¡c@.app"` を実行する。
             アプリの識別子を変えたあとの初回の更新は、設定と再生履歴を、先にバックアップして復元する必要があります（docs/desktop-backup-spec.md）。
+      - name: Windows のインストール先を確かめる
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $setup = (Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*.exe)[0].FullName
+          $dir = Join-Path $env:LOCALAPPDATA 'mujica'
+          # 画面なし（/S）と、進み具合だけの表示（/P）の両方で、新しく入れる
+          foreach ($mode in '/S', '/P') {
+            Start-Process $setup -ArgumentList $mode -Wait
+            if (-not (Test-Path "$dir\uninstall.exe")) { throw "$mode : mujica に入っていない" }
+            # もう一度入れても（更新）、同じ場所のまま
+            Start-Process $setup -ArgumentList $mode -Wait
+            $names = (Get-ChildItem $env:LOCALAPPDATA -Directory | Where-Object Name -like 'Muj*').Name
+            Write-Output "$mode : $($names -join ', ')"
+            if ($names -ne 'mujica') { throw "$mode : 想定外のフォルダがある" }
+            Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+            Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: 成果物として残す
         uses: actions/upload-artifact@v4
         with:

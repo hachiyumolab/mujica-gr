@@ -7,6 +7,8 @@ Desktop 版を、ふつうのアプリとして入れられる形にする。`.g
 | Windows | `.exe`（NSIS） | ダブルクリックで入る。ユーザー単位で入れるので、管理者の権限は要らない。日本語と英語に対応し、OS の言語に合わせる |
 | Mac | `.dmg` | 開いて、アプリを Applications へ入れる。Apple Silicon と Intel の両方で動く 1 つのファイル（universal） |
 
+Windows のインストール先は、利用者ごとの `%LOCALAPPDATA%\mujica`（0.2.0 で入れた場合は、元の場所のまま。変えるには、一度アンインストールして入れ直す）。
+
 Tauri は、その OS の上でしか、その OS 向けのインストーラーを作れない。そのため、手元（Linux など）では作らず、GitHub Actions の Windows と Mac の環境で作る。
 
 ## 作り方（リリースの出し方）
