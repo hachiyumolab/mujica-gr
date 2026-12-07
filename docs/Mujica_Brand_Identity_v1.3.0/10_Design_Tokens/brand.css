@@ -1,0 +1,16 @@
+:root {
+  --mujica-brand-blue: #54A1E8;
+  --mujica-brand-purple: #A154E8;
+  --mujica-brand-pink: #E8549C;
+  --mujica-brand-gold: #FFC24B;
+  --mujica-ink: #161E29;
+  --mujica-dark: #101010;
+  --mujica-white: #FFFFFF;
+  --mujica-dark-text: #F2F2F2;
+  --mujica-gold-on-light: #865707;
+  --mujica-gold-on-dark: #FFCF6B;
+  --mujica-light-primary: #255DA5;
+  --mujica-dark-primary: #54A1E8;
+  --mujica-signature-orchid: #B53C95;
+  --mujica-orchid-on-dark: #D76BB7;
+}
