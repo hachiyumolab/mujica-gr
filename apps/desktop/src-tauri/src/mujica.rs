@@ -368,7 +368,8 @@ pub const COVER_PALETTE_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// 画像は表示できても、色を読むことは拒まれる。ここ（Rust）からの取得には、その制限が無い
 pub async fn cover_for_palette(base: &str, id: &str) -> Result<Vec<u8>, String> {
     let route = format!("/api/v1/library/tracks/{}/cover", checked_id(id)?);
-    let url = build_url(base, &route, &[])?;
+    // 色を測るだけなので、いちばん小さい版で足りる（古いサーバーは指定を無視して元の画像を返す）
+    let url = build_url(base, &route, &[("size", "160")])?;
     let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
     if !response.status().is_success() {
         return Err(format!("ジャケットを取得できません（HTTP {}）", response.status()));

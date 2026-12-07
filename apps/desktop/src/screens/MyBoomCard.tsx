@@ -7,6 +7,7 @@ import "./MyBoomCard.css";
 import { CurrentFavoritesIcon, NoteIcon, PlayIcon, ShuffleIcon } from "../icons";
 import type { Track } from "./libraryData";
 import { t, t as tr } from "../i18n";
+import { coverAt } from "./libraryData";
 
 type Props = {
   tracks: Track[]; // マイブームの曲（リストの並び順）
@@ -84,7 +85,7 @@ export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay
               <li key={t.id}>
                 <button type="button" className="myboom-song" disabled={!playable(t)} onClick={() => onPlayFrom(index)} title={tr("mb.playFrom", { title: t.title, artist: t.artist })}>
                   <span className="myboom-song-art">
-                    {art ? <img src={art} alt="" loading="lazy" /> : <NoteIcon />}
+                    {art ? <img src={coverAt(art, 160)} alt="" loading="lazy" /> : <NoteIcon />}
                     <PlayIcon className="art-play" />
                   </span>
                   <span className="myboom-song-text">

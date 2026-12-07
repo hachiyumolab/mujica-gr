@@ -15,6 +15,7 @@ import { usePlayerSwipe } from "./usePlayerSwipe";
 import { playlistNameError } from "../screens/libraryData";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 import { describeError } from "../qiDrive/errors";
+import { coverAt } from "../screens/libraryData";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -201,7 +202,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
 
   const track = p.current;
   if (!track) return null;
-  const art = track.art;
+  const art = track.art && coverAt(track.art, 960); // 大きく見せる画面だけ、大きい版を使う
   const catalogId = byId.get(track.id)?.track.id;
   const canDrag = canDragToPlaylist && !!catalogId;
   const swipeOffset = swipe ? swipe.ratio * (swipe.dir === "right" ? 32 : -32) : 0;

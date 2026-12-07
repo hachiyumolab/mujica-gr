@@ -338,6 +338,19 @@ pub fn cover(path: &Path, id: &str) -> Result<Option<(String, Vec<u8>)>, ApiErro
         .map_err(|e| ApiError::internal(format!("ジャケットを取得できません: {e}")))
 }
 
+// ジャケットの指紋だけを読む（大きな画像を読まずに、端末の控えが使えるかを答えるため）
+pub fn cover_fingerprint(path: &Path, id: &str) -> Result<Option<String>, ApiError> {
+    let connection = open(path)?;
+    connection
+        .query_row(
+            "SELECT cover_hash FROM tracks WHERE id = ?1 AND cover_data IS NOT NULL AND cover_hash IS NOT NULL",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| ApiError::internal(format!("ジャケットを取得できません: {e}")))
+}
+
 pub fn upsert(
     path: &Path,
     source_path: &str,

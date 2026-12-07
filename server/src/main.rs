@@ -1,5 +1,7 @@
 mod api;
+mod compress;
 mod config;
+mod covers;
 mod database;
 mod error;
 mod history;
@@ -40,6 +42,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => app,
     };
-    axum::serve(listener, app).await?;
+    axum::serve(listener, compress::layer(app)).await?;
     Ok(())
 }

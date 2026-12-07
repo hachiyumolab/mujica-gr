@@ -24,7 +24,7 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Mujica API への通信（Rust 側から呼ぶ。webview からは CORS で呼べないため）
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
 # SQLite。bundled でSQLite本体を同梱（システム依存なし）。将来 bundled-sqlcipher に切替で暗号化。
 rusqlite = { version = "0.32", features = ["bundled"] }
 # 端末のライブラリ（F17）：タグの読み取りと内容のハッシュ（サーバーと同じ仕組み）

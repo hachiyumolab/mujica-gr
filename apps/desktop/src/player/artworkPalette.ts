@@ -119,7 +119,7 @@ const cache = new Map<string, Palette | null>();
 const MAX_CACHE = 48;
 
 // サーバーのジャケットの URL（…/api/v1/library/tracks/<曲ID>/cover）
-const SERVER_COVER = /^(https?:\/\/[^?#]+)\/api\/v1\/library\/tracks\/([^/?#]+)\/cover$/;
+const SERVER_COVER = /^(https?:\/\/[^?#]+)\/api\/v1\/library\/tracks\/([^/?#]+)\/cover(?:\?[^#]*)?$/;
 
 /** ジャケットの URL から 3 色を測る。読めなければ null */
 export async function loadArtworkPalette(src: string, dark: boolean): Promise<Palette | null> {

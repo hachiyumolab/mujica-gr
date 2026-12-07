@@ -6,6 +6,7 @@ import { NoteIcon } from "../icons";
 import type { SwipeDir, SwipeProgress } from "../swipe";
 import type { QueueItem } from "./PlayerContext";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { coverAt } from "../screens/libraryData";
 
 export type TrackSlide = {
   dir: SwipeDir;
@@ -38,7 +39,7 @@ function TrackDetails({ track, error, controls }: {
   error: string | null;
   controls?: TrackControls;
 }) {
-  const artwork = track?.art ? <img src={track.art} alt="" /> : <NoteIcon />;
+  const artwork = track?.art ? <img src={coverAt(track.art, 160)} alt="" /> : <NoteIcon />;
   const artLabel = t(controls?.nowOpen ? "player.closeNow" : "player.openNow");
   const open = controls?.onOpenTrackDetail;
 
