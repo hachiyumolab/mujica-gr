@@ -4,3 +4,14 @@
 !server/Cargo.lock
 !server/src/
 !server/src/**
+# 画面（PWA）のビルドに要るものだけ
+!apps/desktop/package.json
+!apps/desktop/package-lock.json
+!apps/desktop/index.html
+!apps/desktop/tsconfig.json
+!apps/desktop/tsconfig.node.json
+!apps/desktop/vite.config.ts
+!apps/desktop/pwa/
+!apps/desktop/pwa/**
+!apps/desktop/src/
+!apps/desktop/src/**
