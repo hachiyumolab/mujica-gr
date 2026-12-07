@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tauri + React + TypeScript スターターテンプレート"
 authors = ["you"]
 edition = "2021"
@@ -30,6 +30,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # 端末のライブラリ（F17）：タグの読み取りと内容のハッシュ（サーバーと同じ仕組み）
 lofty = "0.25"
 sha2 = "0.10"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 指を離した時点と慣性スクロールを分けるため、AppKit のイベントを使う。
