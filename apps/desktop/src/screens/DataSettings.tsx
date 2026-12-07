@@ -20,6 +20,7 @@ import { BackupSettings } from "./BackupSettings";
 import { resetListeningHistory } from "../listening/listeningStore";
 import { t } from "../i18n";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
 
 const QUALITIES: DownloadQuality[] = ["original", "standard", "saver"];
 const CAP_OPTIONS = SMART_CAPS_GB.map((gb) => ({ id: String(gb), label: `${gb} GB` }));
@@ -40,6 +41,7 @@ export function DataSettings() {
     setEntries(await offlineEntries().catch(() => null));
   }
   useEffect(() => {
+    if (IS_PWA) return;
     void reload();
     // ライブラリの画面で保存・削除したら、ここも読み直す
     const changed = () => void reload();
@@ -84,7 +86,7 @@ export function DataSettings() {
 
   return (
     <div className="set-stack">
-      <section className="set-section">
+      {!IS_PWA && <section className="set-section">
         <h2 id={`${id}-quality`}>{t("data.quality")}</h2>
         <p className="set-note">{t("data.qualityNote")}</p>
         <div className="set-pref-list" role="group" aria-labelledby={`${id}-quality`}>
@@ -111,9 +113,9 @@ export function DataSettings() {
             </button>
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="set-pref-list" aria-label={t("data.smartGroup")}>
+      {!IS_PWA && <section className="set-pref-list" aria-label={t("data.smartGroup")}>
         <label className="set-pref-row set-switch">
           <span className="set-switch-copy">
             <span className="set-label" id={`${id}-smart`}>{t("data.smartGroup")}</span>
@@ -151,9 +153,9 @@ export function DataSettings() {
             )}
           </>
         )}
-      </section>
+      </section>}
 
-      <section className="set-section">
+      {!IS_PWA && <section className="set-section">
         <div className="set-section-heading">
           <h2>{t("data.savedHeading")}</h2>
           {entries && entries.length > 0 && (
@@ -164,9 +166,9 @@ export function DataSettings() {
           {entries === null ? t("data.savedUnknown") : t("data.countSize", { count: entries.length, size: sizeText(total(entries)) })}
         </p>
         {message && <p className="set-msg" role="status">{message}</p>}
-      </section>
+      </section>}
 
-      <BackupSettings />
+      {!IS_PWA && <BackupSettings />}
 
       <section className="set-section">
         <div className="set-section-heading">

@@ -1,7 +1,28 @@
-// Mujica API を Rust 側のコマンド経由で呼ぶ窓口。
-// webview から直接 fetch すると CORS で弾かれるため、通信は src-tauri/src/lib.rs のコマンドに任せる。
+// Mujica API の窓口。デスクトップは Rust 経由、PWA は同じ配信元へ直接つなぐ。
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { IS_PWA } from "../pwa";
+import { t } from "../i18n";
+
+async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, {
+    method,
+    mode: "same-origin",
+    cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => { throw new Error(t("err.noServer")); });
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    const message = data && typeof data === "object" && "message" in data ? data.message : undefined;
+    throw new Error(typeof message === "string" ? message : t("err.noServer"));
+  }
+  return data as T;
+}
+
+const trackPath = (id: string) => `/library/tracks/${encodeURIComponent(id)}`;
+const playlistPath = (id: string) => `/playlists/${encodeURIComponent(id)}`;
 
 // Qi Drive のフォルダの中の1項目（Qi Drive の FileEntry と同じ形）。
 export type Entry = {
@@ -70,6 +91,11 @@ export type TrackList = {
 
 // ライブラリの曲一覧を取る。q は検索語（空なら全部）。
 export function listTracks(baseUrl: string, q: string, limit: number, offset: number): Promise<TrackList> {
+  if (IS_PWA) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (q.trim()) query.set("q", q.trim());
+    return webRequest(`/library/tracks?${query}`);
+  }
   return invoke<TrackList>("mujica_list_tracks", { baseUrl, q, limit, offset });
 }
 
@@ -84,66 +110,79 @@ export type Playlist = {
 
 // プレイリストの一覧を取る。
 export function listPlaylists(baseUrl: string): Promise<Playlist[]> {
+  if (IS_PWA) return webRequest("/playlists");
   return invoke<Playlist[]>("mujica_list_playlists", { baseUrl });
 }
 
 // プレイリストを作る（名前は前後の空白を除いて 1〜200 文字）。
 export function createPlaylist(baseUrl: string, name: string): Promise<Playlist> {
+  if (IS_PWA) return webRequest("/playlists", "POST", { name });
   return invoke<Playlist>("mujica_create_playlist", { baseUrl, name });
 }
 
 // プレイリストの名前を変える。
 export function renamePlaylist(baseUrl: string, id: string, name: string): Promise<Playlist> {
+  if (IS_PWA) return webRequest(playlistPath(id), "PATCH", { name });
   return invoke<Playlist>("mujica_rename_playlist", { baseUrl, id, name });
 }
 
 // プレイリストの並び順を変える（ids は上から順に並べた ID）。
 export function reorderPlaylists(baseUrl: string, ids: string[]): Promise<unknown> {
+  if (IS_PWA) return webRequest("/playlists/order", "PUT", { ids });
   return invoke<unknown>("mujica_reorder_playlists", { baseUrl, ids });
 }
 
 // 曲のタグと音声特性を、Qi Drive から読み直す。
 export function rescanTrack(baseUrl: string, id: string): Promise<ApiTrack> {
+  if (IS_PWA) return webRequest(`${trackPath(id)}/rescan`, "POST");
   return invoke<ApiTrack>("mujica_rescan_track", { baseUrl, id });
 }
 
 // 参照切れの曲について、同じ名前の移動先の候補を探す。
 export function relinkCandidates(baseUrl: string, id: string): Promise<RelinkCandidates> {
+  if (IS_PWA) return webRequest(`${trackPath(id)}/relink-candidates`);
   return invoke<RelinkCandidates>("mujica_relink_candidates", { baseUrl, id });
 }
 
 // 曲の参照先を、選んだ移動先のパスに直す（曲 ID は変わらない）。
 export function relinkTrack(baseUrl: string, id: string, path: string): Promise<ApiTrack> {
+  if (IS_PWA) return webRequest(`${trackPath(id)}/relink`, "POST", { path });
   return invoke<ApiTrack>("mujica_relink_track", { baseUrl, id, path });
 }
 
 // 曲をライブラリから外す。Qi Drive 上のファイルは消えない（カタログの行だけが消える）。
 export function removeTrack(baseUrl: string, id: string): Promise<unknown> {
+  if (IS_PWA) return webRequest(trackPath(id), "DELETE");
   return invoke("mujica_remove_track", { baseUrl, id });
 }
 
 // プレイリストを削除する（曲そのものは消えない。プレイリストとの対応だけが消える）。
 export function deletePlaylist(baseUrl: string, id: string): Promise<unknown> {
+  if (IS_PWA) return webRequest(playlistPath(id), "DELETE");
   return invoke("mujica_delete_playlist", { baseUrl, id });
 }
 
 // プレイリストの曲を、指定の並びに置き換える。
 export function setPlaylistTracks(baseUrl: string, id: string, trackIds: string[]): Promise<Playlist> {
+  if (IS_PWA) return webRequest(`${playlistPath(id)}/tracks`, "PUT", { track_ids: trackIds });
   return invoke<Playlist>("mujica_set_playlist_tracks", { baseUrl, id, trackIds });
 }
 
 // 疎通確認。Mujica API の応答（サービス名とバージョン）を返す。
 export function checkHealth(baseUrl: string): Promise<unknown> {
+  if (IS_PWA) return webRequest("/health");
   return invoke("mujica_health", { baseUrl });
 }
 
 // Qi Drive のフォルダ一覧を取る。path は保存ルートからの相対パス（ルートは空文字）。
 export function listFolder(baseUrl: string, path: string): Promise<FolderListing> {
+  if (IS_PWA) return webRequest(`/source/files?${new URLSearchParams({ path })}`);
   return invoke<FolderListing>("mujica_list_folder", { baseUrl, path });
 }
 
 // 曲をライブラリに登録する。Mujica API が Qi Drive からタグを読む。
 export function registerTrack(baseUrl: string, path: string): Promise<RegisteredTrack> {
+  if (IS_PWA) return webRequest("/library/tracks", "POST", { path });
   return invoke<RegisteredTrack>("mujica_register_track", { baseUrl, path });
 }
 
@@ -166,11 +205,13 @@ export type ImportJob = {
 
 // フォルダの取り込みを始める。応答はジョブ。
 export function startImportJob(baseUrl: string, path: string): Promise<ImportJob> {
+  if (IS_PWA) return webRequest("/import-jobs", "POST", { path });
   return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path });
 }
 
 // 取り込みジョブの一覧。
 export function listImportJobs(baseUrl: string): Promise<ImportJob[]> {
+  if (IS_PWA) return webRequest("/import-jobs");
   return invoke<ImportJob[]>("mujica_list_import_jobs", { baseUrl });
 }
 
@@ -180,6 +221,7 @@ export function importJobAction(
   id: string,
   action: "cancel" | "resume" | "retry-failures",
 ): Promise<ImportJob> {
+  if (IS_PWA) return webRequest(`/import-jobs/${encodeURIComponent(id)}/${action}`, "POST");
   return invoke<ImportJob>("mujica_import_job_action", { baseUrl, id, action });
 }
 

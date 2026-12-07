@@ -19,6 +19,7 @@ import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
 const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
@@ -47,7 +48,8 @@ const SHORTCUTS: { keys: (string | { word: MessageKey })[]; label: MessageKey }[
 // 設定のタブ
 export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
-const TABS: SettingsTab[] = ["general", "display", "playback", "data", "add", "jobs", "sync"];
+const TABS: SettingsTab[] = ["general", "display", "playback", "data", "add", "jobs"];
+if (!IS_PWA) TABS.push("sync");
 
 type Props = {
   tab: SettingsTab;
@@ -320,7 +322,7 @@ function DisplaySettings({
             <SettingChoices label={t("settings.brightness")} items={APPEARANCES.map(({ key, label }) => ({ key, label: t(label) }))} value={themePref.appearance}
               onChange={(appearance) => onChooseTheme({ ...themePref, appearance })} />
           </div>
-          <div className="set-pref-row">
+          {!IS_PWA && <div className="set-pref-row">
             <span className="set-label">{t("settings.zoom")}</span>
             <div className="set-zoom" role="group" aria-label={t("settings.zoom")}>
               <div className="set-stepper">
@@ -336,7 +338,7 @@ function DisplaySettings({
                 {t("settings.zoomReset")}
               </button>
             </div>
-          </div>
+          </div>}
         </div>
       </section>
       <section className="set-section">
@@ -422,6 +424,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
 
   // アプリのバージョンを読む
   useEffect(() => {
+    if (IS_PWA) return;
     getVersion()
       .then(setVersion)
       .catch(() => setVersion(null));
@@ -486,7 +489,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
           {t(saved ? "settings.server.noteSaved" : "settings.server.noteNone")}
         </p>
 
-        <form
+        {!IS_PWA && <form
           className="set-form"
           onSubmit={(e) => {
             e.preventDefault();
@@ -521,9 +524,9 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
               {message.text}
             </p>
           )}
-        </form>
+        </form>}
 
-        {saved && (
+        {!IS_PWA && saved && (
           <button type="button" className="link set-forget" disabled={busy} onClick={forget}>
             {t("settings.server.forget")}
           </button>
@@ -534,7 +537,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         <summary>{t("settings.shortcuts")}</summary>
         <p className="set-note">{t("settings.shortcuts.note")}</p>
         <dl className="set-keys">
-          {SHORTCUTS.map((k) => (
+          {SHORTCUTS.filter(({ label }) => !IS_PWA || label !== "shortcut.zoom").map((k) => (
             <div key={k.label} className="set-key-row">
               <dt>{t(k.label)}</dt>
               <dd>
