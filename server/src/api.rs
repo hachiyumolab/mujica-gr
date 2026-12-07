@@ -430,12 +430,24 @@ async fn relink_candidates(
     }))
 }
 
+// タグ解析用の一時ファイル。元のファイルと同じ拡張子を付ける。
+// 拡張子が無いと中身だけで形式を当てることになり、ID3 タグが 2 つ続く MP3 などは当てられない
+fn analysis_file(source_path: &str) -> std::io::Result<tempfile::NamedTempFile> {
+    let suffix = std::path::Path::new(source_path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .filter(|ext| ext.len() <= 8 && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .map(|ext| format!(".{ext}"))
+        .unwrap_or_default();
+    tempfile::Builder::new().suffix(&suffix).tempfile()
+}
+
 pub(crate) async fn import_source_path(
     state: AppState,
     source_path: String,
     expected: Option<(String, String)>,
 ) -> Result<Track, ApiError> {
-    let temp_file = tempfile::NamedTempFile::new()
+    let temp_file = analysis_file(&source_path)
         .map_err(|e| ApiError::internal(format!("タグ解析用の一時ファイルを作れません: {e}")))?;
     let mut output = tokio::fs::File::from_std(
         temp_file
@@ -971,6 +983,34 @@ pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::{byte_range, normalize_source_path};
+
+    // タグを付け直したときに、古い ID3 タグが後ろに残った MP3 も読める
+    #[test]
+    fn mp3_with_two_id3_tags_can_be_analyzed() {
+        fn id3(version: u8, title: &str) -> Vec<u8> {
+            let mut frame = b"TIT2".to_vec();
+            frame.extend([0, 0, 0, title.len() as u8 + 1, 0, 0, 0]);
+            frame.extend(title.as_bytes());
+            // 後ろを余白で 2000 バイトまで広げる。形式の判定は、1 つ目のタグの後ろを 1024 バイトしか探さない
+            frame.resize(2000, 0);
+            let size = frame.len();
+            let mut tag = vec![b'I', b'D', b'3', version, 0, 0, 0, 0, (size >> 7) as u8, (size & 0x7f) as u8];
+            tag.extend(frame);
+            tag
+        }
+        let mut bytes = id3(3, "new");
+        bytes.extend(id3(4, "old"));
+        for _ in 0..8 {
+            // 128kbps・44.1kHz の無音のフレーム（417 バイト）
+            bytes.extend([0xff, 0xfb, 0x90, 0x64]);
+            bytes.extend([0u8; 413]);
+        }
+        let file = super::analysis_file("Music/a/song.mp3").unwrap();
+        std::fs::write(file.path(), &bytes).unwrap();
+        let metadata = crate::metadata::read(file.path()).unwrap();
+        assert_eq!(metadata.format, "Mpeg");
+        assert!(metadata.title.is_some());
+    }
 
     #[test]
     fn content_hash_is_sha256_hex() {
