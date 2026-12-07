@@ -74,6 +74,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
       <div className="pl-surface" aria-hidden="true">
         {artworkBackground && p.current?.art && <PlayerArtworkBackground key={p.current.art} art={p.current.art} />}
       </div>
+      {/* スマホ幅では、カードのどこを押しても全画面の再生画面を開く（見た目は MobileLayout.css） */}
+      <button type="button" className="pl-open" onClick={onToggleNow} disabled={!p.current} aria-label={t("player.openNow")} tabIndex={-1} />
       {/* ===== 左：今の曲 ===== */}
       <PlayerTrackInfo
         track={p.current}

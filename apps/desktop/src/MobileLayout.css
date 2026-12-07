@@ -1,0 +1,240 @@
+/* ===== スマホ幅（〜640px）：浮かぶミニプレーヤーと、全画面の再生画面 =====
+   移動はサイドバー（左上のボタンか、左ふちのスワイプ）。下はミニプレーヤーだけにして、一覧を広く見せる。
+   ミニプレーヤーを押すと、全画面の再生画面（操作はすべてそこに集める）。 */
+
+.app.mobile {
+  --mini-h: 64px; /* ミニプレーヤーの高さ */
+  --mini-gap: var(--space-2); /* ミニプレーヤーの、左右・上下の余白 */
+  /* 一覧の下に出す通知などが、ミニプレーヤーに隠れないようにする（下の安全領域は .app の余白が受け持つ） */
+  --player-h: calc(var(--mini-h) + var(--mini-gap) * 2);
+}
+
+/* ===== ミニプレーヤー：画面の端につけず、浮かぶカードにする =====
+   iPhone や最近の Android は画面の角が大きく丸いので、カードの角も大きく丸め、端から離して置く。 */
+.app.mobile .player {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  height: var(--mini-h);
+  margin: var(--mini-gap) calc(var(--mini-gap) + env(safe-area-inset-right)) var(--mini-gap) calc(var(--mini-gap) + env(safe-area-inset-left));
+  padding: 0 var(--space-2) 0 var(--space-2);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+.app.mobile .pl-surface {
+  --pl-surface-radius: 22px;
+  border: 1px solid var(--border);
+}
+/* 曲が無いときは、ミニプレーヤーを出さない（空のカードを残さない） */
+.app.mobile .player.idle {
+  display: none;
+}
+/* 中央の操作は、再生と次の曲だけ残す。シャッフル・前の曲・リピートは、全画面の再生画面で使う */
+.app.mobile .pl-center {
+  display: contents;
+}
+.app.mobile .pl-btns {
+  gap: var(--space-1);
+}
+.app.mobile .pl-btns > :nth-child(1),
+.app.mobile .pl-btns > :nth-child(2),
+.app.mobile .pl-btns > :nth-child(5) {
+  display: none;
+}
+/* 指で押せる大きさ（44px 以上） */
+.app.mobile .pl-btns .pl-btn {
+  width: 44px;
+  height: 44px;
+}
+.app.mobile .pl-btns .pl-play {
+  width: 48px;
+  height: 48px;
+}
+/* 再生位置は、カードの下端に細い線で見せる（触らない。動かすのは全画面の再生画面） */
+.app.mobile .pl-progress {
+  position: absolute;
+  top: auto;
+  left: 18px;
+  right: 18px;
+  bottom: 2px;
+  width: auto;
+  height: 16px;
+  align-self: end;
+  pointer-events: none;
+}
+.app.mobile .pl-progress .pl-time {
+  display: none;
+}
+.app.mobile .pl-seek {
+  height: 4px;
+}
+.app.mobile .pl-seek::-webkit-slider-thumb {
+  display: none;
+}
+.app.mobile .pl-seek::-moz-range-thumb {
+  display: none;
+}
+/* 音量は端末の音量ボタンに任せる。キューとドパガキの強さも、全画面の再生画面に移す（このあと作る） */
+.app.mobile .pl-vol {
+  display: none;
+}
+
+/* ===== 上のバー：幅が足りないので、検索欄を主役にする =====
+   戻る・進むは、画面のふちからのスワイプ（SwipeHint）で使う。ボタンは指で押せる大きさ（44px）にする。 */
+.app.mobile .topbar {
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+}
+.app.mobile .nav-hist,
+.app.mobile .topbar > .grow {
+  display: none;
+}
+.app.mobile .topbar-slot {
+  flex: 1;
+}
+.app.mobile .topbar .topbar-slot .lib-search {
+  width: 100%;
+}
+.app.mobile .topbar .hamburger,
+.app.mobile .topbar .tgl {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+/* ミニプレーヤーは、どこを押しても全画面の再生画面を開く（曲名・アーティストのリンクより前面の透明なボタン）。
+   再生・次の曲のボタンは、その上に出す */
+.pl-open {
+  display: none;
+}
+.app.mobile .pl-open {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.app.mobile .pl-btns {
+  position: relative;
+  z-index: 2;
+}
+
+/* ===== 全画面の再生画面 =====
+   開いている間は、ミニプレーヤーを隠す（操作は、この画面の中に全部ある）。 */
+.app.mobile.now-open .player {
+  display: none;
+}
+.app.mobile.now-open {
+  --player-h: 0px;
+}
+.app.mobile .now-close {
+  top: calc(var(--space-3) + env(safe-area-inset-top));
+  left: var(--space-3);
+  width: 44px;
+  height: 44px;
+}
+.app.mobile .now-main {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-4);
+  /* 上は「閉じる」ボタンの分、下は安全領域の分を空ける */
+  padding: calc(60px + env(safe-area-inset-top)) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+/* ジャケットは、幅いっぱいの正方形（高さが足りない小さな画面では、高さに合わせて小さくする） */
+.app.mobile .now-art {
+  width: min(100%, 38dvh, 360px);
+  margin: 0 auto;
+}
+.app.mobile .now-art-stage {
+  align-self: center;
+  max-width: 100%;
+}
+.app.mobile .now-info {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  flex: none; /* 縦に引き伸ばさない（操作ボタンを、画面の下へ押し流さない） */
+}
+.app.mobile .now-track-details {
+  align-items: center;
+  text-align: center;
+}
+/* 「次に再生」の一覧は、再生キューの窓に任せる */
+.app.mobile .now-next {
+  display: none;
+}
+
+/* 操作のまとまり（再生位置・ボタン・キュー） */
+.now-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  margin-top: var(--space-2);
+}
+.now-seek {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.now-seek .pl-range {
+  width: 100%;
+  height: 28px; /* 指でつかめる高さ（線そのものは 4px のまま） */
+}
+.now-seek-times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.now-transport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.now-transport .pl-btn {
+  width: 52px;
+  height: 52px;
+}
+.now-transport .pl-btn svg {
+  width: 24px;
+  height: 24px;
+}
+.now-transport .pl-play {
+  width: 72px;
+  height: 72px;
+}
+.now-transport .pl-play svg {
+  width: 30px;
+  height: 30px;
+}
+.now-extras {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+}
+.now-extras .pl-btn {
+  width: 48px;
+  height: 48px;
+}
+
+/* 再生キューは、下から出る窓にする */
+.app.mobile .now .queue {
+  position: fixed;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  width: auto;
+  max-height: 70dvh;
+  z-index: 5;
+  border-radius: 22px;
+  /* 後ろの再生画面が透けて、文字が重ならないようにする。窓の外は、暗くして目立たせる */
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--scrim);
+}
