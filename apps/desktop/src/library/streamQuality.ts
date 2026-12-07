@@ -5,8 +5,9 @@ import { IS_PWA } from "../pwa";
 import type { DownloadQuality } from "./smartDownload";
 
 const KEY = "mujica.streamQuality";
-// 外で使うことが多いスマホ向けの画面は標準、パソコンのアプリは元の音質から始める
-const DEFAULT: DownloadQuality = IS_PWA ? "standard" : "original";
+// 外で使うことが多いスマホ・タブレット（指で操作する端末）の PWA は標準、パソコンは PWA でも元の音質から始める。
+// 標準・省容量では曲の波形を計測しないので、パソコンを標準にすると、音量をそろえる機能や曲のつなぎが働かない
+const DEFAULT: DownloadQuality = IS_PWA && window.matchMedia("(pointer: coarse)").matches ? "standard" : "original";
 
 function read(): DownloadQuality {
   try {
