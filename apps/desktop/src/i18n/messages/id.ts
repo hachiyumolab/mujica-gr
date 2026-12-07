@@ -753,4 +753,13 @@ export const id: Messages = {
   "err.deviceListFailed": "Tidak dapat memuat daftar perangkat ini",
   "lib.alreadyInSelected": "Lagu yang dipilih sudah ada di “{name}”",
   "err.listChangedCheck": "Daftar telah diperbarui. Periksa isinya, lalu beralih.",
+  "pledit.open": "Edit",
+  "pledit.title": "Edit “{name}”",
+  "pledit.add": "Tambah lagu",
+  "pledit.search": "Cari judul, artis, atau album",
+  "pledit.remove": "Hapus “{title}” dari daftar putar",
+  "pledit.noMatch": "Tidak ada lagu yang cocok",
+  "pledit.more": "Tampilkan lagi",
+  "pledit.done": "Selesai",
+  "pledit.saved": "“{name}” disimpan",
 };

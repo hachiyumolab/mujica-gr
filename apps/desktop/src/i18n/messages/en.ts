@@ -753,4 +753,13 @@ export const en: Messages = {
   "err.deviceListFailed": "Couldn't load this device's list",
   "lib.alreadyInSelected": "The selected songs are already in “{name}”",
   "err.listChangedCheck": "The list was updated. Check its contents, then switch.",
+  "pledit.open": "Edit",
+  "pledit.title": "Edit “{name}”",
+  "pledit.add": "Add songs",
+  "pledit.search": "Search by title, artist, or album",
+  "pledit.remove": "Remove “{title}” from the playlist",
+  "pledit.noMatch": "No matching songs",
+  "pledit.more": "Show more",
+  "pledit.done": "Done",
+  "pledit.saved": "Saved “{name}”",
 };

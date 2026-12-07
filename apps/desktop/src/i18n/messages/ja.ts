@@ -763,4 +763,13 @@ export const ja = {
   "err.deviceListFailed": "端末のリストを読み込めませんでした",
   "lib.alreadyInSelected": "選んだ曲は「{name}」にすでにあります",
   "err.listChangedCheck": "リストが更新されたため、内容を確認してから切り替えてください",
+  "pledit.open": "編集",
+  "pledit.title": "「{name}」を編集",
+  "pledit.add": "曲を追加",
+  "pledit.search": "曲名・アーティスト・アルバムで検索",
+  "pledit.remove": "「{title}」をプレイリストから外す",
+  "pledit.noMatch": "該当する曲がありません",
+  "pledit.more": "さらに表示",
+  "pledit.done": "完了",
+  "pledit.saved": "「{name}」を保存しました",
 } as const satisfies Record<string, string>;

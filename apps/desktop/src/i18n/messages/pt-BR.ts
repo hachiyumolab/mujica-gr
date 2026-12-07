@@ -753,4 +753,13 @@ export const ptBR: Messages = {
   "err.deviceListFailed": "Não foi possível carregar a lista deste dispositivo",
   "lib.alreadyInSelected": "As músicas selecionadas já estão em “{name}”",
   "err.listChangedCheck": "A lista foi atualizada. Confira o conteúdo e depois troque.",
+  "pledit.open": "Editar",
+  "pledit.title": "Editar “{name}”",
+  "pledit.add": "Adicionar músicas",
+  "pledit.search": "Buscar por título, artista ou álbum",
+  "pledit.remove": "Remover “{title}” da playlist",
+  "pledit.noMatch": "Nenhuma música encontrada",
+  "pledit.more": "Mostrar mais",
+  "pledit.done": "Concluído",
+  "pledit.saved": "“{name}” salva",
 };

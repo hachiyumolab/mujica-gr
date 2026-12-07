@@ -753,4 +753,13 @@ export const ko: Messages = {
   "err.deviceListFailed": "기기의 목록을 불러올 수 없었습니다",
   "lib.alreadyInSelected": "선택한 곡은 이미 ‘{name}’에 있습니다",
   "err.listChangedCheck": "목록이 업데이트되었습니다. 내용을 확인한 뒤 전환해 주세요.",
+  "pledit.open": "편집",
+  "pledit.title": "“{name}” 편집",
+  "pledit.add": "곡 추가",
+  "pledit.search": "곡명, 아티스트, 앨범으로 검색",
+  "pledit.remove": "플레이리스트에서 “{title}” 제거",
+  "pledit.noMatch": "일치하는 곡이 없습니다",
+  "pledit.more": "더 보기",
+  "pledit.done": "완료",
+  "pledit.saved": "“{name}”을(를) 저장했습니다",
 };

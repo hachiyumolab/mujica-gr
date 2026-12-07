@@ -753,4 +753,13 @@ export const vi: Messages = {
   "err.deviceListFailed": "Không tải được danh sách của thiết bị này",
   "lib.alreadyInSelected": "Các bài đã chọn đã có trong “{name}”",
   "err.listChangedCheck": "Danh sách đã được cập nhật. Hãy kiểm tra nội dung rồi chuyển.",
+  "pledit.open": "Chỉnh sửa",
+  "pledit.title": "Chỉnh sửa “{name}”",
+  "pledit.add": "Thêm bài hát",
+  "pledit.search": "Tìm theo tên bài, nghệ sĩ hoặc album",
+  "pledit.remove": "Xóa “{title}” khỏi danh sách phát",
+  "pledit.noMatch": "Không có bài hát phù hợp",
+  "pledit.more": "Hiện thêm",
+  "pledit.done": "Xong",
+  "pledit.saved": "Đã lưu “{name}”",
 };
