@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 画面の土台（中身は Compose の Material3 テーマが描く） -->
-    <style name="Theme.MujicaGR" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Mujica" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

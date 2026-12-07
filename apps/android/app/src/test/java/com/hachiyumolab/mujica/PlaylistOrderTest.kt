@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package com.hachiyumolab.mujica
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

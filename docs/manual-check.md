@@ -72,7 +72,7 @@ CI が確かめるのはビルドと単体テストまでです。実際の動�
 
 - サーバーのログ（`cargo run` の出力）に、エラーが出ていないか
 - デスクトップのブラウザの開発者ツールのコンソールに、赤いエラーがないか
-- Android の Logcat に、`jp.mujica.gr` のエラーがないか
+- Android の Logcat に、`com.hachiyumolab.mujica` のエラーがないか
 
 ## 4. 既知の注意
 

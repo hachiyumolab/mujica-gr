@@ -63,7 +63,7 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// 音・ジャケットを Web Audio で読んでよい画面（Mujic@ GR の窓）。
+/// 音・ジャケットを Web Audio で読んでよい画面（Mujic@ の窓）。
 /// macOS は tauri://localhost、Windows は http(s)://tauri.localhost、開発中は Vite の http://localhost:1420
 const APP_ORIGINS: &[&str] = &[
     "tauri://localhost",
