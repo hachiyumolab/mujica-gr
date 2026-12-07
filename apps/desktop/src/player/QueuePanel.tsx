@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { formatTime } from "../screens/playback";
 import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
+import { coverAt } from "../screens/libraryData";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
 
@@ -68,7 +69,7 @@ export function QueuePanel({ onClose }: Props) {
         {p.current ? (
           <div className="queue-row is-current">
             <span className="queue-art" aria-hidden="true">
-              {p.current.art ? <img src={p.current.art} alt="" /> : <NoteIcon />}
+              {p.current.art ? <img src={coverAt(p.current.art, 160)} alt="" /> : <NoteIcon />}
             </span>
             <span className="queue-meta">
               <span className="queue-title">{p.current.title}</span>
@@ -94,7 +95,7 @@ export function QueuePanel({ onClose }: Props) {
               <li key={pos}>
                 <button type="button" className="queue-row" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                   <span className="queue-art" aria-hidden="true">
-                    {item.art ? <img src={item.art} alt="" loading="lazy" /> : <NoteIcon />}
+                    {item.art ? <img src={coverAt(item.art, 160)} alt="" loading="lazy" /> : <NoteIcon />}
                   </span>
                   <span className="queue-meta">
                     <span className="queue-title">{item.title}</span>

@@ -45,7 +45,7 @@ pub fn router(state: AppState) -> Router {
             get(get_track).delete(remove_track),
         )
         .route("/api/v1/library/tracks/{id}/audio", get(stream_track))
-        .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
+        .route("/api/v1/library/tracks/{id}/cover", get(crate::covers::track_cover))
         .route("/api/v1/library/upload", put(crate::uploads::upload_track))
         .route("/api/v1/library/tracks/by-hash", get(tracks_by_hash))
         .route("/api/v1/library/maintenance/hashes", post(backfill_hashes))
@@ -886,22 +886,6 @@ async fn set_source_missing(
     })
     .await
     .map_err(|e| ApiError::internal(format!("参照状態の更新が中断されました: {e}")))?
-}
-
-async fn track_cover(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-) -> Result<Response, ApiError> {
-    let path = state.database_path.clone();
-    let (mime, data) = tokio::task::spawn_blocking(move || database::cover(&path, &id))
-        .await
-        .map_err(|e| ApiError::internal(format!("ジャケット取得が中断されました: {e}")))??
-        .ok_or_else(|| ApiError::not_found("ジャケット画像が見つかりません"))?;
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from(data))
-        .map_err(|e| ApiError::internal(format!("ジャケット応答を作成できません: {e}")))
 }
 
 fn copy_header(destination: Option<&mut HeaderMap>, source: &HeaderMap, name: HeaderName) {

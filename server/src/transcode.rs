@@ -108,7 +108,7 @@ fn permits() -> &'static Semaphore {
 }
 
 /// 使う ffmpeg（`MUJICA_FFMPEG` で変えられる。テストでも使う）。
-fn ffmpeg_command() -> String {
+pub fn ffmpeg_command() -> String {
     std::env::var("MUJICA_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_owned())
 }
 

@@ -30,6 +30,7 @@ import {
   appendTrackId,
   appendTrackIds,
   audioUrl,
+  coverAt,
   coverUrl,
   groupAlbums,
   pickCovers,
@@ -469,7 +470,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const artOf = useCallback(
     (id: string, hasCover: boolean) => {
       const server = byId.get(id)?.server;
-      return baseUrl && online && hasCover && server ? coverUrl(baseUrl, server.id) : null;
+      return baseUrl && online && hasCover && server ? coverUrl(baseUrl, server.id, server.cover_hash ?? undefined) : null;
     },
     [baseUrl, byId, online],
   );
@@ -1319,7 +1320,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
             cells: { ...common(p.track_ids), added: p.created_at.slice(0, 10).replace(/-/g, "/") } };
         }),
       };
@@ -1332,7 +1333,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: sortedAlbums.map((a) => {
           const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
           return { key: a.key, title: a.title, sub: a.artist, trackIds: a.trackIds,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <NoteIcon />,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <NoteIcon />,
             cells: { artist: a.artist, ...common(a.trackIds) } };
         }),
       };
@@ -1345,7 +1346,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: sortedArtists.map((a) => {
           const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
           return { key: a.name, title: a.name, trackIds: a.trackIds,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <span className="group-initial">{[...a.name][0]}</span>,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <span className="group-initial">{[...a.name][0]}</span>,
             cells: { albums: t("lib.albumCountCell", { count: a.albumCount }), ...common(a.trackIds) } };
         }),
       };
@@ -2634,7 +2635,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                         <button type="button" className="row-art" disabled={!playable(t)}
                           aria-label={`${tr(playing && player.isPlaying ? "player.pause" : "player.play")} ${t.title}`}
                           onClick={(e) => playButton(e, t.id, i)} onDoubleClick={(e) => e.stopPropagation()}>
-                          {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
+                          {artOf(t.id, t.hasCover) ? <img src={coverAt(artOf(t.id, t.hasCover) ?? "", 160)} alt="" loading="lazy" /> : <NoteIcon />}
                           {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
                         </button>
                         <div className="title-body">

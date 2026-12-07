@@ -20,6 +20,7 @@ import {
   groupAlbums,
   pickCovers,
   MAX_STACKED_COVERS,
+  coverAt,
   coverUrl,
   suggestFolder,
   sortTracks,
@@ -195,7 +196,11 @@ test("ジャケット：曲の変換でジャケットの有無を引き継ぐ",
 });
 
 test("ジャケット：ジャケットの URL は曲 ID をエスケープして作る", () => {
-  assert.equal(coverUrl("http://h:1/", "a b"), "http://h:1/api/v1/library/tracks/a%20b/cover");
+  assert.equal(coverUrl("http://h:1/", "a b"), "http://h:1/api/v1/library/tracks/a%20b/cover?size=480");
+  const versioned = coverUrl("http://h:1", "a", "0f1e", 160);
+  assert.equal(versioned, "http://h:1/api/v1/library/tracks/a/cover?size=160&v=0f1e");
+  assert.equal(coverAt(versioned, 960), "http://h:1/api/v1/library/tracks/a/cover?size=960&v=0f1e");
+  assert.equal(coverAt("blob:abc", 160), "blob:abc"); // サーバーのジャケット以外は変えない
 });
 
 test("アルバム：アーティストとアルバムの組でまとめ、初めて出た順にする", () => {
