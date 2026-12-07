@@ -219,6 +219,7 @@ export const ru: Messages = {
   "queue.end": "Дальше треков нет.",
   "queue.loop": "В конце воспроизведение начнётся сначала.",
   "queue.jump": "Перейти к этому треку",
+  "queue.reorder": "Переместить «{title}» (перетащите или клавиши ↑↓)",
   "queue.more": { one: "Ещё {count} трек", few: "Ещё {count} трека", many: "Ещё {count} треков", other: "Ещё {count} трека" },
   "now.label": "Сейчас играет",
   "now.closeHint": "Закрыть (Esc)",

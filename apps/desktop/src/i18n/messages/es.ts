@@ -204,6 +204,7 @@ export const es: Messages = {
   "queue.end": "No hay más canciones después.",
   "queue.loop": "Al llegar al final, vuelve a empezar.",
   "queue.jump": "Ir a esta canción",
+  "queue.reorder": "Reordenar «{title}» (arrastra o usa las teclas ↑↓)",
   "queue.more": { one: "{count} canción más", other: "{count} canciones más" },
   "now.label": "Reproduciendo",
   "now.closeHint": "Cerrar (Esc)",

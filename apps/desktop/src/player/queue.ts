@@ -51,3 +51,13 @@ export function insertAfter(order: number[], pos: number, added: number[]): numb
   const at = Math.max(0, Math.min(pos + 1, order.length));
   return [...order.slice(0, at), ...added, ...order.slice(at)];
 }
+
+// 順番の中の id の曲を、target の曲の前（after なら後ろ）へ動かす。
+// 動かせるのは、今の位置 pos より後ろの「次に再生」どうしだけ。動かせないときは、元の配列をそのまま返す。
+export function moveInOrder(order: number[], pos: number, id: number, target: number, after: boolean): number[] {
+  if (id === target || order.indexOf(id) <= pos || order.indexOf(target) <= pos) return order;
+  const rest = order.filter((i) => i !== id);
+  const at = rest.indexOf(target) + (after ? 1 : 0);
+  const moved = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return moved.every((value, i) => value === order[i]) ? order : moved;
+}

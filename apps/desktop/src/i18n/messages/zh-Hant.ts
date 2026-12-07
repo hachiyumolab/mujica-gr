@@ -204,6 +204,7 @@ export const zhHant: Messages = {
   "queue.end": "之後沒有要播放的歌曲。",
   "queue.loop": "播放到最後後，會回到開頭。",
   "queue.jump": "跳到這首歌",
+  "queue.reorder": "調整「{title}」的順序（拖曳或按 ↑↓ 鍵）",
   "queue.more": "另有 {count} 首",
   "now.label": "播放畫面",
   "now.closeHint": "關閉（Esc）",

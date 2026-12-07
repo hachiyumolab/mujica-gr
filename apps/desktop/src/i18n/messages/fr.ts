@@ -204,6 +204,7 @@ export const fr: Messages = {
   "queue.end": "Aucun morceau ne suit.",
   "queue.loop": "À la fin, la lecture recommence au début.",
   "queue.jump": "Aller à ce morceau",
+  "queue.reorder": "Déplacer « {title} » (glisser ou touches ↑↓)",
   "queue.more": { one: "{count} autre morceau", other: "{count} autres morceaux" },
   "now.label": "Lecture en cours",
   "now.closeHint": "Fermer (Échap)",

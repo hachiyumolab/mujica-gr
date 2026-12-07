@@ -204,6 +204,7 @@ export const vi: Messages = {
   "queue.end": "Không còn bài nào phía sau.",
   "queue.loop": "Khi phát hết sẽ quay lại từ đầu.",
   "queue.jump": "Chuyển đến bài này",
+  "queue.reorder": "Sắp xếp lại “{title}” (kéo hoặc dùng phím ↑↓)",
   "queue.more": "Còn {count} bài khác",
   "now.label": "Đang phát",
   "now.closeHint": "Đóng (Esc)",

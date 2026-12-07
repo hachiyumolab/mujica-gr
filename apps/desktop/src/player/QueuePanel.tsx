@@ -8,6 +8,8 @@ import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferenc
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 import { coverAt } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { QueueGrip } from "./QueueGrip";
+import { useQueueReorder } from "./useQueueReorder";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
 
@@ -19,6 +21,7 @@ export function QueuePanel({ onClose }: Props) {
   const p = usePlayer();
   const ref = useRef<HTMLElement>(null);
   const upcoming = p.upcoming();
+  const reorder = useQueueReorder(p.move);
 
   // 外側をクリック・Esc で閉じる（キューのボタンそのものは、ボタンの側で開閉する）
   useEffect(() => {
@@ -92,8 +95,8 @@ export function QueuePanel({ onClose }: Props) {
           </p>
         ) : (
           <ol className="queue-list">
-            {upcoming.slice(0, MAX_ROWS).map(({ item, pos }) => (
-              <li key={pos}>
+            {upcoming.slice(0, MAX_ROWS).map(({ item, pos, id }) => (
+              <li key={id} {...reorder.rowProps(id)}>
                 <button type="button" className="queue-row" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                   <span className="queue-art" aria-hidden="true">
                     {item.art ? <img src={coverAt(item.art, 160)} alt="" loading="lazy" /> : <NoteIcon />}
@@ -105,6 +108,7 @@ export function QueuePanel({ onClose }: Props) {
                   </span>
                   <span className="queue-time">{formatTime(item.durationSec)}</span>
                 </button>
+                <QueueGrip id={id} title={item.title} reorder={reorder} />
               </li>
             ))}
           </ol>

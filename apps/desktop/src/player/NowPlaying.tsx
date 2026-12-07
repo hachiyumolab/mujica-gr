@@ -18,6 +18,8 @@ import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./Tra
 import { describeError } from "../qiDrive/errors";
 import { coverAt } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { QueueGrip } from "./QueueGrip";
+import { useQueueReorder } from "./useQueueReorder";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -187,6 +189,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
   const [nextLimit, setNextLimit] = useState(NEXT_PAGE);
   const allUpcoming = p.upcoming();
   const upcoming = allUpcoming.slice(0, nextLimit);
+  const reorder = useQueueReorder(p.move);
 
   // Esc で閉じる
   useEffect(() => {
@@ -271,13 +274,14 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
                   }
                 }}
               >
-                {upcoming.map(({ item, pos }) => (
-                  <li key={pos}>
+                {upcoming.map(({ item, pos, id }) => (
+                  <li key={id} {...reorder.rowProps(id)}>
                     <button type="button" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                       <span className="now-next-title">{item.title}</span>
                       <span className="now-next-artist">{item.artist}</span>
                       <span className="now-next-time">{formatTime(item.durationSec)}</span>
                     </button>
+                    <QueueGrip id={id} title={item.title} reorder={reorder} />
                   </li>
                 ))}
                 <OverlayScrollbar as="li" />

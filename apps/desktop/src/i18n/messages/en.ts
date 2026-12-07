@@ -204,6 +204,7 @@ export const en: Messages = {
   "queue.end": "No more songs after this.",
   "queue.loop": "When the end is reached, playback starts over.",
   "queue.jump": "Jump to this song",
+  "queue.reorder": "Reorder “{title}” (drag or ↑↓ keys)",
   "queue.more": { one: "{count} more song", other: "{count} more songs" },
   "now.label": "Now Playing",
   "now.closeHint": "Close (Esc)",

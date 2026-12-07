@@ -204,6 +204,7 @@ export const th: Messages = {
   "queue.end": "ไม่มีเพลงถัดจากนี้",
   "queue.loop": "เมื่อเล่นจบ จะกลับไปเริ่มต้นใหม่",
   "queue.jump": "ข้ามไปเพลงนี้",
+  "queue.reorder": "เรียงลำดับ “{title}” ใหม่ (ลากหรือใช้ปุ่ม ↑↓)",
   "queue.more": "และอีก {count} เพลง",
   "now.label": "กำลังเล่น",
   "now.closeHint": "ปิด (Esc)",
