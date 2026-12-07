@@ -73,6 +73,7 @@ import { QUALITY_LABELS, getDownloadPreferences, useDownloadPreferences, type Sa
 import { LibraryStatusBar } from "./LibraryStatusBar";
 import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
+import { TOUCH, useLongPress } from "./useLongPress";
 import { burstDopaGlitter, snapshotForDopa } from "../dopagakiBus";
 import { IS_PWA } from "../pwa";
 import {
@@ -1024,7 +1025,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // ===== ドラッグ =====
   // 曲の行はどの一覧でもドラッグできる。プレイリストのタブに落とすと、そのプレイリストに追加する。
   // プレイリストを見ているときは、行の間に落とすと並べ替える。
-  const draggable = !busy;
+  const draggable = !busy && !TOUCH; // 指の端末の長押しは「選ぶ」に使う
 
   function endDrag() {
     setDragIds([]);
@@ -1084,6 +1085,26 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     setSelected(new Set([id]));
     setPicker(null);
     anchorRef.current = id;
+  }
+
+  // 指の端末：1 回押すと再生、長押しで選ぶ。選んでいるあいだは、押すと追加・解除
+  const longPress = useLongPress();
+  const toggleIn = (id: string) => (cur: Set<string>) => {
+    const next = new Set(cur);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  };
+
+  function tapRow(e: MouseEvent, id: string, i: number) {
+    if (!TOUCH) {
+      clickRow(e, id);
+      return;
+    }
+    if (longPress.consumed() || (e.target as HTMLElement).closest("button, a, input")) return;
+    if (selected.size > 0) setSelected(toggleIn(id));
+    else if (playingId !== id) playFrom(shown, i);
+    else if (!player.isPlaying) player.toggle();
   }
 
   // 行頭の再生ボタン：再生中の曲なら一時停止／再開、そうでなければその曲から流す
@@ -1668,7 +1689,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       : { title: t("lib.noSongsHere"), body: "" };
     if (search) return { title: t("lib.notFound"), body: t("lib.noMatch", { search }) };
     if (!playlist && source.startsWith("pl:")) return { title: t("err.playlistNotFound"), body: t("lib.pickAnotherPlaylist") };
-    if (playlist) return { title: t("lib.noSongsYet"), body: t("lib.noSongsYetBody") };
+    if (playlist) return { title: t("lib.noSongsYet"), body: t(TOUCH ? "lib.noSongsYetTouch" : "lib.noSongsYetBody") };
     if (!baseUrl && !demo)
       return { title: t("lib.libraryEmpty"), body: t("lib.libraryEmptyDevice") };
     return { title: t("lib.libraryEmpty"), body: t("lib.libraryEmptyServer") };
@@ -1740,7 +1761,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     return (
       <div key={p.id} data-tile-key={p.id} className={selectedTiles.has(p.id) ? "lib-album selected" : "lib-album"}
         onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => openCardMenu(e, p.track_ids, p.name)}>
-        <div className="lib-album-art" draggable={p.track_ids.length > 0}
+        <div className="lib-album-art" draggable={!TOUCH && p.track_ids.length > 0}
           onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
           <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: p.name })} onClick={() => openPlaylist(p.id)}>
             {art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />}
@@ -2058,11 +2079,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <div
             className="lib-head-art pl"
             aria-hidden="true"
-            draggable={shownIds.length > 0}
+            draggable={!TOUCH && shownIds.length > 0}
             onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
-            title={t("lib.dragToAdd")}
+            title={TOUCH ? undefined : t("lib.dragToAdd")}
           >
-            <NoteIcon />
+            {playlistArt(playlist.track_ids) ? <img src={playlistArt(playlist.track_ids)!} alt="" draggable={false} /> : <NoteIcon />}
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">{t("nav.playlists")}</div>
@@ -2163,7 +2184,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               <div
                 className={stack.length > 1 ? "lib-head-art stack" : "lib-head-art"}
                 aria-hidden="true"
-                draggable={shownIds.length > 0}
+                draggable={!TOUCH && shownIds.length > 0}
                 onDragStart={(e) => startTrackDrag(e, shownIds, album?.title ?? "")}
                 title={t("lib.dragToAdd")}
               >
@@ -2214,7 +2235,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <div
             className="lib-head-art round"
             aria-hidden="true"
-            draggable={shownIds.length > 0}
+            draggable={!TOUCH && shownIds.length > 0}
             onDragStart={(e) => startTrackDrag(e, shownIds, artistKey ?? "")}
             title={t("lib.dragToAdd")}
           >
@@ -2250,7 +2271,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             className={genreHue(genreKey ?? "") === null ? "lib-head-art genre none" : "lib-head-art genre"}
             style={genreHue(genreKey ?? "") === null ? undefined : ({ "--genre-hue": genreHue(genreKey ?? "") } as CSSProperties)}
             aria-hidden="true"
-            draggable={shownIds.length > 0}
+            draggable={!TOUCH && shownIds.length > 0}
             onDragStart={(e) => startTrackDrag(e, shownIds, genreKey || noGenre())}
             title={t("lib.dragToAdd")}
           >
@@ -2398,6 +2419,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             }}
             selected={selectedTiles}
             onRowClick={(e, key) => clickGroupRow(e, key, order)}
+            onToggle={(key) => setSelectedTiles(toggleIn(key))}
             onOpen={kind === "albums" ? setAlbumKey : kind === "artists" ? setArtistKey : kind === "genres" ? setGenreKey : openPlaylist}
             onPlay={(row) => playInOrder(tracksOf(row.trackIds))}
             onMenu={(e, row) => openCardMenu(e, row.trackIds, row.title)}
@@ -2440,7 +2462,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 onClickCapture={(e) => toggleTile(e, a.name)} onContextMenu={(e) => openCardMenu(e, a.trackIds, a.name)}>
                 <div
                   className="lib-album-art"
-                  draggable
+                  draggable={!TOUCH}
                   onDragStart={(e) => startTrackDrag(e, a.trackIds, a.name)}
                 >
                   <button
@@ -2476,7 +2498,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 onClickCapture={(e) => toggleTile(e, g.genre)} onContextMenu={(e) => openCardMenu(e, g.trackIds, g.genre || noGenre())}>
                 <div
                   className="lib-album-art"
-                  draggable
+                  draggable={!TOUCH}
                   onDragStart={(e) => startTrackDrag(e, visible.filter((t) => t.genre === g.genre).map((t) => t.id), g.genre || noGenre())}
                 >
                   {/* ジャンルの色のカード。名前を大きく、そのジャンルのジャケットを 1 枚だけ斜めに差し込む（ジャンルごとの色は genreStyle.ts） */}
@@ -2515,7 +2537,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
                 <div
                   className="lib-album-art"
-                  draggable
+                  draggable={!TOUCH}
                   onDragStart={(e) => startTrackDrag(e, visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === a.key).map((t) => t.id), a.title)}
                 >
                   <button
@@ -2575,7 +2597,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                   data-tile-key={t.id}
                   data-id={t.id}
                   tabIndex={0}
-                  draggable
+                  draggable={!TOUCH}
                   className={["lib-album", "lib-song-tile", playing && "playing", selected.has(t.id) && "selected", !playable(t) && "missing", flashId === t.id && "flash"]
                     .filter(Boolean)
                     .join(" ")}
@@ -2587,14 +2609,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                     if (ids.length === 1) e.dataTransfer.setData(TRACKS_LABEL_MIME, t.title);
                   }}
                   onDragEnd={endDrag}
-                  onClick={(e) => clickRow(e, t.id)}
+                  onPointerDown={(e) => longPress.start(e, () => setSelected(toggleIn(t.id)))}
+                  onClick={(e) => tapRow(e, t.id, i)}
                   onDoubleClick={(e) => {
-                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
+                    if (!TOUCH && !e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") playFrom(shown, i);
                   }}
-                  onContextMenu={(e) => openMenu(e, t.id)}
+                  onContextMenu={(e) => (TOUCH ? e.preventDefault() : openMenu(e, t.id))}
                 >
                   <div className="lib-album-art">
                     <div className="lib-album-cover">{art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <NoteIcon />}</div>
@@ -2665,14 +2688,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                     onDragOver={(e) => dragOverRow(e, t.id)}
                     onDrop={dropOnRow}
                     onDragEnd={endDrag}
-                    onClick={(e) => clickRow(e, t.id)}
+                    onPointerDown={(e) => longPress.start(e, () => setSelected(toggleIn(t.id)))}
+                    onClick={(e) => tapRow(e, t.id, i)}
                     onDoubleClick={(e) => {
-                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
+                      if (!TOUCH && !e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && e.target === e.currentTarget) playFrom(shown, i);
                     }}
-                    onContextMenu={(e) => openMenu(e, t.id)}
+                    onContextMenu={(e) => (TOUCH ? e.preventDefault() : openMenu(e, t.id))}
                   >
                     {cols.num && <td className="c-num">
                       {playing ? <EqIcon playing={player.isPlaying} className="lib-eq" /> : <span className="num">{i + 1}</span>}

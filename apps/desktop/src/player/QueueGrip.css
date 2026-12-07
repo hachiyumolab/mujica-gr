@@ -58,3 +58,24 @@ li[data-queue-id][data-drop="after"]::after {
   stroke-width: 2;
   stroke-linecap: round;
 }
+/* 「次に再生」の見出しの右端：すべて削除 */
+.queue-clear {
+  margin-left: auto;
+  padding: 4px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.queue-clear:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .queue-clear {
+    padding: 10px var(--space-3);
+    margin-block: -6px; /* 押せる高さを取りつつ、見出しの位置は変えない */
+  }
+}

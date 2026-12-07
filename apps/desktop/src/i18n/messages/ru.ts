@@ -777,4 +777,6 @@ export const ru: Messages = {
   "pledit.more": "Показать ещё",
   "pledit.done": "Готово",
   "pledit.saved": "«{name}» сохранён",
+  "queue.clear": "Очистить всё",
+  "lib.noSongsYetTouch": "Добавьте треки через «Изменить».",
 };

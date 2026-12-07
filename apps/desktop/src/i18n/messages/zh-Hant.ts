@@ -762,4 +762,6 @@ export const zhHant: Messages = {
   "pledit.more": "顯示更多",
   "pledit.done": "完成",
   "pledit.saved": "已儲存「{name}」",
+  "queue.clear": "全部清除",
+  "lib.noSongsYetTouch": "可以從「編輯」加入歌曲。",
 };

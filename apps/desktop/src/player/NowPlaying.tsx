@@ -264,7 +264,10 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
 
           {upcoming.length > 0 && (
             <div className="now-next">
-              <div className="now-next-label">{t("now.upNext")}</div>
+              <div className="now-next-label">
+                {t("now.upNext")}
+                <button type="button" className="queue-clear" onClick={p.clearUpcoming}>{t("queue.clear")}</button>
+              </div>
               {/* この一覧だけがスクロールする（「次に再生」の見出しは動かない） */}
               <ol
                 onScroll={(e) => {

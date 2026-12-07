@@ -762,4 +762,6 @@ export const it: Messages = {
   "pledit.more": "Mostra altro",
   "pledit.done": "Fine",
   "pledit.saved": "“{name}” salvata",
+  "queue.clear": "Cancella tutto",
+  "lib.noSongsYetTouch": "Aggiungi brani con “Modifica”.",
 };
