@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
+import { ModeFx } from "./ModeFx";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { formatTime } from "../screens/playback";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon } from "../icons";
@@ -100,7 +101,9 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             aria-label={t("player.shuffle")}
             title={t(p.shuffle ? "player.shuffleOn" : "player.shuffleOff")}
           >
-            <ShuffleIcon />
+            <ModeFx state={p.shuffle ? "shuffle-on" : "shuffle-off"}>
+              <ShuffleIcon />
+            </ModeFx>
           </button>
           <button
             type="button"
@@ -138,7 +141,9 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             aria-label={t("player.repeat")}
             title={t(REPEAT_LABEL[p.repeat])}
           >
-            <RepeatIcon one={p.repeat === "one"} />
+            <ModeFx state={`repeat-${p.repeat}`}>
+              <RepeatIcon one={p.repeat === "one"} />
+            </ModeFx>
           </button>
         </div>
         <div className="pl-progress">

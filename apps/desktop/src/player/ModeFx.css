@@ -1,0 +1,111 @@
+/* ===== シャッフル・リピートを切り替えたときの演出 =====
+   シャッフル オン：アイコンが揺れて、粒がばらばらに飛び散る
+   シャッフル オフ：散っていた粒が中心に集まり、アイコンがまっすぐに整う
+   全曲リピート　　：アイコンがひと回りし、輪が広がる
+   1 曲リピート　　：アイコンが二度弾み、輪が二重に広がる
+   リピート オフ　：アイコンが逆向きにほどけ、輪がしぼんで消える
+   色はボタンの文字色（オンは主役の色、オフは控えめな色）に合わせる */
+.mode-fx {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.mode-fx::before,
+.mode-fx::after,
+.mode-fx-bits {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  pointer-events: none;
+}
+.mode-fx::before,
+.mode-fx::after {
+  content: "";
+  width: 28px;
+  height: 28px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.mode-fx-bits i {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+/* 粒の行き先。わざと不ぞろいにして「混ざる」感じを出す */
+.mode-fx-bits i:nth-child(1) { --x: -19px; --y: -13px; }
+.mode-fx-bits i:nth-child(2) { --x: 6px; --y: -22px; }
+.mode-fx-bits i:nth-child(3) { --x: 21px; --y: -5px; }
+.mode-fx-bits i:nth-child(4) { --x: 14px; --y: 18px; }
+.mode-fx-bits i:nth-child(5) { --x: -8px; --y: 21px; }
+.mode-fx-bits i:nth-child(6) { --x: -22px; --y: 6px; }
+
+/* 端末で「動きを減らす」にしているときは、色と点の変化だけにする */
+@media (prefers-reduced-motion: no-preference) {
+  .mode-fx[data-fx="shuffle-on"] svg { animation: mode-shake 0.5s ease-out; }
+  .mode-fx[data-fx="shuffle-on"] .mode-fx-bits { opacity: 1; }
+  .mode-fx[data-fx="shuffle-on"] .mode-fx-bits i { animation: mode-scatter 0.6s ease-out both; }
+
+  .mode-fx[data-fx="shuffle-off"] svg { animation: mode-settle 0.4s ease-out 0.15s; }
+  .mode-fx[data-fx="shuffle-off"] .mode-fx-bits { opacity: 1; }
+  .mode-fx[data-fx="shuffle-off"] .mode-fx-bits i { animation: mode-gather 0.4s ease-in both; }
+
+  .mode-fx[data-fx="repeat-all"] svg { animation: mode-spin 0.6s cubic-bezier(0.3, 1.3, 0.5, 1); }
+  .mode-fx[data-fx="repeat-all"]::before { animation: mode-ripple 0.6s ease-out; }
+
+  .mode-fx[data-fx="repeat-one"] svg { animation: mode-twice 0.6s ease-out; }
+  .mode-fx[data-fx="repeat-one"]::before { animation: mode-ripple 0.45s ease-out; }
+  .mode-fx[data-fx="repeat-one"]::after { animation: mode-ripple 0.45s ease-out 0.2s; }
+
+  .mode-fx[data-fx="repeat-off"] svg { animation: mode-unwind 0.45s ease-out; }
+  .mode-fx[data-fx="repeat-off"]::before { animation: mode-shrink 0.45s ease-in; }
+}
+
+@keyframes mode-shake {
+  20% { transform: translate(-3px, 1px) rotate(-18deg) scale(1.25); }
+  40% { transform: translate(3px, -2px) rotate(16deg) scale(1.3); }
+  60% { transform: translate(-2px, -1px) rotate(-10deg) scale(1.15); }
+  80% { transform: translate(1px, 1px) rotate(5deg); }
+}
+@keyframes mode-scatter {
+  0% { transform: translate(0, 0); opacity: 1; }
+  100% { transform: translate(var(--x), var(--y)) scale(0.4); opacity: 0; }
+}
+@keyframes mode-gather {
+  0% { transform: translate(var(--x), var(--y)) scale(0.4); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+@keyframes mode-settle {
+  35% { transform: scale(1.3, 0.65); }
+  70% { transform: scale(0.9, 1.1); }
+}
+@keyframes mode-spin {
+  0% { transform: rotate(0); }
+  50% { transform: rotate(180deg) scale(1.25); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes mode-twice {
+  20% { transform: scale(1.45); }
+  40% { transform: scale(0.9); }
+  65% { transform: scale(1.3); }
+}
+@keyframes mode-unwind {
+  0% { transform: rotate(0); }
+  45% { transform: rotate(-120deg) scale(0.7); }
+  100% { transform: rotate(0); }
+}
+@keyframes mode-ripple {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+@keyframes mode-shrink {
+  0% { transform: scale(1.5); opacity: 0.8; }
+  100% { transform: scale(0.2); opacity: 0; }
+}
