@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -318,7 +319,7 @@ fun MujicaScreen() {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(text = "Mujic@ GR", style = MaterialTheme.typography.headlineSmall)
+        Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
 
         // 接続先の設定。保存すると、そのまま一覧を読む
         if (editingUrl) {

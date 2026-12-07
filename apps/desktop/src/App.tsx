@@ -20,7 +20,7 @@ import { jobTarget } from "./screens/jobs";
 import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
-import { BackIcon, NoteIcon } from "./icons";
+import { BackIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
 import { DopagakiGalaxy } from "./DopagakiGalaxy";
@@ -426,8 +426,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                   else setCollapsed((closed) => !closed);
                 }}
               >
-                <span className="mark"><NoteIcon className="mark-note" /></span>
-                {!railVisual && <><span className="wordmark">Mujic@ GR</span><BackIcon className="brand-chevron" /></>}
+                <span className="mark" aria-hidden="true"><span className="mark-symbol" /></span>
+                {!railVisual && <><span className="wordmark">Muj¡c@</span><BackIcon className="brand-chevron" /></>}
               </button>
             </div>
           }

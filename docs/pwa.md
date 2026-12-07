@@ -4,20 +4,20 @@
 
 ## 起動して確認する
 
-`MUJICA_PWA_API_URL` に、プレビューを起動するマシンから届く既存 Mujica API の接続先を指定する。
+`MUJICA_PWA_API_URL` に、プレビューを起動するマシンから届く既存 Muj¡c@ API の接続先を指定する。
 
 ```sh
 cd apps/desktop
 npm ci
 npm run build:pwa
-MUJICA_PWA_API_URL='<Mujica API の URL>' npm run preview:pwa
+MUJICA_PWA_API_URL='<Muj¡c@ API の URL>' npm run preview:pwa
 ```
 
-プレビューが表示した URL を同じコンピューターのブラウザーで開く。画面の配信元に届いた `/api/v1/` のリクエストは、プレビューが Mujica API へ中継する。開発中は同じ環境変数を指定して `npm run dev:pwa` で起動できる。
+プレビューが表示した URL を同じコンピューターのブラウザーで開く。画面の配信元に届いた `/api/v1/` のリクエストは、プレビューが Muj¡c@ API へ中継する。開発中は同じ環境変数を指定して `npm run dev:pwa` で起動できる。
 
 ## スマホのホーム画面から使う
 
-1. 既存の非公開 HTTPS 環境で、`apps/desktop/dist-pwa/` を配信元のルートに置く。同じ配信元の `/api/v1/` を Mujica API に中継する。音源のシークに使う `Range` リクエストと部分応答もそのまま通す。
+1. 既存の非公開 HTTPS 環境で、`apps/desktop/dist-pwa/` を配信元のルートに置く。同じ配信元の `/api/v1/` を Muj¡c@ API に中継する。音源のシークに使う `Range` リクエストと部分応答もそのまま通す。
 2. `index.html` と `service-worker.js` は、更新時にブラウザーが最新版を確認できるよう `Cache-Control: no-cache` で返す。
 3. Android と iPhone で HTTPS の画面を開き、ブラウザーのメニューからホーム画面に追加する。実ライブラリの曲をタップし、途中へのシーク、次の曲への移行、再生キューの表示を確かめる。
 

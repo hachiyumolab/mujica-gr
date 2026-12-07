@@ -4,7 +4,7 @@ CI が確かめるのはビルドと単体テストまでです。実際の動�
 
 ## 0. 準備
 
-- Mujica（サーバー）を動かす：`server/` で `MUJICA_BIND=127.0.0.1:3920 QI_DRIVE_URL=<Qi Drive の URL> cargo run --manifest-path server/Cargo.toml`
+- Muj¡c@（サーバー）を動かす：`server/` で `MUJICA_BIND=127.0.0.1:3920 QI_DRIVE_URL=<Qi Drive の URL> cargo run --manifest-path server/Cargo.toml`
   - 接続先を指定しない（接続先が無い）ときは、デスクトップも Android も、端末の中だけのデモで動きます。
 - デスクトップ（ブラウザで確かめる）：`apps/desktop` で `npm install` のあと `npm run dev`。表示された URL を開く。
 - デスクトップ（Tauri の実機）：`npm run tauri dev`（Linux では webkit2gtk などの系統ライブラリが要る。macOS・Windows は CI で動いている）。

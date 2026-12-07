@@ -327,7 +327,7 @@ export const id: Messages = {
   "backup.playlistRestoreFailed": "Tidak dapat memulihkan “{name}”.",
   "backup.restoredSuffix": " (Dipulihkan)",
   "backup.restoredSuffixN": " (Dipulihkan {n})",
-  "diag.title": "Diagnostik Mujic@ GR",
+  "diag.title": "Diagnostik Muj¡c@",
   "diag.version": "Versi: {value}",
   "diag.platform": "Platform: {value}",
   "diag.userAgent": "User agent: {value}",

@@ -337,7 +337,7 @@ export const ja = {
   "backup.playlistRestoreFailed": "「{name}」を復元できませんでした。",
   "backup.restoredSuffix": "（復元）",
   "backup.restoredSuffixN": "（復元 {n}）",
-  "diag.title": "Mujic@ GR の診断情報",
+  "diag.title": "Muj¡c@ の診断情報",
   "diag.version": "バージョン：{value}",
   "diag.platform": "環境：{value}",
   "diag.userAgent": "ユーザーエージェント：{value}",

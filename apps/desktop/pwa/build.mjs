@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-const icons = [
-  ["icon-192.png", "android/mipmap-xxxhdpi/ic_launcher.png", "192x192"],
-  ["icon-512.png", "icon.png", "512x512"],
-  ["touch-icon.png", "ios/AppIcon-60x60@3x.png", "180x180"],
-];
+const icons = ["any", "maskable"].flatMap((purpose) => [192, 512].map((size) => ({
+  src: `/icon${purpose === "maskable" ? "-maskable" : ""}-${size}.png`,
+  sizes: `${size}x${size}`,
+  type: "image/png",
+  purpose,
+})));
+const touchIcon = "apple-touch-icon.png";
 
 export function pwaBuild() {
   return {
@@ -16,7 +18,7 @@ export function pwaBuild() {
         html: html.replace("initial-scale=1.0", "initial-scale=1.0, viewport-fit=cover"),
         tags: [
           { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" } },
-          { tag: "link", attrs: { rel: "apple-touch-icon", href: "/touch-icon.png" } },
+          { tag: "link", attrs: { rel: "apple-touch-icon", href: `/${touchIcon}` } },
         ],
       };
     },
@@ -25,16 +27,16 @@ export function pwaBuild() {
       handler(_options, bundle) {
         const manifest = JSON.stringify({
           id: "/",
-          name: "Mujic@ GR",
-          short_name: "Mujic@ GR",
+          name: "Muj¡c@",
+          short_name: "Muj¡c@",
           start_url: "/",
           scope: "/",
           display: "standalone",
-          icons: icons.slice(0, 2).map(([fileName, , sizes]) => ({ src: `/${fileName}`, sizes, type: "image/png" })),
+          icons,
         }, null, 2);
         this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest });
-        const iconFiles = icons.map(([fileName, original]) => {
-          const source = readFileSync(new URL(`../src-tauri/icons/${original}`, import.meta.url));
+        const iconFiles = [...icons.map(({ src }) => src.slice(1)), touchIcon].map((fileName) => {
+          const source = readFileSync(new URL(`./icons/${fileName}`, import.meta.url));
           this.emitFile({ type: "asset", fileName, source });
           return { fileName, source };
         });
