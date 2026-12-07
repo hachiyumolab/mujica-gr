@@ -1,0 +1,495 @@
+// ゲーム（クイズ）の画面。仕様は docs/game-spec.md。
+// 流れ：ホーム（4 枚のカード）→（アーティスト検定なら）アーティスト → 遊び方 → 難易度 → 問題 → 結果。
+// 問題の間は、曲名・アーティスト・ジャケットを一切見せない（下のプレーヤーも隠し、OS の再生情報も、ゲームの名前に差し替える）。
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { burstDopaGlitter } from "../dopagakiBus";
+import { useI18n } from "../i18n";
+import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
+import { prepareClip, type Clip } from "../game/gameClip";
+import { loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
+import {
+  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, introStart, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, summarize,
+  type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
+} from "../game/quizCore";
+import { usePlayer, usePlayerLive } from "../player/PlayerContext";
+import { ConfirmDialog } from "./ConfirmDialog";
+import "./Game.css";
+
+/** 出題に使う曲：出題の計算に要る情報に、流すための URL と、答えを見せるときのジャケット・アルバム名を足したもの */
+export type GameTrack = QuizTrack & { album: string; art: string | null; src: () => string };
+
+type Stage =
+  | { name: "home" }
+  | { name: "artists" }
+  | { name: "rule"; artist: string }
+  | { name: "level"; rule: Rule; artist: string | null }
+  | { name: "play"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; round: number }
+  | { name: "result"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; answers: Answer[]; result: RunResult; record: boolean };
+
+/** 秒を「1:23.4」の形にする */
+export function formatSeconds(sec: number): string {
+  const tenths = Math.round(sec * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = (tenths - minutes * 600) / 10;
+  return `${minutes}:${rest < 10 ? "0" : ""}${rest.toFixed(1)}`;
+}
+
+type Props = {
+  tracks: GameTrack[]; // 出題できる曲（再生できるものだけ）
+  scope: string; // 記録を分けるための、ライブラリの名前
+  headSlot?: HTMLElement | null; // ページ名を置く場所（スクロールする本文の外）
+};
+
+export function Game({ tracks, scope, headSlot }: Props) {
+  const { t } = useI18n();
+  const [stage, setStage] = useState<Stage>({ name: "home" });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [records, setRecords] = useState(loadRecords);
+  const byId = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
+  const live = usePlayerLive();
+
+  const begin = useCallback((rule: Rule, difficulty: Difficulty, artist: string | null) => {
+    const pool = artist === null ? tracks : tracks.filter((track) => track.artist === artist);
+    const built = buildQuiz(pool, tracks, rule, difficulty, Math.random);
+    if ("error" in built) {
+      setNotice(t("game.err.tooFew"));
+      return;
+    }
+    setNotice(null);
+    setStage({ name: "play", rule, difficulty, artist, questions: built.questions, round: Date.now() });
+  }, [t, tracks]);
+
+  const finish = useCallback((rule: Rule, difficulty: Difficulty, artist: string | null, questions: Question[], answers: Answer[], planned: number) => {
+    if (answers.length === 0) {
+      setNotice(t("game.err.loadFailed"));
+      setStage({ name: "level", rule, artist });
+      return;
+    }
+    const result = summarize(rule, difficulty, planned, answers);
+    const record = saveIfBest(recordKey(scope, rule, difficulty, artist), result);
+    setRecords(loadRecords());
+    setNotice(null);
+    setStage({ name: "result", rule, difficulty, artist, questions, answers, result, record });
+  }, [scope, t]);
+
+  const head = (
+    <div className="game-head">
+      <h1 className="page-title">{t("nav.game")}</h1>
+    </div>
+  );
+
+  let body: ReactElement;
+  if (stage.name === "play") {
+    body = (
+      <Play key={stage.round} rule={stage.rule} difficulty={stage.difficulty} questions={stage.questions} byId={byId} volume={live.volume}
+        onDone={(answers, planned) => finish(stage.rule, stage.difficulty, stage.artist, stage.questions, answers, planned)}
+        onQuit={() => setStage(stage.artist === null ? { name: "home" } : { name: "level", rule: stage.rule, artist: stage.artist })} />
+    );
+  } else if (stage.name === "result") {
+    body = (
+      <Result stage={stage} byId={byId}
+        onAgain={() => begin(stage.rule, stage.difficulty, stage.artist)}
+        onLevels={() => setStage({ name: "level", rule: stage.rule, artist: stage.artist })}
+        onHome={() => setStage({ name: "home" })} />
+    );
+  } else if (stage.name === "artists") {
+    body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "rule", artist })} />;
+  } else if (stage.name === "rule") {
+    body = (
+      <Section title={t("game.pickRule")} onBack={() => setStage({ name: "artists" })} sub={stage.artist}>
+        <div className="game-cards">
+          <Card name={t("game.intro.name")} desc={t("game.intro.desc")} onClick={() => setStage({ name: "level", rule: "intro", artist: stage.artist })} />
+          <Card name={t("game.guess.name")} desc={t("game.guess.desc")} onClick={() => setStage({ name: "level", rule: "guess", artist: stage.artist })} />
+        </div>
+      </Section>
+    );
+  } else if (stage.name === "level") {
+    body = (
+      <Section title={t("game.pickLevel")} sub={stage.artist ?? undefined}
+        onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "rule", artist: stage.artist })}>
+        <div className="game-levels">
+          {DIFFICULTIES.map((difficulty) => (
+            <LevelButton key={difficulty} rule={stage.rule} difficulty={difficulty}
+              record={records[recordKey(scope, stage.rule, difficulty, stage.artist)]}
+              onClick={() => begin(stage.rule, difficulty, stage.artist)} />
+          ))}
+        </div>
+      </Section>
+    );
+  } else {
+    body = (
+      <Section title={t("game.homeTitle")}>
+        <div className="game-cards game-home">
+          <Card name={t("game.intro.name")} desc={t("game.intro.desc")} onClick={() => setStage({ name: "level", rule: "intro", artist: null })} />
+          <Card name={t("game.guess.name")} desc={t("game.guess.desc")} onClick={() => setStage({ name: "level", rule: "guess", artist: null })} />
+          <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
+          <Card name={t("game.rhythm.name")} desc={t("game.rhythm.desc")} soon={t("game.soon")} />
+        </div>
+      </Section>
+    );
+  }
+
+  return (
+    <div className="game">
+      {headSlot ? createPortal(head, headSlot) : head}
+      {notice && <p className="game-notice" role="status">{notice}</p>}
+      {tracks.length === 0 && stage.name === "home" ? <p className="game-notice" role="status">{t("game.empty")}</p> : body}
+    </div>
+  );
+}
+
+// ---- 共通の部品 ----
+
+function Section({ title, sub, onBack, children }: { title: string; sub?: string; onBack?: () => void; children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <section className="game-section">
+      <div className="game-section-head">
+        {onBack && (
+          <button type="button" className="game-back" onClick={onBack} aria-label={t("game.back")}>
+            <BackIcon />
+          </button>
+        )}
+        <h2>{title}</h2>
+        {sub && <span className="game-sub">{sub}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Card({ name, desc, onClick, soon }: { name: string; desc: string; onClick?: () => void; soon?: string }) {
+  return (
+    <button type="button" className={soon ? "game-card soon" : "game-card"} onClick={onClick} aria-disabled={soon ? true : undefined} disabled={!!soon && !onClick}>
+      <span className="game-card-icon" aria-hidden="true"><GameIcon /></span>
+      <span className="game-card-name">{name}</span>
+      <span className="game-card-desc">{desc}</span>
+      {soon && <span className="game-card-badge">{soon}</span>}
+    </button>
+  );
+}
+
+function bestText(rule: Rule, record: GameRecord | undefined, t: ReturnType<typeof useI18n>["t"]): string {
+  if (!record) return t("game.noBest");
+  const value = rule === "intro" ? formatSeconds(record.totalSec) : t("game.bestGuess", { count: record.correct });
+  return t("game.best", { value });
+}
+
+function LevelButton({ rule, difficulty, record, onClick }: { rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; onClick: () => void }) {
+  const { t } = useI18n();
+  const { count } = DIFFICULTY_TABLE[difficulty];
+  return (
+    <button type="button" className="game-level" data-level={difficulty} onClick={onClick}>
+      <span className="game-level-name">{difficulty.toUpperCase()}</span>
+      <span className="game-level-meta">{t("game.level.count", { count: Number.isFinite(count) ? String(count) : t("game.level.all") })}</span>
+      <span className="game-level-meta">{t("game.level.time", { sec: limitSecOf(rule, difficulty) })}</span>
+      <span className="game-level-best">{bestText(rule, record, t)}</span>
+    </button>
+  );
+}
+
+// ---- アーティスト検定：アーティストを選ぶ ----
+
+function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack: () => void; onPick: (artist: string) => void }) {
+  const { t } = useI18n();
+  const [query, setQuery] = useState("");
+  const artists = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const track of tracks) if (track.artist) counts.set(track.artist, (counts.get(track.artist) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [tracks]);
+  const shown = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (needle ? artists.filter(([name]) => name.toLowerCase().includes(needle)) : artists).slice(0, 200);
+  }, [artists, query]);
+  return (
+    <Section title={t("game.pickArtist")} onBack={onBack}>
+      <input className="game-search" type="search" value={query} placeholder={t("game.searchArtist")} aria-label={t("game.searchArtist")}
+        onChange={(event) => setQuery(event.target.value)} />
+      {shown.length === 0 ? <p className="game-notice">{t("game.noArtists")}</p> : (
+        <ul className="game-artists">
+          {shown.map(([name, count]) => (
+            <li key={name}>
+              <button type="button" onClick={() => onPick(name)}>
+                <span className="game-artist-name">{name}</span>
+                <span className="game-artist-count">{t("game.songsCount", { count })}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+// ---- 問題 ----
+
+type Phase = "loading" | "asking" | "reveal";
+
+function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
+  rule: Rule; difficulty: Difficulty; questions: Question[]; byId: Map<string, GameTrack>; volume: number;
+  onDone: (answers: Answer[], planned: number) => void; onQuit: () => void;
+}) {
+  const { t } = useI18n();
+  const player = usePlayer();
+  const limit = limitSecOf(rule, difficulty);
+  const [index, setIndex] = useState(0);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState(limit);
+  const [confirming, setConfirming] = useState(false);
+  const [lastAnswer, setLastAnswer] = useState<Answer | null>(null);
+  const answers = useRef<Answer[]>([]);
+  const skipped = useRef(0); // 読み込めずに出さなかった問題
+  const clips = useRef(new Map<number, Clip>());
+  const startedAt = useRef(0);
+  const locked = useRef(true);
+  const latestPlayer = useRef(player);
+  latestPlayer.current = player;
+  const question = questions[index];
+
+  // 遊んでいる間：メインのプレーヤーを止め、下のバーを隠し、OS の再生情報をゲームの名前にする（曲名を漏らさない）
+  useEffect(() => {
+    if (latestPlayer.current.isPlaying) latestPlayer.current.toggle();
+    document.documentElement.dataset.gamePlay = "1";
+    const session = navigator.mediaSession;
+    if (session && typeof MediaMetadata !== "undefined") session.metadata = new MediaMetadata({ title: t("nav.game"), artist: "Mujic@" });
+    const map = clips.current;
+    return () => {
+      delete document.documentElement.dataset.gamePlay;
+      map.forEach((clip) => clip.dispose());
+      map.clear();
+      const now = latestPlayer.current.current;
+      if (session && typeof MediaMetadata !== "undefined") {
+        session.metadata = now ? new MediaMetadata({ title: now.title, artist: now.artist, album: now.album, artwork: now.art ? [{ src: now.art }] : [] }) : null;
+      }
+    };
+  }, [t]);
+
+  const ensure = useCallback((i: number) => {
+    if (i >= questions.length || clips.current.has(i)) return;
+    const track = byId.get(questions[i].track.id);
+    if (!track) return;
+    const start = rule === "guess" ? pickClipStart(track.durationSec, Math.random) : introStart(null);
+    clips.current.set(i, prepareClip(track.src(), start, volume));
+  }, [byId, questions, rule, volume]);
+
+  const finishRun = useCallback(() => onDone(answers.current, questions.length - skipped.current), [onDone, questions.length]);
+
+  // 問題が変わったら、音を読み込んで流し始める（次の問題の音も先に用意する）
+  useEffect(() => {
+    let alive = true;
+    setPhase("loading");
+    setChosen(null);
+    setLastAnswer(null);
+    setRemaining(limit);
+    locked.current = true;
+    ensure(index);
+    ensure(index + 1);
+    const clip = clips.current.get(index);
+    void (async () => {
+      const ok = clip ? (await clip.ready) && (await clip.start()) : false;
+      if (!alive) return;
+      if (!ok) {
+        // 読み込めない曲は出さずに、次の問題へ
+        skipped.current += 1;
+        clip?.dispose();
+        clips.current.delete(index);
+        if (index + 1 < questions.length) setIndex(index + 1);
+        else finishRun();
+        return;
+      }
+      startedAt.current = performance.now();
+      locked.current = false;
+      setPhase("asking");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [ensure, finishRun, index, limit, questions.length]);
+
+  const answer = useCallback((chosenId: string | null, from?: Element | null) => {
+    if (locked.current || !question) return;
+    locked.current = true;
+    const elapsed = (performance.now() - startedAt.current) / 1000;
+    const judged = judge(question, chosenId, elapsed, limit);
+    answers.current.push(judged);
+    clips.current.get(index)?.stop();
+    setChosen(chosenId);
+    setLastAnswer(judged);
+    setPhase("reveal");
+    if (judged.correct && from) burstDopaGlitter({ kind: "press", press: "play", row: from });
+  }, [index, limit, question]);
+
+  const next = useCallback(() => {
+    const last = answers.current[answers.current.length - 1];
+    clips.current.get(index)?.dispose();
+    clips.current.delete(index);
+    if ((last && endsRun(rule, last)) || index + 1 >= questions.length) finishRun();
+    else setIndex(index + 1);
+  }, [finishRun, index, questions.length, rule]);
+
+  // 制限時間のカウントダウン
+  useEffect(() => {
+    if (phase !== "asking") return;
+    const timer = window.setInterval(() => {
+      const elapsed = (performance.now() - startedAt.current) / 1000;
+      if (elapsed >= limit) answer(null);
+      else setRemaining(limit - elapsed);
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [answer, limit, phase]);
+
+  // 答え合わせは、少し見せてから次へ（「次へ」で飛ばせる）
+  useEffect(() => {
+    if (phase !== "reveal") return;
+    const timer = window.setTimeout(next, 2400);
+    return () => window.clearTimeout(timer);
+  }, [next, phase]);
+
+  // キーボード：1〜4 で答える、Enter・スペースで次へ、Esc でやめる
+  useEffect(() => {
+    if (confirming) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (phase === "asking" && /^[1-4]$/.test(event.key)) {
+        const choice = question?.choices[Number(event.key) - 1];
+        if (choice) {
+          event.preventDefault();
+          answer(choice.id, document.querySelector(`[data-choice="${choice.id}"]`));
+        }
+      } else if (phase === "reveal" && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        next();
+      } else if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        setConfirming(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [answer, confirming, next, phase, question]);
+
+  if (!question) return null;
+  const revealTrack = byId.get(question.track.id);
+  const missPenalty = rule === "intro" && lastAnswer && !lastAnswer.correct;
+  return (
+    <section className="game-play" aria-live="polite">
+      <div className="game-play-top">
+        <span className="game-count">{index + 1} / {questions.length}</span>
+        <button type="button" className="btn" onClick={() => setConfirming(true)}>{t("game.quit")}</button>
+      </div>
+      <div className="game-timer" role="timer" aria-label={t("game.timeLeft")}>
+        <div className="game-timer-bar" style={{ transform: `scaleX(${Math.max(0, remaining / limit)})` }} data-low={remaining < 3 ? "" : undefined} />
+        <span className="game-timer-text">{phase === "loading" ? t("game.loading") : remaining.toFixed(1)}</span>
+      </div>
+      <div className="game-choices" role="group" aria-label={t("game.choices")}>
+        {question.choices.map((choice, i) => {
+          const state = phase !== "reveal" ? undefined : choice.id === question.answerId ? "right" : choice.id === chosen ? "wrong" : "dim";
+          return (
+            <button key={choice.id} type="button" className="game-choice" data-choice={choice.id} data-state={state}
+              disabled={phase !== "asking"} onClick={(event) => answer(choice.id, event.currentTarget)}>
+              <kbd>{i + 1}</kbd>
+              <span>{choice.label}</span>
+              {state === "right" && <CheckIcon className="game-choice-mark" />}
+              {state === "wrong" && <CloseIcon className="game-choice-mark" />}
+            </button>
+          );
+        })}
+      </div>
+      {phase === "reveal" && lastAnswer && revealTrack && (
+        <div className="game-reveal" data-correct={lastAnswer.correct ? "" : undefined}>
+          <div className="game-reveal-art" aria-hidden="true">{revealTrack.art ? <img src={revealTrack.art} alt="" /> : <NoteIcon />}</div>
+          <div className="game-reveal-text">
+            <strong>{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
+            <span className="game-reveal-title">{revealTrack.title}</span>
+            <span>{revealTrack.artist}</span>
+            {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
+            {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
+          </div>
+          <button type="button" className="btn primary" onClick={next}>{t("game.next")}</button>
+        </div>
+      )}
+      {confirming && (
+        <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")}
+          onConfirm={onQuit} onCancel={() => setConfirming(false)} />
+      )}
+    </section>
+  );
+}
+
+// ---- 結果 ----
+
+function Result({ stage, byId, onAgain, onLevels, onHome }: {
+  stage: Extract<Stage, { name: "result" }>; byId: Map<string, GameTrack>; onAgain: () => void; onLevels: () => void; onHome: () => void;
+}) {
+  const { t } = useI18n();
+  const { result, answers, rule, record } = stage;
+  const [listening, setListening] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const missed = answers.filter((answer) => !answer.correct).flatMap((answer) => {
+    const track = byId.get(answer.trackId);
+    return track ? [track] : [];
+  });
+  const weak = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const track of missed) counts.set(track.artist, (counts.get(track.artist) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  }, [missed]);
+
+  function listen(track: GameTrack) {
+    audio.current?.pause();
+    if (listening === track.id) {
+      setListening(null);
+      return;
+    }
+    const element = new Audio(track.src());
+    element.onended = () => setListening(null);
+    audio.current = element;
+    setListening(track.id);
+    void element.play().catch(() => setListening(null));
+  }
+
+  return (
+    <section className="game-result">
+      <p className="game-result-banner" data-cleared={result.cleared ? "" : undefined}>
+        {rule === "guess" && !result.cleared ? t("game.result.reached", { count: result.correct }) : result.cleared ? t("game.result.cleared") : t("game.result.over")}
+        {record && <span className="game-record">{t("game.result.record")}</span>}
+      </p>
+      <div className="game-stats">
+        <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>
+        <div><span>{t("game.result.correct")}</span><strong>{result.correct} / {result.answered}</strong></div>
+        <div><span>{t("game.result.time")}</span><strong>{formatSeconds(result.totalSec)}</strong></div>
+        <div><span>{t("game.result.average")}</span><strong>{result.correct ? `${result.averageSec.toFixed(1)}s` : "—"}</strong></div>
+      </div>
+      {weak.length > 0 && (
+        <div className="game-weak">
+          <h3>{t("game.result.weak")}</h3>
+          <ul>{weak.map(([artist, count]) => <li key={artist}><span>{artist}</span><span>{count}</span></li>)}</ul>
+        </div>
+      )}
+      {missed.length > 0 && (
+        <div className="game-missed">
+          <h3>{t("game.result.missed")}</h3>
+          <ul>
+            {missed.map((track) => (
+              <li key={track.id}>
+                <span className="game-missed-text"><strong>{track.title}</strong><span>{track.artist}</span></span>
+                <button type="button" className="btn" onClick={() => listen(track)} aria-label={listening === track.id ? t("game.result.stop") : t("game.result.listen")}>
+                  {listening === track.id ? <PauseIcon /> : <PlayIcon />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="game-result-actions">
+        <button type="button" className="btn primary" onClick={onAgain}>{t("game.result.again")}</button>
+        <button type="button" className="btn" onClick={onLevels}>{t("game.result.levels")}</button>
+        <button type="button" className="btn" onClick={onHome}>{t("game.result.home")}</button>
+      </div>
+    </section>
+  );
+}

@@ -98,6 +98,13 @@ export const HistoryIcon = (p: IconProps) => (
   </Line>
 );
 
+// ゲーム（ゲームパッド：十字キーとボタン）
+export const GameIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M7 7h10a4 4 0 0 1 3.9 4.9l-.8 3.6a2.4 2.4 0 0 1-4 1.2L14 15h-4l-2.1 1.7a2.4 2.4 0 0 1-4-1.2l-.8-3.6A4 4 0 0 1 7 7zM8 10v3M6.5 11.5h3M15.5 10.5h.01M17.5 12.5h.01" />
+  </Line>
+);
+
 export const BackIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M15 6l-6 6 6 6" />
