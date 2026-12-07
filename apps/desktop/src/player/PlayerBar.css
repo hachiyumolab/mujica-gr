@@ -602,3 +602,8 @@ button.queue-row:hover {
   width: 14px;
   height: 14px;
 }
+
+/* 再生位置のバーは、指で動かしている間に画面が流れないようにする（流れると、操作が打ち切られる） */
+.pl-seek {
+  touch-action: none;
+}

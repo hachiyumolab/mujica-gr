@@ -14,6 +14,7 @@ import { PlayerArtworkBackground } from "./PlayerArtworkBackground";
 import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
 import { usePlayerSwipe } from "./usePlayerSwipe";
 import type { OpenTrackDetail } from "./TrackMetadataLink";
+import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
 
 // リピートの状態の説明（ボタンのヒントに出す）
@@ -46,8 +47,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
     }
   });
   const { elapsed, duration, volume } = usePlayerLive();
-  // シークバーをドラッグしている間の位置。離したときに初めて飛ぶ（ドラッグ中に何度も読み直さない）
-  const [dragAt, setDragAt] = useState<number | null>(null);
+  // 再生位置のバーを動かしている間の位置
+  const { dragAt, props: seekProps } = useSeekDrag(p.seek);
   const [lastVolume, setLastVolume] = useState(0.7); // ミュートを戻すときの音量
   const [queueOpen, setQueueOpen] = useState(false); // 再生キューの一覧を開いているか
   const closeQueue = useCallback(() => setQueueOpen(false), []);
@@ -55,11 +56,6 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
   const shownAt = dragAt ?? elapsed;
   const max = Math.max(duration, 0.1);
   const pct = Math.min(100, (shownAt / max) * 100);
-
-  function commitSeek() {
-    if (dragAt !== null) p.seek(dragAt);
-    setDragAt(null);
-  }
 
   function toggleMute() {
     if (volume > 0) {
@@ -157,10 +153,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             value={Math.min(shownAt, max)}
             disabled={!p.current}
             style={{ "--pct": `${pct}%` } as CSSProperties}
-            onChange={(e) => setDragAt(Number(e.target.value))}
-            onPointerUp={commitSeek}
-            onKeyUp={commitSeek}
-            onBlur={commitSeek}
+            {...seekProps}
             aria-label={t("player.position")}
             aria-valuetext={`${formatTime(shownAt)} / ${formatTime(duration)}`}
           />
