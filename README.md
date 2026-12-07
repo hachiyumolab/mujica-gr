@@ -50,6 +50,7 @@ cargo run --manifest-path server/Cargo.toml
 
 - [こだわりと自慢ポイント（Desktop 版）](docs/highlights.md)
 - [ドキュメント案内](docs/README.md)
+- [モバイル PWA の起動と配信](docs/pwa.md)
 - [要件](docs/requirements.md)
 - [アーキテクチャ](docs/architecture.md)
 - [バックエンド実装リファレンス](docs/backend.md)

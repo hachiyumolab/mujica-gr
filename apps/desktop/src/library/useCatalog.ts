@@ -12,6 +12,7 @@ import { albumKeyOf } from "../screens/syncPlan";
 import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
 import { loadPending, mergeEdit, recordEdit, savePending, type PendingMap } from "./pendingEdits";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
 
 const emptyDevice: DeviceLibrary = { tracks: [], playlists: [] };
 const cacheKey = (url: string) => `mujica.catalog.${url}`;
@@ -48,11 +49,12 @@ function cachedServer(url: string): ServerLibrary | null {
 
 export function useCatalog(baseUrl: string, revision: number, reload: () => void) {
   const demo = !isTauri() && !baseUrl;
+  const useDeviceLibrary = !demo && !IS_PWA;
   const remoteApi = useMemo(() => demo ? demoApi : baseUrl ? serverApi(baseUrl) : null, [baseUrl, demo]);
   const [remote, setRemote] = useState(() => ({
     api: remoteApi, data: cachedServer(baseUrl), revision: -1, connected: false, status: remoteApi ? "loading" : "idle", error: null as string | null,
   }));
-  const [device, setDevice] = useState({ data: emptyDevice, loading: !demo, revision: -1, error: null as string | null });
+  const [device, setDevice] = useState({ data: emptyDevice, loading: useDeviceLibrary, revision: -1, error: null as string | null });
 
   useEffect(() => {
     if (!remoteApi) return;
@@ -80,7 +82,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   }, [baseUrl, remoteApi, revision]);
 
   useEffect(() => {
-    if (demo) return;
+    if (!useDeviceLibrary) return;
     let live = true;
     setDevice((current) => ({ ...current, loading: true, error: null }));
     Promise.all([listLocalTracks(""), listLocalPlaylists()])
@@ -91,12 +93,12 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         if (live) setDevice((current) => ({ ...current, loading: false, revision, error: describeError(String(error)) }));
       });
     return () => { live = false; };
-  }, [demo, revision]);
+  }, [useDeviceLibrary, revision]);
 
   const sameServer = remote.api === remoteApi;
   const online = sameServer && remote.connected;
   const server = remoteApi && sameServer ? remote.data : null;
-  const local = demo ? emptyDevice : device.data;
+  const local = useDeviceLibrary ? device.data : emptyDevice;
   const catalog = useMemo(() => makeCatalog(server, local, online, demo), [server, local, online, demo]);
   // 並び順：サーバーに保存できたときはサーバーの並びが正。保存できなかったときだけ、この端末に覚えた並びを上に当てる
   const [savedOrder, setSavedOrder] = useState(() => loadOrder(baseUrl));
@@ -121,7 +123,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   }, [catalog, pending, savedOrder]);
 
   const writing = useRef(false);
-  const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (!demo && device.revision !== revision);
+  const loading = (!!remoteApi && (!sameServer || remote.revision !== revision)) || (useDeviceLibrary && device.revision !== revision);
 
   // 同じ並びを元に二つの更新を送ると、後から送った方が先の更新を上書きする。
   // サーバーのプレイリストの一覧を書き換えて、控え（オフラインでも一覧を出すための保存）にも書く
@@ -144,7 +146,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     if (remoteApi && (demo || online)) {
       remoteApi.listPlaylists().then((list) => putServerPlaylists(() => list)).catch(() => reload());
     }
-    if (!demo) {
+    if (useDeviceLibrary) {
       listLocalPlaylists()
         .then((list) => setDevice((d) => ({ ...d, data: { ...d.data, playlists: list } })))
         .catch(() => reload());
@@ -232,6 +234,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     // 接続できるときは共有リスト、端末だけで使っているときは端末のリストを作る。
     createPlaylist(name: string, ids: string[] = []) {
       return writePlaylist(async () => {
+        if (IS_PWA && !online) throw new Error(t("err.noServer"));
         const scope = demo ? "demo" : online && baseUrl ? "server" : "device";
         const converted = await targetIds(scope, ids);
         try {
@@ -388,6 +391,6 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
     ...catalog, playlists, api, demo, online, synced,
     loading,
     serverError: sameServer ? remote.error : null,
-    deviceError: demo ? null : device.error,
+    deviceError: useDeviceLibrary ? device.error : null,
   };
 }

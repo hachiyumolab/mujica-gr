@@ -41,6 +41,11 @@
 .app:is(.collapsed, .rail-drag-open) {
   grid-template-columns: var(--rail-w) 1fr;
 }
+/* スマホのアドレスバーとホームインジケーターの内側に画面全体を収める。 */
+:root[data-pwa] .app {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 /* ===== レスポンシブ =====
    中間幅（〜1024px）は JS 側で自動的にアイコンレール（.collapsed）にする。
    モバイル（〜640px）はサイドバーをドロワー化する。 */
@@ -178,6 +183,13 @@
   padding: 14px var(--side-pad-x);
   overflow: visible;
   z-index: 10;
+}
+:root[data-pwa] .app .side {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+:root[data-pwa] .app.mobile .side {
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
 }
 
 /* ブランド行：高さをマーク(30px)で固定し、上下の余白は margin で確保する。

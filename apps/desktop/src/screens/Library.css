@@ -521,6 +521,8 @@
   width: var(--thumb, 32px);
   height: var(--thumb, 32px);
   flex: none;
+  border: 0;
+  padding: 0;
   border-radius: 4px;
   background: var(--field);
   color: var(--text-faint);
@@ -550,8 +552,20 @@
   background: var(--scrim);
   color: var(--text-on-accent);
 }
-.lib-table tbody tr:hover .row-art .art-play {
+.lib-table tbody tr:hover .row-art:not(:disabled) .art-play,
+.row-art:focus-visible .art-play {
   display: block;
+}
+.row-art:disabled {
+  cursor: default;
+}
+@media (hover: none) {
+  :root[data-pwa] .row-art:not(:disabled) .art-play {
+    display: block;
+  }
+  :root[data-pwa] .row-art:not(:disabled) > svg:not(.art-play) {
+    visibility: hidden;
+  }
 }
 .title-line {
   display: flex;
