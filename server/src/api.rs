@@ -10,7 +10,7 @@ use axum::{Json, Router};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::database;
 use crate::error::ApiError;
@@ -45,7 +45,7 @@ pub fn router(state: AppState) -> Router {
             get(get_track).delete(remove_track),
         )
         .route("/api/v1/library/tracks/{id}/audio", get(stream_track))
-        .route("/api/v1/library/tracks/{id}/cover", get(track_cover))
+        .route("/api/v1/library/tracks/{id}/cover", get(crate::covers::track_cover))
         .route("/api/v1/library/upload", put(crate::uploads::upload_track))
         .route("/api/v1/library/tracks/by-hash", get(tracks_by_hash))
         .route("/api/v1/library/maintenance/hashes", post(backfill_hashes))
@@ -63,7 +63,7 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// 音・ジャケットを Web Audio で読んでよい画面（Mujic@ GR の窓）。
+/// 音・ジャケットを Web Audio で読んでよい画面（Mujic@ の窓）。
 /// macOS は tauri://localhost、Windows は http(s)://tauri.localhost、開発中は Vite の http://localhost:1420
 const APP_ORIGINS: &[&str] = &[
     "tauri://localhost",
@@ -652,7 +652,7 @@ async fn stream_track(
     // 変換できないとき（ffmpeg が無い・元のファイルを取れない）は、下の元のファイルを返す流れに進む
     if let Some(kbps) = transcode::plan(quality, track.bitrate_kbps) {
         match transcoded_audio(&state, &track, kbps).await {
-            Ok(path) => return transcoded_response(&path, quality).await,
+            Ok(path) => return transcoded_response(&path, quality, &request_headers).await,
             Err(TranscodeError::Unavailable) => {
                 eprintln!("ffmpeg が無いので、元の音質で返します（曲 {}）", track.id);
             }
@@ -791,16 +791,43 @@ async fn transcoded_audio(state: &AppState, track: &Track, kbps: u32) -> Result<
     .await
 }
 
-// 変換したファイルを返す（大きさを先に伝え、端末のダウンロードの進み具合を出せるようにする）
-async fn transcoded_response(path: &Path, quality: Quality) -> Result<Response, ApiError> {
-    let data = tokio::fs::read(path)
-        .await
-        .map_err(|e| ApiError::internal(format!("変換したファイルを読めません: {e}")))?;
-    Response::builder()
-        .status(StatusCode::OK)
+// 変換したファイルを返す（大きさを先に伝え、端末のダウンロードの進み具合を出せるようにする）。
+// 再生にも使うので、途中からの読み込み（Range）に応える。iPhone は、Range に応えない音声を再生できない
+async fn transcoded_response(path: &Path, quality: Quality, request_headers: &HeaderMap) -> Result<Response, ApiError> {
+    let read_error = |e: std::io::Error| ApiError::internal(format!("変換したファイルを読めません: {e}"));
+    let mut file = tokio::fs::File::open(path).await.map_err(read_error)?;
+    let length = file.metadata().await.map_err(read_error)?.len();
+    // 変換し直したファイルの続きと混ぜないように、If-Range 付きは全体を返す（こちらは ETag を出していない）
+    let range = request_headers
+        .get(header::RANGE)
+        .filter(|_| !request_headers.contains_key(header::IF_RANGE))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| byte_range(value, length));
+    let mut response = Response::builder()
         .header(header::CONTENT_TYPE, "audio/mp4")
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(QUALITY_HEADER, quality.as_str());
+    let (start, size) = match range {
+        None => (0, length),
+        Some(Ok((start, end))) => {
+            response = response
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{length}"));
+            (start, end - start + 1)
+        }
+        Some(Err(())) => {
+            return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{length}"))
+                .body(Body::empty())
+                .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")));
+        }
+    };
+    file.seek(std::io::SeekFrom::Start(start)).await.map_err(read_error)?;
+    let mut data = Vec::new();
+    file.take(size).read_to_end(&mut data).await.map_err(read_error)?;
+    response
         .header(header::CONTENT_LENGTH, data.len())
-        .header(QUALITY_HEADER, quality.as_str())
         .body(Body::from(data))
         .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
 }
@@ -886,22 +913,6 @@ async fn set_source_missing(
     })
     .await
     .map_err(|e| ApiError::internal(format!("参照状態の更新が中断されました: {e}")))?
-}
-
-async fn track_cover(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-) -> Result<Response, ApiError> {
-    let path = state.database_path.clone();
-    let (mime, data) = tokio::task::spawn_blocking(move || database::cover(&path, &id))
-        .await
-        .map_err(|e| ApiError::internal(format!("ジャケット取得が中断されました: {e}")))??
-        .ok_or_else(|| ApiError::not_found("ジャケット画像が見つかりません"))?;
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Body::from(data))
-        .map_err(|e| ApiError::internal(format!("ジャケット応答を作成できません: {e}")))
 }
 
 fn copy_header(destination: Option<&mut HeaderMap>, source: &HeaderMap, name: HeaderName) {
@@ -1533,6 +1544,32 @@ mod tests {
         let stored = database::get(&db, "gone").unwrap().unwrap();
         assert!(stored.source_missing);
         upstream_task.abort();
+    }
+
+    #[tokio::test]
+    async fn transcoded_audio_answers_range_requests() {
+        use super::*;
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("a.m4a");
+        std::fs::write(&file, b"0123456789").unwrap();
+        for (range, status, content_range, body) in [
+            (None, StatusCode::OK, None, "0123456789"),
+            (Some("bytes=0-1"), StatusCode::PARTIAL_CONTENT, Some("bytes 0-1/10"), "01"),
+            (Some("bytes=4-"), StatusCode::PARTIAL_CONTENT, Some("bytes 4-9/10"), "456789"),
+            (Some("bytes=-3"), StatusCode::PARTIAL_CONTENT, Some("bytes 7-9/10"), "789"),
+            (Some("bytes=10-"), StatusCode::RANGE_NOT_SATISFIABLE, Some("bytes */10"), ""),
+        ] {
+            let mut headers = HeaderMap::new();
+            if let Some(range) = range {
+                headers.insert(header::RANGE, range.parse().unwrap());
+            }
+            let response = transcoded_response(&file, Quality::Standard, &headers).await.unwrap();
+            assert_eq!(response.status(), status, "{range:?}");
+            let found = response.headers().get(header::CONTENT_RANGE).map(|v| v.to_str().unwrap().to_owned());
+            assert_eq!(found.as_deref(), content_range, "{range:?}");
+            let bytes = axum::body::to_bytes(response.into_body(), 100).await.unwrap();
+            assert_eq!(bytes.as_ref(), body.as_bytes(), "{range:?}");
+        }
     }
 
     #[tokio::test]

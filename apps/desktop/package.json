@@ -1,12 +1,15 @@
 {
-  "name": "mujica-gr",
+  "name": "mujica",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:pwa": "vite --mode pwa",
     "build": "tsc && vite build",
+    "build:pwa": "tsc && vite build --mode pwa",
     "preview": "vite preview",
+    "preview:pwa": "vite preview --mode pwa",
     "tauri": "tauri",
     "test": "node --import tsx --import ./src/testSetup.ts --test src/*.test.ts src/library/*.test.ts src/qiDrive/*.test.ts src/screens/*.test.ts src/player/*.test.ts src/game/*.test.ts"
   },
@@ -14,6 +17,8 @@
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

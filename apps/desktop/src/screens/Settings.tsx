@@ -15,10 +15,13 @@ import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
 import { checkHealth } from "../qiDrive/client";
 import { DataSettings } from "./DataSettings";
+import { UpdateSettings } from "./UpdateSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
 const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
@@ -47,7 +50,8 @@ const SHORTCUTS: { keys: (string | { word: MessageKey })[]; label: MessageKey }[
 // 設定のタブ
 export type SettingsTab = "general" | "display" | "playback" | "data" | "add" | "jobs" | "sync";
 
-const TABS: SettingsTab[] = ["general", "display", "playback", "data", "add", "jobs", "sync"];
+const TABS: SettingsTab[] = ["general", "display", "playback", "data", "add", "jobs"];
+if (!IS_PWA) TABS.push("sync");
 
 type Props = {
   tab: SettingsTab;
@@ -97,6 +101,21 @@ export function Settings({
     document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
     onTab(next);
   }
+
+  // Ctrl+Tab で次のタブ、Ctrl+Shift+Tab で前のタブ（macOS の ⌘Tab はアプリの切り替えなので、Mac も Ctrl）。
+  // 設定画面のどこにフォーカスがあっても効く。ふつうのブラウザのタブで開いているときは、ブラウザが先に受け取る
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Tab" || !event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // 小窓を開いている間は動かさない
+      event.preventDefault();
+      const next = TABS[(TABS.indexOf(tab) + (event.shiftKey ? TABS.length - 1 : 1)) % TABS.length];
+      onTab(next);
+      document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, onTab, id]);
 
   function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -177,6 +196,7 @@ export function Settings({
               {t(`settings.tab.${key}`)}
             </button>
           ))}
+          <OverlayScrollbar axis="x" />
         </div>
       </div>
     </div>
@@ -320,7 +340,7 @@ function DisplaySettings({
             <SettingChoices label={t("settings.brightness")} items={APPEARANCES.map(({ key, label }) => ({ key, label: t(label) }))} value={themePref.appearance}
               onChange={(appearance) => onChooseTheme({ ...themePref, appearance })} />
           </div>
-          <div className="set-pref-row">
+          {!IS_PWA && <div className="set-pref-row">
             <span className="set-label">{t("settings.zoom")}</span>
             <div className="set-zoom" role="group" aria-label={t("settings.zoom")}>
               <div className="set-stepper">
@@ -336,7 +356,7 @@ function DisplaySettings({
                 {t("settings.zoomReset")}
               </button>
             </div>
-          </div>
+          </div>}
         </div>
       </section>
       <section className="set-section">
@@ -422,6 +442,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
 
   // アプリのバージョンを読む
   useEffect(() => {
+    if (IS_PWA) return;
     getVersion()
       .then(setVersion)
       .catch(() => setVersion(null));
@@ -486,7 +507,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
           {t(saved ? "settings.server.noteSaved" : "settings.server.noteNone")}
         </p>
 
-        <form
+        {!IS_PWA && <form
           className="set-form"
           onSubmit={(e) => {
             e.preventDefault();
@@ -521,9 +542,9 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
               {message.text}
             </p>
           )}
-        </form>
+        </form>}
 
-        {saved && (
+        {!IS_PWA && saved && (
           <button type="button" className="link set-forget" disabled={busy} onClick={forget}>
             {t("settings.server.forget")}
           </button>
@@ -534,7 +555,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         <summary>{t("settings.shortcuts")}</summary>
         <p className="set-note">{t("settings.shortcuts.note")}</p>
         <dl className="set-keys">
-          {SHORTCUTS.map((k) => (
+          {SHORTCUTS.filter(({ label }) => !IS_PWA || label !== "shortcut.zoom").map((k) => (
             <div key={k.label} className="set-key-row">
               <dt>{t(k.label)}</dt>
               <dd>
@@ -548,9 +569,11 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         </dl>
       </details>
 
+      {!IS_PWA && version && <UpdateSettings version={version} />}
+
       <footer className="set-about">
         <div>
-          <span className="set-label">Mujic@ GR</span>
+          <span className="set-label">Muj¡c@</span>
           <span className="set-note">{version ? t("settings.version", { version }) : t("settings.inBrowser")}</span>
         </div>
         <div>

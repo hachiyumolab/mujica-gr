@@ -1,5 +1,6 @@
 // 設定の「データ」：端末の容量と通信に関わる設定をまとめる。
-//   ・ダウンロード品質（F25）：端末に保存するときの品質。ストリーミング再生は、いつも元の音質
+//   ・再生の音質：サーバーから流すときの品質
+//   ・ダウンロード品質（F25）：端末に保存するときの品質
 //   ・スマートダウンロード（F26）：続きの曲を先に保存し、聴かなくなった自動の保存を消す
 //   ・端末に保存した曲：件数と大きさ、すべて消す
 // 数字の根拠は docs/download-spec.md。
@@ -14,12 +15,14 @@ import {
   useDownloadPreferences,
   type DownloadQuality,
 } from "../library/smartDownload";
+import { setStreamQuality, useStreamQuality } from "../library/streamQuality";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ChoiceSelect } from "./ChoiceSelect";
 import { BackupSettings } from "./BackupSettings";
 import { resetListeningHistory } from "../listening/listeningStore";
 import { t } from "../i18n";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
 
 const QUALITIES: DownloadQuality[] = ["original", "standard", "saver"];
 const CAP_OPTIONS = SMART_CAPS_GB.map((gb) => ({ id: String(gb), label: `${gb} GB` }));
@@ -29,6 +32,7 @@ const announceChanged = () => window.dispatchEvent(new Event("mujica:offline-cha
 
 export function DataSettings() {
   const prefs = useDownloadPreferences();
+  const stream = useStreamQuality();
   const [entries, setEntries] = useState<OfflineEntry[] | null>(null); // 保存した曲（読めない環境では null）
   const [confirm, setConfirm] = useState<"redownload" | "clear-smart" | "clear-all" | "reset-history" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,6 +44,7 @@ export function DataSettings() {
     setEntries(await offlineEntries().catch(() => null));
   }
   useEffect(() => {
+    if (IS_PWA) return;
     void reload();
     // ライブラリの画面で保存・削除したら、ここも読み直す
     const changed = () => void reload();
@@ -85,6 +90,23 @@ export function DataSettings() {
   return (
     <div className="set-stack">
       <section className="set-section">
+        <h2 id={`${id}-stream`}>{t("data.streamQuality")}</h2>
+        <p className="set-note">{t("data.streamQualityNote")}</p>
+        {stream !== "original" && <p className="set-note">{t("data.streamSaverNote")}</p>}
+        <div className="set-pref-list" role="group" aria-labelledby={`${id}-stream`}>
+          {QUALITIES.map((q) => (
+            <label key={q} className="set-pref-row set-quality-option">
+              <span className="set-quality-name">
+                <input type="radio" name={`${id}-stream-choice`} checked={stream === q} onChange={() => setStreamQuality(q)} />
+                <span className="set-label">{QUALITY_LABELS[q]}</span>
+              </span>
+              <span className="set-note">{t("data.per100", { size: sizeText(estimateBytesPerSong(q) * 100) })}</span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      {!IS_PWA && <section className="set-section">
         <h2 id={`${id}-quality`}>{t("data.quality")}</h2>
         <p className="set-note">{t("data.qualityNote")}</p>
         <div className="set-pref-list" role="group" aria-labelledby={`${id}-quality`}>
@@ -111,9 +133,9 @@ export function DataSettings() {
             </button>
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="set-pref-list" aria-label={t("data.smartGroup")}>
+      {!IS_PWA && <section className="set-pref-list" aria-label={t("data.smartGroup")}>
         <label className="set-pref-row set-switch">
           <span className="set-switch-copy">
             <span className="set-label" id={`${id}-smart`}>{t("data.smartGroup")}</span>
@@ -151,9 +173,9 @@ export function DataSettings() {
             )}
           </>
         )}
-      </section>
+      </section>}
 
-      <section className="set-section">
+      {!IS_PWA && <section className="set-section">
         <div className="set-section-heading">
           <h2>{t("data.savedHeading")}</h2>
           {entries && entries.length > 0 && (
@@ -164,9 +186,9 @@ export function DataSettings() {
           {entries === null ? t("data.savedUnknown") : t("data.countSize", { count: entries.length, size: sizeText(total(entries)) })}
         </p>
         {message && <p className="set-msg" role="status">{message}</p>}
-      </section>
+      </section>}
 
-      <BackupSettings />
+      {!IS_PWA && <BackupSettings />}
 
       <section className="set-section">
         <div className="set-section-heading">

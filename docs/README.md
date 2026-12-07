@@ -20,13 +20,18 @@ Desktop のアーティスト一覧は、曲の「アーティスト（`ARTIST`�
 
 一括でタグを点検するときは、空欄や区切り、かっこの表記を確認し、対象ファイルの相対パス・現在の値・修正案・理由を控えます。記号が名前に含まれるか判断できないものは、元のクレジットを確認します。
 
-Qi Drive 上の既存曲のタグを編集したら、Mujica でタグを再スキャンすると表示に反映されます。フォルダ名やファイル名も変えた場合は、曲 ID を引き継ぐために改名後のパスへ再リンクできます。 [再スキャンと再リンクの仕様](backend.md#post-apiv1librarytracksidrescan)
+Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再スキャンすると表示に反映されます。フォルダ名やファイル名も変えた場合は、曲 ID を引き継ぐために改名後のパスへ再リンクできます。 [再スキャンと再リンクの仕様](backend.md#post-apiv1librarytracksidrescan)
 
 ## 仕様書と設計書
 
+- [ブランドマニュアル（PDF）](Mujica_Brand_Identity_v1.3.0/01_Brand_Manual/brand-manual.pdf) — ブランドの説明とアイコン・ロゴの使い方。
+- [ブランド資料一式](Mujica_Brand_Identity_v1.3.0/README.md) — マニュアル、マスター素材、各端末向けアイコン。
+- [インストーラー（Windows `.exe`・Mac `.dmg`）](installer.md) — 作り方、最初に開くときの警告、入れ替えの注意。
 - [こだわりと自慢ポイント（Desktop 版）](highlights.md) — 紹介文や PR に使う、実装してある機能の一覧。
 - [要件定義](requirements.md) — 何を作るか、対応 OS、MVP と後続機能。
+- [音楽ファイルのタグと音声情報](tag-spec.md) — 読み取る項目、ジャケット、アーティスト分類と再スキャン。
 - [残っている作業と次の進め方](handover.md#4-残っている作業と次の進め方) — デスクトップの仕上げとモバイルの PWA 先行案。
+- [モバイル PWA](pwa.md) — 起動、非公開 HTTPS での配信、スマホでの確認手順。
 - [再生の振り返りと発見の仕様](listening-spec.md) — 再生履歴、時期ごとのプレイリスト、おすすめ再生の画面と保存。
 - [Desktop の端末バックアップ](desktop-backup-spec.md) — 保存範囲、復元時の照合、サーバー側で次に扱う項目。
 - [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / Qi Drive の役割、DB、API。

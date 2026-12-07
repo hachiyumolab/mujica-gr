@@ -21,6 +21,7 @@ import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
 import { describeError } from "./qiDrive/errors";
+import { OverlayScrollbar } from "./OverlayScrollbar";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる。
 // アーティスト → アルバムは掘り下げる向き、ジャンルは別の切り口、いちばん細かい「曲」は最後
@@ -604,6 +605,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             }}
           />
         </div>
+        <OverlayScrollbar />
       </nav>
 
       {/* 取り込み中の進み具合（あるときだけ）。押すと小さな窓で詳しく見せる */}

@@ -417,30 +417,6 @@
   flex: none;
 }
 
-/* ===== 狭い幅：曲名と操作ボタンだけの 1 行にし、再生位置は上端の細い線で見せる ===== */
-.app.mobile .player {
-  grid-template-columns: 1fr auto;
-  gap: var(--space-3);
-  padding: 0 var(--space-4);
-  position: relative;
-}
-.app.mobile .pl-vol {
-  display: none;
-}
-.app.mobile .pl-center {
-  position: static;
-}
-.app.mobile .pl-progress {
-  position: absolute;
-  top: -8px;
-  left: 0;
-  right: 0;
-}
-.app.mobile .pl-time,
-.app.mobile .pl-mode {
-  display: none;
-}
-
 /* ===== 再生キューの一覧（プレーヤーの右上に浮かべる） ===== */
 .queue {
   position: fixed;

@@ -198,10 +198,19 @@ export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
   });
 }
 
+// サーバーが作るジャケットの大きさ（一覧の行・カードや下の帯・大きな再生画面）
+export type CoverSize = 160 | 480 | 960;
+
+// 同じジャケットの別の大きさの URL にする（サーバーのジャケットでない URL はそのまま）
+export function coverAt(url: string, size: CoverSize): string {
+  return url.replace(/(\/api\/v1\/library\/tracks\/[^/?#]+\/cover\?size=)\d+/, `$1${size}`);
+}
+
 // アルバムのジャケットの URL（Mujica API が保存したジャケットを返す）。ジャケットが無い曲では使わない。
-export function coverUrl(baseUrl: string, id: string): string {
+export function coverUrl(baseUrl: string, id: string, version?: string, size: CoverSize = 480): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
-  return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/cover`;
+  const url = `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/cover?size=${size}`;
+  return version ? `${url}&v=${encodeURIComponent(version)}` : url;
 }
 
 // アルバムの曲が置かれているフォルダのうち、一番多いものを送り先にする。
@@ -288,9 +297,10 @@ export function pickCovers(ids: readonly string[], seed: number, salt: string, m
 
 // 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。
 // 末尾の `/` は取り除き、曲 ID は URL に入る形にエスケープする。
-export function audioUrl(baseUrl: string, id: string): string {
+export function audioUrl(baseUrl: string, id: string, quality: "original" | "standard" | "saver" = "original"): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
-  return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
+  const url = `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
+  return quality === "original" ? url : `${url}?quality=${quality}`;
 }
 
 // 曲の表の並べ替えに使える列。

@@ -22,6 +22,7 @@ import {
 } from "../icons";
 import { t } from "../i18n";
 import { describeError } from "../qiDrive/errors";
+import { IS_PWA } from "../pwa";
 
 const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 
@@ -172,10 +173,10 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
           })}
         </nav>
         <div className="qi-bar-actions">
-          <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
+          {!IS_PWA && <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
             <UploadIcon />
             {t("qd.upload")}
-          </button>
+          </button>}
           {/* ルートをまるごと取り込むのは量が多すぎるので、フォルダの中に入ってからにする */}
           {path && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => importFolder(path)}>

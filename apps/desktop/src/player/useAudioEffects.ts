@@ -6,6 +6,7 @@ import { SEEK_FADE_MIN, cachedProfile, crossfadeVolumes, fadeAfterSeek, leadChan
 import { MIN_CONFIDENCE, planRemix, type RemixPlan, type RemixSide } from "./remix";
 import { cancelFx, deckLevel, fxReady, prepareSource, registerDecks, setDeckVolume, startFx, wantFx } from "./djfxGraph";
 import type { Technique } from "./djfxEngine";
+import { isSavingStream } from "../library/savingStream";
 import { planFx, planSkip, type FxPlan, type FxSide } from "./djfxPlan";
 
 // Dpgk-Remix：つなぐ位置の、この秒数前になったら、ぴったりの時刻に始める予約をする（再生位置の知らせは 1 秒に数回しか来ないため）
@@ -155,6 +156,15 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     if (firstFx.current && secondFx.current) registerDecks(firstFx.current, secondFx.current);
   }, [firstFx, secondFx]);
   useEffect(() => { wantFx(preferences.transition && preferences.remix); }, [preferences.transition, preferences.remix]);
+
+  // 小さくした音声はサーバーが作るのに数秒かかるので、次の曲の分を先に頼んでおく（本文は受け取らない）。
+  // 曲の変わり目が空くと、画面を消したスマホでは続きが鳴らなくなることがある
+  useEffect(() => {
+    if (!next) return;
+    const src = next.src();
+    if (isSavingStream(src)) void fetch(src, { method: "HEAD", mode: "no-cors" }).catch(() => {});
+    else if (src.startsWith("blob:")) URL.revokeObjectURL(src);
+  }, [next]);
 
   const { normalize, transition } = preferences;
   useEffect(() => {

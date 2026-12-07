@@ -25,6 +25,13 @@ test("形式：接続先や履歴の接続識別子を取り込まず、曲順�
   assert.equal(backupLibrary("server:例"), "server");
 });
 
+test("形式：名前を変える前の形式名（mujica-gr-desktop）のバックアップも読める", () => {
+  const backup = parseBackup(JSON.stringify({ ...fixture(), format: "mujica-gr-desktop" }));
+  assert.equal(backup.format, BACKUP_FORMAT); // 読み込んだあとは、新しい形式名にそろう
+  assert.equal(backup.playlists.length, 1);
+  assert.throws(() => parseBackup(JSON.stringify({ ...fixture(), format: "他のアプリ" })));
+});
+
 test("形式：未知の版、範囲外の値、曲の欠落、集計値の型違いを拒否する", () => {
   const source = fixture();
   assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 2 })), /この版/);

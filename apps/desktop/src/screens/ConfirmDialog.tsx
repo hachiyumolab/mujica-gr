@@ -5,6 +5,7 @@
 // 「今後は表示しない」は付けない。取り消せない操作の確認は、慣れて読まずに押すようになったころに事故が起きるため。
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 type Props = {
   title: string; // 問いかけ（例：「『お気に入り』を削除しますか？」）
@@ -47,6 +48,7 @@ export function ConfirmDialog({ title, message, confirmLabel, tone = "danger", o
             {confirmLabel}
           </button>
         </div>
+        <OverlayScrollbar />
       </div>
     </div>
   );

@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef } from "react";
 import { t } from "../i18n";
 import type { CSSProperties } from "react";
 import { MarqueeLabel } from "../MarqueeLabel";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 import { NoteIcon } from "../icons";
 import type { SwipeDir, SwipeProgress } from "../swipe";
 import type { QueueItem } from "./PlayerContext";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { coverAt } from "../screens/libraryData";
 
 export type TrackSlide = {
   dir: SwipeDir;
@@ -38,7 +40,7 @@ function TrackDetails({ track, error, controls }: {
   error: string | null;
   controls?: TrackControls;
 }) {
-  const artwork = track?.art ? <img src={track.art} alt="" /> : <NoteIcon />;
+  const artwork = track?.art ? <img src={coverAt(track.art, 160)} alt="" /> : <NoteIcon />;
   const artLabel = t(controls?.nowOpen ? "player.closeNow" : "player.openNow");
   const open = controls?.onOpenTrackDetail;
 
@@ -70,7 +72,7 @@ function TrackDetails({ track, error, controls }: {
           </button>
         ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? t("player.idle")} className="pl-marquee" auto /></div>}
         {error ? (
-          <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}</div>
+          <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}<OverlayScrollbar axis="x" /></div>
         ) : track ? (
           <div className="pl-sub pl-credits">
             {/* 自動で流すのは曲名だけ。アーティストとアルバムまで別々に流れると、同時に動いて落ち着かない（乗せたときだけ流す） */}

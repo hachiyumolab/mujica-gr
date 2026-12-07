@@ -14,6 +14,7 @@ import { releaseAudio, useAudioEffects } from "./useAudioEffects";
 import { canUseFxSource, prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -711,6 +712,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
             <div className="modal-actions">
               <button ref={queueCancelRef} type="button" className="btn" onClick={() => setPendingQueue(null)}>{t("common.cancel")}</button>
             </div>
+            <OverlayScrollbar />
           </div>
         </div>, document.body,
       )}

@@ -1,32 +1,29 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { pwaBuild } from "./pwa/build.mjs";
 
 // @ts-expect-error process is a nodejs global
-const host = process.env.TAURI_DEV_HOST;
+const { TAURI_DEV_HOST: host, MUJICA_PWA_API_URL: pwaApi } = process.env;
 
 // https://vite.dev/config/
-export default defineConfig(async () => ({
-  plugins: [react()],
+export default defineConfig(({ mode }) => {
+  const pwa = mode === "pwa";
+  // 試作の開発・プレビューでも、ブラウザーからは同じ配信元の API としてアクセスする。
+  const proxy = pwa && pwaApi ? { "/api/v1": { target: pwaApi, changeOrigin: true } } : undefined;
+  return {
+    plugins: pwa ? [react(), pwaBuild()] : [react()],
+    build: { outDir: pwa ? "dist-pwa" : "dist" },
+    preview: { proxy },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
-  clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
-  server: {
-    port: 1420,
-    strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+    // Tauri 開発時のポートは固定し、Rust 側のエラーを消したりファイルを監視したりしない。
+    clearScreen: false,
+    server: {
+      proxy,
+      port: pwa ? 5173 : 1420,
+      strictPort: true,
+      host: !pwa && host || false,
+      hmr: !pwa && host ? { protocol: "ws", host, port: 1421 } : undefined,
+      watch: { ignored: ["**/src-tauri/**"] },
     },
-  },
-}));
+  };
+});

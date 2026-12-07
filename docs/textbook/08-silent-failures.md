@@ -11,7 +11,7 @@
 
 この仕組みが **CORS**（Cross-Origin Resource Sharing、コルス）だ。悪意のあるページが、利用者の見られる画像の中身を盗み読みできないようにするためにある。[MDN：CORS](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/CORS) · [MDN：画像と canvas](https://developer.mozilla.org/ja/docs/Web/HTML/How_to/CORS_enabled_image)
 
-Mujic@ GR のサーバーは、ジャケット画像にこのヘッダーを付けていなかった。ジャケットは画面にきれいに出ているのに、色を測る処理だけが失敗していた。
+Muj¡c@ のサーバーは、ジャケット画像にこのヘッダーを付けていなかった。ジャケットは画面にきれいに出ているのに、色を測る処理だけが失敗していた。
 
 調べ方は、サーバーの応答のヘッダーを直接見ることだ（`curl -D -` でヘッダーを表示する）。画面を眺めていても分からない。
 

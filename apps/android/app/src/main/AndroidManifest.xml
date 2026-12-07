@@ -8,8 +8,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.MujicaGR"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Mujica"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true">
         <!-- Mujica は Tailscale の中（個人の tailnet）で http で動くため、平文の通信を許す -->

@@ -1,26 +1,26 @@
 # 1. 音楽ライブラリのバックエンド
 
-この章では、Qi Drive 上の音声を Mujica のライブラリに登録して再生するまでを説明します。
+この章では、Qi Drive 上の音声を Muj¡c@ のライブラリに登録して再生するまでを説明します。
 
 ## 1. 音声とカタログは別のもの
 
-音声ファイルは Qi Drive に置いたままです。Mujica の SQLite に保存するのは、Qi Drive の相対パスと、ファイルから読んだタグ・音声特性です。ライブラリの登録解除は DB の行を消すだけで、Qi Drive の削除 API は呼びません。
+音声ファイルは Qi Drive に置いたままです。Muj¡c@ の SQLite に保存するのは、Qi Drive の相対パスと、ファイルから読んだタグ・音声特性です。ライブラリの登録解除は DB の行を消すだけで、Qi Drive の削除 API は呼びません。
 
 ```text
 Qi Drive: 音声ファイル本体
-Mujica DB: 相対パス + title / artist / album などのタグ + duration / codec など
+Muj¡c@ DB: 相対パス + title / artist / album などのタグ + duration / codec など
 ```
 
-このため、Mujica の DB を消しても Qi Drive の音声は残ります。一方、Qi Drive 側でファイルを移動・改名すると、保存済みのパス参照では見つからなくなります。自動で追跡する機能はまだありません。
+このため、Muj¡c@ の DB を消しても Qi Drive の音声は残ります。一方、Qi Drive 側でファイルを移動・改名すると、保存済みのパス参照では見つからなくなります。自動で追跡する機能はまだありません。
 
 ## 2. 登録の流れ
 
 1. Desktop が Qi Drive の一覧 API を使い、ユーザーにファイルを選ばせる。
 2. Desktop が `POST /api/v1/library/tracks` に Qi Drive 内の相対パスを送る。
-3. Mujica backend が `QI_DRIVE_URL` で指定された Qi Drive の `GET /api/v1/content` からファイルを読み取る。
+3. Muj¡c@ backend が `QI_DRIVE_URL` で指定された Qi Drive の `GET /api/v1/content` からファイルを読み取る。
 4. 音声は OS の一時領域に書き、Lofty でタグを解析する。
 5. title や artist などのタグと相対パスを SQLite に登録する。
-6. 解析用一時ファイルを破棄する。音声は Mujica の永続領域に残らない。
+6. 解析用一時ファイルを破棄する。音声は Muj¡c@ の永続領域に残らない。
 
 タグが空のファイル名を曲名として代用することはしません。タグが欠けていれば、その項目は `null` で返します。同じパスを再登録すると既存のカタログ情報を更新します。
 
@@ -30,7 +30,7 @@ Mujica DB: 相対パス + title / artist / album などのタグ + duration / co
 
 | 列 | 意味 |
 |---|---|
-| `id` | Mujica 内の曲 ID |
+| `id` | Muj¡c@ 内の曲 ID |
 | `source_path` | Qi Drive 保存ルートからの相対パス。一意 |
 | `title`, `artist`, `album_artist`, `album`, `genre` | 音声ファイルのタグ |
 | `year`, `track_number`, `disc_number` | タグ内の数値情報 |
@@ -67,7 +67,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 
 ## 6. 再生中継とシーク
 
-音声 API は本文を少しずつ中継します。Range と If-Range は Qi Drive に渡します。Qi Drive が Range を無視して長さの分かる非圧縮の本文を返す場合、Mujica は単一範囲の先頭まで読み飛ばし、その範囲だけを 206 で返します。ファイル後方へのシークでは上流の転送量が増えます。条件付きの範囲要求は Qi Drive に委ねます。
+音声 API は本文を少しずつ中継します。Range と If-Range は Qi Drive に渡します。Qi Drive が Range を無視して長さの分かる非圧縮の本文を返す場合、Muj¡c@ は単一範囲の先頭まで読み飛ばし、その範囲だけを 206 で返します。ファイル後方へのシークでは上流の転送量が増えます。条件付きの範囲要求は Qi Drive に委ねます。
 
 タグ解析では Lofty が Seek 可能なファイルを必要とするため、登録中に限り音声を一時ファイルへ完全に書きます。大きな曲では一時ディスク容量と Qi Drive からの転送時間が必要です。
 

@@ -6,7 +6,9 @@ import { ZOOM_MIN, ZOOM_MAX } from "../zoom";
 import { LIMIT_BREAK_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "../dopagakiSpace";
 import type { Listen, ListeningProfile, PastList, TrackMemory } from "../listening/listeningData";
 
-export const BACKUP_FORMAT = "mujica-gr-desktop";
+export const BACKUP_FORMAT = "mujica-desktop";
+// 名前を変える前（Mujic@ GR の時代）のバックアップも読めるようにする。書き出すときは新しい名前
+const LEGACY_BACKUP_FORMATS: readonly string[] = ["mujica-gr-desktop"];
 export const BACKUP_LIMIT_BYTES = 64 * 1024 * 1024;
 const badBackup = () => t("backup.bad");
 
@@ -112,6 +114,8 @@ const validators = {
     return typeof enabled === "boolean" && typeof intensity === "number" &&
       intensity >= MIN_DOPAGAKI_INTENSITY && intensity <= LIMIT_BREAK_INTENSITY;
   },
+  "mujica.updateCheck": (value: string) => value === "on" || value === "off",
+  "mujica.streamQuality": (value: string) => value === "original" || value === "standard" || value === "saver",
   "mujica.downloadPreferences": (value: string) => {
     const { quality, smart, smartCapGb } = fields(value);
     return ["original", "standard", "saver"].some((level) => level === quality) &&
@@ -141,7 +145,7 @@ export function backupLibrary(scope: string): BackupLibrary {
 export function parseBackup(text: string): DesktopBackup {
   try {
     const value = object(JSON.parse(text));
-    requireValue(value.format === BACKUP_FORMAT);
+    requireValue(value.format === BACKUP_FORMAT || LEGACY_BACKUP_FORMATS.includes(value.format as string));
     if (value.version !== 1) throw new Error(t("backup.unsupportedVersion"));
     const { library } = value;
     requireValue(library === "server" || library === "device" || library === "demo");

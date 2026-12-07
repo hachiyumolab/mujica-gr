@@ -25,11 +25,13 @@ import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View }
 import { watchListening } from "../listening/listeningStore";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
+import { getStreamQuality } from "../library/streamQuality";
 import { stackLayout } from "./coverStack";
 import {
   appendTrackId,
   appendTrackIds,
   audioUrl,
+  coverAt,
   coverUrl,
   groupAlbums,
   pickCovers,
@@ -70,6 +72,7 @@ import { LibraryStatusBar } from "./LibraryStatusBar";
 import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { useMarquee } from "./useMarquee";
 import { burstDopaGlitter, snapshotForDopa } from "../dopagakiBus";
+import { IS_PWA } from "../pwa";
 import {
   GROUP_SORTS,
   SONG_SORTS,
@@ -169,6 +172,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
     addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory } = useLibrary();
+  const supportsDownloads = !demo && !IS_PWA;
   const error = serverError ?? deviceError;
   const source: SourceKey = view;
   const setSource = onView;
@@ -340,8 +344,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // 設定でダウンロードを削除した後も、ライブラリへ戻ったときに反映する。
   useEffect(() => {
-    if (active && !demo) void refreshOffline();
-  }, [active, demo]);
+    if (active && supportsDownloads) void refreshOffline();
+  }, [active, supportsDownloads]);
 
   const { localPaths, downloadedIds } = useMemo(() => {
     const paths = new Map<string, string>();
@@ -361,12 +365,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }, [catalog, byId, offline]);
   const downloadSources = useMemo(() => {
     const sources = new Map<string, string>();
-    if (!online || !baseUrl) return sources;
+    if (!supportsDownloads || !online || !baseUrl) return sources;
     for (const { track, server } of catalog) {
       if (server && !server.source_missing && !localPaths.has(track.id)) sources.set(track.id, server.id);
     }
     return sources;
-  }, [catalog, localPaths, baseUrl, online]);
+  }, [catalog, localPaths, baseUrl, online, supportsDownloads]);
   const playable = useCallback(
     (track: Track) => demo || localPaths.has(track.id) || (online && !track.missing),
     [demo, localPaths, online],
@@ -386,7 +390,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 表示する曲：プレイリストを選んでいれば、その並び順。それ以外は読み込んだ曲
   const playlistId = source.startsWith("pl:") ? source.slice(3) : null;
   const playlist = playlists.find((p) => p.id === playlistId) ?? null;
-  const scopeAvailable = !!baseUrl && (source === "songs" || source === "artists" || source === "albums" || source === "genres");
+  const scopeAvailable = !IS_PWA && !!baseUrl && (source === "songs" || source === "artists" || source === "albums" || source === "genres");
   const deviceOnly = scopeAvailable && libraryScope === "device";
   // 曲が絞り込まれている範囲を離れたら、その一覧に対する確認を閉じる。
   useEffect(() => {
@@ -470,7 +474,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const artOf = useCallback(
     (id: string, hasCover: boolean) => {
       const server = byId.get(id)?.server;
-      return baseUrl && online && hasCover && server ? coverUrl(baseUrl, server.id) : null;
+      return baseUrl && online && hasCover && server ? coverUrl(baseUrl, server.id, server.cover_hash ?? undefined) : null;
     },
     [baseUrl, byId, online],
   );
@@ -492,7 +496,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           const path = localPaths.get(t.id);
           if (path) return convertFileSrc(path);
           const server = byId.get(t.id)?.server;
-          if (server) return audioUrl(baseUrl, server.id);
+          if (server) return audioUrl(baseUrl, server.id, getStreamQuality()); // 鳴らすときの設定で決める
           // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
           return URL.createObjectURL(new Blob([silentWavBytes(t.durationSec || 1)], { type: "audio/wav" }));
         },
@@ -1326,7 +1330,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
             cells: { ...common(p.track_ids), added: p.created_at.slice(0, 10).replace(/-/g, "/") } };
         }),
       };
@@ -1339,7 +1343,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: sortedAlbums.map((a) => {
           const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
           return { key: a.key, title: a.title, sub: a.artist, trackIds: a.trackIds,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <NoteIcon />,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <NoteIcon />,
             cells: { artist: a.artist, ...common(a.trackIds) } };
         }),
       };
@@ -1352,7 +1356,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: sortedArtists.map((a) => {
           const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
           return { key: a.name, title: a.name, trackIds: a.trackIds,
-            thumb: art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <span className="group-initial">{[...a.name][0]}</span>,
+            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <span className="group-initial">{[...a.name][0]}</span>,
             cells: { albums: t("lib.albumCountCell", { count: a.albumCount }), ...common(a.trackIds) } };
         }),
       };
@@ -1385,6 +1389,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     void saveOffline(ids, { force: true });
   };
   useEffect(() => {
+    if (!supportsDownloads) return;
     const redownload = () => redownloadRef.current();
     const changed = () => void refreshOffline();
     window.addEventListener("mujica:redownload", redownload);
@@ -1393,7 +1398,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       window.removeEventListener("mujica:redownload", redownload);
       window.removeEventListener("mujica:offline-changed", changed);
     };
-  }, []);
+  }, [supportsDownloads]);
 
   // 自動で保存した曲を、自分で保存した曲にする（自動では消されなくなる）
   async function keepOffline(trackId: string) {
@@ -1697,7 +1702,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       <span className="lib-filter-label">{t("lib.downloadedFilter")}</span>
     </button>
   );
-  const showDownloadColumn = !demo && (!!baseUrl || localPaths.size > 0);
+  const showDownloadColumn = supportsDownloads && (!!baseUrl || localPaths.size > 0);
   // 曲の表で出す補助列（表の実際の幅から決める。曲名はいつも出す）
   const cols = trackColumns(tableWidth);
   // プレイリストのタイル 1 枚（プレイリストのページの、上の段と下の段で使う）
@@ -2630,7 +2635,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                       if (!e.metaKey && !e.ctrlKey && !e.shiftKey) playFrom(shown, i);
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") playFrom(shown, i);
+                      if (e.key === "Enter" && e.target === e.currentTarget) playFrom(shown, i);
                     }}
                     onContextMenu={(e) => openMenu(e, t.id)}
                   >
@@ -2641,10 +2646,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                       <div className="title-cell">
                         {/* 小さなジャケット。無い曲・端末の曲は ♪ の枠で、高さと操作をそろえる。
                             ホバーで ▶ が重なり、押すと再生（再生中の曲なら一時停止）。どの一覧でも同じ場所・同じ操作にする */}
-                        <span className="row-art" onClick={(e) => playButton(e, t.id, i)}>
-                          {artOf(t.id, t.hasCover) ? <img src={artOf(t.id, t.hasCover) ?? ""} alt="" loading="lazy" /> : <NoteIcon />}
+                        <button type="button" className="row-art" disabled={!playable(t)}
+                          aria-label={`${tr(playing && player.isPlaying ? "player.pause" : "player.play")} ${t.title}`}
+                          onClick={(e) => playButton(e, t.id, i)} onDoubleClick={(e) => e.stopPropagation()}>
+                          {artOf(t.id, t.hasCover) ? <img src={coverAt(artOf(t.id, t.hasCover) ?? "", 160)} alt="" loading="lazy" /> : <NoteIcon />}
                           {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
-                        </span>
+                        </button>
                         <div className="title-body">
                           <div className="title-line">
                             {/* 切れている文字は、乗せたセルだけ横に流して読めるようにする（表では、いつも流すと探すのをじゃまするため） */}
@@ -2883,7 +2890,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       )}
 
       {/* スマートダウンロード（F26）。設定でオンのときだけ働く */}
-      {!demo && baseUrl && (
+      {supportsDownloads && baseUrl && (
         <SmartDownloader
           enabled={downloadPrefs.smart}
           online={online}
