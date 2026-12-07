@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package com.hachiyumolab.mujica
 
 import android.content.Context
 import android.net.Uri

@@ -7,6 +7,7 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 mod backup_file;
+mod legacy;
 
 #[cfg(target_os = "macos")]
 mod trackpad;
@@ -19,6 +20,9 @@ use tauri::{Emitter, Manager};
 // （一括ダウンロードは、同時に 1 つしか動かさないので、合図は 1 つで足りる）
 #[derive(Default)]
 struct DownloadCancel(AtomicBool);
+
+// 起動時に保存場所を決め、全コマンドで同じ場所を使う。
+struct DataDirectory(std::path::PathBuf);
 
 // WebView で音声を計測できるよう、音声の本文だけをバイナリで渡す。
 #[tauri::command]
@@ -70,10 +74,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(120);
 
 // 端末のライブラリの DB（アプリのデータフォルダの中の library.sqlite）
 fn library_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| dir.join("library.sqlite"))
-        .map_err(|e| format!("保存先を決められません: {e}"))
+    Ok(app.state::<DataDirectory>().0.join("library.sqlite"))
 }
 
 // 端末の音声ファイルを取り込む（同じ内容は増えない）。取り込めた曲の一覧を返す。
@@ -177,11 +178,7 @@ async fn local_import_from_server(
     content_hash: String,
 ) -> Result<local::LocalTrack, String> {
     let db = library_db(&app)?;
-    let incoming = app
-        .path()
-        .app_data_dir()
-        .map(|dir| dir.join("incoming"))
-        .map_err(|e| format!("保存先を決められません: {e}"))?;
+    let incoming = app.state::<DataDirectory>().0.join("incoming");
     let saved = mujica::download_track(&base_url, &id, &incoming).await?;
     let scope = app.asset_protocol_scope().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -240,10 +237,7 @@ async fn local_set_playlist_tracks(
 
 // 端末の保存先（アプリのデータフォルダの中の offline。オフラインで聴く曲をここに置く）
 fn offline_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| dir.join("offline"))
-        .map_err(|e| format!("保存先を決められません: {e}"))
+    Ok(app.state::<DataDirectory>().0.join("offline"))
 }
 
 // 曲を端末に保存する（保存したファイルのパスを返す）。
@@ -515,6 +509,11 @@ async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            // 旧版の保存先を使う場合も、保存済みの音声を再生・解析できるようにする。
+            let current = app.path().app_data_dir()?;
+            let data_dir = legacy::data_dir(&current)?;
+            app.asset_protocol_scope().allow_directory(data_dir.join("offline"), true)?;
+            app.manage(DataDirectory(data_dir));
             #[cfg(target_os = "macos")]
             if let Some(webview) = app.get_webview_window("main") {
                 trackpad::install(webview);

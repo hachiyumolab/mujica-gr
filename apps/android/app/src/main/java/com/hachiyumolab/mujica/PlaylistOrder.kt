@@ -1,4 +1,4 @@
-package jp.mujica.gr
+package com.hachiyumolab.mujica
 
 // プレイリストの曲の並び（曲の ID の並び）を組み替える。通信はしないので、そのままテストできる。
 object PlaylistOrder {
