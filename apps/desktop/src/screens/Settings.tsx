@@ -21,6 +21,7 @@ import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 import { describeError } from "../qiDrive/errors";
 import { IS_PWA } from "../pwa";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
 const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
@@ -101,6 +102,21 @@ export function Settings({
     onTab(next);
   }
 
+  // Ctrl+Tab で次のタブ、Ctrl+Shift+Tab で前のタブ（macOS の ⌘Tab はアプリの切り替えなので、Mac も Ctrl）。
+  // 設定画面のどこにフォーカスがあっても効く。ふつうのブラウザのタブで開いているときは、ブラウザが先に受け取る
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Tab" || !event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // 小窓を開いている間は動かさない
+      event.preventDefault();
+      const next = TABS[(TABS.indexOf(tab) + (event.shiftKey ? TABS.length - 1 : 1)) % TABS.length];
+      onTab(next);
+      document.getElementById(`${id}-tab-${next}`)?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, onTab, id]);
+
   function moveTabFocus(event: KeyboardEvent<HTMLDivElement>) {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     const index = tabs.findIndex((button) => button === event.target);
@@ -180,6 +196,7 @@ export function Settings({
               {t(`settings.tab.${key}`)}
             </button>
           ))}
+          <OverlayScrollbar axis="x" />
         </div>
       </div>
     </div>

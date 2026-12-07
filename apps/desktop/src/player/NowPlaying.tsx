@@ -17,6 +17,7 @@ import { playlistNameError } from "../screens/libraryData";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
 import { describeError } from "../qiDrive/errors";
 import { coverAt } from "../screens/libraryData";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -164,6 +165,7 @@ function NewPlaylistDialog({ track, onClose, notify }: {
           </button>
         </div>
       </form>
+      <OverlayScrollbar />
     </dialog>,
     document.body,
   );
@@ -278,10 +280,12 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
                     </button>
                   </li>
                 ))}
+                <OverlayScrollbar as="li" />
               </ol>
             </div>
           )}
         </div>
+        <OverlayScrollbar />
       </div>
       {newPlaylistTrack && <NewPlaylistDialog track={newPlaylistTrack} onClose={closeNewPlaylist} notify={notify} />}
     </section>

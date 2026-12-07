@@ -11,6 +11,7 @@ import { MarqueeLabel } from "../MarqueeLabel";
 import type { Album, Track } from "./libraryData";
 import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
 import { t } from "../i18n";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 const ROW_MAX = 14; // 1 つの帯に並べるアルバムの数
 
@@ -164,6 +165,7 @@ function AlbumRow({
             </button>
           </div>
         ))}
+        <OverlayScrollbar axis="x" />
       </div>
     </section>
   );

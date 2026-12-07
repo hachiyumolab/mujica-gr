@@ -35,6 +35,7 @@ import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 import { albumKeyOf } from "./screens/homeData";
 import { artistNames, toTrack } from "./screens/libraryData";
 import { t } from "./i18n";
+import { OverlayScrollbar } from "./OverlayScrollbar";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
 type Screen = View | "settings";
@@ -520,6 +521,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
                 headSlot={headSlot}
               />
             )}
+            <OverlayScrollbar />
           </div>
           <div className="content-foot" ref={setFootSlot} />
 

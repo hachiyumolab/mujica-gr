@@ -7,6 +7,7 @@ import { formatTime } from "../screens/playback";
 import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
 import { coverAt } from "../screens/libraryData";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
 
@@ -109,6 +110,7 @@ export function QueuePanel({ onClose }: Props) {
           </ol>
         )}
         {upcoming.length > MAX_ROWS && <p className="queue-more">{t("queue.more", { count: upcoming.length - MAX_ROWS })}</p>}
+        <OverlayScrollbar />
       </div>
     </aside>
   );

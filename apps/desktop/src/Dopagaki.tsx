@@ -4,6 +4,7 @@ import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/aud
 import { usePlayer } from "./player/PlayerContext";
 import { addSpectrumAt } from "./player/spectrum";
 import { publishDopaFrame, silentFrame } from "./dopagakiBus";
+import { effectSource } from "./library/savingStream";
 import { mixPressKind, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, MIN_DOPAGAKI_INTENSITY } from "./dopagakiSpace";
 import "./Dopagaki.css";
 import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
@@ -290,7 +291,8 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       for (const deck of document.querySelectorAll<HTMLAudioElement>("audio[data-player-deck]")) {
         const src = deck.currentSrc;
         if (!src || deck.paused || deck.ended || deck.muted || deckLevel(deck) === 0 || deck.readyState < 2) continue;
-        const profile = cachedProfile(src) ?? recent.get(src);
+        const source = effectSource(src); // 節約の再生では、計測用の小さい音声
+        const profile = cachedProfile(source) ?? recent.get(src);
         if (profile) {
           const { stepSeconds, level, bass: low, spectrum, drive } = profile.motion;
           frameData.drive += drive * deckLevel(deck);
@@ -313,7 +315,7 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           bass += (low[index] ?? 0) * deckLevel(deck);
         } else if (!recent.has(src) && !analyzing && Number.isFinite(deck.duration)) {
           analyzing = true;
-          void loadAudioProfile(src, deck.duration, controller.signal).then((result) => {
+          void loadAudioProfile(source, deck.duration, controller.signal).then((result) => {
             if (controller.signal.aborted) return;
             if (recent.size >= 6) {
               const oldest = recent.keys().next().value;

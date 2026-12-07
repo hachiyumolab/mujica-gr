@@ -7,6 +7,7 @@ import { formatSize } from "../qiDrive/paths";
 import { CheckIcon, ChevronRightIcon, CloseIcon, DownloadedIcon, WarningIcon } from "../icons";
 import { headline, itemRatio, overallRatio, type DownloadBatch, type DownloadItem } from "./downloadBatch";
 import { t } from "../i18n";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 type Props = {
   batch: DownloadBatch;
@@ -106,6 +107,7 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
               </li>
             );
           })}
+          <OverlayScrollbar as="li" />
         </ol>
       )}
     </section>

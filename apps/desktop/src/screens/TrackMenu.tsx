@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CheckIcon } from "../icons";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 export type MenuEntry =
   | { kind: "item"; label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; keepOpen?: boolean; checked?: boolean }
@@ -111,6 +112,7 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
           </button>
         );
       })}
+      <OverlayScrollbar />
     </div>
   );
 }

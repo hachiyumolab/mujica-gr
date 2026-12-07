@@ -5,6 +5,7 @@ import type { Track } from "./libraryData";
 import { formatTime } from "./playback";
 import { CheckIcon } from "../icons";
 import { t } from "../i18n";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 type Props = {
   track: Track;
@@ -102,6 +103,7 @@ export function TrackInfo({ track, where, offline, savedQuality, onClose }: Prop
             {t("lib.close")}
           </button>
         </div>
+        <OverlayScrollbar />
       </div>
     </div>
   );
