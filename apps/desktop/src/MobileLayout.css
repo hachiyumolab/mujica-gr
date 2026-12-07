@@ -55,9 +55,9 @@
   top: auto;
   left: 18px;
   right: 18px;
-  bottom: 2px;
+  bottom: -4px; /* 線の位置は変えずに、上下へ触れる範囲を広げる */
   width: auto;
-  height: 16px;
+  height: 28px;
   align-self: end;
   z-index: 1; /* カード全体の「再生画面を開く」より手前 */
 }
@@ -65,7 +65,8 @@
   display: none;
 }
 .app.mobile .pl-seek {
-  height: 16px; /* 線は細いまま、指で触れる高さを取る */
+  height: 28px; /* 線は細いまま、指で触れる高さを取る（再生・次の曲のボタンは、この手前） */
+  margin: 0;
 }
 .app.mobile .pl-seek::-webkit-slider-thumb {
   display: none;
@@ -192,7 +193,8 @@
 }
 .now-seek .pl-range {
   width: 100%;
-  height: 28px; /* 指でつかめる高さ（線そのものは 4px のまま） */
+  height: 48px; /* 指でつかめる高さ（線そのものは 4px のまま） */
+  margin: -10px 0; /* 高くした分で、まわりの配置がずれないようにする */
 }
 .now-seek-times {
   display: flex;
