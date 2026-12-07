@@ -81,6 +81,9 @@ jobs:
           tagName: ${{ (github.event_name == 'push' || inputs.publish) && 'v__VERSION__' || '' }}
           releaseName: Muj¡c@ v__VERSION__
           releaseDraft: true
+          # 配るファイルの名前には記号を使わない。GitHub が「¡」を別の文字に変えるため、
+          # アプリ名のままだと、道具が置いたファイルを見つけられず、latest.json が作られない
+          assetNamePattern: mujica_[version]_[arch][setup][ext]
           releaseBody: |
             署名のないインストーラーです。最初に開くとき、OS が警告を出します（手順は docs/installer.md）。
             - Windows：`.exe` を開き、「WindowsによってPCが保護されました」と出たら、「詳細情報」→「実行」。
