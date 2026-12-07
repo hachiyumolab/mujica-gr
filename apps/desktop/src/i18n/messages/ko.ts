@@ -32,7 +32,7 @@ export const ko: Messages = {
   "settings.artworkBackground": "앨범 아트 색 배경",
   "settings.artworkBackground.description": "재생 중인 앨범 아트의 색을 플레이어 전체에 은은하게 입힙니다.",
   "settings.effects": "화면 연출",
-  "settings.dopagaki.description": "Dopamine·Pulse·Glitter·Kick. 조작과 재생 중인 음악에 맞춰 빛이 움직입니다.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. 조작과 재생 중인 음악에 맞춰 빛이 움직입니다.",
 
   "theme.standard": "기본",
   "theme.nebula": "Nebula",

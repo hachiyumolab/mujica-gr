@@ -32,7 +32,7 @@ export const ptBR: Messages = {
   "settings.artworkBackground": "Fundo com as cores da capa",
   "settings.artworkBackground.description": "Tinge suavemente todo o player com as cores da capa em reprodução.",
   "settings.effects": "Efeitos visuais",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. As luzes se movem com suas ações e com a música.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. As luzes se movem com suas ações e com a música.",
 
   "theme.standard": "Padrão",
   "theme.nebula": "Nebula",

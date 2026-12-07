@@ -32,7 +32,7 @@ export const th: Messages = {
   "settings.artworkBackground": "พื้นหลังสีปกอัลบั้ม",
   "settings.artworkBackground.description": "แต่งสีเครื่องเล่นทั้งหมดอย่างนุ่มนวลด้วยสีของปกอัลบั้มที่กำลังเล่น",
   "settings.effects": "เอฟเฟกต์บนหน้าจอ",
-  "settings.dopagaki.description": "Dopamine·Pulse·Glitter·Kick แสงจะเคลื่อนไหวตามการใช้งานและเพลงที่กำลังเล่น",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope แสงจะเคลื่อนไหวตามการใช้งานและเพลงที่กำลังเล่น",
 
   "theme.standard": "มาตรฐาน",
   "theme.nebula": "Nebula",
