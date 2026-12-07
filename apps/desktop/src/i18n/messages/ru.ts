@@ -32,7 +32,7 @@ export const ru: Messages = {
   "settings.artworkBackground": "Фон в цветах обложки",
   "settings.artworkBackground.description": "Мягко окрашивает весь плеер в цвета текущей обложки.",
   "settings.effects": "Визуальные эффекты",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. Свет движется в такт вашим действиям и музыке.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Свет движется в такт вашим действиям и музыке.",
 
   "theme.standard": "Стандартная",
   "theme.nebula": "Nebula",

@@ -32,7 +32,7 @@ export const id: Messages = {
   "settings.artworkBackground": "Latar Warna Sampul",
   "settings.artworkBackground.description": "Memberi warna lembut pada seluruh pemutar sesuai sampul yang sedang diputar.",
   "settings.effects": "Efek Visual",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. Cahaya bergerak mengikuti aksi Anda dan musik yang diputar.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Cahaya bergerak mengikuti aksi Anda dan musik yang diputar.",
 
   "theme.standard": "Standar",
   "theme.nebula": "Nebula",

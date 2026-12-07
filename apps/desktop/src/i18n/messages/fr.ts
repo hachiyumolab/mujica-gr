@@ -32,7 +32,7 @@ export const fr: Messages = {
   "settings.artworkBackground": "Fond aux couleurs de la pochette",
   "settings.artworkBackground.description": "Teinte légèrement tout le lecteur avec les couleurs de la pochette en cours.",
   "settings.effects": "Effets visuels",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. Les lumières bougent au rythme de vos actions et de la musique.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Les lumières bougent au rythme de vos actions et de la musique.",
 
   "theme.standard": "Standard",
   "theme.nebula": "Nebula",

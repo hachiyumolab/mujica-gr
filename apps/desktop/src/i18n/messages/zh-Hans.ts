@@ -32,7 +32,7 @@ export const zhHans: Messages = {
   "settings.artworkBackground": "封面色背景",
   "settings.artworkBackground.description": "用正在播放的封面颜色，为整个播放器淡淡着色。",
   "settings.effects": "画面特效",
-  "settings.dopagaki.description": "Dopamine·Pulse·Glitter·Kick。光效会随着操作和播放的音乐而律动。",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope。光效会随着操作和播放的音乐而律动。",
 
   "theme.standard": "标准",
   "theme.nebula": "Nebula",

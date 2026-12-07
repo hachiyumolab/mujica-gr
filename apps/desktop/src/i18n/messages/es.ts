@@ -32,7 +32,7 @@ export const es: Messages = {
   "settings.artworkBackground": "Fondo con los colores de la portada",
   "settings.artworkBackground.description": "Tiñe suavemente todo el reproductor con los colores de la portada actual.",
   "settings.effects": "Efectos visuales",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. Las luces se mueven con tus acciones y con la música.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Las luces se mueven con tus acciones y con la música.",
 
   "theme.standard": "Estándar",
   "theme.nebula": "Nebula",

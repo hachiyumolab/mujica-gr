@@ -35,7 +35,7 @@ export const ja = {
   "settings.artworkBackground": "ジャケット色の背景",
   "settings.artworkBackground.description": "再生中のジャケットの色を、プレーヤー全体に淡く重ねます。",
   "settings.effects": "画面の演出",
-  "settings.dopagaki.description": "Dopamine・Pulse・Glitter・Kick。操作や再生中の音に合わせて光が動きます。",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope。操作や再生中の音に合わせて光が動きます。",
 
   // テーマ
   "theme.standard": "標準",

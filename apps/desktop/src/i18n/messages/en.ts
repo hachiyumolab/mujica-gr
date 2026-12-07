@@ -32,7 +32,7 @@ export const en: Messages = {
   "settings.artworkBackground": "Artwork Color Background",
   "settings.artworkBackground.description": "Softly tints the whole player with the colors of the current artwork.",
   "settings.effects": "Visual Effects",
-  "settings.dopagaki.description": "Dopamine, Pulse, Glitter, Kick. Lights move with your actions and the music.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Lights move with your actions and the music.",
 
   "theme.standard": "Standard",
   "theme.nebula": "Nebula",

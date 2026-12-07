@@ -32,7 +32,7 @@ export const zhHant: Messages = {
   "settings.artworkBackground": "封面色背景",
   "settings.artworkBackground.description": "以正在播放的封面顏色，為整個播放器淡淡上色。",
   "settings.effects": "畫面特效",
-  "settings.dopagaki.description": "Dopamine·Pulse·Glitter·Kick。光效會隨著操作與播放中的音樂律動。",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope。光效會隨著操作與播放中的音樂律動。",
 
   "theme.standard": "標準",
   "theme.nebula": "Nebula",

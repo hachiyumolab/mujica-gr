@@ -32,7 +32,7 @@ export const vi: Messages = {
   "settings.artworkBackground": "Nền theo màu ảnh bìa",
   "settings.artworkBackground.description": "Phủ nhẹ màu của ảnh bìa đang phát lên toàn bộ trình phát.",
   "settings.effects": "Hiệu ứng màn hình",
-  "settings.dopagaki.description": "Dopamine·Pulse·Glitter·Kick. Ánh sáng chuyển động theo thao tác của bạn và bản nhạc đang phát.",
+  "settings.dopagaki.description": "Dancing Patterns of a Glass Kaleidoscope. Ánh sáng chuyển động theo thao tác của bạn và bản nhạc đang phát.",
 
   "theme.standard": "Tiêu chuẩn",
   "theme.nebula": "Nebula",
