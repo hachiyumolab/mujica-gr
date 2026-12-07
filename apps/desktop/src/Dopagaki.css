@@ -235,7 +235,7 @@
   --dpgk-control-hover: color-mix(in srgb, var(--dpgk-popup-tint) 80%, transparent);
   --dpgk-popup-border: color-mix(in srgb, var(--border) 57%, var(--dopa-2) 35%, var(--text));
 }
-:root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .now-new-playlist, .imp-pop, .dl-panel) {
+:root:has(.app[data-dpgk="on"]) :is(.menu, .dopa-quick-pop, .queue, .choice-options, .reflection-calendar, .modal, .imp-pop, .dl-panel) {
   background: color-mix(in srgb, var(--dpgk-popup-tint) var(--dpgk-popup-fill), transparent);
   border-color: var(--dpgk-popup-border);
   box-shadow: inset 0 1px color-mix(in srgb, var(--dopa-2) 22%, transparent), var(--shadow-md);
@@ -245,7 +245,7 @@
 /* ポータルにあるカレンダーの操作と、設定・上部バーの操作面に同じ半透明の色を使う。 */
 :root:has(.app[data-dpgk="on"]) :where(
   .choice-trigger, .reflection-filter-trigger, .reflection-calendar-footer .btn, .topbar .tgl, .topbar .lib-search,
-  .now-new-playlist-name input, .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
+  .now-new-playlist-name input, .queue-choice-option, .modal .btn:not(.primary, .danger), .set-panel .set-input, .set-panel .set-choices, .set-panel .set-switch-track,
   .set-panel .set-theme-card, .set-panel .set-stepper, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
 ) {
   background-color: var(--dpgk-control-surface);
@@ -255,7 +255,7 @@
   border-color: var(--dopa-2);
 }
 :root:has(.app[data-dpgk="on"]) :where(
-  .reflection-calendar-footer .btn, .topbar .tgl, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
+  .reflection-calendar-footer .btn, .modal .btn:not(.primary, .danger), .topbar .tgl, .set-panel .btn:not(.primary, .danger, .set-stepper .btn)
 ):hover:not(:disabled) {
   background-color: var(--dpgk-control-hover);
 }
@@ -322,7 +322,7 @@
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
 }
-:root:has(.app[data-dpgk="on"]) :is(.choice-options [data-active="true"], .menu .menu-item:hover:not(:disabled), .menu .menu-item:focus-visible) {
+:root:has(.app[data-dpgk="on"]) :is(.choice-options [data-active="true"], .menu .menu-item:hover:not(:disabled), .menu .menu-item:focus-visible, .queue-choice-option:is(:hover, :focus-visible)) {
   background: color-mix(in srgb, var(--dopa-2) 16%, transparent);
 }
 
