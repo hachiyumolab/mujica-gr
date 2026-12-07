@@ -1,4 +1,4 @@
-# Mujica backend
+# Muj¡c@ backend
 
 Linux 上で動かす Rust API と SQLite カタログの配置先。
 
@@ -61,7 +61,7 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 
 ## Docker
 
-Linux ホストに常設する場合は、Mujica 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`QI_DRIVE_URL` にコンテナから到達できる Qi Drive の URL を指定する。
+Linux ホストに常設する場合は、Muj¡c@ 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`QI_DRIVE_URL` にコンテナから到達できる Qi Drive の URL を指定する。
 
 ```bash
 MUJICA_TAILSCALE_IP=100.x.y.z \
@@ -71,7 +71,7 @@ docker compose -p mujica -f server/compose.yaml up -d --build
 
 ダウンロード品質（標準・省容量）の変換に使う ffmpeg は、イメージの中に自動で入る（`server/Dockerfile`）。ホストに追加で入れるものは無い。
 
-起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Mujica と Qi Drive の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存する。Qi Drive の音声フォルダはマウントしない。
+起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Muj¡c@ と Qi Drive の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存する。Qi Drive の音声フォルダはマウントしない。
 
 配置先の例は `~/mujica-gr-deploy`。状態は、そのディレクトリで `docker compose --env-file connection.env -p mujica -f server/compose.yaml ps` を実行して確認する。
 

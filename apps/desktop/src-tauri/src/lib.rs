@@ -495,9 +495,9 @@ async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) 
         let Some(selection) = app
             .dialog()
             .file()
-            .set_title("Mujic@ GR のバックアップを保存")
+            .set_title("Muj¡c@ のバックアップを保存")
             .set_file_name(name)
-            .add_filter("Mujic@ GR バックアップ", &["json"])
+            .add_filter("Muj¡c@ バックアップ", &["json"])
             .blocking_save_file()
         else {
             return Ok(false);

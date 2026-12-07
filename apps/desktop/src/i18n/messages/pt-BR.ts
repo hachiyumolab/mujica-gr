@@ -327,7 +327,7 @@ export const ptBR: Messages = {
   "backup.playlistRestoreFailed": "Não foi possível restaurar “{name}”.",
   "backup.restoredSuffix": " (restaurada)",
   "backup.restoredSuffixN": " (restaurada {n})",
-  "diag.title": "Diagnóstico do Mujic@ GR",
+  "diag.title": "Diagnóstico do Muj¡c@",
   "diag.version": "Versão: {value}",
   "diag.platform": "Plataforma: {value}",
   "diag.userAgent": "User agent: {value}",

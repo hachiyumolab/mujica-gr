@@ -327,7 +327,7 @@ export const vi: Messages = {
   "backup.playlistRestoreFailed": "Không khôi phục được “{name}”.",
   "backup.restoredSuffix": " (đã khôi phục)",
   "backup.restoredSuffixN": " (đã khôi phục {n})",
-  "diag.title": "Thông tin chẩn đoán Mujic@ GR",
+  "diag.title": "Thông tin chẩn đoán Muj¡c@",
   "diag.version": "Phiên bản: {value}",
   "diag.platform": "Nền tảng: {value}",
   "diag.userAgent": "User agent: {value}",

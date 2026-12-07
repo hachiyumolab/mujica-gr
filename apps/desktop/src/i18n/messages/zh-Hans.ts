@@ -327,7 +327,7 @@ export const zhHans: Messages = {
   "backup.playlistRestoreFailed": "无法恢复“{name}”。",
   "backup.restoredSuffix": "（已恢复）",
   "backup.restoredSuffixN": "（已恢复 {n}）",
-  "diag.title": "Mujic@ GR 诊断信息",
+  "diag.title": "Muj¡c@ 诊断信息",
   "diag.version": "版本：{value}",
   "diag.platform": "环境：{value}",
   "diag.userAgent": "用户代理：{value}",
