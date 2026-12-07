@@ -102,6 +102,7 @@ import {
 } from "./gridView";
 import { DownloadPanel } from "./DownloadPanel";
 import { cancelRest, finishItem, newBatch, progressItem, startItem, type DownloadBatch } from "./downloadBatch";
+import { Game, type GameTrack } from "./Game";
 import { Reflection, type ReflectionTab } from "./Reflection";
 import { discoveryTracks, homeDiscovery, mixDiscovery, outsidePlaylist, playCounts, trackKey, type TrackMemory } from "../listening/listeningData";
 import {
@@ -171,6 +172,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const error = serverError ?? deviceError;
   const source: SourceKey = view;
   const setSource = onView;
+  // 振り返り・ゲームは、曲の一覧ではない（一覧の操作・先頭の曲を探す処理などを止める）
+  const isShell = source === "reflection" || source === "game";
   const albumKey = detail.album; // アルバムの一覧で開いているアルバム
   const artistKey = detail.artist; // アーティストの一覧で開いているアーティスト
   const [albumArtistsOnly, setAlbumArtistsOnly] = useState(() =>
@@ -497,6 +500,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     [artOf, baseUrl, byId, listeningScope, localPaths, playable],
   );
 
+  // ゲームで出題に使う曲（ゲームを開いているときだけ作る。再生できる曲だけ）
+  const gameTracks = useMemo<GameTrack[]>(() => source !== "game" ? [] : toQueue(tracks).map((q) => ({
+    id: q.id, title: q.title, artist: q.artist, album: q.album, genre: q.listening?.track.genre ?? "",
+    durationSec: q.durationSec, art: q.art, src: q.src,
+  })), [source, toQueue, tracks]);
+
   const resumeChecked = useRef(false);
   useEffect(() => {
     if (resumeChecked.current || loading || serverError || deviceError || player.current) return;
@@ -654,7 +663,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       return;
     }
     pendingReveal.current = reveal.id;
-    if (source !== "reflection" && shown.some((t) => t.id === reveal.id) && !showGrid) return;
+    if (!isShell && shown.some((t) => t.id === reveal.id) && !showGrid) return;
     setQuery("");
     setSettledQuery("");
     setSource("songs");
@@ -664,7 +673,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 探していた曲が表に出たら、その行まで描いてからスクロールする
   useEffect(() => {
     const id = pendingReveal.current;
-    if (id === null || showGrid || source === "reflection") return;
+    if (id === null || showGrid || isShell) return;
     const at = shown.findIndex((t) => t.id === id);
     if (at < 0) return;
     if (at >= rowLimit) {
@@ -718,7 +727,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // まだキューが無ければ、下のプレーヤーからも今の一覧を再生できる。
   useEffect(() => {
-    player.setIdleQueue(source === "reflection" || source === "playlists" ? [] : toQueue(collectionTracks));
+    player.setIdleQueue(isShell || source === "playlists" ? [] : toQueue(collectionTracks));
   }, [player.setIdleQueue, source, toQueue, collectionTracks]);
 
   function playCollection(action: CollectionAction, list: Track[] = collectionTracks) {
@@ -876,7 +885,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // ⌘A（Windows は Ctrl+A）で、表の曲をすべて選ぶ（Web ページの「画面の文字を全部選ぶ」ではなく、音楽アプリの全選択）
   useEffect(() => {
-    if (!active || source === "reflection") return;
+    if (!active || isShell) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.key === "a" || e.key === "A") || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
@@ -914,7 +923,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // 「/」か ⌘F（Windows は Ctrl+F）で検索欄へ（隠れているあいだは受け取らない）
   useEffect(() => {
-    if (!active || source === "reflection") return;
+    if (!active || isShell) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing = el?.closest("input, textarea, select") || el?.isContentEditable;
@@ -1625,6 +1634,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     if (!baseUrl && !demo)
       return { title: t("lib.libraryEmpty"), body: t("lib.libraryEmptyDevice") };
     return { title: t("lib.libraryEmpty"), body: t("lib.libraryEmptyServer") };
+  }
+
+  if (source === "game") {
+    return <Game tracks={gameTracks} scope={listeningScope} headSlot={active ? headSlot : null} />;
   }
 
   if (source === "reflection") {

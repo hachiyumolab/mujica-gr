@@ -16,7 +16,7 @@ import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
 import { MarqueeLabel } from "./MarqueeLabel";
-import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GameIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
@@ -393,6 +393,17 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         >
           <HistoryIcon className="ic" />
           <span className="lbl">{t("nav.reflection")}</span>
+        </button>
+
+        <button
+          type="button"
+          className={screen === "game" ? "nav active" : "nav"}
+          data-label={t("nav.game")}
+          aria-current={screen === "game" ? "page" : undefined}
+          onClick={() => onView("game")}
+        >
+          <GameIcon className="ic" />
+          <span className="lbl">{t("nav.game")}</span>
         </button>
 
         <div className="side-head">{t("nav.library")}</div>
