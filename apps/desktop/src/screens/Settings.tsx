@@ -15,6 +15,7 @@ import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
 import { checkHealth } from "../qiDrive/client";
 import { DataSettings } from "./DataSettings";
+import { UpdateSettings } from "./UpdateSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
 import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
@@ -550,6 +551,8 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
           ))}
         </dl>
       </details>
+
+      {!IS_PWA && version && <UpdateSettings version={version} />}
 
       <footer className="set-about">
         <div>

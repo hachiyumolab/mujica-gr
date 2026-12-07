@@ -19,6 +19,7 @@ import { checkHealth } from "./qiDrive/client";
 import { jobTarget } from "./screens/jobs";
 import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
+import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { BackIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
@@ -370,6 +371,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
   useZoom(notify); // ⌘＋ / ⌘− / ⌘0 で、アプリ全体の大きさを変える
+  useUpdateWatch(useCallback((version: string) => notify(t("update.notice", { version })), [notify]));
   // つながっていない間の変更を、サーバーに送った結果を知らせる
   useEffect(() => {
     if (synced) notify(synced.text);

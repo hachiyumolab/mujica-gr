@@ -523,6 +523,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // ファイル選択（端末のファイルをアップロードするため）
         .plugin(tauri_plugin_dialog::init())
+        // アプリの中からの更新（GitHub のリリースを受け取り、入れ替えて再起動する）
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // 一括ダウンロードの中止の合図（コマンドから State として受け取る）
         .manage(DownloadCancel::default())
         // コマンドを追加したら、ここの配列に登録する

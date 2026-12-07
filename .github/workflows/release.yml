@@ -47,7 +47,7 @@ jobs:
           - os: macos-latest
             label: Mac .dmg
             # Apple Silicon と Intel の両方で動く 1 つの .dmg にする
-            args: --bundles dmg --target universal-apple-darwin
+            args: --bundles app,dmg --target universal-apple-darwin
             artifact: mujica-mac-dmg
             files: apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
     steps:
@@ -70,9 +70,13 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # アプリの中からの更新に使う署名の鍵。リリースに置くときだけ渡す
+          TAURI_SIGNING_PRIVATE_KEY: ${{ (github.event_name == 'push' || inputs.publish) && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ (github.event_name == 'push' || inputs.publish) && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           projectPath: apps/desktop
-          args: ${{ matrix.args }}
+          # リリースに置くときは、更新用のファイル（署名と latest.json）も作る
+          args: ${{ matrix.args }} ${{ (github.event_name == 'push' || inputs.publish) && '--config src-tauri/tauri.updater.conf.json' || '' }}
           # タグ名が空なら、ビルドだけ行い、リリースは作らない
           tagName: ${{ (github.event_name == 'push' || inputs.publish) && 'v__VERSION__' || '' }}
           releaseName: Muj¡c@ v__VERSION__
