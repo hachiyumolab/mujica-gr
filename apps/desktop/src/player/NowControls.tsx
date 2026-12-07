@@ -9,6 +9,7 @@ import { formatTime } from "../screens/playback";
 import { ModeFx } from "./ModeFx";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
 import { QueuePanel } from "./QueuePanel";
+import { useSeekDrag } from "./useSeekDrag";
 
 const REPEAT_LABEL = {
   off: "player.repeatOff",
@@ -19,19 +20,14 @@ const REPEAT_LABEL = {
 export function NowControls() {
   const p = usePlayer();
   const { elapsed, duration } = usePlayerLive();
-  // ドラッグしている間の位置。離したときに初めて飛ぶ
-  const [dragAt, setDragAt] = useState<number | null>(null);
+  // 再生位置のバーを動かしている間の位置
+  const { dragAt, props: seekProps } = useSeekDrag(p.seek);
   const [queueOpen, setQueueOpen] = useState(false);
   const closeQueue = useCallback(() => setQueueOpen(false), []);
 
   const shownAt = dragAt ?? elapsed;
   const max = Math.max(duration, 0.1);
   const pct = Math.min(100, (shownAt / max) * 100);
-  function commitSeek() {
-    if (dragAt !== null) p.seek(dragAt);
-    setDragAt(null);
-  }
-
   return (
     <div className="now-controls">
       <div className="now-seek">
@@ -43,10 +39,7 @@ export function NowControls() {
           step={0.1}
           value={Math.min(shownAt, max)}
           style={{ "--pct": `${pct}%` } as CSSProperties}
-          onChange={(e) => setDragAt(Number(e.target.value))}
-          onPointerUp={commitSeek}
-          onKeyUp={commitSeek}
-          onBlur={commitSeek}
+          {...seekProps}
           aria-label={t("player.position")}
           aria-valuetext={`${formatTime(shownAt)} / ${formatTime(duration)}`}
         />

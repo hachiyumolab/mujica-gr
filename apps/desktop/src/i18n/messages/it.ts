@@ -191,7 +191,7 @@ export const it: Messages = {
   "player.errorPlayCheck": "Impossibile riprodurre. Controlla il server e il brano.",
   "player.errorLoad": "Impossibile caricare l’audio (il file su Qi Drive potrebbe essere stato spostato o eliminato).",
   "queueChoice.title": "Riproduci la selezione",
-  "queueChoice.description": "Scegli quando riprodurla.",
+  "queueChoice.description": "In coda ci sono brani che hai aggiunto o riordinato.",
   "queueChoice.replace": "Riproduci ora",
   "queueChoice.replaceNote": "Sostituisce la coda attuale",
   "queueChoice.next": "Riproduci dopo",

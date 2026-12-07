@@ -201,7 +201,7 @@ export const ja = {
   "player.errorPlayCheck": "再生できませんでした。接続先と曲の状態を確かめてください。",
   "player.errorLoad": "音声を読み込めませんでした（Qi Drive 上のファイルが移動・削除された可能性があります）。",
   "queueChoice.title": "選んだ曲を再生",
-  "queueChoice.description": "再生するタイミングを選んでください。",
+  "queueChoice.description": "「次に再生」に、追加や並べ替えをした曲があります。",
   "queueChoice.replace": "今すぐ再生",
   "queueChoice.replaceNote": "現在の再生順を置き換えます",
   "queueChoice.next": "次に再生",

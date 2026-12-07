@@ -191,7 +191,7 @@ export const th: Messages = {
   "player.errorPlayCheck": "เล่นไม่ได้ โปรดตรวจสอบเซิร์ฟเวอร์และเพลง",
   "player.errorLoad": "โหลดเสียงไม่ได้ (ไฟล์บน Qi Drive อาจถูกย้ายหรือลบไปแล้ว)",
   "queueChoice.title": "เล่นเพลงที่เลือก",
-  "queueChoice.description": "เลือกว่าจะเล่นเมื่อไร",
+  "queueChoice.description": "คิวถัดไปมีเพลงที่คุณเพิ่มหรือจัดลำดับไว้",
   "queueChoice.replace": "เล่นเลย",
   "queueChoice.replaceNote": "แทนที่คิวเพลงปัจจุบัน",
   "queueChoice.next": "เล่นถัดไป",

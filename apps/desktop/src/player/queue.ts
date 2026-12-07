@@ -61,3 +61,9 @@ export function moveInOrder(order: number[], pos: number, id: number, target: nu
   const moved = [...rest.slice(0, at), id, ...rest.slice(at)];
   return moved.every((value, i) => value === order[i]) ? order : moved;
 }
+
+// 今の曲より後ろに、利用者が自分で足したり動かしたりした曲が残っているか。
+// 残っているときだけ、別の曲を選んだときに「置き換えるか」を尋ねる（一覧を順に流しているだけなら、失うものがない）。
+export function hasHandPicked<T>(queue: T[], order: number[], pos: number, picked: ReadonlySet<T>): boolean {
+  return order.slice(pos + 1).some((i) => picked.has(queue[i]));
+}

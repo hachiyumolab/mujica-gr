@@ -191,7 +191,7 @@ export const en: Messages = {
   "player.errorPlayCheck": "Couldn't play. Check the server and the song.",
   "player.errorLoad": "Couldn't load the audio (the file on Qi Drive may have been moved or deleted).",
   "queueChoice.title": "Play Selection",
-  "queueChoice.description": "Choose when to play it.",
+  "queueChoice.description": "Up Next has songs you added or reordered.",
   "queueChoice.replace": "Play Now",
   "queueChoice.replaceNote": "Replaces the current queue",
   "queueChoice.next": "Play Next",
