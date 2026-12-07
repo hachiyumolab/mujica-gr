@@ -25,6 +25,7 @@ import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View }
 import { watchListening } from "../listening/listeningStore";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
+import { getStreamQuality } from "../library/streamQuality";
 import { stackLayout } from "./coverStack";
 import {
   appendTrackId,
@@ -492,7 +493,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           const path = localPaths.get(t.id);
           if (path) return convertFileSrc(path);
           const server = byId.get(t.id)?.server;
-          if (server) return audioUrl(baseUrl, server.id);
+          if (server) return audioUrl(baseUrl, server.id, getStreamQuality()); // 鳴らすときの設定で決める
           // デモ：曲の長さだけの無音を流す（再生・一時停止・シークは本物と同じに動く）
           return URL.createObjectURL(new Blob([silentWavBytes(t.durationSec || 1)], { type: "audio/wav" }));
         },

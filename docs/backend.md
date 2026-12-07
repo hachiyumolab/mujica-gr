@@ -227,7 +227,7 @@ Qi Drive の保存ルート以下から元の曲と同じファイル名を検�
 
 ### `GET /api/v1/library/tracks/{id}/audio`
 
-`quality` を付けると、端末へのダウンロード用に小さくした音声を返す（F25。[仕様](download-spec.md)）。
+`quality` を付けると、小さくした音声を返す（端末へのダウンロード F25 と、再生の音質の設定。[仕様](download-spec.md)）。小さくした音声も `Range`（単一の範囲）に応える。
 
 | `quality` | 返すもの |
 |---|---|

@@ -297,9 +297,10 @@ export function pickCovers(ids: readonly string[], seed: number, salt: string, m
 
 // 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。
 // 末尾の `/` は取り除き、曲 ID は URL に入る形にエスケープする。
-export function audioUrl(baseUrl: string, id: string): string {
+export function audioUrl(baseUrl: string, id: string, quality: "original" | "standard" | "saver" = "original"): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
-  return `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
+  const url = `${base}/api/v1/library/tracks/${encodeURIComponent(id)}/audio`;
+  return quality === "original" ? url : `${url}?quality=${quality}`;
 }
 
 // 曲の表の並べ替えに使える列。

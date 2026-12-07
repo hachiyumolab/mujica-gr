@@ -7,7 +7,7 @@ import { t } from "../i18n";
 
 export type DownloadQuality = "original" | "standard" | "saver";
 export type DownloadPreferences = {
-  quality: DownloadQuality; // 端末に保存するときの品質（ストリーミングは、いつも元の音質）
+  quality: DownloadQuality; // 端末に保存するときの品質（再生の音質は streamQuality.ts）
   smart: boolean; // スマートダウンロード（はじめはオフ）
   smartCapGb: number; // 自動で保存した曲に使ってよい容量（GB）
 };
