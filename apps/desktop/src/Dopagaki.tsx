@@ -175,7 +175,9 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       // 再生・曲送り・シャッフル・リピート・削除は、それぞれの形で光る（描くのは DopagakiTrail）
       const kind = pressKindOf(button.getAttribute("data-dopa") ?? button.getAttribute("aria-label") ?? button.textContent ?? "");
       if (kind !== "default") {
-        burstDopaGlitter({ kind: "press", press: kind, x, y, row: button });
+        // シャッフルは、オンとオフで形を変える。ここは切り替わる前に呼ばれるので、押された状態ならオフになる
+        const press = kind === "shuffle" && button.getAttribute("aria-pressed") === "true" ? "shuffle-off" : kind;
+        burstDopaGlitter({ kind: "press", press, x, y, row: button });
         return;
       }
       addEffect(effects, "dopa-ring", point);

@@ -154,7 +154,7 @@ export function laserAngles(age: number, emitter: number, count: number): number
 }
 
 // ===== ボタンを押したときの光り方 =====
-export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "repeat" | "remove" | "mix-off" | "automix" | "remix" | "default";
+export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "shuffle-off" | "repeat" | "remove" | "mix-off" | "automix" | "remix" | "default";
 
 // 選んだつなぎ方に合わせて画面の演出を決める。
 export function mixPressKind(mode: string | null): "mix-off" | "automix" | "remix" | null {

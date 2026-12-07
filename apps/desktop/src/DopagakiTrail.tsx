@@ -601,6 +601,13 @@ export function DopagakiTrail() {
           }
           sprinkle(x, y, half, Math.round(level.burstCount * 0.08), level, time + 200);
           break;
+        case "shuffle-off":
+          // 交差していた 2 本が、平行にそろって流れる
+          for (const [offset, color] of [[-8, 0], [8, 2]] as const) {
+            const start = half + far * 0.35;
+            streaks.push({ x: x - start, y: y + offset, angle: 0, born: time, reach: start * 2, width: 3.5, color, ms: 520 });
+          }
+          break;
         case "repeat":
           orbits.push({ x, y, radius: half + 6, born: time, color: 2, ms: 620 });
           sprinkle(x, y, half + 6, Math.round(level.burstCount * 0.06), level, time + 560);
