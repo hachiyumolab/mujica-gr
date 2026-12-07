@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { THUMB_MAX, THUMB_MIN, boxFrom, clampSize, clampTileSize, defaultDir, dirLabels, dirOrder, isGroupSortFor, overlaps, sortGroups, songSortLabel, trackColumns, groupColumnVisible, wheelTileStep } from "./gridView";
+import { THUMB_MAX, THUMB_MIN, boxFrom, clampSize, clampTileSize, defaultDir, dirLabels, dirOrder, isGroupSortFor, overlaps, sortGroups, songSortLabel, trackColumns, groupColumnVisible, wheelTileStep, pinchColumns } from "./gridView";
 
 type G = { name: string; artist: string; added: string; count: number };
 const get = { name: (g: G) => g.name, artist: (g: G) => g.artist, added: (g: G) => g.added, count: (g: G) => g.count };
@@ -111,4 +111,14 @@ test("狭い表：補助列から省き、曲名はいつも残す（まだ測�
   assert.equal(groupColumnVisible("time", 400), true);
   assert.equal(groupColumnVisible("albums", 400), false);
   assert.equal(groupColumnVisible("artist", 539), false);
+});
+
+test("ピンチで列の数を変える（広げると減り、閉じると増える。2〜4 列）", () => {
+  assert.equal(pinchColumns(3, 1.5), 2);
+  assert.equal(pinchColumns(2, 0.7), 3);
+  assert.equal(pinchColumns(2, 0.4), 4);
+  assert.equal(pinchColumns(4, 1.2), 3);
+  assert.equal(pinchColumns(2, 3), 2);
+  assert.equal(pinchColumns(3, 1.05), 3);
+  assert.equal(pinchColumns(3, Number.NaN), 3);
 });

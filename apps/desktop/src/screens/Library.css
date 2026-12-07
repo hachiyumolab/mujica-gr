@@ -975,7 +975,7 @@
   font-size: var(--text-xl);
 }
 .app.mobile .lib-albums {
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: var(--tile-columns, repeat(auto-fill, minmax(130px, 1fr))); /* 列の数はピンチで変える */
   gap: var(--space-4) var(--space-3);
 }
 
@@ -1617,4 +1617,9 @@
 .lib-group-table .group-name,
 .lib-group-table .title-sub.marquee {
   display: block;
+}
+
+/* 指 2 本のピンチは、画面の拡大ではなく、タイルやジャケットの大きさの変更に使う */
+.content {
+  touch-action: pan-x pan-y;
 }

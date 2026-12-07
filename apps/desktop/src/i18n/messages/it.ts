@@ -753,4 +753,13 @@ export const it: Messages = {
   "err.deviceListFailed": "Impossibile caricare la lista di questo dispositivo",
   "lib.alreadyInSelected": "I brani selezionati sono già in “{name}”",
   "err.listChangedCheck": "La lista è stata aggiornata. Controlla il contenuto, poi cambia.",
+  "pledit.open": "Modifica",
+  "pledit.title": "Modifica “{name}”",
+  "pledit.add": "Aggiungi brani",
+  "pledit.search": "Cerca per titolo, artista o album",
+  "pledit.remove": "Rimuovi “{title}” dalla playlist",
+  "pledit.noMatch": "Nessun brano corrispondente",
+  "pledit.more": "Mostra altro",
+  "pledit.done": "Fine",
+  "pledit.saved": "“{name}” salvata",
 };

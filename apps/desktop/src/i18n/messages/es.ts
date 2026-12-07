@@ -753,4 +753,13 @@ export const es: Messages = {
   "err.deviceListFailed": "No se pudo cargar la lista de este dispositivo",
   "lib.alreadyInSelected": "Las canciones seleccionadas ya están en «{name}»",
   "err.listChangedCheck": "La lista se actualizó. Revisa su contenido y luego cambia.",
+  "pledit.open": "Editar",
+  "pledit.title": "Editar «{name}»",
+  "pledit.add": "Añadir canciones",
+  "pledit.search": "Buscar por título, artista o álbum",
+  "pledit.remove": "Quitar «{title}» de la lista",
+  "pledit.noMatch": "No hay canciones que coincidan",
+  "pledit.more": "Mostrar más",
+  "pledit.done": "Listo",
+  "pledit.saved": "Se guardó «{name}»",
 };

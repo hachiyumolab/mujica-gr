@@ -190,6 +190,14 @@ export function moveTrackIdTo(trackIds: string[], id: string, targetId: string, 
 
 // プレイリストの曲を、プレイリストの並び順で取り出す。
 // 読み込んだ曲の中に無い id（一覧の上限や検索で外れたもの）は飛ばす。
+// 検索語を含む曲（曲名・アーティスト・アルバム・ジャンル。全角半角・大文字小文字は区別しない）
+export function matchTracks(tracks: Track[], query: string): Track[] {
+  const needle = query.trim().normalize("NFKC").toLocaleLowerCase();
+  if (!needle) return tracks;
+  return tracks.filter((track) => [track.title, track.artist, track.albumArtist, track.album, track.genre]
+    .some((text) => text.normalize("NFKC").toLocaleLowerCase().includes(needle)));
+}
+
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
   const byId = new Map(all.map((t) => [t.id, t] as const));
   return trackIds.flatMap((id) => {

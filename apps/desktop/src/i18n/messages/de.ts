@@ -753,4 +753,13 @@ export const de: Messages = {
   "err.deviceListFailed": "Die Liste dieses Geräts konnte nicht geladen werden",
   "lib.alreadyInSelected": "Die gewählten Songs sind schon in „{name}“",
   "err.listChangedCheck": "Die Liste wurde aktualisiert. Prüfe den Inhalt und wechsle dann.",
+  "pledit.open": "Bearbeiten",
+  "pledit.title": "„{name}“ bearbeiten",
+  "pledit.add": "Titel hinzufügen",
+  "pledit.search": "Nach Titel, Interpret oder Album suchen",
+  "pledit.remove": "„{title}“ aus der Playlist entfernen",
+  "pledit.noMatch": "Keine passenden Titel",
+  "pledit.more": "Mehr anzeigen",
+  "pledit.done": "Fertig",
+  "pledit.saved": "„{name}“ gespeichert",
 };

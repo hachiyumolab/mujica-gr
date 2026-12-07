@@ -768,4 +768,13 @@ export const ru: Messages = {
   "err.deviceListFailed": "Не удалось загрузить список этого устройства",
   "lib.alreadyInSelected": "Выбранные треки уже есть в «{name}»",
   "err.listChangedCheck": "Список обновился. Проверьте содержимое и затем переключитесь.",
+  "pledit.open": "Изменить",
+  "pledit.title": "Изменить «{name}»",
+  "pledit.add": "Добавить треки",
+  "pledit.search": "Поиск по названию, исполнителю или альбому",
+  "pledit.remove": "Убрать «{title}» из плейлиста",
+  "pledit.noMatch": "Подходящих треков нет",
+  "pledit.more": "Показать ещё",
+  "pledit.done": "Готово",
+  "pledit.saved": "«{name}» сохранён",
 };

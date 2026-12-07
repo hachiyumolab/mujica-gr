@@ -194,6 +194,16 @@ export function wheelTileStep(deltaY: number): number {
   return -deltaY * 1.5;
 }
 
+// スマホ幅では、ピンチで列の数を変える（指を広げると列が減ってタイルが大きく、閉じると増える）
+export const COLS_MIN = 2;
+export const COLS_MAX = 4;
+export const isTileCols = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= COLS_MIN && v <= COLS_MAX;
+
+export function pinchColumns(start: number, scale: number): number {
+  if (!Number.isFinite(scale) || scale <= 0) return start;
+  return Math.min(COLS_MAX, Math.max(COLS_MIN, Math.round(start / scale)));
+}
+
 // ===== ドラッグでの範囲選択（四角の計算）=====
 
 export type Box = { left: number; top: number; right: number; bottom: number };

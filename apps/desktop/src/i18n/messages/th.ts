@@ -753,4 +753,13 @@ export const th: Messages = {
   "err.deviceListFailed": "โหลดรายการของอุปกรณ์นี้ไม่ได้",
   "lib.alreadyInSelected": "เพลงที่เลือกอยู่ใน “{name}” แล้ว",
   "err.listChangedCheck": "รายการถูกอัปเดตแล้ว โปรดตรวจสอบเนื้อหาก่อนสลับ",
+  "pledit.open": "แก้ไข",
+  "pledit.title": "แก้ไข “{name}”",
+  "pledit.add": "เพิ่มเพลง",
+  "pledit.search": "ค้นหาด้วยชื่อเพลง ศิลปิน หรืออัลบั้ม",
+  "pledit.remove": "นำ “{title}” ออกจากเพลย์ลิสต์",
+  "pledit.noMatch": "ไม่พบเพลงที่ตรงกัน",
+  "pledit.more": "แสดงเพิ่มเติม",
+  "pledit.done": "เสร็จสิ้น",
+  "pledit.saved": "บันทึก “{name}” แล้ว",
 };

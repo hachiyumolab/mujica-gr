@@ -1,0 +1,150 @@
+/* プレイリストの編集の窓。見出しとボタンは固定し、曲の一覧だけをスクロールする */
+.modal.pledit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(560px, 100%);
+  height: min(720px, 100%);
+  overflow: hidden;
+}
+.pledit .modal-title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pledit .modal-actions {
+  margin: 0;
+}
+.pledit-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.pledit-add svg {
+  width: 16px;
+  height: 16px;
+}
+.pledit-search {
+  width: 100%;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px; /* これより小さいと、iPhone は入力のときに画面を拡大する */
+}
+.pledit-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.pledit-list li[data-queue-id],
+.pledit-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+}
+.pledit-pick {
+  width: 100%;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pledit-art {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--text-faint);
+}
+.pledit-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pledit-art svg {
+  width: 18px;
+  height: 18px;
+}
+.pledit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.pledit-title,
+.pledit-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pledit-artist {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.pledit-remove,
+.pledit-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.pledit-remove {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.pledit-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pledit-remove svg,
+.pledit-mark svg {
+  width: 18px;
+  height: 18px;
+}
+.pledit-pick[aria-pressed="true"] .pledit-mark {
+  color: var(--accent);
+}
+.pledit .queue-grip {
+  width: 44px;
+}
+.pledit-empty {
+  padding: var(--space-5) 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+.pledit-more {
+  display: block;
+  margin: var(--space-2) auto;
+}
+/* スマホは、画面いっぱいに使う */
+.app.mobile .pledit-backdrop {
+  padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+.app.mobile .modal.pledit {
+  height: 100%;
+  padding: var(--space-4);
+}

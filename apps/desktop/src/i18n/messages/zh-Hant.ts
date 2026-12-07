@@ -753,4 +753,13 @@ export const zhHant: Messages = {
   "err.deviceListFailed": "無法讀取本裝置的清單",
   "lib.alreadyInSelected": "所選歌曲已在「{name}」中",
   "err.listChangedCheck": "清單已更新。請確認內容後再切換。",
+  "pledit.open": "編輯",
+  "pledit.title": "編輯「{name}」",
+  "pledit.add": "加入歌曲",
+  "pledit.search": "依歌名、藝人或專輯搜尋",
+  "pledit.remove": "從播放清單移除「{title}」",
+  "pledit.noMatch": "沒有符合的歌曲",
+  "pledit.more": "顯示更多",
+  "pledit.done": "完成",
+  "pledit.saved": "已儲存「{name}」",
 };

@@ -753,4 +753,13 @@ export const zhHans: Messages = {
   "err.deviceListFailed": "无法读取本设备的列表",
   "lib.alreadyInSelected": "所选歌曲已在“{name}”中",
   "err.listChangedCheck": "列表已更新。请确认内容后再切换。",
+  "pledit.open": "编辑",
+  "pledit.title": "编辑“{name}”",
+  "pledit.add": "添加歌曲",
+  "pledit.search": "按歌名、艺人或专辑搜索",
+  "pledit.remove": "从播放列表中移除“{title}”",
+  "pledit.noMatch": "没有匹配的歌曲",
+  "pledit.more": "显示更多",
+  "pledit.done": "完成",
+  "pledit.saved": "已保存“{name}”",
 };

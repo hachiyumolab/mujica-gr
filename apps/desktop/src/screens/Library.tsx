@@ -44,6 +44,7 @@ import {
   nextSort,
   playlistNameError,
   playlistTracks,
+  matchTracks,
   rangeIds,
   sortTracks,
   toTrack,
@@ -65,6 +66,7 @@ import { TrackInfo } from "./TrackInfo";
 import { ServerUnreachable } from "./ServerUnreachable";
 import { MarqueeLabel } from "../MarqueeLabel";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PlaylistEditor } from "./PlaylistEditor";
 import { MyBoomCard } from "./MyBoomCard";
 import { SmartDownloader } from "../library/SmartDownloader";
 import { QUALITY_LABELS, getDownloadPreferences, useDownloadPreferences, type SavedEntry } from "../library/smartDownload";
@@ -94,6 +96,8 @@ import {
   wheelTileStep,
   isGroupSortFor,
   isTileSize,
+  isTileCols,
+  pinchColumns,
   readPref,
   songSortLabel,
   sortGroups,
@@ -244,6 +248,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const [selMenu, setSelMenu] = useState<{ kind: "queue" | "more"; x: number; y: number } | null>(null); // 選択中の帯の「キュー」「…」のメニュー
   const [selectedTiles, setSelectedTiles] = useState<Set<string>>(new Set()); // 範囲選択・⌘クリックで選んだタイル（アルバム・アーティスト・ジャンル）
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null); // 並び順のメニュー
+  const [editing, setEditing] = useState<LibraryPlaylist | null>(null); // 編集の窓で開いているプレイリスト（開いた時点の内容）
   const [playlistMenu, setPlaylistMenu] = useState<{ x: number; y: number } | null>(null); // プレイリストの見出しの「…」のメニュー
   // 一覧の見せ方（端末に覚えておく）：「曲」を表で見るかタイルで見るか、まとまりの並び順、ページごとのタイルの大きさ
   // 表で見るかタイルで見るか（ページごと。「曲」ははじめは表、アルバム・アーティスト・ジャンルはタイル）
@@ -264,6 +269,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     genres: readPref("sort.genres", firstGroupSort("genres"), isGroupSortFor("genres")),
     playlists: readPref("sort.playlists", firstGroupSort("playlists"), isGroupSortFor("playlists")),
   }));
+  // スマホ幅のタイルの列数（ピンチで変えるまでは null＝画面の幅に合わせる）
+  const [tileCols, setTileCols] = useState<Record<TileKind, number | null>>(() => {
+    const read = (kind: TileKind) => readPref<number | null>(`cols.${kind}`, null, isTileCols);
+    return { albums: read("albums"), artists: read("artists"), genres: read("genres"), playlists: read("playlists"), songs: read("songs") };
+  });
   const [tileSize, setTileSize] = useState<Record<TileKind, number>>(() => ({
     albums: readPref("tile.albums", TILE_DEFAULT, isTileSize),
     artists: readPref("tile.artists", TILE_DEFAULT, isTileSize),
@@ -396,12 +406,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   const visible: Track[] = useMemo(() => {
     const list = playlist ? playlistTracks(tracks, playlist.track_ids) : source.startsWith("pl:") ? [] : tracks;
-    const needle = search.normalize("NFKC").toLocaleLowerCase();
-    return list.filter((track) =>
-      (!deviceOnly || localPaths.has(track.id))
-      && (!needle || [track.title, track.artist, track.albumArtist, track.album, track.genre]
-        .some((text) => text.normalize("NFKC").toLocaleLowerCase().includes(needle))),
-    );
+    return matchTracks(list, search).filter((track) => !deviceOnly || localPaths.has(track.id));
   }, [tracks, playlist, source, search, deviceOnly, localPaths]);
   const albums = useMemo(() => groupAlbums(visible), [visible]);
   // 表示する曲が０件になっても、開いているアルバムの名前とジャケットは残す。
@@ -829,6 +834,31 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       if (z && Math.abs(raw - z.size) >= 4) raw = z.size;
       return raw;
     };
+    // 指 2 本のピンチ（スマホ・タブレット）。スマホ幅のタイルは列の数を、それ以外は大きさを変える
+    let fingers: { distance: number; size: number; cols: number } | null = null;
+    const spread = (list: TouchList) => Math.hypot(list[0].clientX - list[1].clientX, list[0].clientY - list[1].clientY);
+    const columnsNow = () => {
+      const grid = rootRef.current?.querySelector(".lib-albums");
+      return grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0;
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const cols = tileKind !== null && scroller.closest(".app.mobile") ? columnsNow() : 0;
+      fingers = { distance: spread(e.touches), size: current(), cols };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!fingers || e.touches.length !== 2) return;
+      e.preventDefault();
+      const scale = spread(e.touches) / fingers.distance;
+      if (fingers.cols && tileKind !== null) {
+        const next = pinchColumns(fingers.cols, scale);
+        setTileCols((cur) => (cur[tileKind] === next ? cur : { ...cur, [tileKind]: next }));
+        writePref(`cols.${tileKind}`, next);
+      } else apply(fingers.size * scale);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) fingers = null;
+    };
     let pinching = false; // gesture のイベントでピンチ中（同じ動きの Ctrl 付きホイールは無視する）
     let pinchBase = 0; // ピンチを始めたときの大きさ
     const onWheel = (e: WheelEvent) => {
@@ -846,6 +876,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     };
     const onGestureChange = (e: Event) => {
       e.preventDefault();
+      if (fingers) return; // 指の操作は、上の touch のイベントで受け取っている
       apply(pinchBase * ((e as Event & { scale?: number }).scale ?? 1));
     };
     const onGestureEnd = (e: Event) => {
@@ -856,7 +887,15 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     scroller.addEventListener("gesturestart", onGestureStart);
     scroller.addEventListener("gesturechange", onGestureChange);
     scroller.addEventListener("gestureend", onGestureEnd);
+    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+    scroller.addEventListener("touchmove", onTouchMove, { passive: false });
+    scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+    scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchmove", onTouchMove);
+      scroller.removeEventListener("touchend", onTouchEnd);
+      scroller.removeEventListener("touchcancel", onTouchEnd);
       scroller.removeEventListener("wheel", onWheel);
       scroller.removeEventListener("gesturestart", onGestureStart);
       scroller.removeEventListener("gesturechange", onGestureChange);
@@ -937,14 +976,16 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // ===== プレイリスト =====
 
   // プレイリストの曲を保存し、一覧の表示も更新する
-  async function saveTracks(plist: LibraryPlaylist, trackIds: string[], done: string) {
-    if (busy || loading || !plist.writable) return;
+  async function saveTracks(plist: LibraryPlaylist, trackIds: string[], done: string): Promise<boolean> {
+    if (busy || loading || !plist.writable) return false;
     setBusy(true);
     try {
       await api.setPlaylistTracks(plist, trackIds);
       setNotice(done);
+      return true;
     } catch (e) {
       setNotice(t("lib.changeFailed", { error: describeError(String(e)) }));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1753,7 +1794,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   }
 
   // タイルの並び（.lib-albums）に渡す、タイルの最小幅
-  const tileStyle = tileKind === null ? undefined : ({ "--tile-min": `${tileSize[tileKind]}px` } as CSSProperties);
+  const tileStyle = tileKind === null ? undefined : ({
+    "--tile-min": `${tileSize[tileKind]}px`,
+    ...(tileCols[tileKind] ? { "--tile-columns": `repeat(${tileCols[tileKind]}, minmax(0, 1fr))` } : {}),
+  } as CSSProperties);
 
   // 並び順（ページ名のすぐ右）。下に並ぶ中身の設定なので、中身の見出しの横に置く。
   // メニューは「何で並べるか」と「向き」の 2 段（デスクトップの定番）
@@ -2059,6 +2103,9 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <div className="lib-head-actions">
             {collectionPlayback}
             {playlistDownloadControl()}
+            {playlist.writable && (
+              <button type="button" className="btn" disabled={busy || loading} onClick={() => setEditing(playlist)}>{t("pledit.open")}</button>
+            )}
             {mixable && (
               <button type="button" className="btn" onClick={playMixed}>{t("lib.playMixed")}</button>
             )}
@@ -2916,6 +2963,20 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       )}
 
       {menu && menuTrack && <TrackMenu x={menu.x} y={menu.y} entries={menuEntries(menuTrack)} onClose={closeMenu} />}
+      {active && editing && playlist?.id === editing.id && (
+        <PlaylistEditor
+          name={editing.name}
+          trackIds={editing.track_ids}
+          tracks={tracks}
+          art={(track) => {
+            const src = artOf(track.id, track.hasCover);
+            return src ? coverAt(src, 160) : null;
+          }}
+          onSave={(ids) => saveTracks(editing, ids, t("pledit.saved", { name: editing.name }))}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
       {confirmDelete && playlist && (
         <ConfirmDialog
           title={t("sidebar.deleteConfirm", { name: playlist.name })}
