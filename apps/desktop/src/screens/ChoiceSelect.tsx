@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, ChevronRightIcon } from "../icons";
 import "./ChoiceSelect.css";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 export function placePanel(anchor: HTMLElement, desiredWidth: number, desiredHeight: number) {
   const edge = 8;
@@ -134,6 +135,7 @@ export function ChoiceSelect<T extends string>({
               {value === option.id && <CheckIcon />}
             </div>
           ))}
+          <OverlayScrollbar />
         </div>, document.body,
       )}
     </div>

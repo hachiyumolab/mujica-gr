@@ -111,14 +111,6 @@ button.home-card-art {
   gap: var(--space-5);
   overflow-x: auto;
   padding-bottom: var(--space-3);
-  scrollbar-width: thin;
-}
-.home-row::-webkit-scrollbar {
-  height: 6px;
-}
-.home-row::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: var(--radius-pill);
 }
 /* 狭い幅では、カードの中を縦に積む */
 .app.mobile .home-card {

@@ -6,6 +6,7 @@ import { todayKey } from "./homeData";
 import { placePanel } from "./ChoiceSelect";
 import "./ReflectionFilters.css";
 import { dateFormat as dateFormatter, t } from "../i18n";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 曜日の名前と日付の書き方は、今の言語にする（2024-01-07 は日曜日）
 const weekLabels = () => Array.from({ length: 7 }, (_, day) => dateFormatter({ weekday: "short" }).format(new Date(2024, 0, 7 + day)));
@@ -160,6 +161,7 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
                           yearToggle.current?.focus();
                         }}>{entry}</button>
                     ))}
+                    <OverlayScrollbar />
                   </div>
                 )}
               </div>
@@ -193,6 +195,7 @@ export function ReflectionDateFilter({ value, onChange, historyDays }: {
               <button type="button" className="btn" onClick={() => choose(today)}>{t("ref.today")}</button>
             </footer>
           </div>
+          <OverlayScrollbar />
         </dialog>, document.body,
       )}
     </div>

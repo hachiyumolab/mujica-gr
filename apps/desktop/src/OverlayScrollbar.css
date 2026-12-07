@@ -1,0 +1,44 @@
+/* 自作のスクロールバー（OverlayScrollbar.tsx）。OS 標準のものは隠し、中身の上につまみだけを浮かせる */
+.overlay-scroll-host {
+  scrollbar-width: none;
+}
+.overlay-scroll-host::-webkit-scrollbar {
+  display: none;
+}
+.overlay-scrollbar {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--text-faint);
+  border-radius: var(--radius-pill);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 260ms ease, width 120ms ease, height 120ms ease, background-color 120ms ease;
+}
+.overlay-scrollbar-y {
+  top: 0;
+  right: 1px;
+  width: 3px;
+}
+.overlay-scrollbar-x {
+  left: 0;
+  bottom: 1px;
+  height: 3px;
+}
+.overlay-scrollbar[data-state="active"] {
+  opacity: 0.85;
+  pointer-events: auto;
+}
+/* つまみに直接カーソルが乗ったら、少し太らせてつかみやすくする */
+.overlay-scrollbar:hover {
+  background: var(--text-muted);
+}
+.overlay-scrollbar-y:hover {
+  width: 6px;
+}
+.overlay-scrollbar-x:hover {
+  height: 6px;
+}

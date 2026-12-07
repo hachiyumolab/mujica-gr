@@ -21,6 +21,7 @@ import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 import { describeError } from "../qiDrive/errors";
 import { IS_PWA } from "../pwa";
+import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
 const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
@@ -180,6 +181,7 @@ export function Settings({
               {t(`settings.tab.${key}`)}
             </button>
           ))}
+          <OverlayScrollbar axis="x" />
         </div>
       </div>
     </div>
