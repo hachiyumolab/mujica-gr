@@ -88,6 +88,7 @@ export function QueuePanel({ onClose }: Props) {
 
         <div className="queue-label">
           {t("now.upNext")}{upcoming.length > 0 && <span className="queue-count">{t("common.songCount", { count: upcoming.length })}</span>}
+          {upcoming.length > 0 && <button type="button" className="queue-clear" onClick={p.clearUpcoming}>{t("queue.clear")}</button>}
         </div>
         {upcoming.length === 0 ? (
           <p className="queue-empty">

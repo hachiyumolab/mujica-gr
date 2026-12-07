@@ -772,4 +772,5 @@ export const ja = {
   "pledit.more": "さらに表示",
   "pledit.done": "完了",
   "pledit.saved": "「{name}」を保存しました",
+  "queue.clear": "すべて削除",
 } as const satisfies Record<string, string>;

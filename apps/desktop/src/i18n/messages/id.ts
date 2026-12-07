@@ -762,4 +762,5 @@ export const id: Messages = {
   "pledit.more": "Tampilkan lagi",
   "pledit.done": "Selesai",
   "pledit.saved": "“{name}” disimpan",
+  "queue.clear": "Hapus semua",
 };

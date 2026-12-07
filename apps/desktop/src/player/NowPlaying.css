@@ -229,6 +229,8 @@
   min-height: 0;
 }
 .now-next-label {
+  display: flex;
+  align-items: center;
   margin-bottom: var(--space-2);
   font-size: var(--text-xs);
   font-weight: 600;

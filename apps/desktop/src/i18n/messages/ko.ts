@@ -762,4 +762,5 @@ export const ko: Messages = {
   "pledit.more": "더 보기",
   "pledit.done": "완료",
   "pledit.saved": "“{name}”을(를) 저장했습니다",
+  "queue.clear": "모두 삭제",
 };

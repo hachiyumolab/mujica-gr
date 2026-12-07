@@ -67,3 +67,11 @@ export function moveInOrder(order: number[], pos: number, id: number, target: nu
 export function hasHandPicked<T>(queue: T[], order: number[], pos: number, picked: ReadonlySet<T>): boolean {
   return order.slice(pos + 1).some((i) => picked.has(queue[i]));
 }
+
+// 今の曲より後ろを、キューから取り除く（「次に再生」をすべて削除）。流し終えた曲と今の曲は残す。
+// 取り除いた曲が、シャッフルの切り替えやリピートで戻ってこないように、曲の一覧そのものからも外す
+export function dropUpcoming<T>(queue: T[], order: number[], pos: number): { queue: T[]; order: number[] } {
+  const kept = order.slice(0, pos + 1);
+  const indices = [...kept].sort((a, b) => a - b); // 元の並び順は変えない
+  return { queue: indices.map((i) => queue[i]), order: kept.map((i) => indices.indexOf(i)) };
+}

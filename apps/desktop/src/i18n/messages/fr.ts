@@ -762,4 +762,5 @@ export const fr: Messages = {
   "pledit.more": "Afficher plus",
   "pledit.done": "Terminé",
   "pledit.saved": "« {name} » enregistrée",
+  "queue.clear": "Tout effacer",
 };

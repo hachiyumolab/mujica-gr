@@ -762,4 +762,5 @@ export const es: Messages = {
   "pledit.more": "Mostrar más",
   "pledit.done": "Listo",
   "pledit.saved": "Se guardó «{name}»",
+  "queue.clear": "Borrar todo",
 };

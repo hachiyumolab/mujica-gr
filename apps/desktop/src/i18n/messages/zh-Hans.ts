@@ -762,4 +762,5 @@ export const zhHans: Messages = {
   "pledit.more": "显示更多",
   "pledit.done": "完成",
   "pledit.saved": "已保存“{name}”",
+  "queue.clear": "全部清除",
 };
