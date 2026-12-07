@@ -763,4 +763,5 @@ export const vi: Messages = {
   "pledit.done": "Xong",
   "pledit.saved": "Đã lưu “{name}”",
   "queue.clear": "Xóa tất cả",
+  "lib.noSongsYetTouch": "Thêm bài hát từ “Chỉnh sửa”.",
 };

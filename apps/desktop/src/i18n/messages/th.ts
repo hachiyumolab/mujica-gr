@@ -763,4 +763,5 @@ export const th: Messages = {
   "pledit.done": "เสร็จสิ้น",
   "pledit.saved": "บันทึก “{name}” แล้ว",
   "queue.clear": "ล้างทั้งหมด",
+  "lib.noSongsYetTouch": "เพิ่มเพลงได้จาก “แก้ไข”",
 };

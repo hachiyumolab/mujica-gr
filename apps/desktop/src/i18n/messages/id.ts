@@ -763,4 +763,5 @@ export const id: Messages = {
   "pledit.done": "Selesai",
   "pledit.saved": "“{name}” disimpan",
   "queue.clear": "Hapus semua",
+  "lib.noSongsYetTouch": "Tambahkan lagu dari “Edit”.",
 };

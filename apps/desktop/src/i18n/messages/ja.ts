@@ -773,4 +773,5 @@ export const ja = {
   "pledit.done": "完了",
   "pledit.saved": "「{name}」を保存しました",
   "queue.clear": "すべて削除",
+  "lib.noSongsYetTouch": "「編集」から曲を追加できます。",
 } as const satisfies Record<string, string>;

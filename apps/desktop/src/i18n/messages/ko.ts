@@ -763,4 +763,5 @@ export const ko: Messages = {
   "pledit.done": "완료",
   "pledit.saved": "“{name}”을(를) 저장했습니다",
   "queue.clear": "모두 삭제",
+  "lib.noSongsYetTouch": "“편집”에서 곡을 추가할 수 있습니다.",
 };

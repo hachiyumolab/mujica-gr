@@ -3,6 +3,7 @@
 // 操作は「曲」の表とそろえる：クリックで選ぶ（⌘ で足す・Shift で範囲）、ダブルクリック・Enter で開く、
 // ジャケットにホバーで ▶（再生）、右クリックでメニュー、ドラッグでサイドバーのプレイリストへ。
 // 見出しを押すと、その列で並べ替える（並び順のメニューと同じ値）。
+// 指の端末では、1 回押すと開き、長押しで選ぶ。
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
@@ -10,6 +11,7 @@ import { ChevronRightIcon, PlayIcon } from "../icons";
 import { MarqueeLabel } from "../MarqueeLabel";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 import { t } from "../i18n";
+import { TOUCH, useLongPress } from "./useLongPress";
 
 export type GroupRow = {
   key: string;
@@ -38,6 +40,7 @@ type Props = {
   onSort: (key: GroupSortKey) => void;
   selected: Set<string>;
   onRowClick: (e: MouseEvent, key: string) => void;
+  onToggle: (key: string) => void; // 指の端末：選ぶ・外す
   onOpen: (key: string) => void;
   onPlay: (row: GroupRow) => void;
   onMenu: (e: MouseEvent, row: GroupRow) => void;
@@ -53,9 +56,10 @@ type Props = {
 };
 
 export function GroupTable({
-  rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onOpen, onPlay, onMenu, onDragRow,
+  rows, titleLabel, titleSortKey, columns, thumbShape, thumbSize, sort, onSort, selected, onRowClick, onToggle, onOpen, onPlay, onMenu, onDragRow,
   headInto, headWidth, dividerBefore, sortable = true, showHead = true,
 }: Props) {
+  const longPress = useLongPress();
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
@@ -116,16 +120,23 @@ export function GroupTable({
           )}
           <tr
             tabIndex={0}
-            draggable
+            draggable={!TOUCH}
             className={selected.has(row.key) ? "selected" : undefined}
-            onClick={(e) => onRowClick(e, row.key)}
+            onPointerDown={(e) => longPress.start(e, () => onToggle(row.key))}
+            onClick={(e) => {
+              // 指の端末：1 回押すと開く。長押しで選び、選んでいるあいだは追加・解除
+              if (!TOUCH) onRowClick(e, row.key);
+              else if (longPress.consumed()) return;
+              else if (selected.size > 0) onToggle(row.key);
+              else onOpen(row.key);
+            }}
             onDoubleClick={(e) => {
-              if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpen(row.key);
+              if (!TOUCH && !e.metaKey && !e.ctrlKey && !e.shiftKey) onOpen(row.key);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") onOpen(row.key);
             }}
-            onContextMenu={(e) => onMenu(e, row)}
+            onContextMenu={(e) => (TOUCH ? e.preventDefault() : onMenu(e, row))}
             onDragStart={(e) => onDragRow(e, row)}
           >
             <td className="c-thumb">

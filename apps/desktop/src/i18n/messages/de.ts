@@ -763,4 +763,5 @@ export const de: Messages = {
   "pledit.done": "Fertig",
   "pledit.saved": "„{name}“ gespeichert",
   "queue.clear": "Alle entfernen",
+  "lib.noSongsYetTouch": "Über „Bearbeiten“ kannst du Titel hinzufügen.",
 };

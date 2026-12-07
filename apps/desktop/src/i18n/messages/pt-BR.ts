@@ -763,4 +763,5 @@ export const ptBR: Messages = {
   "pledit.done": "Concluído",
   "pledit.saved": "“{name}” salva",
   "queue.clear": "Limpar tudo",
+  "lib.noSongsYetTouch": "Adicione músicas em “Editar”.",
 };

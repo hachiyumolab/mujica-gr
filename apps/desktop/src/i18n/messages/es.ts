@@ -763,4 +763,5 @@ export const es: Messages = {
   "pledit.done": "Listo",
   "pledit.saved": "Se guardó «{name}»",
   "queue.clear": "Borrar todo",
+  "lib.noSongsYetTouch": "Añade canciones desde «Editar».",
 };

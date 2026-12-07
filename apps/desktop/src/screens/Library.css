@@ -1623,3 +1623,10 @@
 .content {
   touch-action: pan-x pan-y;
 }
+
+/* 指の端末：長押しは「選ぶ」に使うので、画像やリンクの OS のメニューを出さない */
+@media (hover: none) {
+  .content {
+    -webkit-touch-callout: none;
+  }
+}
