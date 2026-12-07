@@ -1,0 +1,172 @@
+/* ===== スマホ幅（〜640px）の下まわり：浮かぶミニプレーヤー＋下タブバー =====
+   上から：本文 → ミニプレーヤー（左右と下に余白のあるカード）→ タブバー（画面の下端まで背景）。
+   ホームインジケーターの余白（safe-area-inset-bottom）は、タブバーの中に足す。 */
+
+.mobile-tabs {
+  display: none;
+}
+
+.app.mobile {
+  --mini-h: 64px; /* ミニプレーヤーの高さ */
+  --tabs-h: 56px; /* タブバーの高さ（safe-area を除く） */
+  --mini-gap: var(--space-2); /* ミニプレーヤーの、左右・上下の余白 */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "main"
+    "player"
+    "tabs";
+  /* 一覧の下に出す通知や再生キューが、ミニプレーヤーとタブバーに隠れないようにする */
+  --player-h: calc(var(--mini-h) + var(--mini-gap) * 2 + var(--tabs-h) + env(safe-area-inset-bottom));
+}
+/* 下の安全領域は、タブバーの背景で埋める（アプリの余白にしない） */
+:root[data-pwa] .app.mobile {
+  padding-bottom: 0;
+}
+
+.app.mobile .mobile-tabs {
+  grid-area: tabs;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0 var(--space-1) env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  position: relative;
+  z-index: 3;
+}
+.mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tabs-h);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--text-2xs);
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-tab-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.mobile-tab-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.mobile-tab.active {
+  color: var(--accent);
+}
+.mobile-tab.active .mobile-tab-icon {
+  background: var(--accent-soft);
+}
+.mobile-tab:active .mobile-tab-icon {
+  background: var(--accent-soft);
+}
+.mobile-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== ミニプレーヤー：画面の端につけず、浮かぶカードにする =====
+   iPhone や最近の Android は画面の角が大きく丸いので、カードの角も大きく丸め、端から離して置く。 */
+.app.mobile .player {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  height: var(--mini-h);
+  margin: var(--mini-gap) calc(var(--mini-gap) + env(safe-area-inset-right)) var(--mini-gap) calc(var(--mini-gap) + env(safe-area-inset-left));
+  padding: 0 var(--space-2) 0 var(--space-2);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+.app.mobile .pl-surface {
+  --pl-surface-radius: 22px;
+  border: 1px solid var(--border);
+}
+/* 曲が無いときは、ミニプレーヤーを出さない（空のカードを残さない） */
+.app.mobile .player.idle {
+  display: none;
+}
+/* 中央の操作は、再生と次の曲だけ残す。シャッフル・前の曲・リピートは、全画面の再生画面で使う */
+.app.mobile .pl-center {
+  display: contents;
+}
+.app.mobile .pl-btns {
+  gap: var(--space-1);
+}
+.app.mobile .pl-btns > :nth-child(1),
+.app.mobile .pl-btns > :nth-child(2),
+.app.mobile .pl-btns > :nth-child(5) {
+  display: none;
+}
+/* 指で押せる大きさ（44px 以上） */
+.app.mobile .pl-btns .pl-btn {
+  width: 44px;
+  height: 44px;
+}
+.app.mobile .pl-btns .pl-play {
+  width: 48px;
+  height: 48px;
+}
+/* 再生位置は、カードの下端に細い線で見せる（触らない。動かすのは全画面の再生画面） */
+.app.mobile .pl-progress {
+  position: absolute;
+  top: auto;
+  left: 18px;
+  right: 18px;
+  bottom: 2px;
+  width: auto;
+  height: 16px;
+  align-self: end;
+  pointer-events: none;
+}
+.app.mobile .pl-progress .pl-time {
+  display: none;
+}
+.app.mobile .pl-seek {
+  height: 4px;
+}
+.app.mobile .pl-seek::-webkit-slider-thumb {
+  display: none;
+}
+.app.mobile .pl-seek::-moz-range-thumb {
+  display: none;
+}
+/* 音量は端末の音量ボタンに任せる。キューとドパガキの強さも、全画面の再生画面に移す（このあと作る） */
+.app.mobile .pl-vol {
+  display: none;
+}
+
+/* ===== 上のバー：幅が足りないので、検索欄を主役にする =====
+   戻る・進むは、画面のふちからのスワイプ（SwipeHint）で使う。ボタンは指で押せる大きさ（44px）にする。 */
+.app.mobile .topbar {
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+}
+.app.mobile .nav-hist,
+.app.mobile .topbar > .grow {
+  display: none;
+}
+.app.mobile .topbar-slot {
+  flex: 1;
+}
+.app.mobile .topbar .topbar-slot .lib-search {
+  width: 100%;
+}
+.app.mobile .topbar .hamburger,
+.app.mobile .topbar .tgl {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}

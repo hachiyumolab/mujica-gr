@@ -5,6 +5,7 @@ import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
 import { PlayerBar } from "./player/PlayerBar";
+import { MobileTabBar } from "./MobileTabBar";
 import {
   loadPlaybackPreferences, loadPlayerArtworkBackground,
   savePlaybackPreferences, savePlayerArtworkBackground,
@@ -538,6 +539,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
           }}
         />
+        {/* スマホ幅だけ、いちばん下にタブバーを置く（プレーヤーはその上に浮かぶ） */}
+        {isMobile && <MobileTabBar screen={screen} onView={(v) => go(v)} onSettings={() => go("settings")} />}
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
         {notice && (
