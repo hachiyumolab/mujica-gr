@@ -538,6 +538,7 @@ export const de: Messages = {
   "data.qualityNote": "Gilt für Titel, die auf diesem Gerät gespeichert werden.",
   "data.streamQuality": "Streaming-Qualität",
   "data.streamQualityNote": "Gilt für die Wiedergabe vom Server. Wenn es unterwegs stockt, wähle Standard oder die platzsparende Stufe. Gilt ab dem nächsten gestarteten Titel.",
+  "data.streamSaverNote": "Um Daten zu sparen, pausieren Lautstärkeangleichung und Übergänge (AutoMix, Dpgk-Remix) bei vom Server gestreamten Titeln. Bei auf diesem Gerät gespeicherten Titeln funktionieren sie weiter.",
   "data.per100": "Ca. {size} pro 100 Songs",
   "data.otherQuality": { one: "{count} gesicherte Song haben eine andere Qualität.", other: "{count} gesicherte Songs haben eine andere Qualität." },
   "data.redo": "In dieser Qualität neu sichern…",

@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BEAT_HOP_SECONDS, estimateBeat, onsetEnvelope, type Beat } from "./beat";
 import { spectrumCollector, type Spectrum } from "./spectrum";
+import { isSavingStream } from "../library/savingStream";
 
 const BLOCK_SECONDS = 0.125;
 const SILENCE_DB = -62;
@@ -368,6 +369,8 @@ const inflight = new Map<string, { promise: Promise<AudioProfile | null>; waiter
 
 export function loadAudioProfile(src: string, duration: number, signal: AbortSignal): Promise<AudioProfile | null> {
   if (!src || duration > MAX_SECONDS || typeof OfflineAudioContext === "undefined") return Promise.resolve(null);
+  // 通信を節約する再生では、計測のために同じ曲をもう一度取らない（次の曲の先読みも、計測のあとなので始まらない）
+  if (isSavingStream(src)) return Promise.resolve(null);
   if (profiles.has(src)) return Promise.resolve(cachedProfile(src));
   const mine = (profile: AudioProfile | null) => (signal.aborted ? null : profile); // 頼んだ人が取り消していたら、結果は渡さない
   const running = inflight.get(src);

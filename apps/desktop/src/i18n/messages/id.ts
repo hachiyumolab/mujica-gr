@@ -538,6 +538,7 @@ export const id: Messages = {
   "data.qualityNote": "Berlaku untuk lagu yang disimpan di perangkat ini.",
   "data.streamQuality": "Kualitas streaming",
   "data.streamQualityNote": "Dipakai saat memutar dari server. Jika tersendat di luar rumah, pilih Standar atau hemat ruang. Berlaku mulai lagu berikutnya yang diputar.",
+  "data.streamSaverNote": "Untuk menghemat data, penyamaan volume dan transisi (AutoMix, Dpgk-Remix) dijeda untuk lagu yang diputar dari server. Tetap berfungsi pada lagu yang disimpan di perangkat ini.",
   "data.per100": "Sekitar {size} per 100 lagu",
   "data.otherQuality": "{count} lagu tersimpan memakai kualitas lain.",
   "data.redo": "Simpan Ulang dengan Kualitas Ini…",

@@ -538,6 +538,7 @@ export const en: Messages = {
   "data.qualityNote": "Applies to songs saved on this device.",
   "data.streamQuality": "Streaming quality",
   "data.streamQualityNote": "Used when playing from the server. If playback stutters away from home, choose Standard or Space Saver. Applies from the next song you play.",
+  "data.streamSaverNote": "To save data, volume leveling and transitions (AutoMix, Dpgk-Remix) are paused for songs streamed from the server. They still work with songs saved on this device.",
   "data.per100": "About {size} per 100 songs",
   "data.otherQuality": { one: "{count} saved song use a different quality.", other: "{count} saved songs use a different quality." },
   "data.redo": "Re-save at This Quality…",

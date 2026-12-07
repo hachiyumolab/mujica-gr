@@ -538,6 +538,7 @@ export const zhHans: Messages = {
   "data.qualityNote": "适用于保存到本设备的歌曲。",
   "data.streamQuality": "播放音质",
   "data.streamQualityNote": "从服务器播放时使用。在外出时如果经常卡顿，请选择标准或节省空间。从下一首播放的歌曲起生效。",
+  "data.streamSaverNote": "为节省流量，从服务器播放的歌曲会暂停音量均衡和曲间过渡（AutoMix、Dpgk-Remix）。保存到本设备的歌曲仍然可用。",
   "data.per100": "每 100 首约 {size}",
   "data.otherQuality": "已保存的 {count} 首歌曲使用了其他音质。",
   "data.redo": "以此音质重新保存…",

@@ -548,6 +548,7 @@ export const ja = {
   "data.qualityNote": "端末への保存に適用します。",
   "data.streamQuality": "再生の音質",
   "data.streamQualityNote": "サーバーから流すときの音質です。外で途切れる場合は「標準」か「省容量」にしてください。次に再生する曲から変わります。",
+  "data.streamSaverNote": "通信を減らすため、サーバーから流す曲では、音量をそろえる機能と曲のつなぎ（AutoMix・Dpgk-Remix）を休みます。端末に保存した曲では働きます。",
   "data.per100": "100 曲で約 {size}",
   "data.otherQuality": "保存済みの {count} 曲は、ほかの品質で保存されています。",
   "data.redo": "この品質で入れ直す…",
