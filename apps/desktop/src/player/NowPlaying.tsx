@@ -105,7 +105,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate, compact 
       >
         <PlusIcon />{!compact && t("now.addToPlaylist")}
       </button>
-      {menu && createPortal(<TrackMenu {...menu} entries={entries} onClose={closeMenu} />, document.body)}
+      {menu && createPortal(<TrackMenu {...menu} anchor entries={entries} onClose={closeMenu} />, document.body)}
     </div>
   );
 }

@@ -195,6 +195,15 @@
 .app:not(.mobile):has(> .dopa-space) > .side {
   background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
 }
+/* 中間幅で、内容の上に重ねて開いたサイドバー。後ろの一覧の文字がそのまま透けると、項目の文字と重なって読みにくい。
+   塗りを濃くして後ろの文字の形を消し、すりガラスで色の流れ（星雲のグラデーション）だけを残す。
+   ぼかしが効かない描き方の環境もあるので、塗りの濃さだけでも後ろの文字が読めない程度にする
+   （文字に影を付けて縁取るより、後ろの模様ごと静かにするほうが、どの色合いでも読みやすい） */
+.app.medium.drawer-open:not(.mobile):has(> .dopa-space) > .side {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
 /* 一覧の見出しと列見出しも透かし、背面の星雲や星が表の上に浮いた帯で隠れないようにする。 */
 .app:has(> .dopa-space) .topbar,
 .app:has(> .dopa-space) :is(.lib-browse-head, .lib-table th),
@@ -269,6 +278,13 @@
   box-shadow: inset 0 1px color-mix(in srgb, var(--dopa-2) 22%, transparent), var(--shadow-md);
   -webkit-backdrop-filter: blur(10px) saturate(1.22);
   backdrop-filter: blur(10px) saturate(1.22);
+}
+/* メニューは一覧の文字の真上に開くので、後ろの文字の形が残ると、項目の文字と重なって読みにくい。
+   すりガラスを強めて、後ろは色の流れだけにする（重ねて開いたサイドバーと同じ考え方） */
+:root:has(.app[data-dpgk="on"]) .menu:not(.sheet) {
+  background: color-mix(in srgb, var(--dpgk-popup-tint) calc(var(--dpgk-popup-fill) + 16%), transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
 }
 /* ポータルにあるカレンダーの操作と、設定・上部バーの操作面に同じ半透明の色を使う。 */
 :root:has(.app[data-dpgk="on"]) :where(

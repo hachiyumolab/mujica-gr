@@ -291,6 +291,14 @@ export const QueueIcon = (p: IconProps) => (
 
 // アルバム（ジャケットとレコード）
 // ホーム（家）
+// ライブラリ：棚に並んだ本（縦の 2 冊と、斜めに立てかけた 1 冊）
+export const LibraryIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M5 4v16M9.5 4v16" />
+    <path d="m14 5 5.5 14.5" />
+  </Line>
+);
+
 export const HomeIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M3 11.5 12 4l9 7.5" />

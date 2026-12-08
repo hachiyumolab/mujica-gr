@@ -107,7 +107,7 @@ export function AudioOutputButton({ className }: { className?: string }) {
       >
         <OutputIcon />
       </button>
-      {menu && <TrackMenu {...menu} above entries={entries} onClose={closeMenu} />}
+      {menu && <TrackMenu {...menu} above anchor entries={entries} onClose={closeMenu} />}
     </>
   );
 }
