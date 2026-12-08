@@ -241,6 +241,22 @@
 :root[data-tone="dark"]:has(.app[data-dpgk="on"]) {
   --dpgk-popup-fill: 53%;
 }
+/* ふつうのボタンの塗りは、値ごと半透明に差し替える（部品の名前を並べると、あとから足したボタンが漏れるため）。
+   主役のボタン（アクセント色）と、ジャケットの上の再生ボタンは別の指定で光らせる */
+:root:has(.app[data-dpgk="on"]) {
+  --control-bg: var(--dpgk-control-surface);
+  --control-bg-hover: var(--dpgk-control-hover);
+}
+/* 上のバーのメニューのボタン・一覧へ戻るボタン・表示の切り替え・サイドバーの選んでいる項目も、背後の演出を透かす */
+:root:has(.app[data-dpgk="on"]) :is(.hamburger, .lib-back, .lib-status-mode button.on, .seg button.on, .nav.active) {
+  background-color: var(--dpgk-control-surface);
+}
+:root:has(.app[data-dpgk="on"]) .hamburger {
+  border-color: var(--dpgk-popup-border);
+}
+:root:has(.app[data-dpgk="on"]) :is(.hamburger, .lib-back):hover {
+  background-color: var(--dpgk-control-hover);
+}
 .app[data-dpgk="on"] .set-panel {
   /* 背後の演出を残しつつ、設定の操作面と境界を少し濃くする。 */
   --dpgk-control-surface: color-mix(in srgb, var(--dpgk-popup-tint) 62%, transparent);
