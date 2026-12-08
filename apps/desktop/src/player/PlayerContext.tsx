@@ -219,12 +219,12 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   }, []);
 
   // 順番の p 番目の曲を読み込んで、頭から流す
-  const loadAt = useCallback((p: number, paused = false, position = 0) => {
+  const loadAt = useCallback((p: number, paused = false, position = 0, deck?: HTMLAudioElement) => {
     const item = queueRef.current[orderRef.current[p]];
     if (!item) return;
     resetMix();
     const src = item.src();
-    const audio = chooseDeck(src);
+    const audio = deck ?? chooseDeck(src);
     if (!audio) {
       if (src.startsWith("blob:")) URL.revokeObjectURL(src);
       return;
@@ -282,7 +282,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       return true;
     };
     if (automatic) return startCrossfade(item, promote);
-    return startSkip(item, promote, () => loadAt(p), backward);
+    return startSkip(item, promote, (deck) => loadAt(p, false, 0, deck), backward);
   }, [loadAt, onPlaying, selectTrack, startCrossfade, startSkip]);
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
@@ -579,7 +579,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     window.addEventListener("keydown", onTab, true);
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.repeat && e.code === "Space") return;
+      if (e.repeat && (e.code === "Space" || e.metaKey || e.ctrlKey)) return; // 曲送りは、押し続けても 1 曲だけ
       if (e.altKey) return; // Alt＋← → は、ページの戻る・進むに使う
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu'], [role='combobox']"))) return;
