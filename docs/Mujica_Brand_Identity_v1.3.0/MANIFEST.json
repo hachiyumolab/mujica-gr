@@ -11,13 +11,13 @@
     },
     {
       "path": "01_Brand_Manual/brand-manual.html",
-      "bytes": 992407,
-      "sha256": "232a7ff07a9fde411afa5e33f5195f7992cc9bc9e77566de06a6e4aacb5555c4"
+      "bytes": 992673,
+      "sha256": "0716bebb4b604595420b0d0a96dc7abd6e8b2e626f7f31eadcf67f943bc5564e"
     },
     {
       "path": "01_Brand_Manual/brand-manual.md",
-      "bytes": 11170,
-      "sha256": "5f891750a9b7217a850428534bb4ce8c2c94d4c52043ac6ddd0b52897ae07922"
+      "bytes": 11426,
+      "sha256": "6f5cc98686c7b627f4a3a8e0006ef7abfce5b0042acbf770fc937df88759021f"
     },
     {
       "path": "01_Brand_Manual/brand-manual.pdf",
@@ -796,8 +796,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 744,
-      "sha256": "9fb5b0ec57af6416517385fd1e282e01322ac0988349200ab7481231650844ca"
+      "bytes": 990,
+      "sha256": "ea3e7d50824d9b1a60e046e98d899ad533de3f2513fa93c26fec17474ca33179"
     },
     {
       "path": "README.md",

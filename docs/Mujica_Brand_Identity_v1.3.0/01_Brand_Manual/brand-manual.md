@@ -71,6 +71,10 @@ Light: #B53C95 / #865707. Dark: #D76BB7 / #FFCF6B (delivery-stage contrast adjus
 
 In-app screen headings (phone Home) use this form instead of the primary icon. Light surfaces: a white #FFFFFF portrait and gold #FFC24B note on an ink #161E29 rounded square (corner ratio 224/1024). Dark surfaces: the same portrait and note with no square. Use the full mark at 32px or larger, and do not invert the portrait to solid black. A small logo that doubles as a control (desktop sidebar) stays one color, like the icons around it.
 
+アプリのアイコン（ファビコン、ホーム画面、各 OS）も同じ配色にする（インクの地に白い人物と金の音符）。
+
+App icons (favicon, home screen and each OS) use the same colors: white portrait and gold note on ink.
+
 ## 04 / Wordmark — ロゴタイプと組み合わせ / Wordmark & lockups
 ![ロゴタイプと組み合わせ / Wordmark & lockups](../06_Combination_Logos/horizontal-light.png)
 
