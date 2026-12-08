@@ -425,8 +425,12 @@ async fn mujica_relink_track(
 
 // フォルダの取り込みを始める（Mujica API 経由。ジョブ ID を返す）
 #[tauri::command]
-async fn mujica_start_import_job(base_url: String, path: String) -> Result<serde_json::Value, String> {
-    mujica::start_import_job(&base_url, &path).await
+async fn mujica_start_import_job(
+    base_url: String,
+    path: String,
+    rescan: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    mujica::start_import_job(&base_url, &path, rescan.unwrap_or(false)).await
 }
 
 // 取り込みジョブの一覧（Mujica API 経由）

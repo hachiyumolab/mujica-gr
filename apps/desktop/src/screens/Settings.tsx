@@ -13,7 +13,7 @@ import { ChoiceSelect } from "./ChoiceSelect";
 import { QiDriveBrowser } from "./QiDriveBrowser";
 import { ImportJobs } from "./ImportJobs";
 import { DeviceSync } from "./DeviceSync";
-import { checkHealth } from "../qiDrive/client";
+import { checkHealth, type ImportJob } from "../qiDrive/client";
 import { DataSettings } from "./DataSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import { loadBaseUrl, saveBaseUrl } from "../qiDrive/settings";
@@ -22,6 +22,7 @@ import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_M
 import { describeError } from "../qiDrive/errors";
 import { IS_PWA } from "../pwa";
 import { TOUCH } from "./useLongPress";
+import { commandKey, IS_MAC } from "../keyboard";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
@@ -36,16 +37,24 @@ const APPEARANCES: { key: ThemeAppearance; label: MessageKey }[] = [
 const SHORTCUTS: { keys: (string | { word: MessageKey })[]; label: MessageKey }[] = [
   { keys: [{ word: "key.space" }], label: "shortcut.playPause" },
   { keys: ["←", "→"], label: "shortcut.seek" },
-  { keys: ["⌘←", "⌘→"], label: "shortcut.prevNext" },
-  { keys: ["/", "⌘F"], label: "shortcut.search" },
-  { keys: ["⌘[", "⌘]"], label: "shortcut.history" },
+  { keys: [commandKey("←"), commandKey("→")], label: "shortcut.prevNext" },
+  { keys: ["/", commandKey("F")], label: "shortcut.search" },
+  { keys: IS_MAC ? ["⌘[", "⌘]"] : ["Alt+←", "Alt+→"], label: "shortcut.history" },
   { keys: [{ word: "key.doubleClick" }, "Enter"], label: "shortcut.play" },
-  { keys: ["⌘A"], label: "shortcut.selectAll" },
+  { keys: [commandKey("A")], label: "shortcut.selectAll" },
   { keys: [{ word: "key.cmdClick" }], label: "shortcut.toggleSelect" },
   { keys: [{ word: "key.shiftClick" }], label: "shortcut.rangeSelect" },
+  { keys: ["L"], label: "personal.current" },
+  { keys: ["S"], label: "personal.favorites" },
+  { keys: ["P"], label: "now.addToPlaylist" },
+  { keys: ["N"], label: "player.openNow" },
+  { keys: ["R"], label: "player.repeat" },
+  { keys: ["M"], label: "player.mute" },
   { keys: ["Esc"], label: "shortcut.escape" },
-  { keys: ["⌘⌫"], label: "shortcut.deletePlaylist" },
-  { keys: ["⌘＋", "⌘−", "⌘0"], label: "shortcut.zoom" },
+  { keys: IS_MAC ? ["Delete", "⌘⌫"] : ["Delete"], label: "lib.removeFromPlaylist" },
+  { keys: [IS_MAC ? "⌘⌫" : "Delete"], label: "shortcut.deletePlaylist" },
+  { keys: ["F11"], label: "shortcut.fullscreen" },
+  { keys: [commandKey("+"), commandKey("−"), commandKey("0")], label: "shortcut.zoom" },
 ];
 
 // 設定のタブ
@@ -66,7 +75,7 @@ type Props = {
   onChoosePlaybackPreferences: (next: PlaybackPreferences) => void;
   health: "checking" | "ok" | "ng" | null; // サーバーにつながるか（接続先が無ければ null）
   onBaseUrl: (value: string) => void;
-  onJobStarted: () => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
+  onJobStarted: (job: ImportJob) => void; // 取り込みを始めたとき（サイドバーの進み具合をすぐ出すため）
   headSlot: HTMLElement | null; // ページ名とタブを置く場所（スクロールする本文の外）
 };
 
@@ -556,12 +565,12 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         <summary>{t("settings.shortcuts")}</summary>
         <p className="set-note">{t("settings.shortcuts.note")}</p>
         <dl className="set-keys">
-          {SHORTCUTS.filter(({ label }) => !IS_PWA || label !== "shortcut.zoom").map((k) => (
+          {SHORTCUTS.filter(({ label }) => !IS_PWA || (label !== "shortcut.zoom" && label !== "shortcut.fullscreen")).map((k) => (
             <div key={k.label} className="set-key-row">
               <dt>{t(k.label)}</dt>
               <dd>
                 {k.keys.map((key) => {
-                  const text = typeof key === "string" ? key : t(key.word);
+                  const text = typeof key === "string" ? key : t(key.word, { key: IS_MAC ? "⌘" : "Ctrl" });
                   return <kbd key={text}>{text}</kbd>;
                 })}
               </dd>

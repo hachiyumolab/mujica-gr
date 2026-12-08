@@ -486,8 +486,9 @@
   width: 38px;
 }
 
-/* 再生中の曲の、番号の代わりに出る動くバー */
+/* 再生中の曲に出す動くバー。番号列が無い場合は曲名の隣に出す。 */
 .lib-eq {
+  flex: none;
   width: 16px;
   height: 16px;
   color: var(--accent);
@@ -1026,20 +1027,28 @@
 .lib-table tbody tr.dragging td {
   opacity: 0.4;
 }
-/* 落とす先を、行の上か下の線で示す */
-.lib-table tbody tr.drop-before td {
-  box-shadow: inset 0 2px 0 var(--accent);
-}
-.lib-table tbody tr.drop-after td {
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
 
 /* ===== 複数選択（⌘ / Shift を押しながらのクリック） ===== */
 .lib-table tbody tr.selected td {
   background: var(--accent-soft);
 }
-.lib-table tbody tr.selected .title-text {
+.lib-table tbody tr.selected:not(.playing) .title-text {
   color: var(--text);
+}
+/* チェックは選択の印。背景色が再生中の行と同じでも、見分けられるようにする。 */
+.lib-track-selected-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--text-on-accent-button);
+}
+.lib-track-selected-mark svg {
+  width: 13px;
+  height: 13px;
 }
 /* 選んだ曲をまとめて操作する帯：一覧の下端に貼り付き、スクロールしても見える */
 .selbar {
@@ -1400,6 +1409,30 @@
 .lib-song-tile.playing .lib-album-title {
   color: var(--accent);
   font-weight: 600;
+}
+/* タイルでは、選択の印は右上、再生中の印は左下（左上はお気に入り・星の印、右下は再生ボタン）。ホバーしていなくても見える。 */
+.lib-song-tile .lib-track-selected-mark,
+.lib-song-current-mark {
+  position: absolute;
+}
+.lib-song-tile .lib-track-selected-mark {
+  top: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+.lib-song-current-mark {
+  bottom: var(--space-2);
+  inset-inline-start: var(--space-2);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+.lib-song-current-mark svg {
+  width: 16px;
+  height: 16px;
 }
 .lib-song-tile.playing .lib-card-actions {
   opacity: 1;

@@ -31,6 +31,8 @@ const NEXT_MORE_PX = 240; // 下の端からこの距離まで来たら、続き
 
 type Props = {
   onClose: () => void;
+  playlistRequest: boolean;
+  onPlaylistRequestHandled: () => void;
   notify: (message: string) => void;
   canDragToPlaylist: boolean; // 再生画面とサイドバーの一覧を同時に操作できる幅か
   onOpenTrackDetail: OpenTrackDetail;
@@ -89,7 +91,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate, compact 
         type="button"
         className={compact ? "pl-btn pl-mode" : "btn"}
         aria-label={compact ? t("now.addToPlaylist") : undefined}
-        title={compact ? t("now.addToPlaylist") : undefined}
+        title={compact ? t("now.addToPlaylist") : t("app.withKey", { label: t("now.addToPlaylist"), key: "P" })}
         aria-haspopup="menu"
         aria-expanded={!!menu}
         disabled={!entry || adding || loading}
@@ -190,7 +192,7 @@ const SHEET_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // 動きを減らす設定のときは、滑らせずにすぐ閉じる・戻す
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile }: Props) {
+export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile, playlistRequest, onPlaylistRequestHandled }: Props) {
   const p = usePlayer();
   const screenRef = useRef<HTMLElement>(null);
   const dragPreview = useRef<HTMLSpanElement>(null);
@@ -207,6 +209,15 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
   const allUpcoming = p.upcoming();
   const upcoming = allUpcoming.slice(0, nextLimit);
   const reorder = useQueueReorder(p.move);
+
+  // P でこの画面を開いたあとは、通常の追加ボタンと同じメニューを出す。
+  useLayoutEffect(() => {
+    if (!playlistRequest) return;
+    onPlaylistRequestHandled();
+    if (playlistTrigger.current?.getAttribute("aria-expanded") === "false") {
+      playlistTrigger.current.click();
+    }
+  }, [playlistRequest, onPlaylistRequestHandled]);
 
   // Esc で閉じる
   useEffect(() => {

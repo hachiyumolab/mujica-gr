@@ -1,6 +1,6 @@
 // 画面下部に常に出しておくプレーヤー。どの画面にいても、再生・一時停止・曲送り・シーク・音量を操作できる。
 // 並び：左＝今の曲／中央＝操作ボタンと再生位置／右＝音量（一般的な音楽アプリと同じ配置）。
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { CSSProperties } from "react";
 import "./PlayerBar.css";
@@ -15,7 +15,10 @@ import { PlayerTrackInfo, type TrackSlide } from "./PlayerTrackInfo";
 import { usePlayerSwipe } from "./usePlayerSwipe";
 import type { OpenTrackDetail } from "./TrackMetadataLink";
 import { useSeekDrag } from "./useSeekDrag";
+import { commandKey, playerLetterOf } from "../keyboard";
+import { describeError } from "../qiDrive/errors";
 import { useLibrary } from "../library/LibraryContext";
+import { MARK_LISTS, PERSONAL_LISTS, type TrackMark } from "../listening/listeningData";
 import { TrackMarks } from "./TrackMarks";
 import { AudioOutputButton } from "./AudioOutputButton";
 
@@ -39,15 +42,17 @@ const REPEAT_LABEL = {
 
 type Props = {
   onReveal: (id: string) => void; // 曲名を押したとき、ライブラリのその曲の場所を見せる
+  notify: (message: string) => void;
+  onOpenPlaylist: () => void;
   nowOpen: boolean; // 再生画面を開いているか
   artworkBackground: boolean;
   onToggleNow: () => void; // ジャケットを押したとき、再生画面を開く／閉じる
   onOpenTrackDetail: OpenTrackDetail;
 };
 
-export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, onOpenTrackDetail }: Props) {
+export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, onOpenTrackDetail, notify, onOpenPlaylist }: Props) {
   const p = usePlayer();
-  const { byId } = useLibrary();
+  const { byId, loading, canMark, toggleMark } = useLibrary();
   // プレーヤーの上で 2 本指を横に払うと、左で次の曲、右で前の曲へ直接移る。
   const barRef = useRef<HTMLElement>(null);
   const [slide, setSlide] = useState<TrackSlide | null>(null);
@@ -78,6 +83,43 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
       p.setVolume(lastVolume > 0 ? lastVolume : 0.7);
     }
   }
+
+  // 画面を切り替えても、文字キーは再生中の曲に対して働く。
+  const letterActions = useRef<Record<string, (() => void) | undefined>>({});
+  const currentId = p.current?.id;
+  const hasEntry = !!currentId && byId.has(currentId);
+  function mark(kind: TrackMark) {
+    if (!currentId) return;
+    // 付けたか外したかは、画面のボタンが見えないページでも分かるように知らせる
+    void toggleMark(kind, currentId).then(
+      (on) => notify(t(on ? "lib.addedTo" : "lib.removedFrom", { name: PERSONAL_LISTS[MARK_LISTS[kind]] })),
+      (error) => notify(t("lib.changeFailed", { error: describeError(String(error)) })));
+  }
+  letterActions.current = {
+    s: hasEntry && canMark ? () => mark("star") : undefined,
+    l: hasEntry && canMark ? () => mark("like") : undefined,
+    p: hasEntry && !loading ? onOpenPlaylist : undefined,
+    n: currentId ? onToggleNow : undefined,
+    r: p.cycleRepeat,
+    m: toggleMute,
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const key = playerLetterOf(event);
+      if (!key) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable ||
+          target.closest("input, textarea, select, [role='textbox'], [role='combobox'], [role='menu'], [role='slider']"))) return;
+      if (document.querySelector("dialog[open], [aria-modal='true']")) return;
+      const action = letterActions.current[key];
+      if (action) {
+        event.preventDefault();
+        action();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <footer ref={barRef} className={p.current ? "player" : "player idle"} aria-label={t("player.label")}>
@@ -120,7 +162,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             onClick={p.prev}
             disabled={!p.hasPrev}
             aria-label={t("player.prev")}
-            title={t("player.prevHint")}
+            title={t("player.prevHint", { key: commandKey("←") })}
           >
             <PrevIcon />
           </button>
@@ -139,7 +181,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             onClick={p.next}
             disabled={!p.hasNext}
             aria-label={t("player.next")}
-            title={t("player.nextHint")}
+            title={t("player.nextHint", { key: commandKey("→") })}
           >
             <NextIcon />
           </button>
@@ -148,7 +190,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"}
             onClick={p.cycleRepeat}
             aria-label={t("player.repeat")}
-            title={t(REPEAT_LABEL[p.repeat])}
+            title={t("app.withKey", { label: t(REPEAT_LABEL[p.repeat]), key: "R" })}
           >
             <ModeFx state={`repeat-${p.repeat}`}>
               <RepeatIcon one={p.repeat === "one"} />
@@ -200,7 +242,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
               className="pl-btn pl-mute"
               onClick={toggleMute}
               aria-label={t(volume > 0 ? "player.mute" : "player.unmute")}
-              title={t(volume > 0 ? "player.mute" : "player.unmute")}
+              title={t("app.withKey", { label: t(volume > 0 ? "player.mute" : "player.unmute"), key: "M" })}
             >
               <VolumeIcon level={volume} />
             </button>

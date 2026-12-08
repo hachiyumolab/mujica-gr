@@ -259,9 +259,10 @@ pub async fn relink_track(base: &str, id: &str, path: &str) -> Result<Value, Str
     read_json(response).await
 }
 
-/// フォルダの取り込みを始める（`POST /api/v1/import-jobs` に `{"path"}`）。応答はジョブ。
-pub async fn start_import_job(base: &str, path: &str) -> Result<Value, String> {
-    let url = build_url(base, "/api/v1/import-jobs", &[])?;
+/// フォルダの取り込み、または登録済みの曲のタグの読み直しを始める。
+pub async fn start_import_job(base: &str, path: &str, rescan: bool) -> Result<Value, String> {
+    let route = if rescan { "/api/v1/rescan-jobs" } else { "/api/v1/import-jobs" };
+    let url = build_url(base, route, &[])?;
     let response = client(SHORT_TIMEOUT)?
         .post(url)
         .json(&serde_json::json!({ "path": path }))

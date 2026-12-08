@@ -190,6 +190,7 @@ export function registerTrack(baseUrl: string, path: string): Promise<Registered
 
 // 取り込みジョブ（Mujica API の応答の形）。
 export type ImportJob = {
+  rescan?: boolean;
   id: string;
   source_path: string;
   status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed" | "interrupted";
@@ -205,10 +206,10 @@ export type ImportJob = {
   failures_truncated: boolean;
 };
 
-// フォルダの取り込みを始める。応答はジョブ。
-export function startImportJob(baseUrl: string, path: string): Promise<ImportJob> {
-  if (IS_PWA) return webRequest("/import-jobs", "POST", { path });
-  return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path });
+// フォルダの取り込み、または登録曲のタグの読み直しを始める。
+export function startImportJob(baseUrl: string, path: string, rescan = false): Promise<ImportJob> {
+  if (IS_PWA) return webRequest(rescan ? "/rescan-jobs" : "/import-jobs", "POST", { path });
+  return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path, rescan });
 }
 
 // 取り込みジョブの一覧。

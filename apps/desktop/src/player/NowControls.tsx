@@ -8,6 +8,7 @@ import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, Shuffle
 import { formatTime } from "../screens/playback";
 import { ModeFx } from "./ModeFx";
 import { usePlayer, usePlayerLive } from "./PlayerContext";
+import { commandKey } from "../keyboard";
 import { QueuePanel } from "./QueuePanel";
 import { useSeekDrag } from "./useSeekDrag";
 
@@ -58,7 +59,7 @@ export function NowControls({ extra }: { extra?: ReactNode } = {}) {
           </ModeFx>
         </button>
         <button type="button" className="pl-btn" onClick={p.prev} disabled={!p.hasPrev}
-          aria-label={t("player.prev")} title={t("player.prevHint")}>
+          aria-label={t("player.prev")} title={t("player.prevHint", { key: commandKey("←") })}>
           <PrevIcon />
         </button>
         <button type="button" className="pl-btn pl-play" onClick={p.toggle}
@@ -66,11 +67,11 @@ export function NowControls({ extra }: { extra?: ReactNode } = {}) {
           {p.isPlaying ? <PauseIcon /> : <PlayIcon />}
         </button>
         <button type="button" className="pl-btn" onClick={p.next} disabled={!p.hasNext}
-          aria-label={t("player.next")} title={t("player.nextHint")}>
+          aria-label={t("player.next")} title={t("player.nextHint", { key: commandKey("→") })}>
           <NextIcon />
         </button>
         <button type="button" className={p.repeat !== "off" ? "pl-btn pl-mode on" : "pl-btn pl-mode"} onClick={p.cycleRepeat}
-          aria-label={t("player.repeat")} title={t(REPEAT_LABEL[p.repeat])}>
+          aria-label={t("player.repeat")} title={t("app.withKey", { label: t(REPEAT_LABEL[p.repeat]), key: "R" })}>
           <ModeFx state={`repeat-${p.repeat}`}>
             <RepeatIcon one={p.repeat === "one"} />
           </ModeFx>

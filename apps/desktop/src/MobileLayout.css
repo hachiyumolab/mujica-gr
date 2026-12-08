@@ -136,6 +136,11 @@
   border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
   background: var(--brand-mark-bg);
 }
+/* 暗い色合いは地が透明なので、角丸の切り抜きもやめる（残すと、iPhone で四隅に薄い弧が見える） */
+:root[data-tone="dark"] .tab-head-mark {
+  overflow: visible;
+  border-radius: 0;
+}
 .tab-head-mark::before,
 .tab-head-mark::after {
   content: "";
