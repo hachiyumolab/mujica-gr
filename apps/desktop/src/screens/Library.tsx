@@ -1294,7 +1294,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
     }
   }
 
-  // ライク・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
+  // お気に入り・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
   function markIcon(id: string) {
     if (id === MARK_LISTS.like) return <span className="mark-art mark-like"><HeartIcon filled /></span>;
     if (id === MARK_LISTS.star) return <span className="mark-art mark-star"><StarIcon filled /></span>;
@@ -2885,7 +2885,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
               <button type="button" className="btn" aria-haspopup="menu" aria-expanded={selMenu?.kind === "queue"} onClick={openAbove("queue")}>
                 <QueueIcon />{t("lib.queueShort")}<ChevronRightIcon className="lib-queue-chevron" />
               </button>
-              {/* 選んだ曲に、まとめてライク・スターを付ける（付いている曲はそのまま） */}
+              {/* 選んだ曲に、まとめてお気に入り・スターを付ける（付いている曲はそのまま） */}
               {canMark && (["like", "star"] as const).map((mark) => (
                 <button key={mark} type="button" className={`btn mark-${mark}-btn`} data-dopa={mark} disabled={busy || !selectedIds.length}
                   onClick={() => void addToPlaylist(MARK_LISTS[mark], selectedIds).then(setNotice, (error) => setNotice(t("lib.changeFailed", { error: describeError(String(error)) })))}>

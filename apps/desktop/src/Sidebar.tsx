@@ -507,7 +507,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               );
             }
             const canOrder = orderable(p);
-            // 最初からあるプレイリスト（ライク・スター付き）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
+            // 最初からあるプレイリスト（お気に入り・スター付き）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
             const firstMade = p.scope !== "personal" && i > 0 && playlists[i - 1].scope === "personal";
             const rowClass = [
               firstMade && "first-made",

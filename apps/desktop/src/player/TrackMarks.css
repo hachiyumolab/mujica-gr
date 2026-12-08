@@ -1,4 +1,4 @@
-/* 曲のライク（ハート）とスター（星）のボタン */
+/* 曲のお気に入り（ハート）とスター（星）のボタン */
 .marks {
   display: inline-flex;
   align-items: center;
@@ -142,7 +142,7 @@ tr:hover .row-marks .mark,
   }
 }
 
-/* ライク・スター付きのリストの絵（ジャケットの代わり） */
+/* お気に入り・スター付きのリストの絵（ジャケットの代わり） */
 .mark-art {
   display: grid;
   place-items: center;

@@ -25,7 +25,7 @@ type Glitter = {
   twinkle: number; // 瞬きの速さ
   phase: number;
   spin: number;
-  heart?: boolean; // ハートの形（ライクを付けたとき）。テーマの着せ替えに関係なく、ふわっと上がる
+  heart?: boolean; // ハートの形（お気に入りに入れたとき）。テーマの着せ替えに関係なく、ふわっと上がる
 };
 const MAX_GLITTER = 1400;
 const RAINBOW = [0, 4, 5, 2, 1]; // 限界突破の軌跡は、ピンク → 黄 → 緑 → 水色 → 紫の順に並べる // 噴き上げのときも含めた上限
@@ -155,7 +155,7 @@ export function DopagakiTrail() {
       const dark = document.documentElement.dataset.tone === "dark";
       const style = getComputedStyle(canvas);
       // 0〜3 はいつもの色、4・5 は限界突破の虹色に足す色
-      // 6・7 はライク（ハート）とスター（星）の色
+      // 6・7 はお気に入り（ハート）とスター（星）の色
       const colors = ["--dopa-3", "--dopa-2", "--dopa-1", dark ? "--text" : "--dopa-3", "--warning", "--success", "--mark-like", "--mark-star"].map((name) => style.getPropertyValue(name).trim());
       g.globalCompositeOperation = dark ? "lighter" : "source-over";
       // 新しい行が開くときの光の線：真ん中から左右へ伸びて消える
@@ -622,7 +622,7 @@ export function DopagakiTrail() {
           }
           break;
         case "like": {
-          // ライク：ハートの色の輪が広がり、小さなハートがふわっと舞い上がる
+          // お気に入り：ハートの色の輪が広がり、小さなハートがふわっと舞い上がる
           rings.push({ x, y, born: time, reach: half + 26 + far * 0.15, color: 6, strength: strong });
           const count = 6 + Math.round(level.burstCount * 0.04);
           for (let i = 0; i < count; i += 1) {
@@ -637,7 +637,7 @@ export function DopagakiTrail() {
           break;
         }
         case "like-off":
-          // ライクを外す：輪が内へ閉じ、ハートが 1 つ、しぼみながら落ちる
+          // お気に入りから外す：輪が内へ閉じ、ハートが 1 つ、しぼみながら落ちる
           rings.push({ x, y, born: time, reach: half + 22, color: 6, strength: strong * 0.6, shrink: true });
           glitter.push({ ...bit(x, y, 0, 20, time, 700, level.glitterSize * 2.2), heart: true, star: false, color: 6, gravity: 180, drag: 3 });
           break;

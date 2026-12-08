@@ -339,7 +339,7 @@ export const PlaylistIcon = (p: IconProps) => (
   </Line>
 );
 
-// ライク（ハート）とスター（星）。filled で塗りつぶす（付いているとき）。付いていないときは線だけ
+// お気に入り（ハート）とスター（星）。filled で塗りつぶす（付いているとき）。付いていないときは線だけ
 export const HeartIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
   <Line {...p} fill={filled ? "currentColor" : "none"}>
     <path d="M20.5 9c0 4.4-8.5 9.5-8.5 9.5S3.5 13.4 3.5 9a4.2 4.2 0 0 1 8.5-.7 4.2 4.2 0 0 1 8.5.7Z" />

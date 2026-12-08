@@ -1,4 +1,4 @@
-// ホームの一番上の「ライク」のカード（前の「マイブーム」）。文字だけの案内ではなく、プレイリストの顔として見せる。
+// ホームの一番上の「お気に入り」のカード（前の「マイブーム」）。文字だけの案内ではなく、プレイリストの顔として見せる。
 //   左：入っている曲のジャケットを重ねた絵（何種類もあるアルバムと同じ見せ方。押すとリストを開く）
 //   右上：名前・曲数と時間・再生の操作
 //   右下：最近入れた曲を 4 曲まで（押すと、その曲からリストを流す）
@@ -12,7 +12,7 @@ import { t, t as tr } from "../i18n";
 import { coverAt, formatArtists, pickCovers } from "./libraryData";
 
 type Props = {
-  tracks: Track[]; // ライクの曲（リストの並び順）
+  tracks: Track[]; // お気に入りの曲（リストの並び順）
   artOf: (id: string, hasCover: boolean) => string | null;
   totalText: string; // 合計時間（「48分」など）
   mixable: boolean; // 発見をまぜて再生できるか
