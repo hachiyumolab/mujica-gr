@@ -1,6 +1,6 @@
 {
   "package": "Mujica Brand Identity",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "owner": "HachiyumoLab",
   "geometry": "1.2",
   "files": [
@@ -11,13 +11,13 @@
     },
     {
       "path": "01_Brand_Manual/brand-manual.html",
-      "bytes": 991290,
-      "sha256": "8c0df5365d6483c43ba1bc50fb2f730ad5919b38a7ada8d1d7538d10c3b69a4b"
+      "bytes": 992407,
+      "sha256": "232a7ff07a9fde411afa5e33f5195f7992cc9bc9e77566de06a6e4aacb5555c4"
     },
     {
       "path": "01_Brand_Manual/brand-manual.md",
-      "bytes": 10067,
-      "sha256": "63a8a8919c598dd0d5dc691dee2960328e5ad401b305f1a46e6ca8065a6951f2"
+      "bytes": 11170,
+      "sha256": "5f891750a9b7217a850428534bb4ce8c2c94d4c52043ac6ddd0b52897ae07922"
     },
     {
       "path": "01_Brand_Manual/brand-manual.pdf",
@@ -796,13 +796,13 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 371,
-      "sha256": "1d5d436ad4e1e3b82c14e3dc1413b96aed5a3d422d75721ff4a6e13c0f2bdc6c"
+      "bytes": 744,
+      "sha256": "9fb5b0ec57af6416517385fd1e282e01322ac0988349200ab7481231650844ca"
     },
     {
       "path": "README.md",
       "bytes": 2771,
-      "sha256": "0be8efadf4ff7e93ef8c61f917053610b8981cebaa68d056a66000d52d99c291"
+      "sha256": "9ddb21a2b2cd20b354b05ed6e60697bedc6ad945e0c0c5c5217ae606443fca0e"
     }
   ]
 }

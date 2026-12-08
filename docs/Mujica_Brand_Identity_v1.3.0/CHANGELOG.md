@@ -1,3 +1,7 @@
+# 1.3.1 — 2026-12-08
+
+- Added the in-app heading form of the mark (ink rounded square on light, shape only on dark, white portrait and gold note). Updated the Markdown and HTML manuals only; DOCX and PDF remain at 1.3.0. / アプリ内の見出しで使うマークの形を追加。Markdown と HTML の手引きだけを更新し、Word と PDF は 1.3.0 のまま。
+
 # 1.3.0 — 2026-12-07
 
 - Shape v1.2 retained unchanged. / 造形固定。
