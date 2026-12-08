@@ -21,6 +21,7 @@ import { diagnosticsText } from "../qiDrive/diagnostics";
 import { applyZoom, loadZoom, saveZoom, stepZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN } from "../zoom";
 import { describeError } from "../qiDrive/errors";
 import { IS_PWA } from "../pwa";
+import { TOUCH } from "./useLongPress";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 
 // 文言は訳の表のキーで持ち、描くときに今の言語にする
@@ -551,7 +552,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
         )}
       </section>
 
-      <details className="set-shortcuts">
+      {!TOUCH && <details className="set-shortcuts">
         <summary>{t("settings.shortcuts")}</summary>
         <p className="set-note">{t("settings.shortcuts.note")}</p>
         <dl className="set-keys">
@@ -567,7 +568,7 @@ function GeneralSettings({ health, onBaseUrl }: Pick<Props, "health" | "onBaseUr
             </div>
           ))}
         </dl>
-      </details>
+      </details>}
 
       {!IS_PWA && version && <UpdateSettings version={version} />}
 

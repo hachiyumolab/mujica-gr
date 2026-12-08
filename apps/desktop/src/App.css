@@ -1495,3 +1495,50 @@
 .app:is(.mobile, .medium) .now-artist {
   justify-content: center;
 }
+
+/* 指の端末：乗せる操作が無いので、プレイリストの「…」は常に出し、並べ替えの ≡ を右端に置く */
+@media (hover: none) {
+  .pl-more {
+    display: inline-flex;
+  }
+  .pl-row:has(.pl-grip) .pl-more {
+    right: 40px;
+  }
+  .pl-row:has(.pl-grip) .nav-pl {
+    padding-right: 76px;
+  }
+  .pl-grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 4px;
+  }
+  .app.collapsed .pl-grip,
+  .app.collapsed .pl-more {
+    display: none;
+  }
+}
+
+/* スマホのメニュー：画面の下から出すシート */
+.menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: var(--scrim);
+}
+.menu.sheet {
+  position: fixed;
+  z-index: 96;
+  left: calc(var(--space-2) + env(safe-area-inset-left));
+  right: calc(var(--space-2) + env(safe-area-inset-right));
+  top: auto;
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: none;
+  max-height: 70%;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+}
+.menu.sheet .menu-item {
+  min-height: 44px;
+}

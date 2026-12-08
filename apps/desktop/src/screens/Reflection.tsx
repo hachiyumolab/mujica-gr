@@ -165,7 +165,7 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
 
       {ready && tab === "past" && (
         <>
-          {past.length === 0 && <p className="reflection-empty">{t("ref.noPast", { list: t("personal.current") })}</p>}
+          {past.length === 0 && <p className="reflection-empty">{t("ref.noPast")}</p>}
           {past.map((session) => (
             <details className="reflection-card reflection-past" key={session.id}>
               <summary>{dateRange(session.startedAt, session.endedAt)} <span>{t("common.songCount", { count: session.tracks.length })}</span></summary>

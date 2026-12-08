@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { t, t as tr, useI18n } from "../i18n";
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import "./Library.css";
@@ -23,6 +23,8 @@ import { formatSize } from "../qiDrive/paths";
 import type { LibraryPlaylist } from "../library/catalog";
 import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View } from "../library/LibraryContext";
 import { watchListening } from "../listening/listeningStore";
+import { isPersonalList, MARK_LISTS } from "../listening/listeningData";
+import { TrackMarks } from "../player/TrackMarks";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import { getStreamQuality } from "../library/streamQuality";
@@ -118,6 +120,7 @@ import {
   CloseIcon,
   DownloadedIcon,
   EqIcon,
+  HeartIcon,
   MoreIcon,
   NoteIcon,
   PauseIcon,
@@ -128,6 +131,7 @@ import {
   SearchIcon,
   SortIcon,
   SavedOnDeviceIcon,
+  StarIcon,
   StorageIcon,
   TrashIcon,
   WarningIcon,
@@ -175,7 +179,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   useI18n(); // 言語が変わったら描き直す
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
-    addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory } = useLibrary();
+    addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark, toggleMark } = useLibrary();
   const supportsDownloads = !demo && !IS_PWA;
   const error = serverError ?? deviceError;
   const source: SourceKey = view;
@@ -216,7 +220,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // プレイリストの削除の確認の窓を開いているか
   const [confirmDeleteMany, setConfirmDeleteMany] = useState<LibraryPlaylist[] | null>(null); // 選んだプレイリストをまとめて削除する前の、確認の窓に出すもの
-  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [busy, setBusy] = useState(false); // サーバーとのやりとり中（同時に操作させない）
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている曲のメニュー
   const [cardMenu, setCardMenu] = useState<{ x: number; y: number; trackIds: string[]; label: string } | null>(null); // タイルの右クリックのメニュー
@@ -319,7 +322,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   useEffect(() => {
     setConfirmDelete(false);
     setConfirmDeleteMany(null);
-    setConfirmSwitch(false);
     setRenaming(false);
   }, [source, listeningScope]);
 
@@ -586,20 +588,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     if (queue.length) setNotice(added.length
       ? `${t("lib.discoveryNote", { title: added[0].track.title, reason: added[0].reason })}${added.length > 1 ? t("lib.discoveryMore", { count: added.length - 1 }) : ""}`
       : t("lib.playThisList"));
-  }
-
-  async function switchCurrentList() {
-    if (busy || !currentList?.track_ids.length) return;
-    setBusy(true);
-    try {
-      await rotatePersonalList();
-      setConfirmSwitch(false);
-      setNotice(t("lib.pastSaved"));
-    } catch {
-      setNotice(t("lib.switchFailed"));
-    } finally {
-      setBusy(false);
-    }
   }
 
   // 曲の行までスクロールし、少しのあいだ光らせる。行が無ければ何もしない（false を返す）
@@ -1297,16 +1285,20 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     }
   }
 
+  // ライク・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
+  function markIcon(id: string) {
+    if (id === MARK_LISTS.like) return <span className="mark-art mark-like"><HeartIcon filled /></span>;
+    if (id === MARK_LISTS.star) return <span className="mark-art mark-star"><StarIcon filled /></span>;
+    return null;
+  }
+
   // プレイリストの見出しの「…」のメニュー（管理の操作。押すと窓が出るものには「…」を付ける）
   function playlistMenuEntries(): MenuEntry[] {
     if (!playlist) return [];
     const entries: MenuEntry[] = [];
-    if (playlist.id === "personal-current") {
-      entries.push(
-        { kind: "item", label: t("lib.switchToNew"), disabled: busy || !playlist.writable || !playlist.track_ids.length,
-          onSelect: () => setConfirmSwitch(true) },
-        { kind: "item", label: t("lib.viewPast"), onSelect: openPastLists },
-      );
+    // 前の「新しいリストに切り替える」で残した過去の選曲は、振り返りで見られる
+    if (playlist.id === "personal-current" && listening.profile.past.length) {
+      entries.push({ kind: "item", label: t("lib.viewPast"), onSelect: openPastLists });
     }
     if (playlist.connected) {
       if (entries.length) entries.push({ kind: "divider" });
@@ -1384,7 +1376,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
-            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
+            thumb: markIcon(p.id) ?? (art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />),
             cells: { ...common(p.track_ids), added: p.created_at.slice(0, 10).replace(/-/g, "/") } };
         }),
       };
@@ -1604,6 +1596,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       },
     });
     add({ kind: "divider" });
+    if (canMark) {
+      for (const mark of ["like", "star"] as const) {
+        const on = marks[mark].has(track.id);
+        add({
+          kind: "item",
+          label: t(mark === "like" ? (on ? "mark.unlike" : "mark.like") : (on ? "mark.unstar" : "mark.star")),
+          onSelect: () => void toggleMark(mark, track.id).catch((error) => setNotice(t("lib.changeFailed", { error: describeError(String(error)) }))),
+        });
+      }
+      add({ kind: "divider" });
+    }
 
     if (playlist !== null) {
       const i = playlist.track_ids.indexOf(track.id);
@@ -1616,10 +1619,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       });
       add({ kind: "item", label: t("lib.removeFromPlaylist"), disabled: busy || !playlist.writable, onSelect: () => removeFromPlaylist(track.id) });
     }
-    if (playlists.some((p) => p.id !== playlist?.id)) {
+    const others = playlists.filter((p) => p.id !== playlist?.id && !isPersonalList(p.id));
+    if (others.length) {
       add({ kind: "heading", label: t("now.addToPlaylist") });
-      for (const p of playlists) {
-        if (p.id === playlist?.id) continue;
+      for (const p of others) {
         const already = p.track_ids.includes(track.id);
         add({
           kind: "item",
@@ -1760,11 +1763,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     const art = playlistArt(p.track_ids);
     return (
       <div key={p.id} data-tile-key={p.id} className={selectedTiles.has(p.id) ? "lib-album selected" : "lib-album"}
-        onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => openCardMenu(e, p.track_ids, p.name)}>
+        onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, p.track_ids, p.name))}
+        onPointerDown={(e) => holdCard(e, p.track_ids, p.name)}>
         <div className="lib-album-art" draggable={!TOUCH && p.track_ids.length > 0}
           onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
           <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: p.name })} onClick={() => openPlaylist(p.id)}>
-            {art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />}
+            {markIcon(p.id) ?? (art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />)}
           </button>
           {p.track_ids.length > 0 && cardActions(p.track_ids, p.name)}
         </div>
@@ -1893,6 +1897,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   function openCardMenu(event: MouseEvent, trackIds: string[], label: string) {
     event.preventDefault();
     setCardMenu({ x: event.clientX, y: event.clientY, trackIds, label });
+  }
+  // 指の端末：タイルを長押しすると、右クリックと同じメニューを開く
+  function holdCard(event: ReactPointerEvent, trackIds: string[], label: string) {
+    const { clientX: x, clientY: y } = event;
+    longPress.start(event, () => setCardMenu({ x, y, trackIds, label }), ".lib-card-actions");
   }
   function cardMenuEntries(trackIds: string[], label: string): MenuEntry[] {
     const list = tracksOf(trackIds);
@@ -2083,7 +2092,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
             title={TOUCH ? undefined : t("lib.dragToAdd")}
           >
-            {playlistArt(playlist.track_ids) ? <img src={playlistArt(playlist.track_ids)!} alt="" draggable={false} /> : <NoteIcon />}
+            {markIcon(playlist.id) ?? (playlistArt(playlist.track_ids) ? <img src={playlistArt(playlist.track_ids)!} alt="" draggable={false} /> : <NoteIcon />)}
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">{t("nav.playlists")}</div>
@@ -2147,15 +2156,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               </button>
             )}
           </div>
-          {playlist.id === "personal-current" && confirmSwitch && (
-            <section className="listening-switch" aria-label={t("lib.switchSection")}>
-              <p className="listening-note">{t("lib.switchNote")}</p>
-              <div className="reflection-actions">
-                <button type="button" className="btn primary" disabled={busy} onClick={() => void switchCurrentList()}>{t("lib.saveAndSwitch")}</button>
-                <button type="button" className="btn" disabled={busy} onClick={() => setConfirmSwitch(false)}>{t("common.cancel")}</button>
-              </div>
-            </section>
-          )}
         </header>
       )}
 
@@ -2459,7 +2459,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             return (
               <div key={a.name} data-tile-key={a.name} className={selectedTiles.has(a.name) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, a.name)} onContextMenu={(e) => openCardMenu(e, a.trackIds, a.name)}>
+                onClickCapture={(e) => toggleTile(e, a.name)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, a.trackIds, a.name))}
+        onPointerDown={(e) => holdCard(e, a.trackIds, a.name)}>
                 <div
                   className="lib-album-art"
                   draggable={!TOUCH}
@@ -2495,7 +2496,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             const hue = genreHue(g.genre);
             return (
               <div key={g.genre} data-tile-key={g.genre} className={selectedTiles.has(g.genre) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, g.genre)} onContextMenu={(e) => openCardMenu(e, g.trackIds, g.genre || noGenre())}>
+                onClickCapture={(e) => toggleTile(e, g.genre)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, g.trackIds, g.genre || noGenre()))}
+        onPointerDown={(e) => holdCard(e, g.trackIds, g.genre || noGenre())}>
                 <div
                   className="lib-album-art"
                   draggable={!TOUCH}
@@ -2533,7 +2535,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               : [];
             return (
               <div key={a.key} data-tile-key={a.key} className={selectedTiles.has(a.key) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, a.key)} onContextMenu={(e) => openCardMenu(e, a.trackIds, a.title)}>
+                onClickCapture={(e) => toggleTile(e, a.key)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, a.trackIds, a.title))}
+        onPointerDown={(e) => holdCard(e, a.trackIds, a.title)}>
                 {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
                 <div
                   className="lib-album-art"
@@ -2643,7 +2646,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         shown.length > 0 && (
           // 枠（.lib-table-frame）が表の実際の幅を測る。狭いときは補助の列から順に省き、曲名の幅を先に確保する
           <div className="lib-table-frame" ref={setTableFrame}>
-          <table className="lib-table lib-track-table" style={trackTableStyle}>
+          {/* key：出す列が変わったら表を作り直す。Safari は、列を減らしても幅を計算し直さず、表が画面からはみ出す */}
+          <table key={Object.values(cols).join()} className="lib-table lib-track-table" style={trackTableStyle}>
             {browseTitle && colHead
               // 一覧のページ：列見出しは、スクロールする本文の外に、同じ幅の枠で描く（列の幅がそろう）
               ? createPortal(
@@ -2715,6 +2719,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                           <div className="title-line">
                             {/* 切れている文字は、乗せたセルだけ横に流して読めるようにする（表では、いつも流すと探すのをじゃまするため） */}
                             <MarqueeLabel text={t.title} className="title-text" title={t.title} />
+                            {canMark && byId.has(t.id) && <TrackMarks trackId={t.id} className="row-marks" onNotice={setNotice} />}
                             {t.missing && !localPaths.has(t.id) && (
                               <span className="badge warn" title={tr("lib.missingBadgeTitle")}>
                                 <WarningIcon />
@@ -2814,7 +2819,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           操作は、よく使う順に キュー・プレイリストに追加・ダウンロード の 3 つだけを見せ、
           消す系の操作（プレイリストから外す・ダウンロードを削除）は「…」にしまう（足す操作と並べると押し間違えるため）。
           「キュー」は、ページの見出しの「キュー ⌄」と同じ形にそろえる */}
-      {((groupKind !== null && selectedTiles.size > (groupTiles ? 0 : 1)) || (selectedIds.length > 1 && !showGrid)) && (() => {
+      {((groupKind !== null && selectedTiles.size > (groupTiles || TOUCH ? 0 : 1)) || (selectedIds.length > (TOUCH ? 0 : 1) && !showGrid)) && (() => {
         const toDownload = selectedIds.filter((id) => downloadSources.has(id)).length;
         const downloaded = selectedIds.filter((id) => downloadedIds.get(id)?.length).length;
         const moreEntries: MenuEntry[] = [];

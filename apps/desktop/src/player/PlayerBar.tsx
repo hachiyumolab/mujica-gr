@@ -16,6 +16,7 @@ import { usePlayerSwipe } from "./usePlayerSwipe";
 import type { OpenTrackDetail } from "./TrackMetadataLink";
 import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
+import { TrackMarks } from "./TrackMarks";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -163,6 +164,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
 
       {/* ===== 右：キューと音量 ===== */}
       <div className="pl-vol">
+        {p.current && <TrackMarks trackId={p.current.id} className="pl-marks" />}
         <button
           type="button"
           className={queueOpen ? "pl-btn pl-mode pl-queue-btn on" : "pl-btn pl-mode pl-queue-btn"}

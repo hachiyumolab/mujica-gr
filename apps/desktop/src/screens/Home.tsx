@@ -10,6 +10,7 @@ import { startTrackDrag } from "../library/LibraryContext";
 import { MarqueeLabel } from "../MarqueeLabel";
 import type { Album, Track } from "./libraryData";
 import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from "./homeData";
+import { TOUCH } from "./useLongPress";
 import { t } from "../i18n";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 
@@ -91,7 +92,7 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
             <button
               type="button"
               className="home-card-art"
-              draggable
+              draggable={!TOUCH}
               onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id), today.title)}
               onClick={() => onOpenAlbum(today.key)}
               aria-label={t("lib.open", { name: today.title })}
@@ -149,7 +150,7 @@ function AlbumRow({
           <div key={a.key} className="lib-album">
             <div
               className="lib-album-art"
-              draggable
+              draggable={!TOUCH}
               onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
             >
               <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: a.title })} onClick={() => onOpen(a.key)}>

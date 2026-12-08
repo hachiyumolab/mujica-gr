@@ -22,6 +22,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useZoom } from "./useZoom";
 import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
+import { useAndroidBack } from "./useAndroidBack";
 import { BackIcon } from "./icons";
 import { useSwipe } from "./useSwipe";
 import { useDrawerSwipe } from "./useDrawerSwipe";
@@ -337,6 +338,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   }, [playlists, loading]);
 
   const backEnabled = canGoBack(nav);
+  useAndroidBack(nowOpen || backEnabled, () => {
+    if (nowOpen) setNowOpen(false);
+    else setNav((h) => goBack(h));
+  });
   const forwardEnabled = canGoForward(nav);
 
   // 内容のパネルで 2 本指を横に払うと、戻る・進む（OS の「戻る」と同じ向き。指を右へ＝戻る）

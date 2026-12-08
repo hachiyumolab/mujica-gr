@@ -24,7 +24,7 @@ type Props = {
   entries: SavedEntry[]; // 保存した曲（サーバーの曲 ID）
   serverIdOf: (trackId: string) => string | null; // 一覧の曲 ID → サーバーの曲 ID（サーバーに無い曲は null）
   lastListenAt: (serverId: string) => number | undefined; // 最後に聴いた時刻（ミリ秒）
-  protectedTrackIds: () => string[]; // 消さない曲（マイブーム・マイベストの曲。一覧の曲 ID）
+  protectedTrackIds: () => string[]; // 消さない曲（ライク・スター付きの曲。一覧の曲 ID）
   busy: () => boolean; // 自分で押した一括ダウンロードの途中か（その間は自動の保存を待つ）
   onChanged: () => Promise<void>; // 保存・削除のあと、保存した曲の一覧を読み直す
 };

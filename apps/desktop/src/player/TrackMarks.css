@@ -1,0 +1,162 @@
+/* 曲のライク（ハート）とスター（星）のボタン */
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.mark svg {
+  width: 22px;
+  height: 22px;
+}
+/* マウスのときだけ（指の端末では、押したあとも色が残るため） */
+@media (hover: hover) {
+  .mark:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+.mark:disabled {
+  cursor: default;
+}
+.mark-like.on,
+.mark-like.on:hover {
+  color: var(--mark-like);
+}
+.mark-star.on,
+.mark-star.on:hover {
+  color: var(--mark-star);
+}
+/* 指の端末は、押せる大きさを 44px にする */
+@media (hover: none) {
+  .mark {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* 付けた瞬間：ハートは弾み、星はひねりながらきらめく */
+@media (prefers-reduced-motion: no-preference) {
+  .mark-like .mark-pop {
+    animation: mark-heart 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .mark-star .mark-pop {
+    animation: mark-star 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  /* D.P.G.K. のときは、大きく動かす（まわりの光は DopagakiTrail が描く） */
+  :root:has(.dopa-layer) .mark-like .mark-pop {
+    animation: mark-heart-dopa 720ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  :root:has(.dopa-layer) .mark-star .mark-pop {
+    animation: mark-star-dopa 820ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+}
+@keyframes mark-heart {
+  0% { scale: 0.6; }
+  60% { scale: 1.25; }
+  100% { scale: 1; }
+}
+@keyframes mark-star {
+  0% { scale: 0.5; rotate: -40deg; }
+  65% { scale: 1.25; rotate: 8deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+@keyframes mark-heart-dopa {
+  0% { scale: 0.4; }
+  30% { scale: 1.5; }
+  45% { scale: 1.05; }
+  62% { scale: 1.3; }
+  100% { scale: 1; }
+}
+/* filter（にじみ）は動かさない。iPhone と同じ描画方式では、SVG の filter を動かすと画面が落ちることがあった */
+@keyframes mark-star-dopa {
+  0% { scale: 0.3; rotate: -180deg; }
+  55% { scale: 1.45; rotate: 12deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+
+/* 再生画面：曲名の下に並べる（スマホでは真ん中） */
+.now-marks {
+  margin-top: var(--space-1);
+  margin-inline-start: -8px; /* 左端のボタンの余白分、曲名の頭にそろえる */
+}
+.app.mobile .now-marks {
+  margin-inline-start: 0;
+}
+.now-marks .mark svg {
+  width: 26px;
+  height: 26px;
+}
+/* プレーヤー（パソコン）：ほかのボタンと同じ大きさ */
+.pl-marks .mark {
+  width: 34px;
+  height: 34px;
+}
+.pl-marks .mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* 曲の一覧：付いている印だけ出す。パソコンでは、行にマウスを乗せると付いていない印も出て、押して付けられる */
+.row-marks {
+  gap: 0;
+}
+.row-marks .mark {
+  width: 26px;
+  height: 26px;
+}
+.row-marks .mark svg {
+  width: 16px;
+  height: 16px;
+}
+.row-marks .mark:not(.on) {
+  display: none;
+}
+/* キーボードで印に移ったときも出す（マウスで押したあとの焦点では出さない） */
+tr:hover .row-marks .mark,
+.row-marks:has(:focus-visible) .mark {
+  display: inline-flex;
+}
+/* 指の端末：付いている印を見せるだけ（押すと行の再生になる。付け外しは「…」と再生画面で） */
+@media (hover: none) {
+  .row-marks .mark {
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+  }
+  .app tr .row-marks .mark:not(.on) {
+    display: none; /* 押したあとに残る :hover で出さない */
+  }
+}
+
+/* ライク・スター付きのリストの絵（ジャケットの代わり） */
+.mark-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, currentColor 14%, var(--surface));
+}
+.mark-art.mark-like {
+  color: var(--mark-like);
+}
+.mark-art.mark-star {
+  color: var(--mark-star);
+}
+.mark-art svg {
+  width: 46%;
+  height: 46%;
+}

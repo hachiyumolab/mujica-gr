@@ -154,7 +154,7 @@ export function laserAngles(age: number, emitter: number, count: number): number
 }
 
 // ===== ボタンを押したときの光り方 =====
-export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "repeat" | "remove" | "mix-off" | "automix" | "remix" | "default";
+export type PressKind = "play" | "pause" | "next" | "prev" | "shuffle" | "shuffle-off" | "like" | "like-off" | "star" | "star-off" | "repeat" | "remove" | "mix-off" | "automix" | "remix" | "default";
 
 // 選んだつなぎ方に合わせて画面の演出を決める。
 export function mixPressKind(mode: string | null): "mix-off" | "automix" | "remix" | null {
@@ -183,7 +183,7 @@ const frameCache = new Map<string, [string, string][]>();
 
 export function pressKindOf(name: string): PressKind {
   const label = name.trim();
-  if (/^(play|pause|next|prev|shuffle|repeat|remove)$/.test(label)) return label as PressKind; // data-dopa で直接決めたとき
+  if (/^(play|pause|next|prev|shuffle|repeat|remove|like|star)$/.test(label)) return label as PressKind; // data-dopa で直接決めたとき
   const lower = label.toLowerCase();
   const has = (words: string[]) => words.some((word) => word.length > 0 && lower.includes(word));
   const starts = (words: string[]) => words.some((word) => word.length > 0 && lower.startsWith(word));

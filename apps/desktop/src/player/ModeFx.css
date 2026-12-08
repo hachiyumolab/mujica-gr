@@ -109,3 +109,11 @@
   0% { transform: scale(1.5); opacity: 0.8; }
   100% { transform: scale(0.2); opacity: 0; }
 }
+
+/* D.P.G.K. モードのシャッフルは、画面側の光（オンは交差、オフは平行）だけを見せる。重ねると形が読めなくなる */
+:root:has(.dopa-layer) .mode-fx[data-fx^="shuffle"] svg {
+  animation: none;
+}
+:root:has(.dopa-layer) .mode-fx[data-fx^="shuffle"] .mode-fx-bits {
+  opacity: 0;
+}
