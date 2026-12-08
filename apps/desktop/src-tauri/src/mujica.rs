@@ -63,6 +63,13 @@ fn transport_error(e: reqwest::Error) -> String {
     format!("Mujica API に接続できません: {e}")
 }
 
+/// お気に入り・スター付き・再生の記録の同期（`POST /api/v1/sync/listening`）。中身は画面側が組み立てる。
+pub async fn sync_listening(base: &str, body: &Value) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/sync/listening", &[])?;
+    let response = client(SHORT_TIMEOUT)?.post(url).json(body).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// 疎通確認（`GET /api/v1/health`）。
 pub async fn health(base: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/health", &[])?;

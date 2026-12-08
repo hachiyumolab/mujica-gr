@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=12 => {}
+        1..=13 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -213,6 +213,25 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
         // 作曲者の列を足す。列を足すだけで、今あるデータは消さない（値は取り込み直したときに入る）
         add_composer(&connection)
             .map_err(|e| ApiError::internal(format!("作曲者の列を DB に足せません: {e}")))?;
+    }
+    if version < 13 {
+        // 端末の間の同期（お気に入り・スター付き・再生の記録）の表を足す。表を足すだけで、今あるデータは変えない
+        connection
+            .execute_batch(
+                "BEGIN;
+             CREATE TABLE IF NOT EXISTS listening_sync (
+                 kind TEXT NOT NULL,
+                 key TEXT NOT NULL,
+                 value TEXT,
+                 updated_at INTEGER NOT NULL,
+                 seq INTEGER NOT NULL,
+                 PRIMARY KEY (kind, key)
+             );
+             CREATE INDEX IF NOT EXISTS listening_sync_seq ON listening_sync(seq);
+             PRAGMA user_version = 13;
+             COMMIT;",
+            )
+            .map_err(|e| ApiError::internal(format!("同期の表を DB に足せません: {e}")))?;
     }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
@@ -774,7 +793,7 @@ mod tests {
         drop(connection);
         initialize(&db).unwrap();
         let version: i64 = Connection::open(&db).unwrap().query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 12); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 13); // そのあとの移行も続けて、最新の版まで上がる
         assert_eq!(get(&db, &with.id).unwrap().unwrap().cover_hash, Some(cover_hash(&[4, 5, 6])));
         assert_eq!(get(&db, &without.id).unwrap().unwrap().cover_hash, None);
         // 2 回目は何もしない（列を足し直さない）
@@ -1058,6 +1077,6 @@ mod paging_tests {
         let names: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(names, ["一番目", "二番目", "三番目"]);
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 12); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 13); // そのあとの移行も続けて、最新の版まで上がる
     }
 }

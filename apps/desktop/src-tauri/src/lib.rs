@@ -342,6 +342,12 @@ async fn mujica_list_tracks(
     mujica::list_tracks(&base_url, &q, limit, offset).await
 }
 
+// お気に入り・スター付き・再生の記録の同期（Mujica API 経由）
+#[tauri::command]
+async fn mujica_sync_listening(base_url: String, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    mujica::sync_listening(&base_url, &body).await
+}
+
 // プレイリストの一覧（Mujica API 経由）
 #[tauri::command]
 async fn mujica_list_playlists(base_url: String) -> Result<serde_json::Value, String> {
@@ -538,6 +544,7 @@ pub fn run() {
             mujica_list_tracks,
             mujica_list_playlists,
             mujica_sync_manifest,
+            mujica_sync_listening,
             mujica_create_playlist,
             mujica_set_playlist_tracks,
             mujica_rename_playlist,

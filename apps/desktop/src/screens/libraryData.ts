@@ -414,8 +414,19 @@ export function artistNames(value: string): string[] {
 
 // アルバム名義はタグ全体で扱い、未設定の場合はグループに加えない。
 export function artistNamesOf(track: Track, albumOnly: boolean): string[] {
-  if (!albumOnly) return artistNames(track.artist);
-  return track.taggedAlbumArtist ? [track.taggedAlbumArtist] : [];
+  if (albumOnly) return track.taggedAlbumArtist ? [track.taggedAlbumArtist] : [];
+  // ふだんの一覧とページには、アーティストとアルバムアーティストの両方を出す（まとめ用の名前は人ではないので除く）
+  const albumNames = track.taggedAlbumArtist
+    ? artistNames(track.taggedAlbumArtist).filter((name) => !isCompilationName(name))
+    : [];
+  const names = artistNames(track.artist).filter((name) => !albumNames.length || name !== UNSET.artist);
+  return [...new Set([...names, ...albumNames])];
+}
+
+// オムニバス盤のアルバムアーティストに入れる、まとめ用の名前
+function isCompilationName(name: string): boolean {
+  const key = name.normalize("NFKC").toLowerCase().replace(/[\s.・]/g, "");
+  return ["variousartists", "various", "va", "ヴァリアスアーティスト", "ヴァリアスアーティスツ", "オムニバス"].includes(key);
 }
 
 // 作曲者の名前（区切りやキャラの扱いはアーティストと同じ）。作曲者の無い曲は空

@@ -489,3 +489,11 @@ test("並び順の適用：何も覚えていなければそのまま。一覧�
   assert.equal(sortByOrder(items, []), items);
   assert.deepEqual(sortByOrder(items, ["x", "b", "b"]).map((x) => x.id), ["b", "a"]);
 });
+
+test("ふだんのアーティストの一覧には、アルバムアーティストも出し、まとめ用の名前は除く", () => {
+  const base = { artist: "まふ; そら", albumArtist: "雨上がり", taggedAlbumArtist: "雨上がり" } as Track;
+  assert.deepEqual(artistNamesOf(base, false), ["まふ", "そら", "雨上がり"]);
+  assert.deepEqual(artistNamesOf(base, true), ["雨上がり"]);
+  assert.deepEqual(artistNamesOf({ ...base, taggedAlbumArtist: "Various Artists" }, false), ["まふ", "そら"]);
+  assert.deepEqual(artistNamesOf({ ...base, taggedAlbumArtist: "まふ" }, false), ["まふ", "そら"]);
+});

@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { IS_PWA } from "../pwa";
+import type { SyncRecord } from "../listening/syncData";
 import { t } from "../i18n";
 
 async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
@@ -383,4 +384,13 @@ export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
 // サーバーの曲を端末に取り込む（音声を端末に保存し、内容のハッシュを確かめてから登録する）。
 export function importFromServer(baseUrl: string, id: string, contentHash: string): Promise<LocalTrack> {
   return invoke<LocalTrack>("local_import_from_server", { baseUrl, id, contentHash });
+}
+
+// お気に入り・スター付き・再生の記録の同期。since より後の変更を受け取り、こちらの変更を送る
+export function syncListening(
+  baseUrl: string, since: number, changes: SyncRecord[],
+): Promise<{ seq: number; more: boolean; changes: SyncRecord[] }> {
+  const body = { since, changes };
+  if (IS_PWA) return webRequest("/sync/listening", "POST", body);
+  return invoke("mujica_sync_listening", { baseUrl, body });
 }

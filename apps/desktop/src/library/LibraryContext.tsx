@@ -7,6 +7,7 @@ import type { LibraryPlaylist } from "./catalog";
 import { isPersonalList, MARK_LISTS, PERSONAL_LISTS, trackKey, withoutTrack, type PersonalListId, type TrackMark, type TrackMemory } from "../listening/listeningData";
 import { updateProfile } from "../listening/listeningStore";
 import { useListening } from "../listening/useListening";
+import { useListeningSync } from "../listening/useListeningSync";
 import { t } from "../i18n";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
@@ -62,6 +63,7 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
   const library = useCatalog(baseUrl, revision, reload);
   const listeningScope = baseUrl ? `server:${baseUrl.replace(/\/+$/, "")}` : library.demo ? "demo" : "device";
   const listening = useListening(listeningScope);
+  useListeningSync(baseUrl, listeningScope);
   const { byId, tracks } = library;
   const byHash = useMemo(() => new Map(tracks.flatMap(({ track }) =>
     track.content_hash ? [[track.content_hash, track.id] as const] : [],
