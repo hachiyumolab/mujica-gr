@@ -1,7 +1,7 @@
 // 全画面の再生画面（スマホ幅）の操作：再生位置・シャッフル／前／再生／次／リピート・再生キュー・ドパガキの強さ。
 // スマホのミニプレーヤーは「再生」と「次の曲」だけなので、残りの操作はここに集める。
 import { useCallback, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { t } from "../i18n";
 import { DopagakiQuick } from "../DopagakiQuick";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon } from "../icons";
@@ -17,7 +17,8 @@ const REPEAT_LABEL = {
   one: "player.repeatOne",
 } as const;
 
-export function NowControls() {
+// extra：下の列に足すボタン（スマホでは「プレイリストに追加」をここに並べ、画面の高さに収める）
+export function NowControls({ extra }: { extra?: ReactNode } = {}) {
   const p = usePlayer();
   const { elapsed, duration } = usePlayerLive();
   // 再生位置のバーを動かしている間の位置
@@ -84,6 +85,7 @@ export function NowControls() {
         </button>
         {/* ドパガキの強さ（ドパガキモードのときだけ出る） */}
         <DopagakiQuick className="pl-btn pl-mode" />
+        {extra}
       </div>
       {queueOpen && <QueuePanel onClose={closeQueue} />}
     </div>

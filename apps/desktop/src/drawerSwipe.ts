@@ -16,8 +16,9 @@ export function drawerSwipeOf(startX: number, dx: number, dy: number, open: bool
   return null;
 }
 
-// 横スクロールの列・つまみ・入力欄・窓など、その場所の操作を優先したい場所か
-const IGNORED = "[data-swipe-ignore], input, textarea, select, dialog, [aria-modal='true']";
+// 横スクロールの列・つまみ・入力欄・窓など、その場所の操作を優先したい場所か。
+// 下のプレーヤーの上では、横に払うと曲送りなので、サイドバーは開かない
+const IGNORED = "[data-swipe-ignore], input, textarea, select, dialog, [aria-modal='true'], .player";
 export function keepsTouch(target: EventTarget | null): boolean {
   for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
     if (el.matches(IGNORED)) return true;

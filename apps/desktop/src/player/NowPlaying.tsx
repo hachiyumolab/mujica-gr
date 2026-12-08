@@ -37,11 +37,13 @@ type Props = {
   mobile?: boolean; // スマホ幅か（操作ボタンをこの画面の中に出す）
 };
 
-function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
+// compact：スマホの下の列に並べる、＋だけのボタン（押すと同じメニュー）
+function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate, compact = false }: {
   trackId: string;
   notify: Props["notify"];
   trigger: RefObject<HTMLButtonElement | null>;
   onCreate: (id: string) => void;
+  compact?: boolean;
 }) {
   const { addToPlaylist, byId, online, playlists, loading } = useLibrary();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -81,11 +83,13 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
   entries.unshift({ kind: "item", label: t("now.newPlaylistMenu"), onSelect: () => onCreate(id) });
 
   return (
-    <div className="now-playlist" onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
+    <div className={compact ? "now-playlist-mini" : "now-playlist"} onKeyDown={(event) => { if (menu && event.key === "Tab") closeMenu(); }}>
       <button
         ref={trigger}
         type="button"
-        className="btn"
+        className={compact ? "pl-btn pl-mode" : "btn"}
+        aria-label={compact ? t("now.addToPlaylist") : undefined}
+        title={compact ? t("now.addToPlaylist") : undefined}
         aria-haspopup="menu"
         aria-expanded={!!menu}
         disabled={!entry || adding || loading}
@@ -99,7 +103,7 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
           setMenu({ x: bounds.left, y: bounds.bottom + 4 });
         }}
       >
-        <PlusIcon />{t("now.addToPlaylist")}
+        <PlusIcon />{!compact && t("now.addToPlaylist")}
       </button>
       {menu && createPortal(<TrackMenu {...menu} entries={entries} onClose={closeMenu} />, document.body)}
     </div>
@@ -301,10 +305,18 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
             )}
             <TrackMarks trackId={track.id} className="now-marks" onNotice={notify} />
           </div>
-          {mobile && <NowControls />}
-          {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}
-          <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} trigger={playlistTrigger}
-            onCreate={(id) => setNewPlaylistTrack({ id, title: track.title })} />
+          {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。
+              スマホでは、キューなどと同じ下の列に＋だけで並べて、画面の高さに収める（縦にはみ出してスクロールさせない） */}
+          {mobile && (
+            <NowControls extra={
+              <NowPlayingPlaylistButton key={track.id} compact trackId={track.id} notify={notify} trigger={playlistTrigger}
+                onCreate={(id) => setNewPlaylistTrack({ id, title: track.title })} />
+            } />
+          )}
+          {!mobile && (
+            <NowPlayingPlaylistButton key={track.id} trackId={track.id} notify={notify} trigger={playlistTrigger}
+              onCreate={(id) => setNewPlaylistTrack({ id, title: track.title })} />
+          )}
 
           {upcoming.length > 0 && (
             <div className="now-next">

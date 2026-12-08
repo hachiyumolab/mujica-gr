@@ -35,6 +35,12 @@
 .app.mobile .pl-btns {
   gap: var(--space-1);
 }
+/* ボタンは再生位置の線より手前。ボタンの下のほうを押しても、再生位置が動かないようにする
+   （プレーヤー全体の指定でボタンも線と同じ重なり順になっているので、ここで上げる） */
+.app.mobile .player .pl-btns {
+  position: relative;
+  z-index: 4;
+}
 .app.mobile .pl-btns > :nth-child(1),
 .app.mobile .pl-btns > :nth-child(2),
 .app.mobile .pl-btns > :nth-child(5) {
@@ -63,7 +69,8 @@
   top: auto;
   left: 18px;
   right: 18px;
-  bottom: 0; /* 触れる範囲は、アーティスト名にかからない高さにする */
+  /* 線はカードの下端すれすれ（再生ボタンの下を通らない）。触れる範囲はカードの外へ少しはみ出させて、高さを保つ */
+  bottom: -7px; /* 触れる範囲は、アーティスト名にかからない高さにする */
   width: auto;
   height: 20px;
   align-self: end;
@@ -161,9 +168,11 @@
   padding: calc(60px + env(safe-area-inset-top)) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom));
   overflow-y: auto;
 }
-/* ジャケットは、幅いっぱいの正方形（高さが足りない小さな画面では、高さに合わせて小さくする） */
-.app.mobile .now-art {
-  width: min(100%, 38dvh, 360px);
+/* ジャケットは正方形。画面の高さから、ほかの部品（閉じる・曲名・操作・余白で約 450px）を引いた残りに収め、
+   再生画面がスクロールしないようにする。幅は画面の 80%（最大 360px）まで、小さくても 160px は保つ
+   （曲名が 2 行になるなどで収まらないときだけ、スクロールで見られる） */
+.app.mobile .now-main .now-art {
+  width: clamp(160px, calc(100dvh - 450px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), min(80vw, 360px));
   margin: 0 auto;
 }
 .app.mobile .now-art-stage {
