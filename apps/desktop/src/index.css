@@ -14,7 +14,7 @@
   --surface-raised: #ffffff;
   --field: #edf0f5;
   --border: #d4dbe4;
-  --control-border: #868e98; /* 標準ボタンの輪郭。背景との明るさの差を 3 倍以上にする（区切り線より濃い） */
+  --control-border: #929ca9; /* 標準ボタンの輪郭は区切り線より濃くする。白い背景で形が分かる濃さ */
   --hover: rgba(22, 30, 41, 0.055);
   --scrim: rgba(18, 27, 41, 0.42);
   --text: #161e29;
@@ -73,8 +73,9 @@
   --shadow-sm: 0 1px 2px rgba(28, 35, 45, 0.07), 0 1px 3px rgba(28, 35, 45, 0.04);
   --shadow-md: 0 6px 20px rgba(28, 35, 45, 0.12);
   --shadow-control: 0 1px 2px rgba(28, 35, 45, 0.20);
-  /* ジャケットの上に置くボタンの縁取りと影。どんな絵の上でも輪郭が見えるよう、背景色の細い輪で絵から切り離し、短く濃い影を付ける */
-  --shadow-on-art: 0 0 0 2px color-mix(in srgb, var(--bg) 85%, transparent), 0 3px 10px rgb(0 0 0 / 45%);
+  /* ジャケットの上に置くボタンの影。縁取りは足さず、絵から浮かせて輪郭を出す：
+     内側の細い明るい線（暗い絵の上で縁が見える）・近くの濃い影（形をはっきり）・遠くの薄い影（浮いて見える） */
+  --shadow-on-art: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 1px 2px rgb(0 0 0 / 35%), 0 6px 16px rgb(0 0 0 / 30%);
 }
 
 :root {
@@ -120,7 +121,7 @@
     --surface-raised: #222222;
     --field: #262626;
     --border: #353535;
-    --control-border: #6e6e6e; /* 背景との明るさの差を 3 倍以上にする */
+    --control-border: var(--border);
     --hover: rgba(255, 255, 255, 0.05);
     --scrim: rgba(0, 0, 0, 0.55);
     --text: #f2f2f2;
@@ -162,7 +163,7 @@
   --surface-raised: #222222;
   --field: #262626;
   --border: #353535;
-  --control-border: #6e6e6e; /* 背景との明るさの差を 3 倍以上にする */
+  --control-border: var(--border);
   --hover: rgba(255, 255, 255, 0.05);
   --scrim: rgba(0, 0, 0, 0.55);
   --text: #f2f2f2;
@@ -193,6 +194,18 @@
 :root[data-tone="light"] { color-scheme: light; }
 :root[data-tone="dark"] { color-scheme: dark; }
 
+/* ふつうのボタンの塗り。暗い色合いでは、縁を濃くするのではなく、塗りを一段明るくして背景から浮かせる
+   （縁だけを濃くすると、画面全体が線っぽく固くなる）。押せる面だと分かる明るさにし、乗せたときはもう一段明るくする */
+:root,
+[data-theme-preview] {
+  --control-bg: var(--surface-raised);
+  --control-bg-hover: var(--field);
+}
+[data-tone="dark"] {
+  --control-bg: color-mix(in oklab, var(--surface-raised), var(--text) 7%);
+  --control-bg-hover: color-mix(in oklab, var(--surface-raised), var(--text) 13%);
+}
+
 /* --- ラテ：ライトはミルクコーヒーと泡、ダークはエスプレッソと泡・カラメル --- */
 [data-theme="latte"][data-tone="light"] {
   --bg: #fbf4ea;
@@ -201,7 +214,7 @@
   --surface-raised: #fffaf1;
   --field: #efe0cc;
   --border: #d9bf9f;
-  --control-border: #a27e5c;
+  --control-border: #a7825f;
   --hover: rgba(90, 55, 30, 0.07);
   --scrim: rgba(45, 28, 16, 0.44);
   --text: #3a2517;
@@ -227,7 +240,7 @@
   --surface-raised: #463024;
   --field: #3f2b1f;
   --border: #644634;
-  --control-border: #997962;
+  --control-border: #8f6c53;
   --hover: rgba(246, 228, 204, 0.08);
   --text: #f8ecdc;
   --text-muted: #e0c9ae;
@@ -330,7 +343,7 @@
   --surface-raised: #1c303a;
   --field: #1b303a;
   --border: #35505d;
-  --control-border: #5b7c89;
+  --control-border: #587987;
   --hover: rgba(164, 218, 237, 0.085);
   --text: #edf7fa;
   --text-muted: #bfd5dd;
@@ -354,7 +367,7 @@
   --surface-raised: #f9fbf4;
   --field: #e2ead6;
   --border: #c3cfb0;
-  --control-border: #7c8d64;
+  --control-border: #7f9066;
   --hover: rgba(50, 80, 30, 0.07);
   --text: #24301d;
   --text-muted: #475740;
@@ -404,7 +417,7 @@
   --surface-raised: #ffffff;
   --field: #ebe8f8;
   --border: #d2cdeb;
-  --control-border: #8b83b2;
+  --control-border: #9a92c6;
   --hover: rgba(60, 40, 140, 0.06);
   --text: #1b1636;
   --text-muted: #453f68;
@@ -429,7 +442,7 @@
   --surface-raised: #1c1938;
   --field: #1a1734;
   --border: #2f2a55;
-  --control-border: #696396;
+  --control-border: #4a4380;
   --hover: rgba(190, 170, 255, 0.08);
   --text: #f1eeff;
   --text-muted: #c4bde8;
