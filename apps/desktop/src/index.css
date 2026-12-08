@@ -14,7 +14,7 @@
   --surface-raised: #ffffff;
   --field: #edf0f5;
   --border: #d4dbe4;
-  --control-border: #a3adb9; /* 標準ボタンの輪郭は区切り線より濃くする */
+  --control-border: #868e98; /* 標準ボタンの輪郭。背景との明るさの差を 3 倍以上にする（区切り線より濃い） */
   --hover: rgba(22, 30, 41, 0.055);
   --scrim: rgba(18, 27, 41, 0.42);
   --text: #161e29;
@@ -73,6 +73,8 @@
   --shadow-sm: 0 1px 2px rgba(28, 35, 45, 0.07), 0 1px 3px rgba(28, 35, 45, 0.04);
   --shadow-md: 0 6px 20px rgba(28, 35, 45, 0.12);
   --shadow-control: 0 1px 2px rgba(28, 35, 45, 0.20);
+  /* ジャケットの上に置くボタンの縁取りと影。どんな絵の上でも輪郭が見えるよう、背景色の細い輪で絵から切り離し、短く濃い影を付ける */
+  --shadow-on-art: 0 0 0 2px color-mix(in srgb, var(--bg) 85%, transparent), 0 3px 10px rgb(0 0 0 / 45%);
 }
 
 :root {
@@ -118,7 +120,7 @@
     --surface-raised: #222222;
     --field: #262626;
     --border: #353535;
-    --control-border: var(--border);
+    --control-border: #6e6e6e; /* 背景との明るさの差を 3 倍以上にする */
     --hover: rgba(255, 255, 255, 0.05);
     --scrim: rgba(0, 0, 0, 0.55);
     --text: #f2f2f2;
@@ -160,7 +162,7 @@
   --surface-raised: #222222;
   --field: #262626;
   --border: #353535;
-  --control-border: var(--border);
+  --control-border: #6e6e6e; /* 背景との明るさの差を 3 倍以上にする */
   --hover: rgba(255, 255, 255, 0.05);
   --scrim: rgba(0, 0, 0, 0.55);
   --text: #f2f2f2;
@@ -199,7 +201,7 @@
   --surface-raised: #fffaf1;
   --field: #efe0cc;
   --border: #d9bf9f;
-  --control-border: #a7825f;
+  --control-border: #a27e5c;
   --hover: rgba(90, 55, 30, 0.07);
   --scrim: rgba(45, 28, 16, 0.44);
   --text: #3a2517;
@@ -225,7 +227,7 @@
   --surface-raised: #463024;
   --field: #3f2b1f;
   --border: #644634;
-  --control-border: #8f6c53;
+  --control-border: #997962;
   --hover: rgba(246, 228, 204, 0.08);
   --text: #f8ecdc;
   --text-muted: #e0c9ae;
@@ -328,7 +330,7 @@
   --surface-raised: #1c303a;
   --field: #1b303a;
   --border: #35505d;
-  --control-border: #587987;
+  --control-border: #5b7c89;
   --hover: rgba(164, 218, 237, 0.085);
   --text: #edf7fa;
   --text-muted: #bfd5dd;
@@ -352,7 +354,7 @@
   --surface-raised: #f9fbf4;
   --field: #e2ead6;
   --border: #c3cfb0;
-  --control-border: #7f9066;
+  --control-border: #7c8d64;
   --hover: rgba(50, 80, 30, 0.07);
   --text: #24301d;
   --text-muted: #475740;
@@ -402,7 +404,7 @@
   --surface-raised: #ffffff;
   --field: #ebe8f8;
   --border: #d2cdeb;
-  --control-border: #9a92c6;
+  --control-border: #8b83b2;
   --hover: rgba(60, 40, 140, 0.06);
   --text: #1b1636;
   --text-muted: #453f68;
@@ -427,7 +429,7 @@
   --surface-raised: #1c1938;
   --field: #1a1734;
   --border: #2f2a55;
-  --control-border: #4a4380;
+  --control-border: #696396;
   --hover: rgba(190, 170, 255, 0.08);
   --text: #f1eeff;
   --text-muted: #c4bde8;

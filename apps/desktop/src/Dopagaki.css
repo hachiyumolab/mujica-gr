@@ -621,6 +621,11 @@
   background: var(--dpgk-btn-fill);
   box-shadow: var(--shadow-sm), 0 0 calc(6px + var(--dopa-energy, 0) * 20px) color-mix(in srgb, var(--dpgk-btn-2) 55%, transparent);
 }
+/* ジャケットの上の再生ボタンは、絵から切り離す縁取りと影を残したまま光らせる
+   （上の :is() は .btn.primary の強さになるので、クラスを重ねて同じ強さにし、後ろに書いて勝たせる） */
+:root[data-tone]:has(.app[data-dpgk="on"]) .lib-album-play.lib-album-play:not(:disabled) {
+  box-shadow: var(--shadow-on-art), 0 0 calc(6px + var(--dopa-energy, 0) * 20px) color-mix(in srgb, var(--dpgk-btn-2) 55%, transparent);
+}
 :root[data-tone]:has(.app[data-dpgk="on"]) :is(.pl-play, .btn.primary, .lib-album-play):hover:not(:disabled) {
   filter: brightness(1.1) saturate(1.05);
 }

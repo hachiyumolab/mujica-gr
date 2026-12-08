@@ -834,7 +834,7 @@
   border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--text-on-accent-button);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-on-art);
   cursor: pointer;
   opacity: 0;
   transform: translateY(4px);

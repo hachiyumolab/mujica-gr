@@ -71,6 +71,15 @@ export const VolumeIcon = (p: IconProps & { level: number }) => {
   );
 };
 
+// 音の出力先（スピーカーの箱と、その上の音の波）
+export const OutputIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="6" y="9" width="12" height="12" rx="2" />
+    <circle cx="12" cy="15.5" r="2.2" />
+    <path d="M8.5 5.5a5 5 0 0 1 7 0M6 3a8.5 8.5 0 0 1 12 0" />
+  </Line>
+);
+
 export const MoreIcon = (p: IconProps) => (
   <Solid {...p}>
     <circle cx="5.5" cy="12" r="1.7" />

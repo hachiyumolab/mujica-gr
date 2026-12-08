@@ -8,6 +8,7 @@ import { currentMotif, glyphOf, type Motif } from "./dopagakiBackdrop";
 import { subscribeDopaBursts, type DopaBurst, type DopaSnapshot } from "./dopagakiBus";
 import { dopaLevels } from "./dopagakiSpace";
 import { t } from "./i18n";
+import { appHidden } from "./appVisibility";
 
 type Glitter = {
   x: number;
@@ -296,7 +297,7 @@ export function DopagakiTrail() {
     }
 
     function move(event: MouseEvent) {
-      if (document.hidden) return;
+      if (appHidden()) return;
       const time = performance.now();
       const level = dopaLevels(strength.current);
       const x = event.clientX;
@@ -378,7 +379,7 @@ export function DopagakiTrail() {
     // 2. 受け止め：行がむにっと受け止めて弾み、光る。「+3 曲」のバッジが浮かぶ（作ったときは、行が光の線から開く）
     // 3. 余韻：吸い込まれたところからグリッターが舞い、光の輪が広がり、行を粒が走る
     function burst(request: DopaBurst) {
-      if (document.hidden) return;
+      if (appHidden()) return;
       if (request.kind === "remove") {
         if (request.snapshot) dissolve(request.snapshot);
         return;
