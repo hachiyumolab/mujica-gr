@@ -123,28 +123,32 @@
   gap: var(--space-2);
   min-width: 0;
 }
-/* Muj¡c@ のマーク。本体は名前の文字と同じ色、音符だけ金（ブランドの決まり「金は音符だけ」。
-   明るい地は濃い金、暗い地は明るい金を --gold-strong が受け持つ）。ボタンの色の青は使わない。
-   音符入りのマークは 32px 以上で使う決まりなので、32px にする。本体と音符は、原本の形のまま 2 枚に分けた絵を重ねる */
+/* Muj¡c@ のマーク。白い人物と金の音符（ブランドの「金は音符だけ」）。
+   人物は白で抜く前提の絵なので、明るい色合いでも反転させず、インクの角丸の上に白で見せる。
+   暗い色合いは地がもう暗いので、角丸を付けずに形だけを置く（--brand-mark-bg）。ボタンの色の青は使わない。
+   本体と音符は、原本の形のまま 2 枚に分けた絵を重ねる */
 .tab-head-mark {
   position: relative;
   width: 32px;
   height: 32px;
   flex: none;
+  overflow: hidden;
+  border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
+  background: var(--brand-mark-bg);
 }
 .tab-head-mark::before,
 .tab-head-mark::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 1px;
 }
 .tab-head-mark::before {
-  background-color: var(--text);
+  background-color: var(--brand-on-ink);
   -webkit-mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
   mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
 }
 .tab-head-mark::after {
-  background-color: var(--gold-strong);
+  background-color: var(--gold);
   -webkit-mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
   mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
 }

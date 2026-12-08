@@ -76,6 +76,9 @@ D.P.G.K.モードは同じ画面のスイッチとスライダーで調節する
 | リンク（通常） | `--link` | `#245B9F` | `#81B6EE` |
 | リンク（ホバー） | `--link-hover` | `#18457E` | `#A1C8F2` |
 | 差し色・紫 | `--brand-purple` | `#A154E8` | `#A154E8` |
+| ロゴの角丸の地 | `--brand-ink` | `#161E29` | `#161E29` |
+| ロゴの角丸の上の人物 | `--brand-on-ink` | `#FFFFFF` | `#FFFFFF` |
+| ロゴのマークの地 | `--brand-mark-bg` | `--brand-ink`（角丸を付ける） | `transparent`（形だけ） |
 | 差し色・桃 | `--brand-pink` | `#E8549C` | `#E8549C` |
 | CST グラデーション | `--brand-gradient` | `linear-gradient(135deg,#E8549C,#A154E8,#54A1E8)` | 同 |
 | 差し色・金 | `--gold` | `#FFC24B` | `#FFC24B` |
