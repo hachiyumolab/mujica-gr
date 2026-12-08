@@ -2652,7 +2652,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         shown.length > 0 && (
           // 枠（.lib-table-frame）が表の実際の幅を測る。狭いときは補助の列から順に省き、曲名の幅を先に確保する
           <div className="lib-table-frame" ref={setTableFrame}>
-          <table className="lib-table lib-track-table" style={trackTableStyle}>
+          {/* key：出す列が変わったら表を作り直す。Safari は、列を減らしても幅を計算し直さず、表が画面からはみ出す */}
+          <table key={Object.values(cols).join()} className="lib-table lib-track-table" style={trackTableStyle}>
             {browseTitle && colHead
               // 一覧のページ：列見出しは、スクロールする本文の外に、同じ幅の枠で描く（列の幅がそろう）
               ? createPortal(
@@ -2823,7 +2824,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           操作は、よく使う順に キュー・プレイリストに追加・ダウンロード の 3 つだけを見せ、
           消す系の操作（プレイリストから外す・ダウンロードを削除）は「…」にしまう（足す操作と並べると押し間違えるため）。
           「キュー」は、ページの見出しの「キュー ⌄」と同じ形にそろえる */}
-      {((groupKind !== null && selectedTiles.size > (groupTiles ? 0 : 1)) || (selectedIds.length > 1 && !showGrid)) && (() => {
+      {((groupKind !== null && selectedTiles.size > (groupTiles || TOUCH ? 0 : 1)) || (selectedIds.length > (TOUCH ? 0 : 1) && !showGrid)) && (() => {
         const toDownload = selectedIds.filter((id) => downloadSources.has(id)).length;
         const downloaded = selectedIds.filter((id) => downloadedIds.get(id)?.length).length;
         const moreEntries: MenuEntry[] = [];

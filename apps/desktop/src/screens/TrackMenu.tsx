@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { CheckIcon } from "../icons";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { TOUCH } from "./useLongPress";
 
 export type MenuEntry =
   | { kind: "item"; label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; keepOpen?: boolean; checked?: boolean }
@@ -24,6 +25,9 @@ const EDGE = 8; // 画面の端から離す距離
 export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
+  // スマホでは、指の位置ではなく、画面の下から出すシートにする（指でメニューが隠れないように）
+  const sheet = TOUCH && window.matchMedia("(max-width: 640px)").matches;
+  const scrimRef = useRef<HTMLDivElement>(null);
 
   // 画面からはみ出す場合は、内側に寄せる（下にはみ出すなら、上に向けて開く）
   useLayoutEffect(() => {
@@ -38,7 +42,8 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
   // 外側をクリック・Esc・スクロール・ウィンドウの大きさ変更で閉じる
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      // 背景の薄い膜は、指を離したとき（click）に閉じる。下の画面に操作が抜けないように
+      if (!ref.current?.contains(e.target as Node) && e.target !== scrimRef.current) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -76,12 +81,12 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
     items[next]?.focus();
   }
 
-  return (
+  const menu = (
     <div
       ref={ref}
-      className="menu"
+      className={sheet ? "menu sheet" : "menu"}
       role="menu"
-      style={{ left: pos.left, top: pos.top }}
+      style={sheet ? undefined : { left: pos.left, top: pos.top }}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -114,5 +119,12 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
       })}
       <OverlayScrollbar />
     </div>
+  );
+  if (!sheet) return menu;
+  return (
+    <>
+      <div ref={scrimRef} className="menu-scrim" aria-hidden="true" onClick={(e) => { e.stopPropagation(); onClose(); }} />
+      {menu}
+    </>
   );
 }

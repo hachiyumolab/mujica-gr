@@ -1518,3 +1518,27 @@
     display: none;
   }
 }
+
+/* スマホのメニュー：画面の下から出すシート */
+.menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: var(--scrim);
+}
+.menu.sheet {
+  position: fixed;
+  z-index: 96;
+  left: calc(var(--space-2) + env(safe-area-inset-left));
+  right: calc(var(--space-2) + env(safe-area-inset-right));
+  top: auto;
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: none;
+  max-height: 70%;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+}
+.menu.sheet .menu-item {
+  min-height: 44px;
+}

@@ -20,6 +20,7 @@ import { coverAt } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 import { QueueGrip } from "./QueueGrip";
 import { useQueueReorder } from "./useQueueReorder";
+import { TOUCH } from "../screens/useLongPress";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -173,6 +174,8 @@ function NewPlaylistDialog({ track, onClose, notify }: {
   );
 }
 
+const CLOSE_SWIPE_PX = 100; // 下にこれより長く払ったら、再生画面を閉じる
+
 export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile }: Props) {
   const p = usePlayer();
   const screenRef = useRef<HTMLElement>(null);
@@ -201,6 +204,34 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // 指の端末：下に払うと閉じる（一覧やバーの上、途中までスクロールしているところからは始めない）
+  const hasTrack = !!p.current;
+  useEffect(() => {
+    const screen = screenRef.current;
+    if (!screen || !TOUCH) return;
+    let start: { x: number; y: number } | null = null;
+    const onStart = (e: TouchEvent) => {
+      const target = e.target as Element;
+      let scrolled = false;
+      for (let el: Element | null = target; el && screen.contains(el); el = el.parentElement) scrolled ||= el.scrollTop > 0;
+      start = e.touches.length === 1 && !scrolled && !target.closest("ol, input, .menu, [data-swipe-ignore]")
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (!start) return;
+      const dx = e.changedTouches[0].clientX - start.x;
+      const dy = e.changedTouches[0].clientY - start.y;
+      start = null;
+      if (dy > CLOSE_SWIPE_PX && dy > Math.abs(dx) * 2) onClose();
+    };
+    screen.addEventListener("touchstart", onStart, { passive: true });
+    screen.addEventListener("touchend", onEnd, { passive: true });
+    return () => {
+      screen.removeEventListener("touchstart", onStart);
+      screen.removeEventListener("touchend", onEnd);
+    };
+  }, [hasTrack, onClose]);
 
   // 曲がなくなったら（ライブラリから外したなど）閉じる
   useEffect(() => {

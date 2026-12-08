@@ -98,7 +98,8 @@ export function GroupTable({
   );
 
   return (
-    <table className="lib-table lib-group-table" style={style}>
+    // key：出す列が変わったら表を作り直す（Safari は、列を減らしても幅を計算し直さない）
+    <table key={columns.map((c) => c.id).join()} className="lib-table lib-group-table" style={style}>
       {colgroup}
       {!showHead ? null : headInto
         ? createPortal(

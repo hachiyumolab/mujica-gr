@@ -55,17 +55,17 @@
   top: auto;
   left: 18px;
   right: 18px;
-  bottom: -4px; /* 線の位置は変えずに、上下へ触れる範囲を広げる */
+  bottom: 0; /* 触れる範囲は、アーティスト名にかからない高さにする */
   width: auto;
-  height: 28px;
+  height: 20px;
   align-self: end;
-  z-index: 1; /* カード全体の「再生画面を開く」より手前 */
+  z-index: 3; /* カード全体の「再生画面を開く」より手前 */
 }
 .app.mobile .pl-progress .pl-time {
   display: none;
 }
 .app.mobile .pl-seek {
-  height: 28px; /* 線は細いまま、指で触れる高さを取る（再生・次の曲のボタンは、この手前） */
+  height: 20px; /* 線は細いまま、指で触れる高さを取る */
   margin: 0;
 }
 .app.mobile .pl-seek::-webkit-slider-thumb {
@@ -120,7 +120,7 @@
   display: block;
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2; /* 曲名の層（z-index: 1）より前に置く */
   border: 0;
   border-radius: 22px;
   background: transparent;
@@ -128,7 +128,7 @@
 }
 .app.mobile .pl-btns {
   position: relative;
-  z-index: 2;
+  z-index: 3;
 }
 
 /* ===== 全画面の再生画面 =====
@@ -262,4 +262,27 @@
 /* ホームの大きなカードは、幅が足りなければ 1 列にする（400px の下限があると、画面からはみ出す） */
 .app.mobile .home-hero {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ミニプレーヤーのアーティスト名とアルバム名は、1 行の文章として末尾を省略する（名前ごとにばらばらに切らない） */
+.app.mobile .player .pl-credits {
+  display: block;
+}
+.app.mobile .player .pl-credits * {
+  display: inline;
+}
+.app.mobile .player .pl-credits .track-artist-links > * + *::before {
+  content: ", ";
+}
+
+/* 長い案内文は、文字の途中で切らずに「…」にする */
+.app.mobile .topbar input::placeholder {
+  text-overflow: ellipsis;
+}
+.app.mobile .topbar input {
+  text-overflow: ellipsis;
+}
+/* 設定のように検索欄が無いページでも、テーマのボタンは右端に置く */
+.app.mobile .topbar > :last-child {
+  margin-left: auto;
 }
