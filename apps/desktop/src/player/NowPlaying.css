@@ -325,3 +325,28 @@
 .now-playlist-mini {
   display: contents;
 }
+
+/* 指の端末（スマホの幅）の再生画面は、下から出るシート。開くときは下からせり上がる */
+.app.mobile .now {
+  animation: now-sheet-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+@keyframes now-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* 指で下げている間は、上の角を丸めて影を付け、後ろの画面の上に乗ったシートに見せる */
+.app.mobile .now[data-sheet-dragging] {
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--shadow-md);
+}
+/* 中身が収まっているときに、スクロールの端でゴムのように伸ばさない */
+.app.mobile .now-main {
+  overscroll-behavior: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.mobile .now {
+    animation: none;
+  }
+}
