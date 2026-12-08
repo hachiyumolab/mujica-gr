@@ -279,9 +279,6 @@
 .app.mobile .player .pl-credits * {
   display: inline;
 }
-.app.mobile .player .pl-credits .track-artist-links > * + *::before {
-  content: ", ";
-}
 
 /* 長い案内文は、文字の途中で切らずに「…」にする */
 .app.mobile .topbar input::placeholder {

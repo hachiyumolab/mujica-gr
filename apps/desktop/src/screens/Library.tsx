@@ -55,6 +55,7 @@ import {
   type Sort,
   type SortKey,
   type Track,
+  formatArtists,
 } from "./libraryData";
 import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
@@ -1782,6 +1783,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // 曲の表の見た目の設定と、列見出し（一覧のページでは、スクロールする本文の外に描くので、関数にして使い回す。
   // 中で使う値の一部はこの後ろで決まるので、描くときに呼ぶ）
+  // アルバムのページでは、見出しに同じジャケットが大きく出ているので、行の小さなジャケットは出さない
+  const rowArt = album === null;
   const trackTableStyle = source === "songs" ? ({ "--thumb": `${thumbSize.songs}px` } as CSSProperties) : undefined;
   const trackHead = () => (
     <thead>
@@ -2218,7 +2221,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               </h2>
             </div>
             <div className="lib-head-sub">
-              {album.artist} ・ {t("common.songCount", { count: shown.length })} ・ {formatTotal(shownSec)}
+              {formatArtists(album.artist)} ・ {t("common.songCount", { count: shown.length })} ・ {formatTotal(shownSec)}
             </div>
           </div>
           <div className="lib-head-actions">
@@ -2383,7 +2386,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           <ul className="reflection-rows">
             {discovery.tracks.slice(0, 5).map((track, index) => (
               <li key={track.id}>
-                <span className="reflection-track"><strong>{track.title}</strong><span>{track.artist}</span></span>
+                <span className="reflection-track"><strong>{track.title}</strong><span>{formatArtists(track.artist)}</span></span>
                 <button type="button" className="btn" aria-label={t("lib.playNamed", { name: track.title })} onClick={() => playFrom(discovery.tracks, index)}><PlayIcon /></button>
               </li>
             ))}
@@ -2574,10 +2577,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                   {cardActions(a.trackIds, a.title)}
                 </div>
                 {/* 名前の部分も押せるようにする（キーボードではジャケットのボタンで足りるので、移動先からは外す） */}
-                <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => setAlbumKey(a.key)}>
+                <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${formatArtists(a.artist)}`} onClick={() => setAlbumKey(a.key)}>
                   <MarqueeLabel text={a.title} className="lib-album-title" />
                   <span className="lib-album-sub">
-                    {a.artist} ・ {t("common.songCount", { count: a.trackIds.length })}
+                    {formatArtists(a.artist)} ・ {t("common.songCount", { count: a.trackIds.length })}
                     {a.trackIds.some((id) => unsentIds.has(id)) && (
                       <span className="lib-unsent">{t("lib.unsentCount", { count: a.trackIds.filter((id) => unsentIds.has(id)).length })}</span>
                     )}
@@ -2639,7 +2642,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                   </div>
                   <div className="lib-album-text">
                     <MarqueeLabel text={t.title} className="lib-album-title" />
-                    <MarqueeLabel text={t.artist} className="lib-album-sub" />
+                    <MarqueeLabel text={formatArtists(t.artist)} className="lib-album-sub" />
                   </div>
                 </div>
               );
@@ -2715,12 +2718,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                       <div className="title-cell">
                         {/* 小さなジャケット。無い曲・端末の曲は ♪ の枠で、高さと操作をそろえる。
                             ホバーで ▶ が重なり、押すと再生（再生中の曲なら一時停止）。どの一覧でも同じ場所・同じ操作にする */}
+                        {rowArt && (
                         <button type="button" className="row-art" disabled={!playable(t)}
                           aria-label={`${tr(playing && player.isPlaying ? "player.pause" : "player.play")} ${t.title}`}
                           onClick={(e) => playButton(e, t.id, i)} onDoubleClick={(e) => e.stopPropagation()}>
                           {artOf(t.id, t.hasCover) ? <img src={coverAt(artOf(t.id, t.hasCover) ?? "", 160)} alt="" loading="lazy" /> : <NoteIcon />}
                           {playing && player.isPlaying ? <PauseIcon className="art-play" /> : <PlayIcon className="art-play" />}
                         </button>
+                        )}
                         <div className="title-body">
                           <div className="title-line">
                             {/* 切れている文字は、乗せたセルだけ横に流して読めるようにする（表では、いつも流すと探すのをじゃまするため） */}
@@ -2738,11 +2743,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                             )}
                           </div>
                           {/* 狭い幅では、アーティストを曲名の下にまとめて出す */}
-                          <MarqueeLabel text={t.artist} className="title-sub" />
+                          <MarqueeLabel text={formatArtists(t.artist)} className="title-sub" />
                         </div>
                       </div>
                     </td>
-                    {cols.artist && <td className="c-artist"><MarqueeLabel text={t.artist} className="cell-marquee" title={t.artist} /></td>}
+                    {cols.artist && <td className="c-artist"><MarqueeLabel text={formatArtists(t.artist)} className="cell-marquee" title={formatArtists(t.artist)} /></td>}
                     {album === null && cols.album && <td className="c-album"><MarqueeLabel text={t.album} className="cell-marquee" title={t.album} /></td>}
                     {cols.genre && <td className="c-genre"><MarqueeLabel text={t.genre} className="cell-marquee" title={t.genre} /></td>}
                     {cols.time && <td className="c-time">{formatTime(t.durationSec)}</td>}

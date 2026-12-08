@@ -8,6 +8,7 @@ import { CheckIcon, ChevronRightIcon, CloseIcon, DownloadedIcon, WarningIcon } f
 import { headline, itemRatio, overallRatio, type DownloadBatch, type DownloadItem } from "./downloadBatch";
 import { t } from "../i18n";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { formatArtists } from "./libraryData";
 
 type Props = {
   batch: DownloadBatch;
@@ -47,7 +48,7 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
           <div className="dl-headline">{headline(batch)}</div>
           {/* 閉じていても、いま保存している曲名だけは見えるようにする */}
           {!batch.finished && current && !open && (
-            <div className="dl-now" title={`${current.title} — ${current.artist}`}>
+            <div className="dl-now" title={`${current.title} — ${formatArtists(current.artist)}`}>
               {current.title}
             </div>
           )}
@@ -91,11 +92,11 @@ export function DownloadPanel({ batch, open, onToggle, onCancel, onClose }: Prop
                   {item.state === "done" ? <CheckIcon /> : item.state === "failed" ? <WarningIcon /> : null}
                 </span>
                 <div className="dl-item-body">
-                  <div className="dl-item-title" title={`${item.title} — ${item.artist}`}>
+                  <div className="dl-item-title" title={`${item.title} — ${formatArtists(item.artist)}`}>
                     {item.title}
                   </div>
                   <div className="dl-item-meta" title={item.error}>
-                    {item.artist && <span>{item.artist} ・ </span>}
+                    {item.artist && <span>{formatArtists(item.artist)} ・ </span>}
                     {stateText(item)}
                   </div>
                   {item.state === "active" && (

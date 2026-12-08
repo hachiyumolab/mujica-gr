@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { artistNames } from "../screens/libraryData";
 import { t } from "../i18n";
 import { MarqueeLabel } from "../MarqueeLabel";
@@ -31,8 +32,12 @@ export function TrackArtistLinks({ text, className = "", onOpen }: {
 }) {
   return (
     <span className={`track-artist-links track-metadata-value ${className}`}>
-      {artistNames(text).map((name) => (
-        <TrackMetadataLink key={name} kind="artist" text={name} onOpen={onOpen && (() => onOpen(name))} />
+      {/* 名前の間は、ほかの一覧と同じ「、」で区切る */}
+      {artistNames(text).map((name, i) => (
+        <Fragment key={name}>
+          {i > 0 && <span className="track-artist-sep" aria-hidden="true">、</span>}
+          <TrackMetadataLink kind="artist" text={name} onOpen={onOpen && (() => onOpen(name))} />
+        </Fragment>
       ))}
     </span>
   );

@@ -13,6 +13,7 @@ import { albumKeyOf, albumOfTheDay, newestAlbums, recentAlbums, todayKey } from 
 import { TOUCH } from "./useLongPress";
 import { t } from "../i18n";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { formatArtists } from "./libraryData";
 
 const ROW_MAX = 14; // 1 つの帯に並べるアルバムの数
 
@@ -71,7 +72,7 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               <div className="home-card-kind">{t(sameAsToday ? "home.todayResume" : "home.resume")}</div>
               <div className="home-card-title">{resume.track.title}</div>
               <div className="home-card-sub">
-                {resume.track.artist} ・ {resume.track.album}
+                {formatArtists(resume.track.artist)} ・ {resume.track.album}
               </div>
               <div className="home-card-actions">
                 <button type="button" className="btn primary" onClick={() => onPlayTrack(resume.list, Math.max(0, resume.index))}>
@@ -103,7 +104,7 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
               <div className="home-card-kind">{t("home.today")}</div>
               <div className="home-card-title">{today.title}</div>
               <div className="home-card-sub">
-                {today.artist} ・ {t("common.songCount", { count: today.trackIds.length })}
+                {formatArtists(today.artist)} ・ {t("common.songCount", { count: today.trackIds.length })}
               </div>
               <div className="home-card-actions">
                 <button type="button" className="btn primary" onClick={() => onPlayAlbum(today.key)}>
@@ -160,9 +161,9 @@ function AlbumRow({
                 <PlayIcon />
               </button>
             </div>
-            <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${a.artist}`} onClick={() => onOpen(a.key)}>
+            <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${formatArtists(a.artist)}`} onClick={() => onOpen(a.key)}>
               <MarqueeLabel text={a.title} className="lib-album-title" />
-              <MarqueeLabel text={`${a.artist} ・ ${t("common.songCount", { count: a.trackIds.length })}`} className="lib-album-sub" />
+              <MarqueeLabel text={`${formatArtists(a.artist)} ・ ${t("common.songCount", { count: a.trackIds.length })}`} className="lib-album-sub" />
             </button>
           </div>
         ))}

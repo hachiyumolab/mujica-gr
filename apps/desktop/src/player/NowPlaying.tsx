@@ -18,7 +18,7 @@ import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./Tra
 import { TrackMarks } from "./TrackMarks";
 import { isPersonalList } from "../listening/listeningData";
 import { describeError } from "../qiDrive/errors";
-import { coverAt } from "../screens/libraryData";
+import { coverAt, formatArtists } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 import { QueueGrip } from "./QueueGrip";
 import { useQueueReorder } from "./useQueueReorder";
@@ -316,7 +316,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
                   <li key={id} {...reorder.rowProps(id)}>
                     <button type="button" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                       <span className="now-next-title">{item.title}</span>
-                      <span className="now-next-artist">{item.artist}</span>
+                      <span className="now-next-artist">{formatArtists(item.artist)}</span>
                       <span className="now-next-time">{formatTime(item.durationSec)}</span>
                     </button>
                     <QueueGrip id={id} title={item.title} reorder={reorder} />
