@@ -46,6 +46,25 @@
   height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+/* ホーム画面から開いたときはアドレスバーが無いので、画面の端まで使う（dvh が上の帯の分だけ足りなくなる端末がある） */
+@media (display-mode: standalone) {
+  :root[data-pwa] .app {
+    height: 100vh;
+  }
+}
+/* iPhone の時計や電池の文字は、いつも白。明るい色合いでは、その裏だけを暗くして読めるようにする
+   （上の安全領域が無い端末では、高さ 0 になって見えない） */
+:root[data-pwa][data-tone="light"] body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  height: env(safe-area-inset-top);
+  background: linear-gradient(var(--status-scrim) 65%, transparent);
+  pointer-events: none;
+}
 /* ===== レスポンシブ =====
    中間幅（〜1024px）は JS 側で自動的にアイコンレール（.collapsed）にする。
    モバイル（〜640px）はサイドバーをドロワー化する。 */
@@ -192,9 +211,14 @@
 :root[data-pwa] .app .side {
   height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
+/* スマホの引き出しは画面の上下の端まで伸ばし、中身だけを安全領域の内側に置く */
 :root[data-pwa] .app.mobile .side {
-  top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
+  top: 0;
+  left: 0;
+  height: 100vh;
+  padding-top: calc(14px + env(safe-area-inset-top));
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  padding-left: calc(var(--side-pad-x) + env(safe-area-inset-left));
 }
 
 /* ブランド行：高さをマークに合わせ、上下の余白は margin で確保する。

@@ -340,6 +340,11 @@
     transform: translateY(100%);
   }
 }
+/* スマホの PWA の再生画面は、時計の裏からホームバーの下まで覆う
+   （内容のパネルに収めたままだと、上下の安全領域に帯が残る。中身の余白は MobileLayout.css が安全領域の分を空ける） */
+:root[data-pwa] .app.mobile .now {
+  position: fixed;
+}
 /* 指で下げている間は、上の角を丸めて影を付け、後ろの画面の上に乗ったシートに見せる */
 .app.mobile .now[data-sheet-dragging] {
   border-radius: 22px 22px 0 0;
