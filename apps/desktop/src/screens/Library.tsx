@@ -2353,6 +2353,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       {/* ===== ホーム ===== */}
       {gridKind === "home" && (
         <MyBoomCard
+          seed={coverSeed.seed}
           tracks={currentTracks}
           artOf={artOf}
           totalText={formatTotal(currentTracks.reduce((sum, t) => sum + t.durationSec, 0))}
