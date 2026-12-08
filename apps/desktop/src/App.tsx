@@ -34,7 +34,7 @@ import { SwipeHint } from "./SwipeHint";
 import type { ReflectionTab } from "./screens/Reflection";
 import { loadThemePref, saveThemePref, type ThemePref } from "./themes";
 import { albumKeyOf } from "./screens/homeData";
-import { artistNames, toTrack } from "./screens/libraryData";
+import { artistNames, composerNamesOf, toTrack } from "./screens/libraryData";
 import { t } from "./i18n";
 import { OverlayScrollbar } from "./OverlayScrollbar";
 
@@ -302,7 +302,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     if (kind === "album") onView("albums", { detail: { album: albumKeyOf(track) } });
     else {
       const names = artistNames(track.artist);
-      if (artist && !names.includes(artist)) return;
+      if (artist && !names.includes(artist) && !composerNamesOf(track).includes(artist)) return;
       onView("artists", { detail: { artist: artist ?? names[0] } });
     }
     setNowOpen(false);

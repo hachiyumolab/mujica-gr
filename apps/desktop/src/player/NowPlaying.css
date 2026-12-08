@@ -180,6 +180,24 @@
 .now-track-details .now-album {
   color: var(--text-muted);
 }
+/* 作曲者：アルバム名の下に小さく。名前は押すと、その人のページを開く */
+.now-composer {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.now-composer-label {
+  flex: none;
+}
+.now-composer .track-artist-links {
+  min-width: 0;
+}
+.app:is(.mobile, .medium) .now-composer {
+  justify-content: center;
+}
 .now-playlist {
   margin-top: var(--space-3);
 }

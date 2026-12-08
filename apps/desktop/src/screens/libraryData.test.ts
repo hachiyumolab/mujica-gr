@@ -27,6 +27,7 @@ import {
   groupArtists,
   artistNames,
   artistNamesOf,
+  artistPageTracks,
   formatArtists,
   groupGenres,
   nextSort,
@@ -397,15 +398,23 @@ test("表示のアーティスト名：「; 」だけを「、」にし、キャ
   assert.equal(formatArtists("A;B"), "A;B");
 });
 
-test("作曲者もアーティストのページに入る（アーティストと重なる人は 1 回だけ）", () => {
+test("作曲者：一覧には出さず、検索したときだけ出す。ページは歌った曲のあとに作曲した曲", () => {
   const list = [
     { ...track("1"), artist: "歌手A", composer: "作曲者B; 歌手A" },
-    { ...track("2"), artist: "歌手C" },
+    { ...track("2"), artist: "歌手C", composer: "歌手A" },
+    { ...track("3"), artist: "歌手C" },
   ];
-  const groups = new Map(groupArtists(list).map(({ name, trackIds }) => [name, trackIds]));
-  assert.deepEqual(groups, new Map([["作曲者B", ["1"]], ["歌手A", ["1"]], ["歌手C", ["2"]]]));
+  assert.deepEqual(groupArtists(list).map((g) => g.name).sort(), ["歌手A", "歌手C"]);
+  assert.deepEqual(groupArtists(list, false, "作曲").find((g) => g.name === "作曲者B")?.trackIds, ["1"]);
+  assert.ok(!groupArtists(list, true, "作曲").some((g) => g.name === "作曲者B"));
+  // 歌手A のページ：歌った 1 を先に、作曲しただけの 2 をあとに
+  const page = artistPageTracks(list, "歌手A", false);
+  assert.deepEqual(page.tracks.map((t) => t.id), ["1", "2"]);
+  assert.equal(page.composedFrom, 1);
+  // 作曲だけの人のページは、全部が作曲した曲
+  assert.deepEqual(artistPageTracks(list, "作曲者B", false), { tracks: [list[0]], composedFrom: 0 });
   // アルバム名義だけのときは、作曲者を入れない
-  assert.deepEqual(artistNamesOf({ ...track("1"), composer: "作曲者B" }, true), []);
+  assert.equal(artistPageTracks(list, "作曲者B", true).tracks.length, 0);
 });
 
 test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {

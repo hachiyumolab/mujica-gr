@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { t, t as tr, useI18n } from "../i18n";
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import "./Library.css";
@@ -39,7 +39,7 @@ import {
   pickCovers,
   MAX_STACKED_COVERS,
   groupArtists,
-  artistNamesOf,
+  artistPageTracks,
   groupGenres,
   moveTrackId,
   moveTrackIdTo,
@@ -424,7 +424,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 表に出す曲：アルバムを開いていれば、そのアルバムの曲だけ
   // 並べ替えは「曲」の一覧だけ（プレイリストは並び順に意味があり、アルバムは収録順が自然なため）
   const sortable = source === "songs";
-  const artists = useMemo(() => (source === "artists" ? groupArtists(visible, albumArtistsOnly) : []), [source, visible, albumArtistsOnly]);
+  const artists = useMemo(() => (source === "artists" ? groupArtists(visible, albumArtistsOnly, search) : []), [source, visible, albumArtistsOnly, search]);
   const genres = useMemo(() => (source === "genres" ? groupGenres(visible) : []), [source, visible]);
   // 曲ごとの、最後に聴いた時刻（ミリ秒。30 秒以上聴いた回だけ）。スマートダウンロードで、聴かなくなった曲を見分けるのに使う
   const lastHeard = useMemo(() => {
@@ -444,14 +444,18 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   // 曲ごとの再生回数（振り返りの再生履歴から。この端末で聴いた分）。並び順の「再生回数」に使う
   const plays = useMemo(() => playCounts(listening.listens), [listening.listens]);
   const playsOf = useCallback((t: Track) => plays.get(trackKey(t)) ?? 0, [plays]);
+  // アーティストのページ：歌った曲のあとに、作曲した曲を並べる
+  const artistPage = useMemo(
+    () => (source === "artists" && artistKey !== null ? artistPageTracks(visible, artistKey, !!detail.artistAlbumOnly) : null),
+    [source, artistKey, visible, detail.artistAlbumOnly],
+  );
+  const composedFrom = album === null ? artistPage?.composedFrom ?? null : null;
   const shown: Track[] = useMemo(() => {
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
-    if (source === "artists" && artistKey !== null) {
-      return visible.filter((track) => artistNamesOf(track, !!detail.artistAlbumOnly).includes(artistKey));
-    }
+    if (artistPage) return artistPage.tracks;
     if (source === "genres" && genreKey !== null) return visible.filter((t) => t.genre === genreKey);
     return sortable ? sortTracks(visible, sort, playsOf) : visible;
-  }, [visible, album, source, artistKey, detail.artistAlbumOnly, genreKey, sortable, sort, playsOf]);
+  }, [visible, album, artistPage, source, genreKey, sortable, sort, playsOf]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   // 一覧（タイル）を出すか：アルバムなどで、個別の詳細を開いていないとき
   const gridKind: "home" | GridKind | null =
@@ -2249,7 +2253,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             })()}
           </div>
           <div className="lib-head-info">
-            <div className="lib-head-kind">{t(detail.artistAlbumOnly ? "lib.albumArtistKind" : "sort.artist")}</div>
+            <div className="lib-head-kind">{t(detail.artistAlbumOnly ? "lib.albumArtistKind" : composedFrom === 0 ? "lib.composerKind" : "sort.artist")}</div>
             <div className="lib-detail-title">
               <h2 ref={detailTitle} tabIndex={-1} className="lib-head-title">
                 <MarqueeLabel className="lib-head-label" text={artistKey} />
@@ -2672,6 +2676,13 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               {shown.slice(0, rowLimit).map((t, i) => {
                 const playing = player.current?.id === t.id;
                 return (
+                  <Fragment key={t.id}>
+                  {/* アーティストのページ：ここから先は、その人が作曲した曲 */}
+                  {i === composedFrom && (
+                    <tr className="lib-section-row">
+                      <td colSpan={2 + [cols.num, cols.artist, album === null && cols.album, cols.genre, cols.time, showDownloadColumn].filter(Boolean).length}>{tr("lib.composedSection")}</td>
+                    </tr>
+                  )}
                   <tr
                     key={t.id}
                     data-id={t.id}
@@ -2764,6 +2775,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                     </td>
                     {showDownloadColumn && <td className="c-download">{trackDownload(t)}</td>}
                   </tr>
+                  </Fragment>
                 );
               })}
               {/* まだ描いていない行があるときの目印（見えてきたら続きを描く） */}
