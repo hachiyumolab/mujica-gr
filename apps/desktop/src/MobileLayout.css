@@ -123,12 +123,12 @@
   gap: var(--space-2);
   min-width: 0;
 }
-/* サイドバーのロゴと同じマーク。ブランドの入口なので、アクセントの色で見せる */
+/* サイドバーのロゴと同じマーク。名前の文字と同じ色の 1 色で見せる（ボタンの色の青と混ぜない） */
 .tab-head-mark {
   width: 30px;
   height: 30px;
   flex: none;
-  background-color: var(--accent);
+  background-color: var(--text);
   -webkit-mask: url("./assets/mujica-symbol.svg") center / contain no-repeat;
   mask: url("./assets/mujica-symbol.svg") center / contain no-repeat;
 }
@@ -204,8 +204,41 @@
 .app.mobile.tab-head-on .main {
   --content-pad-top: var(--space-2);
 }
-/* ページ名を隠したぶん、並べ替えのボタンは、文字の左端を本文の左端にそろえる（ボタンの内側の余白だけ外へ出す） */
-.app.mobile.tab-head-on .lib-browse-title .lib-sort {
+/* 一覧の見出しは、検索欄と並べ替えを 1 段にまとめ、その下に再生の操作を置く（中身が始まるまでを短くする）。
+   並べ替えは、検索欄の右にアイコンだけのボタンで置く（今の並び順は、押して開くメニューで分かる。読み上げには名前で伝える）。
+   アーティストは、並べ替えと「アルバムアーティストだけ」の切り替えを並べるので、今のまま検索欄の上に置く */
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-head-search {
+  flex: 1 1 160px;
+  order: 1;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-browse-title {
+  order: 2;
+  margin-inline-end: 0;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) > :not(.lib-browse-title, .lib-head-search) {
+  order: 3;
+  flex-basis: 100%;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text);
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort svg {
+  width: 20px;
+  height: 20px;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) :is(.lib-sort-label, .lib-sort-chevron) {
+  display: none;
+}
+/* アーティストの一覧は、ページ名を隠したぶん、並べ替えの文字の左端を本文の左端にそろえる */
+.app.mobile.tab-head-on .lib-artist-tools .lib-sort {
   margin-left: calc(var(--space-2) * -1);
 }
 
