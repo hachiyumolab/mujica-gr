@@ -28,7 +28,7 @@
 .app.mobile .player.idle {
   display: none;
 }
-/* 中央の操作は、再生と次の曲だけ残す。シャッフル・前の曲・リピートは、全画面の再生画面で使う */
+/* 中央の操作は、前の曲・再生・次の曲だけ残す。シャッフルとリピートは、全画面の再生画面で使う */
 .app.mobile .pl-center {
   display: contents;
 }
@@ -42,7 +42,6 @@
   z-index: 4;
 }
 .app.mobile .pl-btns > :nth-child(1),
-.app.mobile .pl-btns > :nth-child(2),
 .app.mobile .pl-btns > :nth-child(5) {
   display: none;
 }
@@ -54,14 +53,6 @@
 .app.mobile .pl-btns .pl-play {
   width: 48px;
   height: 48px;
-}
-/* ハートは、再生の左に置く */
-.pl-mini-like {
-  display: none !important;
-}
-.app.mobile .pl-btns .pl-mini-like {
-  display: inline-flex !important;
-  order: -1;
 }
 /* 再生位置は、カードの下端に細い線で見せる。タップや横になぞると、その位置へ移る */
 .app.mobile .pl-progress {

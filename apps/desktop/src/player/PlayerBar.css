@@ -257,8 +257,11 @@
   width: 18px;
   height: 18px;
 }
-.pl-btn:hover:not(:disabled) {
-  background: var(--hover);
+/* 指の端末では、押したあとも「乗せている」扱いが残るので、乗せたときの色はマウスのときだけにする */
+@media (hover: hover) {
+  .pl-btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .pl-btn:disabled {
   color: var(--text-faint);

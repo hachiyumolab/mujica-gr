@@ -16,7 +16,7 @@ import { usePlayerSwipe } from "./usePlayerSwipe";
 import type { OpenTrackDetail } from "./TrackMetadataLink";
 import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
-import { MarkButton, TrackMarks } from "./TrackMarks";
+import { TrackMarks } from "./TrackMarks";
 
 // ページから音量を変えられない端末か（iPhone・iPad のブラウザは、音量を決めても 1 のまま）。実際に決めてみて確かめる
 const VOLUME_FIXED = (() => {
@@ -154,7 +154,6 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
             </ModeFx>
           </button>
           {/* スマホのミニプレーヤーだけ：聴きながらすぐ付けられるように、再生の左にハート（パソコンは右側に並ぶ） */}
-          {p.current && <MarkButton mark="like" trackId={p.current.id} className="pl-btn pl-mini-like" />}
         </div>
         <div className="pl-progress">
           <span className="pl-time">{formatTime(shownAt)}</span>
