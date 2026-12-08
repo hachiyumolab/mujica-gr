@@ -9,6 +9,7 @@ import { mixPressKind, normalizeIntensity, pressKindOf, MAX_DOPAGAKI_INTENSITY, 
 import "./Dopagaki.css";
 import { burstDopaGlitter, lastDopaNav } from "./dopagakiBus";
 import { deckLevel } from "./player/djfxGraph";
+import { appHidden, watchAppVisibility } from "./appVisibility";
 
 const KEY = "mujica.dopagaki";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -91,8 +92,8 @@ function atPoint(x: number, y: number) {
 }
 
 function windowVisible() {
-  // フォーカスを失っただけでは止めず、アプリ自体が隠れた時だけ休止する。
-  return !document.hidden;
+  // フォーカスを失っただけでは止めず、アプリ自体が隠れた時（最小化・ほかの仮想デスクトップを含む）だけ休止する。
+  return !appHidden();
 }
 
 // OS の「視差効果を減らす」がオンかどうか（切り替えにも追従する）
@@ -286,6 +287,12 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
     const lastTimes = new WeakMap<HTMLAudioElement, number>(); // 前の回に見た再生位置（盛り上がりの入りを通り過ぎたかを見る）
 
     function render(time: number) {
+      // 隠れた合図を取りこぼしても、隠れている間は回し続けない
+      if (!windowVisible()) {
+        frame = 0;
+        clearLevels();
+        return;
+      }
       frame = window.requestAnimationFrame(render);
       if (time - sampledAt < 42) return;
       sampledAt = time;
@@ -362,14 +369,14 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
       if (windowVisible()) frame = window.requestAnimationFrame(render);
       else clearLevels();
     }
-    document.addEventListener("visibilitychange", syncVisibility);
+    const stopWatching = watchAppVisibility(syncVisibility);
     window.addEventListener("focus", syncVisibility);
     window.addEventListener("blur", syncVisibility);
     syncVisibility();
     return () => {
       controller.abort();
       window.cancelAnimationFrame(frame);
-      document.removeEventListener("visibilitychange", syncVisibility);
+      stopWatching();
       window.removeEventListener("focus", syncVisibility);
       window.removeEventListener("blur", syncVisibility);
       clearLevels();

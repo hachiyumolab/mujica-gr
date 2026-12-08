@@ -17,6 +17,7 @@ import type { OpenTrackDetail } from "./TrackMetadataLink";
 import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
 import { TrackMarks } from "./TrackMarks";
+import { AudioOutputButton } from "./AudioOutputButton";
 
 // ページから音量を変えられない端末か（iPhone・iPad のブラウザは、音量を決めても 1 のまま）。実際に決めてみて確かめる
 const VOLUME_FIXED = (() => {
@@ -189,6 +190,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
         </button>
         {/* ドパガキの強さ（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
         <DopagakiQuick className="pl-btn pl-mode" />
+        {/* 音の出力先（デスクトップ版で、切り替えられる環境だけ出る） */}
+        <AudioOutputButton className="pl-btn pl-mode" />
         {/* iPhone・iPad のブラウザは、ページから音量を変えられない（本体のボタンで変える）。動かない部品は出さない */}
         {!VOLUME_FIXED && (
           <>

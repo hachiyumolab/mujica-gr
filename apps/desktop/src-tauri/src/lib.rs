@@ -11,6 +11,7 @@ mod legacy;
 
 #[cfg(target_os = "macos")]
 mod trackpad;
+mod window_presence;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -518,6 +519,8 @@ pub fn run() {
             if let Some(webview) = app.get_webview_window("main") {
                 trackpad::install(webview);
             }
+            // 窓が最小化・ほかの仮想デスクトップにあるかを見張り、ドパガキモードの描画を休ませる
+            window_presence::watch(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())

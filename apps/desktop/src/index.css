@@ -14,7 +14,7 @@
   --surface-raised: #ffffff;
   --field: #edf0f5;
   --border: #d4dbe4;
-  --control-border: #a3adb9; /* 標準ボタンの輪郭は区切り線より濃くする */
+  --control-border: #929ca9; /* 標準ボタンの輪郭は区切り線より濃くする。白い背景で形が分かる濃さ */
   --hover: rgba(22, 30, 41, 0.055);
   --scrim: rgba(18, 27, 41, 0.42);
   --text: #161e29;
@@ -73,6 +73,9 @@
   --shadow-sm: 0 1px 2px rgba(28, 35, 45, 0.07), 0 1px 3px rgba(28, 35, 45, 0.04);
   --shadow-md: 0 6px 20px rgba(28, 35, 45, 0.12);
   --shadow-control: 0 1px 2px rgba(28, 35, 45, 0.20);
+  /* ジャケットの上に置くボタンの影。縁取りは足さず、絵から浮かせて輪郭を出す：
+     内側の細い明るい線（暗い絵の上で縁が見える）・近くの濃い影（形をはっきり）・遠くの薄い影（浮いて見える） */
+  --shadow-on-art: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 1px 2px rgb(0 0 0 / 35%), 0 6px 16px rgb(0 0 0 / 30%);
 }
 
 :root {
@@ -190,6 +193,18 @@
 
 :root[data-tone="light"] { color-scheme: light; }
 :root[data-tone="dark"] { color-scheme: dark; }
+
+/* ふつうのボタンの塗り。暗い色合いでは、縁を濃くするのではなく、塗りを一段明るくして背景から浮かせる
+   （縁だけを濃くすると、画面全体が線っぽく固くなる）。押せる面だと分かる明るさにし、乗せたときはもう一段明るくする */
+:root,
+[data-theme-preview] {
+  --control-bg: var(--surface-raised);
+  --control-bg-hover: var(--field);
+}
+[data-tone="dark"] {
+  --control-bg: color-mix(in oklab, var(--surface-raised), var(--text) 7%);
+  --control-bg-hover: color-mix(in oklab, var(--surface-raised), var(--text) 13%);
+}
 
 /* --- ラテ：ライトはミルクコーヒーと泡、ダークはエスプレッソと泡・カラメル --- */
 [data-theme="latte"][data-tone="light"] {

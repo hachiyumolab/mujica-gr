@@ -6,6 +6,7 @@ import workletUrl from "./djfx.worklet.ts?worker&url";
 import type { FxCommand, FxReport, FxTimeline } from "./djfxEngine";
 import { createServerProbe } from "./djfxCors";
 import { loadBaseUrl } from "../qiDrive/settings";
+import { attachAudioContext } from "./audioOutput";
 
 const SERVER_AUDIO = /^(https?:\/\/[^/?#]+)\/api\/v1\/library\/tracks\/[^/?#]+\/audio(?:[?#]|$)/;
 const LOCAL_FILE = /^(?:asset:\/\/localhost|https?:\/\/asset\.localhost)\//;
@@ -103,6 +104,8 @@ async function route(): Promise<void> {
     // 再生の操作の直後（ここに来るのと同じ流れ）に動かし始める。部品の読み込みを待ってからだと、操作のきっかけが切れることがある
     const resumed = context.state === "running" ? Promise.resolve() : context.resume().catch(() => {});
     await context.audioWorklet.addModule(workletUrl);
+    // 選んでいる出力先（スピーカー・USB オーディオなど）に、作業場所の音も出す
+    await attachAudioContext(fxContext);
     // 操作のきっかけが無いと、動かす（resume）の返事がずっと来ないことがある。少し待って、だめなら次の再生のときにやり直す
     if (context.state !== "running") await Promise.race([resumed, wait(RESUME_WAIT_MS)]);
     // 動いていない作業場所に通すと、音が出なくなる。動かせなければ、通さず次の機会に
