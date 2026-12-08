@@ -162,12 +162,29 @@
   padding: calc(60px + env(safe-area-inset-top)) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom));
   overflow-y: auto;
 }
-/* ジャケットは正方形。画面の高さから、ほかの部品（閉じる・曲名・操作・余白で約 450px）を引いた残りに収め、
-   再生画面がスクロールしないようにする。幅は画面の 80%（最大 360px）まで、小さくても 160px は保つ
-   （曲名が 2 行になるなどで収まらないときだけ、スクロールで見られる） */
+/* ジャケットの置き場所は、曲の情報と操作を置いた残りの高さ。作曲者の行や 2 行の曲名で情報が増えても、
+   ジャケットのほうが縮んで、再生画面がスクロールしないようにする。
+   ジャケットは、置き場所の幅と高さの短いほうに合わせた正方形（最大 360px）。
+   置き場所は 140px より小さくしない（それでも収まらない小さな画面だけ、スクロールで見られる） */
+.app.mobile .now-art-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex: 1 1 0;
+  min-height: 140px;
+  container-type: size;
+}
 .app.mobile .now-main .now-art {
-  width: clamp(160px, calc(100dvh - 450px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), min(80vw, 360px));
+  width: min(100cqw, 100cqh, 360px);
   margin: 0 auto;
+}
+/* ドパガキモードは、ジャケットの周りに線の余白が要る。余白を含めた全体を置き場所に収める */
+.app.mobile .now-art-slot .now-art-stage:has(.dopa-spectrum) {
+  --spectrum-bleed: min(18cqw, 18cqh, 72px);
+}
+.app.mobile .now-art-slot .now-art-stage:has(.dopa-spectrum) .now-art {
+  width: min(64cqw, 64cqh, 230px);
 }
 .app.mobile .now-art-stage {
   align-self: center;

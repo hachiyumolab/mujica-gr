@@ -354,6 +354,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
       </button>
 
       <div className="now-main">
+        {/* スマホでは、曲の情報と操作を置いた残りの高さを、ジャケットの置き場所にする */}
+        <div className="now-art-slot">
         <div className="now-art-stage">
           <DopagakiSpectrum />
           {canDrag && <span ref={dragPreview} className="now-drag-preview" aria-hidden="true">
@@ -374,6 +376,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
           >
             {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
           </div>
+        </div>
         </div>
         <div className="now-info">
           <div className="now-track-details">
