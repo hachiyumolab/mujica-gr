@@ -64,6 +64,7 @@ export type ApiTrack = {
   content_hash?: string | null;
   // ジャケット画像の指紋（同じ絵なら同じ値）。古いサーバーは返さない
   cover_hash?: string | null;
+  composer?: string | null; // 作曲者（タグの文字のまま。古いサーバーには無い）
   // ライブラリに登録された日時（サーバーの時計の UTC。「2026-11-26 15:52:13」の形）
   added_at?: string;
 };

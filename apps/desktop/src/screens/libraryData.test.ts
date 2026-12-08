@@ -26,6 +26,8 @@ import {
   sortTracks,
   groupArtists,
   artistNames,
+  artistNamesOf,
+  formatArtists,
   groupGenres,
   nextSort,
 } from "./libraryData.ts";
@@ -383,11 +385,27 @@ test("アルバムアーティストのみ：タグの名義全体でまとめ�
 test("キャラソン：キャラと声優を分類し、単独で併記された声優は重複させない", () => {
   assert.deepEqual(
     artistNames("声優X; キャラA（CV: 声優X）; キャラB （CV: 声優Y）;"),
-    ["声優X", "キャラA", "キャラB", "声優Y"],
+    ["声優X", "キャラA（CV: 声優X）", "キャラB（CV: 声優Y）", "声優Y"],
   );
-  assert.deepEqual(artistNames("キャラA（CV: 声優X）; AC/DC"), ["キャラA", "声優X", "AC/DC"]);
+  assert.deepEqual(artistNames("キャラA（CV: 声優X）; AC/DC"), ["キャラA（CV: 声優X）", "声優X", "AC/DC"]);
   assert.deepEqual(artistNames("キャラA(CV: 声優X)"), ["キャラA(CV: 声優X)"]);
   assert.deepEqual(artistNames("アーティスト (Live); A;B"), ["アーティスト (Live)", "A;B"]);
+});
+
+test("表示のアーティスト名：「; 」だけを「、」にし、キャラは CV まで出す", () => {
+  assert.equal(formatArtists("A; B; キャラA （CV: 声優X）;"), "A、B、キャラA（CV: 声優X）");
+  assert.equal(formatArtists("A;B"), "A;B");
+});
+
+test("作曲者もアーティストのページに入る（アーティストと重なる人は 1 回だけ）", () => {
+  const list = [
+    { ...track("1"), artist: "歌手A", composer: "作曲者B; 歌手A" },
+    { ...track("2"), artist: "歌手C" },
+  ];
+  const groups = new Map(groupArtists(list).map(({ name, trackIds }) => [name, trackIds]));
+  assert.deepEqual(groups, new Map([["作曲者B", ["1"]], ["歌手A", ["1"]], ["歌手C", ["2"]]]));
+  // アルバム名義だけのときは、作曲者を入れない
+  assert.deepEqual(artistNamesOf({ ...track("1"), composer: "作曲者B" }, true), []);
 });
 
 test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {
