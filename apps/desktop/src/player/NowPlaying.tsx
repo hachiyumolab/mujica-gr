@@ -181,7 +181,14 @@ function NewPlaylistDialog({ track, onClose, notify }: {
   );
 }
 
-const CLOSE_SWIPE_PX = 100; // 下にこれより長く払ったら、再生画面を閉じる
+// 指の端末の再生画面は、下から出るシート。指に付いて下がり、離したところで閉じるか戻るかを決める
+const SHEET_CLOSE_RATIO = 0.25; // 画面の高さのこの割合より下げて離したら閉じる
+const SHEET_FLICK_SPEED = 0.6; // 下向きにこれより速く（px/ms）払って離したら、短くても閉じる
+const SHEET_AXIS_PX = 6; // 縦か横かを決めるまでの動き
+const SHEET_SETTLE_MS = 280; // 離したあと、閉じる・戻る動きの長さ
+const SHEET_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+// 動きを減らす設定のときは、滑らせずにすぐ閉じる・戻す
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile }: Props) {
   const p = usePlayer();
@@ -212,33 +219,113 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // 指の端末：下に払うと閉じる（一覧やバーの上、途中までスクロールしているところからは始めない）
+  // 指の端末：再生画面を、下から出るシートとして扱う。
+  //   ・縦に動かすと、画面そのものが指に付いて下がる（スクロールの途中や、一覧・バーの上からは始めない）
+  //   ・離したとき、十分に下げたか素早く払っていれば、下まで滑らせて閉じる。そうでなければ元へ戻す
+  //   ・中身が画面に収まっているときは、上への動きで画面を動かさない（iPhone のゴムのような伸びも出さない）
+  //   ・横の動きは曲送り（usePlayerSwipe）に任せる
+  const sheet = useRef<{ close: () => void } | null>(null);
   const hasTrack = !!p.current;
   useEffect(() => {
     const screen = screenRef.current;
-    if (!screen || !TOUCH) return;
+    if (!screen || !TOUCH || !mobile) {
+      sheet.current = null;
+      return;
+    }
+    const scroller = () => screen.querySelector<HTMLElement>(".now-main");
     let start: { x: number; y: number } | null = null;
+    let axis: "vertical" | "horizontal" | null = null;
+    let offset = 0; // 今、下げている量
+    let samples: { y: number; at: number }[] = []; // 離す直前の速さを測るための記録
+    let settling = 0;
+
+    const place = (y: number, animate: boolean) => {
+      offset = y;
+      screen.style.transition = animate && !reduceMotion() ? `transform ${SHEET_SETTLE_MS}ms ${SHEET_EASE}` : "none";
+      screen.style.transform = y > 0 ? `translateY(${y}px)` : "";
+      if (y > 0) screen.setAttribute("data-sheet-dragging", "");
+      else screen.removeAttribute("data-sheet-dragging");
+    };
+    // 下まで滑らせてから閉じる（閉じるボタンからも使う）
+    const close = () => {
+      window.clearTimeout(settling);
+      if (reduceMotion()) {
+        onClose();
+        return;
+      }
+      screen.style.pointerEvents = "none";
+      place(screen.clientHeight, true);
+      settling = window.setTimeout(onClose, SHEET_SETTLE_MS);
+    };
+    sheet.current = { close };
+
     const onStart = (e: TouchEvent) => {
       const target = e.target as Element;
       let scrolled = false;
       for (let el: Element | null = target; el && screen.contains(el); el = el.parentElement) scrolled ||= el.scrollTop > 0;
-      start = e.touches.length === 1 && !scrolled && !target.closest("ol, input, .menu, [data-swipe-ignore]")
+      // 一覧（キュー）・バー・メニュー・窓の上と、2 本指の操作は、それぞれの操作に任せる
+      start = e.touches.length === 1 && !scrolled && !target.closest("ol, input, .menu, .queue, dialog, [data-swipe-ignore]")
         ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+      axis = null;
+      samples = start ? [{ y: start.y, at: e.timeStamp }] : [];
     };
-    const onEnd = (e: TouchEvent) => {
-      if (!start) return;
-      const dx = e.changedTouches[0].clientX - start.x;
-      const dy = e.changedTouches[0].clientY - start.y;
+    const onMove = (e: TouchEvent) => {
+      if (!start || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (!axis) {
+        if (Math.abs(dx) < SHEET_AXIS_PX && Math.abs(dy) < SHEET_AXIS_PX) {
+          // まだ向きが決まらない間も、縦寄りならスクロールを始めさせない（始まると、あとから止められない）
+          if (Math.abs(dy) >= Math.abs(dx)) e.preventDefault();
+          return;
+        }
+        axis = Math.abs(dy) > Math.abs(dx) ? "vertical" : "horizontal";
+      }
+      if (axis !== "vertical") return;
+      const main = scroller();
+      const overflows = !!main && main.scrollHeight - main.clientHeight > 1;
+      if (dy < 0 && overflows) {
+        // 収まらない小さな画面では、上への動きはふつうのスクロールにする
+        start = null;
+        place(0, true);
+        return;
+      }
+      e.preventDefault();
+      samples.push({ y: e.touches[0].clientY, at: e.timeStamp });
+      if (samples.length > 6) samples.shift();
+      place(Math.max(0, dy), false);
+    };
+    const onEnd = () => {
+      if (!start || axis !== "vertical") {
+        start = null;
+        return;
+      }
       start = null;
-      if (dy > CLOSE_SWIPE_PX && dy > Math.abs(dx) * 2) onClose();
+      const first = samples[0];
+      const last = samples[samples.length - 1];
+      const speed = first && last && last.at > first.at ? (last.y - first.y) / (last.at - first.at) : 0;
+      if (offset > 0 && (offset > screen.clientHeight * SHEET_CLOSE_RATIO || speed > SHEET_FLICK_SPEED)) close();
+      else place(0, true);
+    };
+    const onCancel = () => {
+      start = null;
+      place(0, true);
     };
     screen.addEventListener("touchstart", onStart, { passive: true });
+    screen.addEventListener("touchmove", onMove, { passive: false });
     screen.addEventListener("touchend", onEnd, { passive: true });
+    screen.addEventListener("touchcancel", onCancel, { passive: true });
     return () => {
+      window.clearTimeout(settling);
+      sheet.current = null;
       screen.removeEventListener("touchstart", onStart);
+      screen.removeEventListener("touchmove", onMove);
       screen.removeEventListener("touchend", onEnd);
+      screen.removeEventListener("touchcancel", onCancel);
     };
-  }, [hasTrack, onClose]);
+  }, [hasTrack, mobile, onClose]);
+  // 閉じるボタン：指の端末では、シートを下へ滑らせて閉じる
+  const closeByButton = () => (sheet.current ? sheet.current.close() : onClose());
 
   // 曲がなくなったら（ライブラリから外したなど）閉じる
   useEffect(() => {
@@ -262,7 +349,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
         <div className="now-bg" style={{ "--now-art": `url("${art}")` } as CSSProperties} aria-hidden="true" />
       )}
 
-      <button type="button" className="now-close" onClick={onClose} aria-label={t("player.closeNow")} title={t("now.closeHint")}>
+      <button type="button" className="now-close" onClick={closeByButton} aria-label={t("player.closeNow")} title={t("now.closeHint")}>
         <BackIcon />
       </button>
 
