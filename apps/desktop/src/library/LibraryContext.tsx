@@ -10,7 +10,7 @@ import { useListening } from "../listening/useListening";
 import { t } from "../i18n";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
-export type View = "home" | "reflection" | "songs" | "albums" | "artists" | "genres" | "playlists" | `pl:${string}`;
+export type View = "home" | "reflection" | "search" | "songs" | "albums" | "artists" | "genres" | "playlists" | `pl:${string}`;
 
 // ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
 export const TRACKS_MIME = "application/x-mujica-tracks";

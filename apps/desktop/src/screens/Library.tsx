@@ -168,6 +168,7 @@ type Props = {
   detail: { album: string | null; artist: string | null; artistAlbumOnly?: true; genre: string | null; reflectionTab?: ReflectionTab };
   onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
+  searchInHead?: boolean; // 検索欄を、上部のバーではなく一覧の見出し（ページ名の下）に置く（スマホ）
   headSlot: HTMLElement | null; // 一覧の見出しを置く場所（上部のバーのすぐ下。スクロールする本文の外）
   footSlot: HTMLElement | null; // ステータスバーを置く場所（本文の下。スクロールする本文の外）
   reveal: { id: string; n: number; detail?: true } | null; // プレーヤーから曲やその詳細を開く
@@ -176,14 +177,16 @@ type Props = {
   onOpenDeviceSync: () => void;
 };
 
-export function Library({ active, baseUrl, view, detail, onView, searchSlot, headSlot, footSlot, reveal, onOpenSettings, onOpenQiDrive, onOpenDeviceSync }: Props) {
+export function Library({ active, baseUrl, view, detail, onView, searchSlot, searchInHead = false, headSlot, footSlot, reveal, onOpenSettings, onOpenQiDrive, onOpenDeviceSync }: Props) {
   useI18n(); // 言語が変わったら描き直す
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
     addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark, toggleMark } = useLibrary();
   const supportsDownloads = !demo && !IS_PWA;
   const error = serverError ?? deviceError;
-  const source: SourceKey = view;
+  // 「検索」のページは、曲の一覧に検索欄を付けたもの。検索語を入れるまでは、曲を並べない
+  const searchPage = view === "search";
+  const source: SourceKey = searchPage ? "songs" : view;
   const setSource = onView;
   const albumKey = detail.album; // アルバムの一覧で開いているアルバム
   const artistKey = detail.artist; // アーティストの一覧で開いているアーティスト
@@ -451,11 +454,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   );
   const composedFrom = album === null ? artistPage?.composedFrom ?? null : null;
   const shown: Track[] = useMemo(() => {
+    if (searchPage && !search) return [];
     if (album !== null) return visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === album.key);
     if (artistPage) return artistPage.tracks;
     if (source === "genres" && genreKey !== null) return visible.filter((t) => t.genre === genreKey);
     return sortable ? sortTracks(visible, sort, playsOf) : visible;
-  }, [visible, album, artistPage, source, genreKey, sortable, sort, playsOf]);
+  }, [searchPage, search, visible, album, artistPage, source, genreKey, sortable, sort, playsOf]);
   const shownIds = useMemo(() => shown.map((t) => t.id), [shown]);
   // 一覧（タイル）を出すか：アルバムなどで、個別の詳細を開いていないとき
   const gridKind: "home" | GridKind | null =
@@ -470,7 +474,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           ? "genres"
           : null;
   const showGrid = gridKind !== null;
-  const browseTitle = source === "songs" ? t("nav.songs")
+  const browseTitle = searchPage ? t("lib.search") : source === "songs" ? t("nav.songs")
     : gridKind && gridKind !== "home" ? t(`nav.${gridKind}`) : null;
 
   const matchingPlaylists = useMemo(() => playlistIndex ? playlists.filter((p) =>
@@ -1690,6 +1694,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
 
   // 一覧が空のときに出す文言
   function emptyText(): { title: string; body: string } {
+    if (searchPage && !search) return { title: t("lib.searchPlaceholder"), body: "" };
     if (playlistIndex) return { title: playlistSearch ? t("err.playlistNotFound") : t("lib.noPlaylists"), body: "" };
     if (noAlbumArtistMatches) return { title: t("lib.noAlbumArtists"), body: t("lib.noAlbumArtistsBody") };
     if (deviceOnly) return search
@@ -1759,6 +1764,30 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       <DownloadedIcon />
       <span className="lib-filter-label">{t("lib.downloadedFilter")}</span>
     </button>
+  );
+  const searchTools = (
+    <div className="lib-topbar-tools">
+      {scopeControl}
+      <form className="lib-search" role="search" onSubmit={(event) => {
+        event.preventDefault();
+        const term = searchInput.trim();
+        if (!term || playlistIndex) return;
+        setSettledQuery(term);
+        if (source === "home") setSource("songs");
+      }}>
+        <button type="submit" className="lib-search-submit" aria-label={t("lib.search")} title={t("lib.search")} disabled={!searchInput.trim()}>
+          <SearchIcon />
+        </button>
+        <input
+          ref={searchRef}
+          type="search"
+          placeholder={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchPlaceholder")}
+          aria-label={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchSongs")}
+          value={searchInput}
+          onChange={(e) => (playlistIndex ? setPlaylistQuery : setQuery)(e.target.value)}
+        />
+      </form>
+    </div>
   );
   const showDownloadColumn = supportsDownloads && (!!baseUrl || localPaths.size > 0);
   // 曲の表で出す補助列（表の実際の幅から決める。曲名はいつも出す）
@@ -2017,34 +2046,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           }}
         />
       )}
-      {/* 検索欄は、上部のバーの右に置く（ライブラリを見ているときだけ） */}
-      {active &&
-        searchSlot &&
-        createPortal(
-          <div className="lib-topbar-tools">
-          {scopeControl}
-          <form className="lib-search" role="search" onSubmit={(event) => {
-            event.preventDefault();
-            const term = searchInput.trim();
-            if (!term || playlistIndex) return;
-            setSettledQuery(term);
-            if (source === "home") setSource("songs");
-          }}>
-            <button type="submit" className="lib-search-submit" aria-label={t("lib.search")} title={t("lib.search")} disabled={!searchInput.trim()}>
-              <SearchIcon />
-            </button>
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchPlaceholder")}
-              aria-label={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchSongs")}
-              value={searchInput}
-              onChange={(e) => (playlistIndex ? setPlaylistQuery : setQuery)(e.target.value)}
-            />
-          </form>
-          </div>,
-          searchSlot,
-        )}
+      {/* 検索欄は、上部のバーの右に置く（ライブラリを見ているときだけ）。スマホは、一覧の見出しの中に置く */}
+      {active && searchSlot && !searchInHead && createPortal(searchTools, searchSlot)}
 
       {/* 一覧の見出しと、表の列見出しの置き場所。スクロールする本文の外（上部のバーのすぐ下）に描く */}
       {active && browseTitle && headSlot && createPortal(
@@ -2062,7 +2065,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 </div>
               ) : !playlistIndex && sortControl}
             </div>
-            {!playlistIndex && collectionPlayback}
+            {!playlistIndex && !(searchPage && !search) && collectionPlayback}
+            {searchInHead && <div className="lib-head-search">{searchTools}</div>}
           </header>
           <div className="lib-col-head" ref={setColHead} />
         </>,
@@ -2926,6 +2930,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 x={selMenu.x}
                 y={selMenu.y}
                 above
+                anchor
                 onClose={() => setSelMenu(null)}
                 entries={selMenu.kind === "queue" ? [
                   { kind: "item", label: t("queueChoice.next"), onSelect: () => queueSelected(true) },
@@ -2941,6 +2946,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           x={picker.x}
           y={picker.y}
           above
+          anchor
           onClose={() => setPicker(null)}
           entries={[
             { kind: "heading", label: t("lib.addSelectedTo", { count: selectedIds.length }) },
@@ -3088,6 +3094,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         <TrackMenu
           x={sortMenu.x}
           y={sortMenu.y}
+          anchor
           onClose={() => setSortMenu(null)}
           entries={sortModel ? [
             { kind: "heading", label: t("lib.sortHeading") },
@@ -3101,6 +3108,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         <TrackMenu
           x={playlistMenu.x}
           y={playlistMenu.y}
+          anchor
           onClose={() => setPlaylistMenu(null)}
           entries={playlistMenuEntries()}
         />

@@ -23,7 +23,9 @@ import { useZoom } from "./useZoom";
 import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
 import { useAndroidBack } from "./useAndroidBack";
-import { BackIcon } from "./icons";
+import { BackIcon, GearIcon } from "./icons";
+import { MobileTabs, type MobileTab } from "./MobileTabs";
+import { LibraryIndex } from "./screens/LibraryIndex";
 import { useSwipe } from "./useSwipe";
 import { useDrawerSwipe } from "./useDrawerSwipe";
 import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
@@ -38,8 +40,18 @@ import { artistNames, composerNamesOf, toTrack } from "./screens/libraryData";
 import { t } from "./i18n";
 import { OverlayScrollbar } from "./OverlayScrollbar";
 
-// 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定
-type Screen = View | "settings";
+// 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定。
+// "library" は、スマホの「ライブラリ」のタブの入口（プレイリスト・アーティストなどへの行を並べたページ）
+type Screen = View | "settings" | "library";
+
+// スマホの下のタブと、各タブのいちばん上のページ
+const TAB_ROOT: Record<MobileTab, Screen> = { home: "home", reflection: "reflection", library: "library", search: "search" };
+// その画面が、どのタブの中にあるか（設定は、ホームの右上から開くのでホームの中）
+function tabOf(screen: Screen): MobileTab {
+  if (screen === "home" || screen === "settings") return "home";
+  if (screen === "reflection" || screen === "search") return screen;
+  return "library";
+}
 
 const SHELL_TITLES = { home: "nav.home", reflection: "nav.reflection" } as const;
 
@@ -101,6 +113,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
   const screen = place.screen; // 表示中の画面
+  // タブのいちばん上のページにいるか（スマホでは、戻るボタンの帯を出さない）
+  const atTabRoot = screen === TAB_ROOT[tabOf(screen)] && !place.album && !place.artist && !place.genre;
   const settingsTab = place.tab; // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
   // 一覧の見出し（ページ名・並び順・再生操作・表の列見出し）と、下端のステータスバーの置き場所。
@@ -181,6 +195,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     isMedium && "medium",
     isMobile && "mobile",
     isMobile && nowOpen && "now-open",
+    isMobile && atTabRoot && "at-tab-root",
     overlayOpen && "drawer-open",
   ]
     .filter(Boolean)
@@ -295,6 +310,31 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     [rememberScroll],
   );
 
+  // スマホのタブ。タブごとに最後に見ていたページを覚えておき、ほかのタブから戻ったら、そのページを開く。
+  // 今いるタブをもう一度押したら、そのタブのいちばん上のページへ戻る（いちばん上にいるなら、先頭までスクロールする）
+  const lastInTab = useRef<Partial<Record<MobileTab, Place>>>({});
+  useEffect(() => {
+    lastInTab.current[tabOf(place.screen)] = place;
+  }, [place]);
+  function chooseTab(tab: MobileTab) {
+    const root = TAB_ROOT[tab];
+    if (tab === tabOf(screen)) {
+      if (atTabRoot) contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      else go(root);
+      return;
+    }
+    const saved = lastInTab.current[tab];
+    if (!saved) {
+      go(root);
+      return;
+    }
+    rememberScroll();
+    noteDopaNav(1);
+    setNav((h) => pushPage(h, saved, samePlace));
+    setNowOpen(false);
+    setReveal(null);
+  }
+
   function openTrackDetail(kind: "artist" | "album", id: string, artist?: string) {
     const entry = byId.get(id);
     if (!entry) return;
@@ -352,8 +392,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     onSwipe: (dir) => navigate(dir === "right" ? "back" : "forward"),
   });
 
-  // スマホ：指を右へ払うとサイドバーが開き、開いているときに左へ払うと閉じる
-  useDrawerSwipe({ enabled: isMobile && !nowOpen, open: drawerOpen, onOpen: () => setDrawerOpen(true), onClose: () => setDrawerOpen(false) });
+  // スマホ：移動は下のタブで行うので、サイドバーは使わない。タブの奥のページでは、指を右へ払うと前のページに戻る
+  useDrawerSwipe({ enabled: isMobile && !nowOpen && !atTabRoot && backEnabled, open: false, onOpen: () => navigate("back"), onClose: () => {} });
 
   // キー（Mac は ⌘[ ⌘]、Windows は Alt＋← →）とマウスの「戻る」「進む」ボタン
   useEffect(() => {
@@ -379,6 +419,17 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
       window.removeEventListener("mouseup", onMouse);
     };
   }, [navigate]);
+
+  const serverDown = !!baseUrl && health === "ng";
+  const settingsLabel = t(serverDown ? "nav.settingsServerDown" : "nav.settings");
+  const settingsButton = (
+    <button type="button" className="page-action" aria-label={settingsLabel} title={settingsLabel} onClick={() => go("settings")}>
+      <span className="nav-ic-wrap">
+        <GearIcon />
+        {serverDown && <span className="nav-alert" aria-hidden="true" />}
+      </span>
+    </button>
+  );
 
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
@@ -490,17 +541,24 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
             {/* 振り返り・設定のページ名は、タブと一緒に、スクロールする本文の外（.content-head）に描く */}
-            {screen === "home" && <h1 className="page-title">{t(SHELL_TITLES[screen])}</h1>}
+            {screen === "home" && (
+              <div className="page-title-row">
+                <h1 className="page-title">{t(SHELL_TITLES[screen])}</h1>
+                {isMobile && settingsButton}
+              </div>
+            )}
+            {screen === "library" && <LibraryIndex onView={(v) => onView(v)} action={settingsButton} />}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
-            <div className="screen-keep" hidden={screen === "settings"}>
+            <div className="screen-keep" hidden={screen === "settings" || screen === "library"}>
               <Library
-                active={screen !== "settings"}
+                active={screen !== "settings" && screen !== "library"}
                 baseUrl={baseUrl}
-                view={screen === "settings" ? "songs" : screen}
+                view={screen === "settings" || screen === "library" ? "songs" : screen}
                 detail={place}
                 onView={onView}
                 searchSlot={searchSlot}
+                searchInHead={isMobile}
                 headSlot={headSlot}
                 footSlot={footSlot}
                 reveal={reveal}
@@ -551,6 +609,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
           }}
         />
+        {isMobile && !nowOpen && <MobileTabs current={tabOf(screen)} onTab={chooseTab} />}
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
         {notice && (

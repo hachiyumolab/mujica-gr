@@ -36,7 +36,7 @@ const LIBRARY: { view: View; label: MessageKey; icon: ReactNode }[] = [
 ];
 
 type Props = {
-  screen: View | "settings"; // 表示中の画面
+  screen: View | "settings" | "library"; // 表示中の画面（"library" はスマホのタブの入口）
   onView: (view: View) => void;
   onSettings: () => void;
   onImportJobs: () => void; // 取り込みの進み具合から「取り込み状況を開く」

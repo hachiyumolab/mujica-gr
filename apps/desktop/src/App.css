@@ -712,7 +712,7 @@
 /* その場に開くメニュー（曲の「…」など） */
 .menu {
   position: fixed;
-  z-index: 90;
+  z-index: 97; /* body に描くので、小さな窓（95）から開いたときも、その手前に出す */
   min-width: 220px;
   max-width: 320px;
   max-height: calc(100vh - 16px); /* 画面に収まる限り、全項目を見せる（プレイリストが増えても、無駄にスクロールさせない） */
@@ -1570,6 +1570,6 @@
   overflow-y: auto;
   border-radius: var(--radius-xl);
 }
-.menu.sheet .menu-item {
+.menu:is(.sheet, .touch) .menu-item {
   min-height: 44px;
 }
