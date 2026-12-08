@@ -11,6 +11,7 @@ export type Track = {
   artist: string;
   albumArtist: string; // アルバムアーティスト（無ければアーティスト）
   taggedAlbumArtist?: string; // タグに書かれたアルバムアーティスト
+  composer?: string; // タグに書かれた作曲者（アーティストと同じく「; 」区切り）
   album: string;
   genre: string;
   durationSec: number;
@@ -45,6 +46,7 @@ export function toTrack(raw: ApiTrack): Track {
     artist: raw.artist?.trim() || UNSET.artist,
     albumArtist: taggedAlbumArtist || raw.artist?.trim() || UNSET.artist,
     ...(taggedAlbumArtist ? { taggedAlbumArtist } : {}),
+    ...(raw.composer?.trim() ? { composer: raw.composer.trim() } : {}),
     album: raw.album?.trim() || UNSET.album,
     genre: raw.genre?.trim() ?? "",
     durationSec: Math.max(0, Math.round(raw.duration_ms / 1000)),
@@ -194,7 +196,7 @@ export function moveTrackIdTo(trackIds: string[], id: string, targetId: string, 
 export function matchTracks(tracks: Track[], query: string): Track[] {
   const needle = query.trim().normalize("NFKC").toLocaleLowerCase();
   if (!needle) return tracks;
-  return tracks.filter((track) => [track.title, track.artist, track.albumArtist, track.album, track.genre]
+  return tracks.filter((track) => [track.title, track.artist, track.albumArtist, track.album, track.genre, track.composer ?? ""]
     .some((text) => text.normalize("NFKC").toLocaleLowerCase().includes(needle)));
 }
 
@@ -371,15 +373,12 @@ export type ArtistGroup = {
   coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
 };
 
-// 画面に出すアーティスト名。タグの区切り（「; 」）を、読みやすい「、」に変える。
-// 検索や「アーティスト」の分け方には、元の文字（artistNames）を使う
-export function formatArtists(value: string): string {
-  return value.split(/\s*;\s*/).map((name) => name.trim()).filter(Boolean).join("、") || value;
-}
+// アーティストのタグの 1 人分。キャラソンの「キャラ（CV: 声優）」は、キャラと声優に分けて持つ
+export type ArtistCredit = { name: string; actor?: string };
 
 // ARTIST タグは半角セミコロンと半角スペースの組み合わせで区切る。
-export function artistNames(value: string): string[] {
-  const names = new Set<string>();
+export function artistCredits(value: string): ArtistCredit[] {
+  const credits: ArtistCredit[] = [];
   for (const entry of value.split("; ")) {
     const name = entry.trim();
     if (!name) continue;
@@ -387,12 +386,28 @@ export function artistNames(value: string): string[] {
     const credit = /^(.+?)\s*（CV:\s*([^（）]+)）\s*;?$/i.exec(name);
     const character = credit?.[1].trim();
     const actor = credit?.[2].trim();
-    if (character && actor) {
-      names.add(character);
-      names.add(actor);
-    } else {
-      names.add(name);
-    }
+    credits.push(character && actor ? { name: character, actor } : { name });
+  }
+  return credits;
+}
+
+// キャラのアーティストページの名前。声優まで入れて「キャラ（CV: 声優）」にする
+export function creditName(credit: ArtistCredit): string {
+  return credit.actor ? `${credit.name}（CV: ${credit.actor}）` : credit.name;
+}
+
+// 画面に出すアーティスト名。タグの区切り（「; 」）を、読みやすい「、」に変える。
+// 検索や「アーティスト」の分け方には、元の文字（artistNames）を使う
+export function formatArtists(value: string): string {
+  return artistCredits(value).map(creditName).join("、") || value;
+}
+
+// アーティストのページに分ける名前。キャラは「キャラ（CV: 声優）」、声優は声優のページにも入れる
+export function artistNames(value: string): string[] {
+  const names = new Set<string>();
+  for (const credit of artistCredits(value)) {
+    names.add(creditName(credit));
+    if (credit.actor) names.add(credit.actor);
   }
   return names.size ? [...names] : [UNSET.artist];
 }
@@ -403,18 +418,43 @@ export function artistNamesOf(track: Track, albumOnly: boolean): string[] {
   return track.taggedAlbumArtist ? [track.taggedAlbumArtist] : [];
 }
 
-export function groupArtists(tracks: Track[], albumOnly = false): ArtistGroup[] {
+// 作曲者の名前（区切りやキャラの扱いはアーティストと同じ）。作曲者の無い曲は空
+export function composerNamesOf(track: Track): string[] {
+  return track.composer ? artistNames(track.composer) : [];
+}
+
+// アーティストのページの曲。歌った曲を先に、作曲しただけの曲をそのあとに並べる。
+// composedFrom は「作曲した曲」が始まる位置（無ければ null）
+export function artistPageTracks(tracks: Track[], name: string, albumOnly: boolean): { tracks: Track[]; composedFrom: number | null } {
+  const sung: Track[] = [];
+  const composed: Track[] = [];
+  for (const track of tracks) {
+    if (artistNamesOf(track, albumOnly).includes(name)) sung.push(track);
+    else if (!albumOnly && composerNamesOf(track).includes(name)) composed.push(track);
+  }
+  return { tracks: [...sung, ...composed], composedFrom: composed.length ? sung.length : null };
+}
+
+// アーティストの一覧。一覧には歌った人だけを出す（作曲だけの人が並ぶと、歌手を探しにくい）。
+// 検索しているときは、名前が検索に合う作曲者も出す（作曲だけの人のページを開けるように）
+export function groupArtists(tracks: Track[], albumOnly = false, query = ""): ArtistGroup[] {
+  const needle = albumOnly ? "" : query.trim().normalize("NFKC").toLocaleLowerCase();
   const byName = new Map<string, ArtistGroup & { albums: Set<string> }>();
+  const add = (name: string, t: Track) => {
+    let group = byName.get(name);
+    if (!group) {
+      group = { name, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };
+      byName.set(name, group);
+    }
+    if (group.trackIds.includes(t.id)) return;
+    group.trackIds.push(t.id);
+    group.albums.add(JSON.stringify([t.albumArtist, t.album]));
+    if (group.coverTrackId === null && t.hasCover) group.coverTrackId = t.id;
+  };
   for (const t of tracks) {
-    for (const name of artistNamesOf(t, albumOnly)) {
-      let group = byName.get(name);
-      if (!group) {
-        group = { name, trackIds: [], albumCount: 0, coverTrackId: null, albums: new Set() };
-        byName.set(name, group);
-      }
-      group.trackIds.push(t.id);
-      group.albums.add(JSON.stringify([t.albumArtist, t.album]));
-      if (group.coverTrackId === null && t.hasCover) group.coverTrackId = t.id;
+    for (const name of artistNamesOf(t, albumOnly)) add(name, t);
+    if (needle) {
+      for (const name of composerNamesOf(t)) if (name.normalize("NFKC").toLocaleLowerCase().includes(needle)) add(name, t);
     }
   }
   const order = { compare: compareText };

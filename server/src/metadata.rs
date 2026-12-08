@@ -12,6 +12,8 @@ pub struct AudioMetadata {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album_artist: Option<String>,
+    // 作曲者。複数のときはアーティストと同じく「; 」で区切って書かれている
+    pub composer: Option<String>,
     pub album: Option<String>,
     pub genre: Option<String>,
     pub year: Option<u32>,
@@ -78,6 +80,7 @@ pub fn read(path: &Path) -> Result<AudioMetadata, ApiError> {
         artist: tag.and_then(|value| value.artist().map(|text| text.into_owned())),
         album_artist: tag
             .and_then(|value| value.get_string(ItemKey::AlbumArtist).map(str::to_owned)),
+        composer: tag.and_then(|value| value.get_string(ItemKey::Composer).map(str::to_owned)),
         album: tag.and_then(|value| value.album().map(|text| text.into_owned())),
         genre: tag.and_then(|value| value.genre().map(|text| text.into_owned())),
         year: tag.and_then(|value| {

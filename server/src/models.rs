@@ -59,6 +59,8 @@ pub struct Track {
     // ジャケット画像の指紋（画像の SHA-256 の先頭 16 文字）。同じ絵の曲を見分けて、
     // アルバムにジャケットが何種類あるかを知るのに使う。ジャケットの無い曲は null
     pub cover_hash: Option<String>,
+    // 作曲者（タグの文字のまま）。無い曲・まだ取り込み直していない曲は null
+    pub composer: Option<String>,
 }
 
 // 同期の一覧（端末とサーバーの比べ合わせ用）の曲。

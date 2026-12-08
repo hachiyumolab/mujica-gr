@@ -1671,3 +1671,16 @@
 .app.mobile .lib-head-actions .btn:not(.lib-head-more) {
   padding-inline: var(--space-3);
 }
+
+/* アーティストのページの「作曲した曲」の見出し行 */
+.lib-track-table .lib-section-row td {
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  cursor: default;
+}
+.lib-track-table .lib-section-row:hover td {
+  background: none;
+}

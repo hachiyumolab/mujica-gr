@@ -26,6 +26,9 @@ import {
   sortTracks,
   groupArtists,
   artistNames,
+  artistNamesOf,
+  artistPageTracks,
+  formatArtists,
   groupGenres,
   nextSort,
 } from "./libraryData.ts";
@@ -383,11 +386,35 @@ test("アルバムアーティストのみ：タグの名義全体でまとめ�
 test("キャラソン：キャラと声優を分類し、単独で併記された声優は重複させない", () => {
   assert.deepEqual(
     artistNames("声優X; キャラA（CV: 声優X）; キャラB （CV: 声優Y）;"),
-    ["声優X", "キャラA", "キャラB", "声優Y"],
+    ["声優X", "キャラA（CV: 声優X）", "キャラB（CV: 声優Y）", "声優Y"],
   );
-  assert.deepEqual(artistNames("キャラA（CV: 声優X）; AC/DC"), ["キャラA", "声優X", "AC/DC"]);
+  assert.deepEqual(artistNames("キャラA（CV: 声優X）; AC/DC"), ["キャラA（CV: 声優X）", "声優X", "AC/DC"]);
   assert.deepEqual(artistNames("キャラA(CV: 声優X)"), ["キャラA(CV: 声優X)"]);
   assert.deepEqual(artistNames("アーティスト (Live); A;B"), ["アーティスト (Live)", "A;B"]);
+});
+
+test("表示のアーティスト名：「; 」だけを「、」にし、キャラは CV まで出す", () => {
+  assert.equal(formatArtists("A; B; キャラA （CV: 声優X）;"), "A、B、キャラA（CV: 声優X）");
+  assert.equal(formatArtists("A;B"), "A;B");
+});
+
+test("作曲者：一覧には出さず、検索したときだけ出す。ページは歌った曲のあとに作曲した曲", () => {
+  const list = [
+    { ...track("1"), artist: "歌手A", composer: "作曲者B; 歌手A" },
+    { ...track("2"), artist: "歌手C", composer: "歌手A" },
+    { ...track("3"), artist: "歌手C" },
+  ];
+  assert.deepEqual(groupArtists(list).map((g) => g.name).sort(), ["歌手A", "歌手C"]);
+  assert.deepEqual(groupArtists(list, false, "作曲").find((g) => g.name === "作曲者B")?.trackIds, ["1"]);
+  assert.ok(!groupArtists(list, true, "作曲").some((g) => g.name === "作曲者B"));
+  // 歌手A のページ：歌った 1 を先に、作曲しただけの 2 をあとに
+  const page = artistPageTracks(list, "歌手A", false);
+  assert.deepEqual(page.tracks.map((t) => t.id), ["1", "2"]);
+  assert.equal(page.composedFrom, 1);
+  // 作曲だけの人のページは、全部が作曲した曲
+  assert.deepEqual(artistPageTracks(list, "作曲者B", false), { tracks: [list[0]], composedFrom: 0 });
+  // アルバム名義だけのときは、作曲者を入れない
+  assert.equal(artistPageTracks(list, "作曲者B", true).tracks.length, 0);
 });
 
 test("ジャンルの一覧：曲の多い順、ジャンルの無い曲は最後", () => {

@@ -245,6 +245,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
   if (!track) return null;
   const art = track.art && coverAt(track.art, 960); // 大きく見せる画面だけ、大きい版を使う
   const catalogId = byId.get(track.id)?.track.id;
+  // 作曲者（タグにある曲だけ）。押すと、その人のページで作曲した曲を見られる
+  const composer = byId.get(track.id)?.track.composer?.trim();
   const canDrag = canDragToPlaylist && !!catalogId;
   const swipeOffset = swipe ? swipe.ratio * (swipe.dir === "right" ? 32 : -32) : 0;
 
@@ -290,6 +292,13 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
               onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />
             <TrackMetadataLink kind="album" text={track.album} className="now-album"
               onOpen={catalogId ? () => onOpenTrackDetail("album", catalogId) : undefined} />
+            {composer && (
+              <div className="now-composer">
+                <span className="now-composer-label">{t("now.composer")}</span>
+                <TrackArtistLinks text={composer}
+                  onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />
+              </div>
+            )}
             <TrackMarks trackId={track.id} className="now-marks" onNotice={notify} />
           </div>
           {mobile && <NowControls />}
