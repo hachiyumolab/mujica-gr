@@ -71,6 +71,7 @@ import { MarqueeLabel } from "../MarqueeLabel";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PlaylistEditor } from "./PlaylistEditor";
 import { MyBoomCard } from "./MyBoomCard";
+import { AlbumStack, albumStackOf } from "./AlbumStack";
 import { SmartDownloader } from "../library/SmartDownloader";
 import { QUALITY_LABELS, getDownloadPreferences, useDownloadPreferences, type SavedEntry } from "../library/smartDownload";
 import { LibraryStatusBar } from "./LibraryStatusBar";
@@ -2407,6 +2408,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
           tracks={visible}
           recentIds={recentIds}
           artOf={artOf}
+          coverSeed={coverSeed.seed}
           onOpenAlbum={openAlbumFromHome}
           onPlayAlbum={(key) => {
             const list = visible.filter((t) => `${t.albumArtist}\u0000${t.album}` === key);
@@ -2572,9 +2574,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             // ジャケットが何種類もあるアルバムは、数枚を選んで重ねる（表の 1 枚が先頭）
             const kinds = a.coverTrackIds.length;
-            const stack = kinds > 1
-              ? pickCovers(a.coverTrackIds, coverSeed.seed, a.key).map((id) => artOf(id, true)).filter((url): url is string => url !== null)
-              : [];
+            const stack = albumStackOf(a, coverSeed.seed, artOf);
             return (
               <div key={a.key} data-tile-key={a.key} className={selectedTiles.has(a.key) ? "lib-album selected" : "lib-album"}
                 onClickCapture={(e) => toggleTile(e, a.key)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, a.trackIds, a.title))}
@@ -2591,27 +2591,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
                     aria-label={stack.length > 1 ? t("lib.openStack", { name: a.title, kinds }) : t("lib.open", { name: a.title })}
                     onClick={() => setAlbumKey(a.key)}
                   >
-                    {stack.length > 1 ? (
-                      <>
-                        {/* 奥から手前の順に描く。depth 0 が表の 1 枚 */}
-                        {(() => {
-                          const layout = stackLayout(stack.length, coverSeed.seed, a.key);
-                          return stack.map((src, depth) => ({ src, depth, card: layout[depth] }));
-                        })().reverse().map(({ src, depth, card }) => (
-                          <span key={src} className={depth === 0 ? "lib-stack-card front" : "lib-stack-card"}
-                            style={{
-                              "--depth": depth,
-                              "--left": `${card.left * 100}%`, "--bottom": `${card.bottom * 100}%`, "--size": `${card.size * 100}%`,
-                              "--tilt": `${card.tilt}deg`,
-                              "--spread-x": `${card.spreadX * 100}%`, "--spread-y": `${card.spreadY * 100}%`,
-                              "--spread-tilt": `${card.spreadTilt}deg`, "--spread-scale": card.spreadScale,
-                            } as CSSProperties}>
-                            <img src={src} alt="" loading="lazy" draggable={false} />
-                          </span>
-                        ))}
-                        <span className="lib-stack-count" aria-hidden="true">{t("lib.kindsBadge", { kinds })}</span>
-                      </>
-                    ) : art ? <img src={art} alt="" loading="lazy" /> : <NoteIcon />}
+                    {stack.length > 1 ? <AlbumStack album={a} stack={stack} seed={coverSeed.seed} /> : art ? <img src={art} alt="" loading="lazy" /> : <NoteIcon />}
                   </button>
                   {cardActions(a.trackIds, a.title)}
                 </div>
