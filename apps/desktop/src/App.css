@@ -1487,7 +1487,9 @@
 .track-artist-links {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.75em;
+}
+.track-artist-sep {
+  flex: none;
 }
 .pl-credits .track-artist-links {
   flex-wrap: nowrap;

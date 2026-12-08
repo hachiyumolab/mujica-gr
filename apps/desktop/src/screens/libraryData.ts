@@ -371,6 +371,12 @@ export type ArtistGroup = {
   coverTrackId: string | null; // ジャケットを持つ曲のうち先頭の曲（無ければ null）
 };
 
+// 画面に出すアーティスト名。タグの区切り（「; 」）を、読みやすい「、」に変える。
+// 検索や「アーティスト」の分け方には、元の文字（artistNames）を使う
+export function formatArtists(value: string): string {
+  return value.split(/\s*;\s*/).map((name) => name.trim()).filter(Boolean).join("、") || value;
+}
+
 // ARTIST タグは半角セミコロンと半角スペースの組み合わせで区切る。
 export function artistNames(value: string): string[] {
   const names = new Set<string>();

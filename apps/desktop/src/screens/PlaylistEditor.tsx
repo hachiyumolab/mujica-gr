@@ -6,7 +6,7 @@ import { CloseIcon, NoteIcon, PlusIcon } from "../icons";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 import { QueueGrip } from "../player/QueueGrip";
 import { useQueueReorder } from "../player/useQueueReorder";
-import { appendTrackId, matchTracks, moveTrackIdTo, withoutTrackId, type Track } from "./libraryData";
+import { appendTrackId, formatArtists, matchTracks, moveTrackIdTo, withoutTrackId, type Track } from "./libraryData";
 import "./PlaylistEditor.css";
 
 const PAGE = 100; // 追加する曲の一覧で、一度に描く数
@@ -70,7 +70,7 @@ export function PlaylistEditor({ name, trackIds, tracks, art, onSave, onClose }:
   const text = (track: Track) => (
     <span className="pledit-text">
       <span className="pledit-title">{track.title}</span>
-      <span className="pledit-artist">{track.artist}</span>
+      <span className="pledit-artist">{formatArtists(track.artist)}</span>
     </span>
   );
 

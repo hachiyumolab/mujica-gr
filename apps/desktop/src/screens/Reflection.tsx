@@ -7,6 +7,7 @@ import { ReflectionDateFilter } from "./ReflectionFilters";
 import { ChoiceSelect } from "./ChoiceSelect";
 import "./Reflection.css";
 import { currentLocale, dateFormat as dateFormatter, t } from "../i18n";
+import { formatArtists } from "./libraryData";
 
 const SECTIONS = {
   history: "ref.history",
@@ -47,7 +48,7 @@ function dateRange(start: number, end: number) {
 }
 
 function TrackLabel({ track }: { track: TrackMemory }) {
-  return <span className="reflection-track"><strong>{track.title}</strong><span>{track.artist}</span></span>;
+  return <span className="reflection-track"><strong>{track.title}</strong><span>{formatArtists(track.artist)}</span></span>;
 }
 
 export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed, available, addable, onPlay, onAdd }: Props) {

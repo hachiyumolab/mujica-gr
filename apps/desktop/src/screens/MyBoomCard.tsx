@@ -7,7 +7,7 @@ import "./MyBoomCard.css";
 import { HeartIcon, NoteIcon, PlayIcon, ShuffleIcon } from "../icons";
 import type { Track } from "./libraryData";
 import { t, t as tr } from "../i18n";
-import { coverAt } from "./libraryData";
+import { coverAt, formatArtists } from "./libraryData";
 
 type Props = {
   tracks: Track[]; // ライクの曲（リストの並び順）
@@ -66,7 +66,7 @@ export function MyBoomCard({ tracks, artOf, totalText, mixable, playable, onPlay
                   </span>
                   <span className="myboom-song-text">
                     <span className="myboom-song-title">{t.title}</span>
-                    <span className="myboom-song-sub">{t.artist}</span>
+                    <span className="myboom-song-sub">{formatArtists(t.artist)}</span>
                   </span>
                 </button>
               </li>

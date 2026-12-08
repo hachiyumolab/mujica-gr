@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { formatTime } from "../screens/playback";
 import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
-import { coverAt } from "../screens/libraryData";
+import { coverAt, formatArtists } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
 import { QueueGrip } from "./QueueGrip";
 import { useQueueReorder } from "./useQueueReorder";
@@ -77,7 +77,7 @@ export function QueuePanel({ onClose }: Props) {
             </span>
             <span className="queue-meta">
               <span className="queue-title">{p.current.title}</span>
-              <span className="queue-sub">{p.current.artist}</span>
+              <span className="queue-sub">{formatArtists(p.current.artist)}</span>
               {p.current.discoveryReason && <span className="queue-sub" title={p.current.discoveryReason}>{p.current.discoveryReason}</span>}
             </span>
             <EqIcon playing={p.isPlaying} className="queue-eq" />
@@ -104,7 +104,7 @@ export function QueuePanel({ onClose }: Props) {
                   </span>
                   <span className="queue-meta">
                     <span className="queue-title">{item.title}</span>
-                    <span className="queue-sub">{item.artist}</span>
+                    <span className="queue-sub">{formatArtists(item.artist)}</span>
                     {item.discoveryReason && <span className="queue-sub">{item.discoveryReason}</span>}
                   </span>
                   <span className="queue-time">{formatTime(item.durationSec)}</span>
