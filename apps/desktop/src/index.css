@@ -7,6 +7,7 @@
 :root,
 [data-theme-preview] {
   /* --- 面・文字・枠（ライト既定：白とすっきりしたグレー） --- */
+  --status-scrim: rgb(0 0 0 / 55%); /* 明るい色合いの PWA で、時計の白い文字の裏に敷く */
   --bg: #ffffff;
   --canvas: #e5e9ef; /* パネルのすき間に見える土台 */
   --surface: #f4f6f9;

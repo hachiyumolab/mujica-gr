@@ -180,6 +180,18 @@
 .app:has(> .dopa-space) > .main {
   background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
 }
+/* スマホの PWA では、本文の半透明の面を画面の端まで敷く（本文の枠に敷くと、時計の裏とホームバーに濃さの境目が出る） */
+:root[data-pwa] .app.mobile:has(> .dopa-space) > .main {
+  background: transparent;
+}
+:root[data-pwa] .app.mobile:has(> .dopa-space)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1; /* 宇宙とドリフターより手前（同じ重なりの後ろに描く）、中身より奥 */
+  background: color-mix(in srgb, var(--bg) var(--dopa-panel, 50%), transparent);
+  pointer-events: none;
+}
 .app:not(.mobile):has(> .dopa-space) > .side {
   background: color-mix(in srgb, var(--surface) var(--dopa-panel, 50%), transparent);
 }

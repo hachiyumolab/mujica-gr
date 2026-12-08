@@ -19,6 +19,9 @@ export function pwaBuild() {
         tags: [
           { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" } },
           { tag: "link", attrs: { rel: "apple-touch-icon", href: `/${touchIcon}` } },
+          // iPhone のホーム画面から開いたとき、時計や電池の裏まで画面を描く（無いと、上に単色の帯が残る）
+          { tag: "meta", attrs: { name: "apple-mobile-web-app-capable", content: "yes" } },
+          { tag: "meta", attrs: { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" } },
         ],
       };
     },
