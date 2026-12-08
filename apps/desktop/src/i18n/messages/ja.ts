@@ -120,6 +120,7 @@ export const ja = {
   // サイドバー
   "nav.library": "ライブラリ",
   "nav.home": "ホーム",
+  "nav.recommend": "おすすめ",
   "nav.reflection": "振り返り",
   "nav.artists": "アーティスト",
   "nav.albums": "アルバム",

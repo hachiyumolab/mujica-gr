@@ -110,6 +110,7 @@ export const ru: Messages = {
 
   "nav.library": "Медиатека",
   "nav.home": "Главная",
+  "nav.recommend": "Для вас",
   "nav.reflection": "Итоги",
   "nav.artists": "Исполнители",
   "nav.albums": "Альбомы",

@@ -1,5 +1,6 @@
 /* ===== スマホ幅（〜640px）：下のタブ、浮かぶミニプレーヤー、全画面の再生画面 =====
-   移動は画面の下のタブ（ホーム・振り返り・ライブラリ・検索）。サイドバーと、上に常にある検索欄は使わない。
+   移動は画面の下のタブ（ホーム・ライブラリ・検索）。タブの中は、上の切り替えで選ぶ
+   （ホーム：おすすめ｜振り返り、ライブラリ：プレイリスト｜アーティスト…）。サイドバーと、上に常にある検索欄は使わない。
    ミニプレーヤーはタブのすぐ上に浮かべ、押すと全画面の再生画面（操作はすべてそこに集める）。 */
 
 .app.mobile {
@@ -18,7 +19,7 @@
 .tabbar {
   grid-area: tabs;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   height: var(--tab-h);
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   border-top: 1px solid var(--border);
@@ -101,47 +102,111 @@
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-/* ===== ライブラリのタブの入口 ===== */
-.lib-index-list {
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+/* ===== ホーム・ライブラリのタブの見出し：ロゴ（またはタブの名前）と設定、その下にタブの中の切り替え ===== */
+.tab-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--content-pad-x) var(--space-2);
 }
-.lib-index-list li + li .lib-index-row {
-  border-top: 1px solid var(--border);
-}
-.lib-index-row {
+.tab-head-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
-  width: 100%;
-  min-height: 52px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-lg);
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
+  min-height: 44px;
 }
-.lib-index-icon {
-  display: inline-grid;
-  place-items: center;
-  color: var(--accent);
-}
-.lib-index-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.lib-index-label {
-  flex: 1;
+.tab-head-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
 }
-.lib-index-chevron {
-  width: 18px;
-  height: 18px;
-  color: var(--text-muted);
+/* サイドバーのロゴと同じマーク。ブランドの入口なので、アクセントの色で見せる */
+.tab-head-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  background-color: var(--accent);
+  -webkit-mask: url("./assets/mujica-symbol.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol.svg") center / contain no-repeat;
+}
+.tab-head-wordmark {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tab-head-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* タブの中の切り替え。入りきらないときは横に払って送る（画面の端まで流す） */
+.tab-chips {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 calc(var(--content-pad-x) * -1);
+  padding: 4px 0 4px var(--content-pad-x);
+  overflow-x: auto;
+  scroll-padding-inline: var(--content-pad-x); /* 選んだ切り替えを送るときも、画面の端に余白を残す */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.tab-chips::-webkit-scrollbar {
+  display: none;
+}
+/* 右端の余白。横に送る箱の右の内側の余白は、ブラウザによっては送れる範囲に入らないので、空の部品で取る */
+.tab-chips::after {
+  content: "";
+  flex: none;
+  width: calc(var(--content-pad-x) - var(--space-2));
+}
+.tab-chip {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 見た目は 36px のまま、指で押せる範囲は上下に広げて 44px にする */
+.tab-chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* 選んでいる切り替えは、文字と地の色を入れ替えて、ひと目で分かるようにする */
+.tab-chip.on {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 650;
+}
+/* 見出しにタブの名前と切り替えがあるので、ページ自身の名前は画面に出さない（読み上げには残す） */
+.app.mobile.tab-head-on :is(.content-head, .content) .page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app.mobile.tab-head-on .main {
+  --content-pad-top: var(--space-2);
+}
+/* ページ名を隠したぶん、並べ替えのボタンは、文字の左端を本文の左端にそろえる（ボタンの内側の余白だけ外へ出す） */
+.app.mobile.tab-head-on .lib-browse-title .lib-sort {
+  margin-left: calc(var(--space-2) * -1);
 }
 
 /* ===== 一覧の検索欄：ページ名のすぐ下に、幅いっぱいで置く ===== */

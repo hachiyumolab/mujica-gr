@@ -110,6 +110,7 @@ export const ptBR: Messages = {
 
   "nav.library": "Biblioteca",
   "nav.home": "Início",
+  "nav.recommend": "Para você",
   "nav.reflection": "Retrospectiva",
   "nav.artists": "Artistas",
   "nav.albums": "Álbuns",
