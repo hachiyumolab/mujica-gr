@@ -18,6 +18,17 @@ import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
 import { MarkButton, TrackMarks } from "./TrackMarks";
 
+// ページから音量を変えられない端末か（iPhone・iPad のブラウザは、音量を決めても 1 のまま）。実際に決めてみて確かめる
+const VOLUME_FIXED = (() => {
+  try {
+    const probe = new Audio();
+    probe.volume = 0.5;
+    return probe.volume !== 0.5;
+  } catch {
+    return false;
+  }
+})();
+
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
   off: "player.repeatOff",
@@ -179,26 +190,31 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
         </button>
         {/* ドパガキの強さ（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
         <DopagakiQuick className="pl-btn pl-mode" />
-        <button
-          type="button"
-          className="pl-btn pl-mute"
-          onClick={toggleMute}
-          aria-label={t(volume > 0 ? "player.mute" : "player.unmute")}
-          title={t(volume > 0 ? "player.mute" : "player.unmute")}
-        >
-          <VolumeIcon level={volume} />
-        </button>
-        <input
-          type="range"
-          className="pl-range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={volume}
-          style={{ "--pct": `${volume * 100}%` } as CSSProperties}
-          onChange={(e) => p.setVolume(Number(e.target.value))}
-          aria-label={t("player.volume")}
-        />
+        {/* iPhone・iPad のブラウザは、ページから音量を変えられない（本体のボタンで変える）。動かない部品は出さない */}
+        {!VOLUME_FIXED && (
+          <>
+            <button
+              type="button"
+              className="pl-btn pl-mute"
+              onClick={toggleMute}
+              aria-label={t(volume > 0 ? "player.mute" : "player.unmute")}
+              title={t(volume > 0 ? "player.mute" : "player.unmute")}
+            >
+              <VolumeIcon level={volume} />
+            </button>
+            <input
+              type="range"
+              className="pl-range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              style={{ "--pct": `${volume * 100}%` } as CSSProperties}
+              onChange={(e) => p.setVolume(Number(e.target.value))}
+              aria-label={t("player.volume")}
+            />
+          </>
+        )}
       </div>
       {queueOpen && <QueuePanel onClose={closeQueue} />}
     </footer>

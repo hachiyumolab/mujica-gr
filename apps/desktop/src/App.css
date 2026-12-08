@@ -129,7 +129,12 @@
   transition: opacity 0.12s;
   z-index: 70;
 }
-.app.collapsed .nav:hover::after,
+/* 指の端末では、押したあとも「乗せている」扱いが残るので、乗せたときの吹き出しは出さない */
+@media (hover: hover) {
+  .app.collapsed .nav:hover::after {
+    opacity: 1;
+  }
+}
 .app.collapsed .nav:focus-visible::after {
   opacity: 1;
 }

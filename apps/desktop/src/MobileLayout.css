@@ -273,18 +273,18 @@
 }
 
 /* ミニプレーヤーのアーティスト名とアルバム名は、1 行の文章として末尾を省略する（名前ごとにばらばらに切らない） */
-.app.mobile .player .pl-credits {
+.app:is(.mobile, .medium) .player .pl-credits {
   display: block;
 }
-.app.mobile .player .pl-credits * {
+.app:is(.mobile, .medium) .player .pl-credits * {
   display: inline;
 }
 
 /* 長い案内文は、文字の途中で切らずに「…」にする */
-.app.mobile .topbar input::placeholder {
+.topbar input::placeholder {
   text-overflow: ellipsis;
 }
-.app.mobile .topbar input {
+.topbar input {
   text-overflow: ellipsis;
 }
 /* 設定のように検索欄が無いページでも、テーマのボタンは右端に置く */
