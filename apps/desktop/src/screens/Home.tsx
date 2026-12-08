@@ -5,6 +5,7 @@
 // 聴いた記録は端末の中だけに残す（サーバーには送らない）。表示の計算は homeData.ts にある。
 import { useMemo } from "react";
 import "./Home.css";
+import { AlbumStack, albumStackOf } from "./AlbumStack";
 import { NoteIcon, PlayIcon } from "../icons";
 import { startTrackDrag } from "../library/LibraryContext";
 import { MarqueeLabel } from "../MarqueeLabel";
@@ -22,12 +23,13 @@ type Props = {
   tracks: Track[]; // 全曲
   recentIds: string[]; // 最近聴いた曲（新しい順）
   artOf: (id: string, hasCover: boolean) => string | null; // ジャケットの URL
+  coverSeed: number; // 重ねる絵の選び方（画面を開くたびに変わる。アルバムの一覧と同じ）
   onOpenAlbum: (key: string) => void;
   onPlayAlbum: (key: string) => void;
   onPlayTrack: (list: Track[], index: number) => void; // 曲の並びと、その何番目から流すか
 };
 
-export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbum, onPlayTrack }: Props) {
+export function Home({ albums, tracks, recentIds, artOf, coverSeed, onOpenAlbum, onPlayAlbum, onPlayTrack }: Props) {
   // 続きから：最近聴いた曲のうち、いまもライブラリにある最新の曲（そのアルバムの順で、続けて流す）
   const resume = useMemo(() => {
     const byId = new Map(tracks.map((t) => [t.id, t]));
@@ -52,11 +54,14 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
     [albums, tracks, recentIds, resumeKey],
   );
 
-  // ジャケット（無ければ ♪ の枠）
+  // ジャケット（何種類もあれば重ねる。無ければ ♪ の枠）
   const cover = (album: Album) => {
+    const stack = albumStackOf(album, coverSeed, artOf);
+    if (stack.length > 1) return { stacked: true, node: <AlbumStack album={album} stack={stack} seed={coverSeed} /> };
     const url = album.coverTrackId ? artOf(album.coverTrackId, true) : null;
-    return url ? <img src={url} alt="" loading="lazy" /> : <NoteIcon />;
+    return { stacked: false, node: url ? <img src={url} alt="" loading="lazy" /> : <NoteIcon /> };
   };
+  const todayCover = today ? cover(today) : null;
 
   return (
     <div className="home">
@@ -92,13 +97,13 @@ export function Home({ albums, tracks, recentIds, artOf, onOpenAlbum, onPlayAlbu
           <article className="home-card">
             <button
               type="button"
-              className="home-card-art"
+              className={todayCover?.stacked ? "home-card-art stack" : "home-card-art"}
               draggable={!TOUCH}
               onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === today.key).map((t) => t.id), today.title)}
               onClick={() => onOpenAlbum(today.key)}
               aria-label={t("lib.open", { name: today.title })}
             >
-              {cover(today)}
+              {todayCover?.node}
             </button>
             <div className="home-card-body">
               <div className="home-card-kind">{t("home.today")}</div>
@@ -138,7 +143,7 @@ function AlbumRow({
   title: string;
   albums: Album[];
   tracks: Track[]; // 全曲（タイルをドラッグしたときに、そのアルバムの曲を集める）
-  cover: (album: Album) => React.ReactNode;
+  cover: (album: Album) => { stacked: boolean; node: React.ReactNode };
   onOpen: (key: string) => void;
   onPlay: (key: string) => void;
 }) {
@@ -147,26 +152,31 @@ function AlbumRow({
     <section className="home-section">
       <h2 className="home-h">{title}</h2>
       <div className="home-row">
-        {albums.map((a) => (
-          <div key={a.key} className="lib-album">
-            <div
-              className="lib-album-art"
-              draggable={!TOUCH}
-              onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
-            >
-              <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: a.title })} onClick={() => onOpen(a.key)}>
-                {cover(a)}
-              </button>
-              <button type="button" className="lib-album-play" aria-label={t("lib.playNamed", { name: a.title })} title={t("player.play")} onClick={() => onPlay(a.key)}>
-                <PlayIcon />
+        {albums.map((a) => {
+          const art = cover(a);
+          return (
+            <div key={a.key} className="lib-album">
+              <div
+                className="lib-album-art"
+                draggable={!TOUCH}
+                onDragStart={(e) => startTrackDrag(e, tracks.filter((t) => albumKeyOf(t) === a.key).map((t) => t.id), a.title)}
+              >
+                <button type="button" className={art.stacked ? "lib-album-cover stack" : "lib-album-cover"}
+                  aria-label={art.stacked ? t("lib.openStack", { name: a.title, kinds: a.coverTrackIds.length }) : t("lib.open", { name: a.title })}
+                  onClick={() => onOpen(a.key)}>
+                  {art.node}
+                </button>
+                <button type="button" className="lib-album-play" aria-label={t("lib.playNamed", { name: a.title })} title={t("player.play")} onClick={() => onPlay(a.key)}>
+                  <PlayIcon />
+                </button>
+              </div>
+              <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${formatArtists(a.artist)}`} onClick={() => onOpen(a.key)}>
+                <MarqueeLabel text={a.title} className="lib-album-title" />
+                <MarqueeLabel text={`${formatArtists(a.artist)} ・ ${t("common.songCount", { count: a.trackIds.length })}`} className="lib-album-sub" />
               </button>
             </div>
-            <button type="button" className="lib-album-text" tabIndex={-1} title={`${a.title} — ${formatArtists(a.artist)}`} onClick={() => onOpen(a.key)}>
-              <MarqueeLabel text={a.title} className="lib-album-title" />
-              <MarqueeLabel text={`${formatArtists(a.artist)} ・ ${t("common.songCount", { count: a.trackIds.length })}`} className="lib-album-sub" />
-            </button>
-          </div>
-        ))}
+          );
+        })}
         <OverlayScrollbar axis="x" />
       </div>
     </section>
