@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "preview:pwa": "vite preview --mode pwa",
     "tauri": "tauri",
-    "test": "node --import tsx --import ./src/testSetup.ts --test src/*.test.ts src/library/*.test.ts src/qiDrive/*.test.ts src/screens/*.test.ts src/player/*.test.ts"
+    "test": "node --import tsx --import ./src/testSetup.ts --test src/*.test.ts src/library/*.test.ts src/qiDrive/*.test.ts src/screens/*.test.ts src/player/*.test.ts src/listening/*.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

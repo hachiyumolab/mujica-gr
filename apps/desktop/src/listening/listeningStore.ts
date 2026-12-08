@@ -1,4 +1,5 @@
 import { emptyProfile, type Listen, type ListeningProfile } from "./listeningData";
+import { acknowledge, applyRemote, detectChanges, emptySyncState, pendingChanges, type SyncRecord, type SyncState } from "./syncData";
 import { mergeBackupProfile } from "../deviceBackup/merge";
 import type { BackupListen, DesktopBackup } from "../deviceBackup/format";
 import { t } from "../i18n";
@@ -9,10 +10,14 @@ let database: Promise<IDBDatabase> | undefined;
 function openDatabase(): Promise<IDBDatabase> {
   if (!database) {
     database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(DATABASE, 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore("profiles");
-        request.result.createObjectStore("listens", { keyPath: ["scope", "id"] }).createIndex("scope", "scope");
+      const request = indexedDB.open(DATABASE, 2);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion < 1) {
+          request.result.createObjectStore("profiles");
+          request.result.createObjectStore("listens", { keyPath: ["scope", "id"] }).createIndex("scope", "scope");
+        }
+        // 同期の続きの位置。記録と同じデータベースに置く（片方だけ消えて「全部外した」と伝わらないように）
+        request.result.createObjectStore("sync");
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -204,6 +209,50 @@ export async function saveListen(listen: Listen): Promise<void> {
     // 記録の失敗を表示し、音声再生は続ける。
     notify({ scope: listen.scope, writeFailed: true });
   }
+}
+
+// 記録・再生の記録・同期の位置を、1 つのトランザクションで読み書きする
+async function syncTransaction<T>(scope: string, run: (
+  state: SyncState, profile: ListeningProfile, listens: Listen[], tx: IDBTransaction,
+) => T): Promise<T> {
+  const db = await openDatabase();
+  const tx = db.transaction(["profiles", "listens", "sync"], "readwrite");
+  const done = committed(tx);
+  const [state, profile, listens] = await Promise.all([
+    read<SyncState | undefined>(tx.objectStore("sync").get(scope)),
+    read<ListeningProfile | undefined>(tx.objectStore("profiles").get(scope)),
+    read<Listen[]>(tx.objectStore("listens").index("scope").getAll(scope)),
+  ]);
+  const result = run(state ?? emptySyncState(), profile ?? emptyProfile(), listens, tx);
+  await done;
+  return result;
+}
+
+// 前回からの変更を見つけて、送るものを返す（圏外でも呼び、操作した時刻を残す）
+export function prepareSync(scope: string): Promise<{ state: SyncState; changes: SyncRecord[] }> {
+  return syncTransaction(scope, (previous, profile, listens, tx) => {
+    const state = detectChanges(previous, profile, listens, Date.now());
+    tx.objectStore("sync").put(state, scope);
+    return { state, changes: pendingChanges(state, profile, listens) };
+  });
+}
+
+// サーバーの返事を取り込む。画面の読み直しが要るときは、知らせる
+export async function finishSync(
+  scope: string, sent: SyncState, sentChanges: SyncRecord[], seq: number, remote: SyncRecord[],
+): Promise<void> {
+  const changed = await syncTransaction(scope, (previous, profile, listens, tx) => {
+    // 送っている間の操作も拾ってから、取り込む
+    const state = acknowledge(detectChanges(previous, profile, listens, Date.now()), sent, sentChanges);
+    const result = applyRemote(state, profile, listens, remote, scope);
+    tx.objectStore("sync").put({ ...result.state, seq }, scope);
+    if (result.profile !== profile) tx.objectStore("profiles").put(result.profile, scope);
+    const events = tx.objectStore("listens");
+    for (const id of result.remove) events.delete([scope, id]);
+    for (const listen of result.put) events.put(listen);
+    return result.profile !== profile || result.put.length > 0 || result.remove.length > 0;
+  });
+  if (changed) notify({ scope, restored: true });
 }
 
 export function listeningId(): string {
