@@ -295,6 +295,7 @@ export const th: Messages = {
   "mark.unlike": "เอาออกจากถูกใจ",
   "mark.star": "ติดดาว",
   "mark.unstar": "เอาดาวออก",
+  "mark.starShort": "ดาว",
   "listening.unknownArtist": "ศิลปินที่ไม่ทราบชื่อ",
   "listening.noAlbum": "ไม่มีอัลบั้ม",
   "discovery.unheard.title": "เพลงที่ยังไม่เคยฟัง",

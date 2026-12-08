@@ -295,6 +295,7 @@ export const zhHans: Messages = {
   "mark.unlike": "从喜欢中移除",
   "mark.star": "添加星标",
   "mark.unstar": "移除星标",
+  "mark.starShort": "星标",
   "listening.unknownArtist": "未知艺人",
   "listening.noAlbum": "无专辑",
   "discovery.unheard.title": "还没听过的歌曲",

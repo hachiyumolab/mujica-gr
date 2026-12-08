@@ -16,7 +16,7 @@ import { usePlayerSwipe } from "./usePlayerSwipe";
 import type { OpenTrackDetail } from "./TrackMetadataLink";
 import { useSeekDrag } from "./useSeekDrag";
 import { useLibrary } from "../library/LibraryContext";
-import { TrackMarks } from "./TrackMarks";
+import { MarkButton, TrackMarks } from "./TrackMarks";
 
 // リピートの状態の説明（ボタンのヒントに出す）
 const REPEAT_LABEL = {
@@ -142,6 +142,8 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
               <RepeatIcon one={p.repeat === "one"} />
             </ModeFx>
           </button>
+          {/* スマホのミニプレーヤーだけ：聴きながらすぐ付けられるように、再生の左にハート（パソコンは右側に並ぶ） */}
+          {p.current && <MarkButton mark="like" trackId={p.current.id} className="pl-btn pl-mini-like" />}
         </div>
         <div className="pl-progress">
           <span className="pl-time">{formatTime(shownAt)}</span>

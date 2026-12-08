@@ -108,7 +108,7 @@ test("裏側から届く、よく出る日本語のエラー文は、今の言�
     assert.equal(describeError("ダウンロードを中止しました"), "Download cancelled");
     assert.equal(describeError("知らない文"), "知らない文");
     setLanguagePreference("ja");
-    assert.equal(describeError("Mujica API に接続できません: x"), "Mujica API に接続できません: x");
+    assert.equal(describeError("Mujica API に接続できません: x"), "サーバーに接続できません: x");
   } finally {
     setLanguagePreference("ja");
   }

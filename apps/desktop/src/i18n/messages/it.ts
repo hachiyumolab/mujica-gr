@@ -295,6 +295,7 @@ export const it: Messages = {
   "mark.unlike": "Rimuovi da Mi piace",
   "mark.star": "Aggiungi stella",
   "mark.unstar": "Rimuovi stella",
+  "mark.starShort": "Stella",
   "listening.unknownArtist": "Artista sconosciuto",
   "listening.noAlbum": "Nessun album",
   "discovery.unheard.title": "Brani non ancora ascoltati",

@@ -39,7 +39,7 @@
   --dopa-3: var(--brand-pink);
   /* 曲の印：ライク（ハート）とスター（星）を付けたときの色。テーマの色を使うので、ダークでも見やすい */
   --mark-like: var(--brand-pink);
-  --mark-star: var(--warning);
+  --mark-star: #e9a400; /* 金色。文字には使わない（印だけ） */
 
   /* --- ジャンルのタイル：色相（--genre-hue）だけをジャンルごとに変え、明るさと鮮やかさは全ジャンル共通（OKLCH）。
          上端の明るさ 0.52 は、どの色相でも白い文字のコントラスト比が 4.5 以上になる値（計算で確認済み） --- */
@@ -143,6 +143,7 @@
     --warning: #e7a93c;
     --warning-soft: rgba(231, 169, 60, 0.16);
     --danger: #ff6469;
+    --mark-star: #ffc233;
     --info: #81b6ee;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -180,6 +181,7 @@
   --warning: #e7a93c;
   --warning-soft: rgba(231, 169, 60, 0.16);
   --danger: #ff6469;
+  --mark-star: #ffc233;
   --info: #81b6ee;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);

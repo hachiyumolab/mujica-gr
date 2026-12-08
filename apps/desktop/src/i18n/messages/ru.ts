@@ -310,6 +310,7 @@ export const ru: Messages = {
   "mark.unlike": "Убрать из «Нравится»",
   "mark.star": "Отметить звездой",
   "mark.unstar": "Снять звезду",
+  "mark.starShort": "Звезда",
   "listening.unknownArtist": "Неизвестный исполнитель",
   "listening.noAlbum": "Без альбома",
   "discovery.unheard.title": "Ещё не слушанные треки",

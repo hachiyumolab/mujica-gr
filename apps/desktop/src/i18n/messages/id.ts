@@ -295,6 +295,7 @@ export const id: Messages = {
   "mark.unlike": "Hapus dari Disukai",
   "mark.star": "Beri bintang",
   "mark.unstar": "Hapus bintang",
+  "mark.starShort": "Bintang",
   "listening.unknownArtist": "Artis tidak diketahui",
   "listening.noAlbum": "Tanpa album",
   "discovery.unheard.title": "Lagu yang belum didengar",
