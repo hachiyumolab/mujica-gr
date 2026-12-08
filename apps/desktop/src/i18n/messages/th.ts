@@ -110,6 +110,7 @@ export const th: Messages = {
 
   "nav.library": "คลังเพลง",
   "nav.home": "หน้าแรก",
+  "nav.recommend": "สำหรับคุณ",
   "nav.reflection": "ย้อนดู",
   "nav.artists": "ศิลปิน",
   "nav.albums": "อัลบั้ม",

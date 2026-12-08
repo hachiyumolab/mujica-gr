@@ -110,6 +110,7 @@ export const vi: Messages = {
 
   "nav.library": "Thư viện",
   "nav.home": "Trang chủ",
+  "nav.recommend": "Dành cho bạn",
   "nav.reflection": "Nhìn lại",
   "nav.artists": "Nghệ sĩ",
   "nav.albums": "Album",

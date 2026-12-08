@@ -110,6 +110,7 @@ export const ko: Messages = {
 
   "nav.library": "보관함",
   "nav.home": "홈",
+  "nav.recommend": "추천",
   "nav.reflection": "돌아보기",
   "nav.artists": "아티스트",
   "nav.albums": "앨범",

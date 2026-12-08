@@ -32,13 +32,15 @@
   --link: #245b9f;
   --link-hover: #18457e;
   --brand-purple: #a154e8;
+  --brand-ink: #161e29; /* ロゴの角丸の地（色合いに関係なく同じ）。白い人物を抜いて見せる */
+  --brand-on-ink: #ffffff; /* ロゴの角丸の上の人物 */
   --brand-pink: #e8549c;
   --brand-gradient: linear-gradient(135deg, #e8549c, #a154e8, #54a1e8);
   /* ドパガキモードの演出の色（星雲・グリッター・レーザー）。標準はブランドの色。スキンごとに下で着せ替える */
   --dopa-1: var(--accent);
   --dopa-2: var(--brand-purple);
   --dopa-3: var(--brand-pink);
-  /* 曲の印：ライク（ハート）とスター（星）を付けたときの色。テーマの色を使うので、ダークでも見やすい */
+  /* 曲の印：お気に入り（ハート）とスター（星）を付けたときの色。テーマの色を使うので、ダークでも見やすい */
   --mark-like: var(--brand-pink);
   --mark-star: #e9a400; /* 金色。文字には使わない（印だけ） */
 
@@ -204,6 +206,16 @@
 [data-tone="dark"] {
   --control-bg: color-mix(in oklab, var(--surface-raised), var(--text) 7%);
   --control-bg-hover: color-mix(in oklab, var(--surface-raised), var(--text) 13%);
+}
+
+/* --- ロゴのマークの地。人物は白で抜く前提の絵なので、明るい色合いは暗い角丸の上に白で置く。
+   暗い色合いは地がもう暗いので、角丸を付けずに形だけを置く --- */
+:root,
+[data-tone="light"] {
+  --brand-mark-bg: var(--brand-ink);
+}
+[data-tone="dark"] {
+  --brand-mark-bg: transparent;
 }
 
 /* --- ラテ：ライトはミルクコーヒーと泡、ダークはエスプレッソと泡・カラメル --- */

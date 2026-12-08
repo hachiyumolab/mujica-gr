@@ -211,6 +211,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
   const [settledQuery, setSettledQuery] = useState(""); // 一覧で表示に使う検索語（入力が止まってから）
   const [playlistQuery, setPlaylistQuery] = useState(""); // プレイリスト名の検索語は、開いた先の曲の絞り込みには使わない
   const playlistIndex = source === "playlists";
+  // スマホの一覧では、検索欄の右に並べ替えのボタンが並び、欄が狭くなる。案内は短く「検索」にする（途中で切れないように）
+  const shortSearchHint = searchInHead && !searchPage && source !== "artists";
   const playlistSearch = playlistQuery.trim().normalize("NFKC").toLocaleLowerCase();
   const search = source === "home" || playlistIndex ? "" : settledQuery;
   const searchInput = playlistIndex ? playlistQuery : query;
@@ -1294,7 +1296,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
     }
   }
 
-  // ライク・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
+  // お気に入り・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
   function markIcon(id: string) {
     if (id === MARK_LISTS.like) return <span className="mark-art mark-like"><HeartIcon filled /></span>;
     if (id === MARK_LISTS.star) return <span className="mark-art mark-star"><StarIcon filled /></span>;
@@ -1781,7 +1783,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
         <input
           ref={searchRef}
           type="search"
-          placeholder={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchPlaceholder")}
+          placeholder={t(playlistIndex ? "lib.searchPlaylists" : shortSearchHint ? "lib.search" : "lib.searchPlaceholder")}
           aria-label={t(playlistIndex ? "lib.searchPlaylists" : "lib.searchSongs")}
           value={searchInput}
           onChange={(e) => (playlistIndex ? setPlaylistQuery : setQuery)(e.target.value)}
@@ -1904,7 +1906,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
       }}
     >
       <SortIcon />
-      {sortLabel}
+      <span className="lib-sort-label">{sortLabel}</span>
       <ChevronRightIcon className="lib-sort-chevron" />
     </button>
   );
@@ -2885,7 +2887,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, sea
               <button type="button" className="btn" aria-haspopup="menu" aria-expanded={selMenu?.kind === "queue"} onClick={openAbove("queue")}>
                 <QueueIcon />{t("lib.queueShort")}<ChevronRightIcon className="lib-queue-chevron" />
               </button>
-              {/* 選んだ曲に、まとめてライク・スターを付ける（付いている曲はそのまま） */}
+              {/* 選んだ曲に、まとめてお気に入り・スターを付ける（付いている曲はそのまま） */}
               {canMark && (["like", "star"] as const).map((mark) => (
                 <button key={mark} type="button" className={`btn mark-${mark}-btn`} data-dopa={mark} disabled={busy || !selectedIds.length}
                   onClick={() => void addToPlaylist(MARK_LISTS[mark], selectedIds).then(setNotice, (error) => setNotice(t("lib.changeFailed", { error: describeError(String(error)) })))}>

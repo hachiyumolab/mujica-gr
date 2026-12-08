@@ -20,7 +20,7 @@ export type Listen = {
 };
 
 // 読むたびに、今の言語の名前にする。
-// personal-current は「ライク」（ハート）、personal-favorites は「スター付き」（星）。
+// personal-current は「お気に入り」（ハート）、personal-favorites は「スター付き」（星）。
 // 保存の名前（ID）は、前の「マイブーム」「マイベスト」のときのまま使い、入っている曲をそのまま引き継ぐ
 export const PERSONAL_LISTS = {
   get "personal-current"() { return t("personal.current"); },
@@ -32,7 +32,7 @@ export function isPersonalList(id: string): id is PersonalListId {
   return id === "personal-current" || id === "personal-favorites";
 }
 
-// 曲の印（ハート＝ライク、星＝スター付き）と、入れる個人リスト
+// 曲の印（ハート＝お気に入り、星＝スター付き）と、入れる個人リスト
 export type TrackMark = "like" | "star";
 export const MARK_LISTS: Record<TrackMark, PersonalListId> = { like: "personal-current", star: "personal-favorites" };
 

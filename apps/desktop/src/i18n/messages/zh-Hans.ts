@@ -110,6 +110,7 @@ export const zhHans: Messages = {
 
   "nav.library": "音乐库",
   "nav.home": "首页",
+  "nav.recommend": "推荐",
   "nav.reflection": "回顾",
   "nav.artists": "艺人",
   "nav.albums": "专辑",

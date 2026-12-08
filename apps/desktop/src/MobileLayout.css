@@ -1,5 +1,6 @@
 /* ===== スマホ幅（〜640px）：下のタブ、浮かぶミニプレーヤー、全画面の再生画面 =====
-   移動は画面の下のタブ（ホーム・振り返り・ライブラリ・検索）。サイドバーと、上に常にある検索欄は使わない。
+   移動は画面の下のタブ（ホーム・ライブラリ・検索）。タブの中は、上の切り替えで選ぶ
+   （ホーム：おすすめ｜振り返り、ライブラリ：プレイリスト｜アーティスト…）。サイドバーと、上に常にある検索欄は使わない。
    ミニプレーヤーはタブのすぐ上に浮かべ、押すと全画面の再生画面（操作はすべてそこに集める）。 */
 
 .app.mobile {
@@ -18,7 +19,7 @@
 .tabbar {
   grid-area: tabs;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   height: var(--tab-h);
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   border-top: 1px solid var(--border);
@@ -101,47 +102,164 @@
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-/* ===== ライブラリのタブの入口 ===== */
-.lib-index-list {
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+/* ===== ホーム・ライブラリのタブの見出し：ロゴ（またはタブの名前）と設定、その下にタブの中の切り替え ===== */
+.tab-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--content-pad-x) var(--space-2);
 }
-.lib-index-list li + li .lib-index-row {
-  border-top: 1px solid var(--border);
-}
-.lib-index-row {
+.tab-head-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
-  width: 100%;
-  min-height: 52px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-lg);
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
+  min-height: 44px;
 }
-.lib-index-icon {
-  display: inline-grid;
-  place-items: center;
-  color: var(--accent);
-}
-.lib-index-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.lib-index-label {
-  flex: 1;
+.tab-head-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
 }
-.lib-index-chevron {
-  width: 18px;
-  height: 18px;
-  color: var(--text-muted);
+/* Muj¡c@ のマーク。白い人物と金の音符（ブランドの「金は音符だけ」）。
+   人物は白で抜く前提の絵なので、明るい色合いでも反転させず、インクの角丸の上に白で見せる。
+   暗い色合いは地がもう暗いので、角丸を付けずに形だけを置く（--brand-mark-bg）。ボタンの色の青は使わない。
+   本体と音符は、原本の形のまま 2 枚に分けた絵を重ねる */
+.tab-head-mark {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
+  background: var(--brand-mark-bg);
+}
+.tab-head-mark::before,
+.tab-head-mark::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+}
+.tab-head-mark::before {
+  background-color: var(--brand-on-ink);
+  -webkit-mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+}
+.tab-head-mark::after {
+  background-color: var(--gold);
+  -webkit-mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+}
+.tab-head-wordmark {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tab-head-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* タブの中の切り替え。入りきらないときは横に払って送る（画面の端まで流す） */
+.tab-chips {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 calc(var(--content-pad-x) * -1);
+  padding: 4px 0 4px var(--content-pad-x);
+  overflow-x: auto;
+  scroll-padding-inline: var(--content-pad-x); /* 選んだ切り替えを送るときも、画面の端に余白を残す */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.tab-chips::-webkit-scrollbar {
+  display: none;
+}
+/* 右端の余白。横に送る箱の右の内側の余白は、ブラウザによっては送れる範囲に入らないので、空の部品で取る */
+.tab-chips::after {
+  content: "";
+  flex: none;
+  width: calc(var(--content-pad-x) - var(--space-2));
+}
+.tab-chip {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 見た目は 36px のまま、指で押せる範囲は上下に広げて 44px にする */
+.tab-chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* 選んでいる切り替えは、文字と地の色を入れ替えて、ひと目で分かるようにする */
+.tab-chip.on {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 650;
+}
+/* 見出しにタブの名前と切り替えがあるので、ページ自身の名前は画面に出さない（読み上げには残す） */
+.app.mobile.tab-head-on :is(.content-head, .content) .page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app.mobile.tab-head-on .main {
+  --content-pad-top: var(--space-2);
+}
+/* 一覧の見出しは、検索欄と並べ替えを 1 段にまとめ、その下に再生の操作を置く（中身が始まるまでを短くする）。
+   並べ替えは、検索欄の右にアイコンだけのボタンで置く（今の並び順は、押して開くメニューで分かる。読み上げには名前で伝える）。
+   アーティストは、並べ替えと「アルバムアーティストだけ」の切り替えを並べるので、今のまま検索欄の上に置く */
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-head-search {
+  flex: 1 1 160px;
+  order: 1;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-browse-title {
+  order: 2;
+  margin-inline-end: 0;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) > :not(.lib-browse-title, .lib-head-search) {
+  order: 3;
+  flex-basis: 100%;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text);
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort svg {
+  width: 20px;
+  height: 20px;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) :is(.lib-sort-label, .lib-sort-chevron) {
+  display: none;
+}
+/* アーティストの一覧は、ページ名を隠したぶん、並べ替えの文字の左端を本文の左端にそろえる */
+.app.mobile.tab-head-on .lib-artist-tools .lib-sort {
+  margin-left: calc(var(--space-2) * -1);
 }
 
 /* ===== 一覧の検索欄：ページ名のすぐ下に、幅いっぱいで置く ===== */

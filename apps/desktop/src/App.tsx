@@ -25,7 +25,7 @@ import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf,
 import { useAndroidBack } from "./useAndroidBack";
 import { BackIcon, GearIcon } from "./icons";
 import { MobileTabs, type MobileTab } from "./MobileTabs";
-import { LibraryIndex } from "./screens/LibraryIndex";
+import { MobileTabHead, TAB_SECTIONS, type TabHeadKind } from "./MobileTabHead";
 import { useSwipe } from "./useSwipe";
 import { useDrawerSwipe } from "./useDrawerSwipe";
 import { DopagakiEffects, useDopagakiEnabled, useDopagakiExiting } from "./Dopagaki";
@@ -41,16 +41,18 @@ import { t } from "./i18n";
 import { OverlayScrollbar } from "./OverlayScrollbar";
 
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定。
-// "library" は、スマホの「ライブラリ」のタブの入口（プレイリスト・アーティストなどへの行を並べたページ）
-type Screen = View | "settings" | "library";
+type Screen = View | "settings";
 
-// スマホの下のタブと、各タブのいちばん上のページ
-const TAB_ROOT: Record<MobileTab, Screen> = { home: "home", reflection: "reflection", library: "library", search: "search" };
-// その画面が、どのタブの中にあるか（設定は、ホームの右上から開くのでホームの中）
+// その画面が、スマホのどのタブの中にあるか（振り返りはホームの中の切り替え。設定は、ホームの右上から開くのでホームの中）
 function tabOf(screen: Screen): MobileTab {
-  if (screen === "home" || screen === "settings") return "home";
-  if (screen === "reflection" || screen === "search") return screen;
+  if (screen === "home" || screen === "reflection" || screen === "settings") return "home";
+  if (screen === "search") return "search";
   return "library";
+}
+// タブのいちばん上のページ（ホーム・ライブラリは、上の切り替えで選べるページのどれか。検索は検索のページ）
+function isTabRoot(screen: Screen): boolean {
+  const tab = tabOf(screen);
+  return tab === "search" ? screen === "search" : TAB_SECTIONS[tab].some((s) => s.view === screen);
 }
 
 const SHELL_TITLES = { home: "nav.home", reflection: "nav.reflection" } as const;
@@ -113,8 +115,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [nav, setNav] = useState(() => newHistory(START)); // 見たページの履歴（戻る・進む）
   const place = currentOf(nav);
   const screen = place.screen; // 表示中の画面
-  // タブのいちばん上のページにいるか（スマホでは、戻るボタンの帯を出さない）
-  const atTabRoot = screen === TAB_ROOT[tabOf(screen)] && !place.album && !place.artist && !place.genre;
+  // タブのいちばん上のページにいるか（スマホでは、戻るボタンの帯を出さず、ロゴと切り替えの見出しを出す）
+  const atTabRoot = isTabRoot(screen) && !place.album && !place.artist && !place.genre;
+  const tabHead: TabHeadKind | null = atTabRoot && tabOf(screen) !== "search" ? (tabOf(screen) as TabHeadKind) : null;
   const settingsTab = place.tab; // 設定の中のタブ
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null); // 上部のバーの検索欄の置き場所
   // 一覧の見出し（ページ名・並び順・再生操作・表の列見出し）と、下端のステータスバーの置き場所。
@@ -196,6 +199,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
     isMobile && "mobile",
     isMobile && nowOpen && "now-open",
     isMobile && atTabRoot && "at-tab-root",
+    isMobile && tabHead && "tab-head-on",
     overlayOpen && "drawer-open",
   ]
     .filter(Boolean)
@@ -311,15 +315,18 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   );
 
   // スマホのタブ。タブごとに最後に見ていたページを覚えておき、ほかのタブから戻ったら、そのページを開く。
-  // 今いるタブをもう一度押したら、そのタブのいちばん上のページへ戻る（いちばん上にいるなら、先頭までスクロールする）
+  // 今いるタブをもう一度押したら、そのタブのいちばん上のページへ戻る（いちばん上にいるなら、先頭までスクロールする）。
+  // ホームは、もう一度押すと「おすすめ」へ戻る。ライブラリは、最後に選んでいた切り替え（プレイリストなど）へ戻る
   const lastInTab = useRef<Partial<Record<MobileTab, Place>>>({});
+  const lastLibrarySection = useRef<Screen>("playlists");
   useEffect(() => {
     lastInTab.current[tabOf(place.screen)] = place;
+    if (tabOf(place.screen) === "library" && isTabRoot(place.screen)) lastLibrarySection.current = place.screen;
   }, [place]);
   function chooseTab(tab: MobileTab) {
-    const root = TAB_ROOT[tab];
+    const root: Screen = tab === "library" ? lastLibrarySection.current : tab;
     if (tab === tabOf(screen)) {
-      if (atTabRoot) contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      if (atTabRoot && (tab !== "home" || screen === "home")) contentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       else go(root);
       return;
     }
@@ -537,6 +544,10 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             </button>
           </div>
 
+          {/* スマホのホーム・ライブラリのタブのいちばん上：ロゴ（またはタブの名前）と設定、その下にタブの中の切り替え */}
+          {isMobile && tabHead && (
+            <MobileTabHead kind={tabHead} current={screen as View} onChoose={(v) => go(v)} action={settingsButton} />
+          )}
           <div className="content-head" ref={setHeadSlot} />
           <div className="content" ref={contentRef}>
             {/* ライブラリの見出しは、表示範囲と再生操作を同じ行に置くため Library 内に置く。 */}
@@ -544,17 +555,15 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             {screen === "home" && (
               <div className="page-title-row">
                 <h1 className="page-title">{t(SHELL_TITLES[screen])}</h1>
-                {isMobile && settingsButton}
               </div>
             )}
-            {screen === "library" && <LibraryIndex onView={(v) => onView(v)} action={settingsButton} />}
             {/* ライブラリは一度開いたら隠すだけにして残す（画面を移るたびに全曲を読み直さず、
                 選んでいた一覧・検索語もそのまま残るように）。設定は開いたときに作る */}
-            <div className="screen-keep" hidden={screen === "settings" || screen === "library"}>
+            <div className="screen-keep" hidden={screen === "settings"}>
               <Library
-                active={screen !== "settings" && screen !== "library"}
+                active={screen !== "settings"}
                 baseUrl={baseUrl}
-                view={screen === "settings" || screen === "library" ? "songs" : screen}
+                view={screen === "settings" ? "songs" : screen}
                 detail={place}
                 onView={onView}
                 searchSlot={searchSlot}

@@ -110,6 +110,7 @@ export const id: Messages = {
 
   "nav.library": "Pustaka",
   "nav.home": "Beranda",
+  "nav.recommend": "Untukmu",
   "nav.reflection": "Kilas Balik",
   "nav.artists": "Artis",
   "nav.albums": "Album",

@@ -1,5 +1,5 @@
-# Muj¡c@ — Brand Identity 1.3.0
-**HachiyumoLab · 2026-12-07**
+# Muj¡c@ — Brand Identity 1.3.1
+**HachiyumoLab · 2026-12-08**
 
 最初に `01_Brand_Manual/brand-manual.pdf` を読む。 / Start with the brand manual.
 

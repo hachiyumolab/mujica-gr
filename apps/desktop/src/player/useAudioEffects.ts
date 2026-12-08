@@ -121,6 +121,10 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     candidate.deck = deck;
     deck.preload = "auto";
     setDeckVolume(deck, 0);
+    // 先読みした再生器は、鳴らし始めるまで消音にしておく。iPhone は、止まっている再生器でも、前に鳴らしたことがあって
+    // 曲を読み込んだものを「再生中の曲」の持ち主に選ぶことがあり、ロック画面のボタンが ▶ のままになる。
+    // 消音の再生器は選ばれない（鳴らす直前に消音を外す）
+    deck.muted = true;
     prepareSource(deck, candidate.src);
     deck.src = candidate.src;
     deck.load();
@@ -249,6 +253,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       }
       // 予約した時刻から少し遅れても、その分だけ次の曲を先へ進めて、拍をそろえる
       to.currentTime = Math.max(0, remix.toAt + (from.currentTime - remix.fromAt));
+      to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
       void to.play().then(() => {
         if (mix.current !== job) return;
         if (!latest.current.transition || from.paused) {
@@ -323,6 +328,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
         if (mix.current !== job) return;
         // 予約より遅れて鳴らすときは、その分だけ次の曲を先へ進めて、時間割に合わせる
         to.currentTime = plan.toStart + Math.max(0, (performance.now() - switchAt) / 1000 - tl.toEntry);
+        to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
         void to.play().then(() => {
           // 重ねる技（前の曲がまだ鳴っている）では、拍がずれないように一度だけ直す
           window.setTimeout(() => {
@@ -402,6 +408,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     mix.current = job;
     setDeckVolume(to, 0);
     to.currentTime = start;
+    to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
     void to.play().then(() => {
       if (mix.current !== job) return;
       if (!latest.current.transition || from.paused) {
@@ -493,6 +500,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       recentFx.current = [tl.technique, ...recentFx.current].slice(0, RECENT_TECHNIQUES);
       job.cue = window.setTimeout(() => {
         if (mix.current !== job) return;
+        to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
         void to.play().catch(() => {
           if (mix.current === job) resetMix(); // 次の曲が鳴らせない知らせは、再生器のエラーから出る
         });
@@ -506,6 +514,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       }, 20);
       return true;
     }
+    to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
     const playing = to.play();
     // 画面はすぐ次の曲にする（押した手応え）。切り替えられなければ、普通に読み込み直す
     if (!promote(to, src)) {

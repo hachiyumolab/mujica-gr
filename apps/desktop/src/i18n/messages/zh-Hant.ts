@@ -110,6 +110,7 @@ export const zhHant: Messages = {
 
   "nav.library": "音樂庫",
   "nav.home": "首頁",
+  "nav.recommend": "推薦",
   "nav.reflection": "回顧",
   "nav.artists": "藝人",
   "nav.albums": "專輯",

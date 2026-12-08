@@ -36,7 +36,7 @@ const LIBRARY: { view: View; label: MessageKey; icon: ReactNode }[] = [
 ];
 
 type Props = {
-  screen: View | "settings" | "library"; // 表示中の画面（"library" はスマホのタブの入口）
+  screen: View | "settings"; // 表示中の画面
   onView: (view: View) => void;
   onSettings: () => void;
   onImportJobs: () => void; // 取り込みの進み具合から「取り込み状況を開く」
@@ -507,7 +507,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               );
             }
             const canOrder = orderable(p);
-            // 最初からあるプレイリスト（ライク・スター付き）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
+            // 最初からあるプレイリスト（お気に入り・スター付き）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
             const firstMade = p.scope !== "personal" && i > 0 && playlists[i - 1].scope === "personal";
             const rowClass = [
               firstMade && "first-made",

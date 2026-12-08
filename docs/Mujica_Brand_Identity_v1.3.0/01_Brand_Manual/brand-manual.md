@@ -1,4 +1,4 @@
-# Muj¡c@ — Brand Manual 1.3.0
+# Muj¡c@ — Brand Manual 1.3.1
 HachiyumoLab · 2026-12-07 · Shape v1.2
 正式造形・承認済み主色／背景別配色とロゴタイプの運用案 / Approved geometry and signature color; application colors and wordmark for review.
 
@@ -65,6 +65,11 @@ Flat fills only for logos. No gradients, shadows or gloss. Gold appears only on 
 白地：#B53C95＋#865707。黒地：#D76BB7＋#FFCF6B（今回の明度調整）。主アイコン：#B53C95＋白＋#FFC24B。UIは変更しない。
 
 Light: #B53C95 / #865707. Dark: #D76BB7 / #FFCF6B (delivery-stage contrast adjustment). Icon: #B53C95 / white / #FFC24B. UI is unchanged.
+
+### アプリ内の見出し / In-app heading
+アプリの画面の見出し（スマホのホーム）では、主アイコンの代わりに次の形を使う。明るい地：インク #161E29 の角丸（角丸の比率は 224/1024）に、白 #FFFFFF の人物と金 #FFC24B の音符。暗い地：角丸を付けず、白い人物と金の音符の形だけを置く。どちらも音符入りのマークを 32px 以上で使う。人物は白で抜く前提のため、黒一色への反転はしない。操作部品を兼ねる小さなロゴ（デスクトップのサイドバー）は、周りのアイコンと同じ 1 色のままにする。
+
+In-app screen headings (phone Home) use this form instead of the primary icon. Light surfaces: a white #FFFFFF portrait and gold #FFC24B note on an ink #161E29 rounded square (corner ratio 224/1024). Dark surfaces: the same portrait and note with no square. Use the full mark at 32px or larger, and do not invert the portrait to solid black. A small logo that doubles as a control (desktop sidebar) stays one color, like the icons around it.
 
 ## 04 / Wordmark — ロゴタイプと組み合わせ / Wordmark & lockups
 ![ロゴタイプと組み合わせ / Wordmark & lockups](../06_Combination_Logos/horizontal-light.png)

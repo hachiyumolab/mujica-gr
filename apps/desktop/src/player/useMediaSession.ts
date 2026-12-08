@@ -74,15 +74,39 @@ export function useMediaSession({ audio, current, playing, hasNext, handlers }: 
     };
   }, [current]);
 
-  // 再生中か止まっているかを OS に知らせる
+  // 再生中か止まっているかを OS に知らせる。
+  // 再生器は 2 つを交互に使い（曲のつなぎ・先読み）、使い終えた方は空にする。iPhone は、そのたびに
+  // 「止まった再生器」を見て、ロック画面やコントロールセンターのボタンを ▶ に戻してしまうことがある。
+  // そこで、曲が変わったときと、どの再生器の再生・停止・入れ替えのあとにも、今の状態を知らせ直す
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   useEffect(() => {
     const session = navigator.mediaSession;
     if (!session || !active) return;
-    session.playbackState = playing ? "playing" : "paused";
-    return () => {
-      session.playbackState = "none";
+    let timer = 0;
+    const apply = () => {
+      session.playbackState = playingRef.current ? "playing" : "paused";
     };
-  }, [active, playing]);
+    // ほかの再生器の出来事が全部終わってから知らせる（同じ瞬間に古い再生器が「止まった」と言うため）
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(apply, 0);
+    };
+    apply();
+    // 再生器の出来事は親へ伝わらないので、文書の全体で、伝わる前の段階（capture）で受け取る
+    const events = ["play", "playing", "pause", "emptied", "loadstart", "ended"];
+    for (const name of events) document.addEventListener(name, later, true);
+    return () => {
+      window.clearTimeout(timer);
+      for (const name of events) document.removeEventListener(name, later, true);
+    };
+  }, [active, playing, current]);
+  // 曲が無くなったら、「何も再生していない」に戻す
+  useEffect(() => {
+    const session = navigator.mediaSession;
+    if (!session || active) return;
+    session.playbackState = "none";
+  }, [active]);
 
   // 再生位置を OS に知らせる。OS はその後の位置を自分で進めるので、
   // 長さ・シーク・再生状態が変わったときだけ合わせ直せばよい

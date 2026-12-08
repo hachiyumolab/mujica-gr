@@ -1,4 +1,4 @@
-// 曲のライク（ハート）とスター（星）のボタン。押すたびに付ける・外すを切り替える。
+// 曲のお気に入り（ハート）とスター（星）のボタン。押すたびに付ける・外すを切り替える。
 // 付いていないときは線だけ、付いているときは塗りつぶす。付けた瞬間だけ弾む（D.P.G.K. では、光の演出も出る：DopagakiTrail）
 import { useState } from "react";
 import { useLibrary } from "../library/LibraryContext";

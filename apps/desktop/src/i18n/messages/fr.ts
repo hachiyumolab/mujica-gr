@@ -110,6 +110,7 @@ export const fr: Messages = {
 
   "nav.library": "Bibliothèque",
   "nav.home": "Accueil",
+  "nav.recommend": "Pour vous",
   "nav.reflection": "Rétrospective",
   "nav.artists": "Artistes",
   "nav.albums": "Albums",

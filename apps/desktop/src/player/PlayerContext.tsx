@@ -237,6 +237,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     if (previous?.startsWith("blob:") && previous !== src) URL.revokeObjectURL(previous);
     setTrackVolume(audio, src);
     prepareSource(audio, src); // DJ の技の作業場所に通せるよう、読める場所なら CORS で読む
+    audio.muted = false; // 次の曲の先読みで消音にしていた再生器を使うこともある
     audio.src = src;
     if (paused) {
       restorePosition.current = position;
