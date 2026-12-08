@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=13 => {}
+        1..=14 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -233,6 +233,11 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
             )
             .map_err(|e| ApiError::internal(format!("同期の表を DB に足せません: {e}")))?;
     }
+    if version < 14 {
+        // タグの読み直し用の列を足す。列を足すだけで、今あるデータは消さない
+        add_rescan_columns(&connection)
+            .map_err(|e| ApiError::internal(format!("タグの読み直し用に DB を移行できません: {e}")))?;
+    }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
         [],
@@ -252,6 +257,26 @@ fn add_composer(connection: &Connection) -> rusqlite::Result<()> {
         transaction.execute_batch("ALTER TABLE tracks ADD COLUMN composer TEXT;")?;
     }
     transaction.execute_batch("PRAGMA user_version = 12;")?;
+    transaction.commit()
+}
+
+// 読み直しは、開始時の曲 ID とパスを控えて、停止後も同じ曲を対象にする
+fn add_rescan_columns(connection: &Connection) -> rusqlite::Result<()> {
+    let transaction = connection.unchecked_transaction()?;
+    for (table, column, definition) in [
+        ("import_jobs", "rescan", "INTEGER NOT NULL DEFAULT 0"),
+        ("import_job_items", "track_id", "TEXT"),
+    ] {
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+            [table, column],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            transaction.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition};"))?;
+        }
+    }
+    transaction.execute_batch("PRAGMA user_version = 14;")?;
     transaction.commit()
 }
 
@@ -793,7 +818,7 @@ mod tests {
         drop(connection);
         initialize(&db).unwrap();
         let version: i64 = Connection::open(&db).unwrap().query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 13); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 14); // そのあとの移行も続けて、最新の版まで上がる
         assert_eq!(get(&db, &with.id).unwrap().unwrap().cover_hash, Some(cover_hash(&[4, 5, 6])));
         assert_eq!(get(&db, &without.id).unwrap().unwrap().cover_hash, None);
         // 2 回目は何もしない（列を足し直さない）
@@ -1022,6 +1047,23 @@ mod paging_tests {
     }
 
     #[test]
+    fn upgrading_from_13_adds_rescan_columns() {
+        let directory = tempfile::tempdir().unwrap();
+        let db_path = directory.path().join("catalog.sqlite");
+        initialize(&db_path).unwrap();
+        let conn = open(&db_path).unwrap();
+        // 公開中のサーバーと同じ版 13（読み直し用の列が無い）の状態に戻す
+        conn.execute_batch("ALTER TABLE import_jobs DROP COLUMN rescan; ALTER TABLE import_job_items DROP COLUMN track_id; PRAGMA user_version = 13;").unwrap();
+        drop(conn);
+        initialize(&db_path).unwrap();
+        let conn = open(&db_path).unwrap();
+        conn.prepare("SELECT rescan FROM import_jobs").unwrap();
+        conn.prepare("SELECT track_id FROM import_job_items").unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, 14);
+    }
+
+    #[test]
     fn manifest_pages_walk_all_tracks_and_send_playlists_once() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("catalog.sqlite");
@@ -1077,6 +1119,6 @@ mod paging_tests {
         let names: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(names, ["一番目", "二番目", "三番目"]);
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 13); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 14); // そのあとの移行も続けて、最新の版まで上がる
     }
 }

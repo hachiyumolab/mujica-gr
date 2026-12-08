@@ -13,6 +13,8 @@ export function useImportMonitor(baseUrl: string, enabled: boolean, onFinished: 
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [tick, setTick] = useState(0); // 増えると、すぐに読み直す（取り込みを始めた直後など）
   const wasActive = useRef<Set<string> | null>(null); // 前に読んだときに作業中だったジョブ（初回は null）
+  // 最初の一覧取得より早く終わったジョブでも、完了時にライブラリを更新する。
+  const justStarted = useRef(new Set<string>());
   const finishedRef = useRef(onFinished);
   finishedRef.current = onFinished;
 
@@ -32,10 +34,10 @@ export function useImportMonitor(baseUrl: string, enabled: boolean, onFinished: 
         setJobs(list);
         const nowActive = new Set(list.filter((j) => isActive(j.status)).map((j) => j.id));
         // 前は作業中で、今は作業中でないジョブ＝終わった（初めて読んだときは知らせない）
-        if (wasActive.current) {
-          for (const id of wasActive.current) {
-            const job = list.find((j) => j.id === id);
-            if (job && !nowActive.has(id)) finishedRef.current(job);
+        for (const job of list) {
+          const startedHere = justStarted.current.delete(job.id);
+          if (!nowActive.has(job.id) && (startedHere || wasActive.current?.has(job.id))) {
+            finishedRef.current(job);
           }
         }
         wasActive.current = nowActive;
@@ -52,6 +54,9 @@ export function useImportMonitor(baseUrl: string, enabled: boolean, onFinished: 
     };
   }, [baseUrl, enabled, tick]);
 
-  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  const refresh = useCallback((job: ImportJob) => {
+    justStarted.current.add(job.id);
+    setTick((n) => n + 1);
+  }, []);
   return { active: jobs.filter((j) => isActive(j.status)), refresh };
 }

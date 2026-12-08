@@ -143,14 +143,16 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
   // プレイリストだけを読み直す（数 KB）。プレイリストを変えたあとに、全曲（数千曲・数回の通信）まで読み直すと、
   // 変更が画面に出るまで数秒かかり、そのあいだ次の操作もできなかった。読み直せなかったときだけ、全体を読み直す
   function refreshPlaylists() {
+    const refreshes: Promise<void>[] = [];
     if (remoteApi && (demo || online)) {
-      remoteApi.listPlaylists().then((list) => putServerPlaylists(() => list)).catch(() => reload());
+      refreshes.push(remoteApi.listPlaylists().then((list) => putServerPlaylists(() => list)).catch(() => reload()));
     }
     if (useDeviceLibrary) {
-      listLocalPlaylists()
+      refreshes.push(listLocalPlaylists()
         .then((list) => setDevice((d) => ({ ...d, data: { ...d.data, playlists: list } })))
-        .catch(() => reload());
+        .catch(() => reload()));
     }
+    return Promise.all(refreshes);
   }
 
   async function writePlaylist<T>(run: () => Promise<T>): Promise<T> {
@@ -281,7 +283,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
             }
           }
         } finally {
-          refreshPlaylists();
+          await refreshPlaylists();
         }
       });
     },
@@ -305,7 +307,7 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         }
         saveOrder(baseUrl, remember);
         setSavedOrder(remember);
-        refreshPlaylists();
+        await refreshPlaylists();
       });
     },
     renamePlaylist(p: LibraryPlaylist, name: string) {

@@ -40,10 +40,10 @@ function JobRow({ job, busy, onAct }: { job: ImportJob; busy: boolean; onAct: (j
     <li className={`job s-${job.status}`}>
       <div className="job-main">
         <div className="job-head">
-          <span className="job-path" title={jobTarget(job.source_path)}>
-            {jobTarget(job.source_path)}
+          <span className="job-path" title={jobTarget(job.source_path, job.rescan)}>
+            {jobTarget(job.source_path, job.rescan)}
           </span>
-          <span className={`job-status s-${job.status}`}>{statusLabel(job.status)}</span>
+          <span className={`job-status s-${job.status}`}>{job.rescan && job.status === "running" ? t("job.rescanning") : statusLabel(job.status)}</span>
           {/* 操作は見出しの右端に置き、進み具合のバーはどの行も全幅にそろえる */}
           <div className="job-actions">
             {canCancel(job.status) && (

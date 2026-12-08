@@ -4,6 +4,7 @@ import "./App.css";
 import { Library } from "./screens/Library";
 import { Settings, type SettingsTab } from "./screens/Settings";
 import { PlayerProvider } from "./player/PlayerContext";
+import { IS_MAC } from "./keyboard";
 import { PlayerBar } from "./player/PlayerBar";
 import "./MobileLayout.css";
 import {
@@ -17,8 +18,9 @@ import { LibraryProvider, useLibrary, type View } from "./library/LibraryContext
 import { useImportMonitor } from "./library/useImportMonitor";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
-import { jobTarget } from "./screens/jobs";
+import { jobTarget, statusLabel } from "./screens/jobs";
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useZoom } from "./useZoom";
 import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
@@ -91,7 +93,6 @@ export type ViewOptions = {
 
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
 const HEALTH_MS = 60_000; // サーバーにつながるかを確かめ直す間隔
-const IS_MAC = /Mac/i.test(navigator.platform); // ショートカットの表示を Mac／Windows で切り替える
 // macOS のアプリでは、タイトルバーを透明にして（tauri.conf.json の titleBarStyle: Overlay）、信号機のボタンを土台の上に置く
 const TITLEBAR_OVERLAY = IS_MAC && isTauri();
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -132,6 +133,12 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const [drawerOpen, setDrawerOpen] = useState(false); // モバイルのドロワー開閉
   const [sidebarDragOpen, setSidebarDragOpen] = useState(false); // 曲を落とす間だけレールを開く
   const [nowOpen, setNowOpen] = useState(false); // 再生画面を開いているか
+  const [playlistRequest, setPlaylistRequest] = useState(false);
+  const openPlaylist = () => {
+    setPlaylistRequest(true);
+    setNowOpen(true);
+  };
+  const consumePlaylistRequest = useCallback(() => setPlaylistRequest(false), []);
   const closeNow = useCallback(() => setNowOpen(false), []);
   const [width, setWidth] = useState<number>(() => window.innerWidth); // ウィンドウ幅
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref); // テーマの選び方
@@ -441,6 +448,30 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 全体の通知（少しすると消える）
   const notify = useCallback((text: string) => setNotice(text), []);
   useZoom(notify); // ⌘＋ / ⌘− / ⌘0 で、アプリ全体の大きさを変える
+
+  // F11 ではウィンドウの枠やタイトルバーも隠れる、OS の全画面表示を切り替える。
+  useEffect(() => {
+    if (!isTauri()) return;
+    let switching = false;
+    const onKey = async (event: KeyboardEvent) => {
+      if (event.key !== "F11" || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      if (event.repeat || switching) return;
+      switching = true;
+      try {
+        const appWindow = getCurrentWindow();
+        await appWindow.setFullscreen(!(await appWindow.isFullscreen()));
+      } catch {
+        notify(t("app.fullscreenFailed"));
+      } finally {
+        switching = false;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [notify, t]);
+
   useUpdateWatch(useCallback((version: string) => notify(t("update.notice", { version })), [notify]));
   // つながっていない間の変更を、サーバーに送った結果を知らせる
   useEffect(() => {
@@ -455,7 +486,9 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 取り込みを見張る。終わったら知らせて、ライブラリを読み直す（取り込んだ曲がすぐ一覧に出るように）
   const importing = useImportMonitor(baseUrl, health === "ok", (job) => {
     const what = jobTarget(job.source_path);
-    if (job.status === "completed") notify(t("app.importDone", { what, count: job.imported }));
+    if (job.rescan && job.status === "completed") notify(t("qd.rescanDone", { folder: what, updated: job.imported, failed: job.failed }));
+    else if (job.rescan) notify(`${jobTarget(job.source_path, true)} · ${statusLabel(job.status)}`);
+    else if (job.status === "completed") notify(t("app.importDone", { what, count: job.imported }));
     else if (job.status === "cancelled") notify(t("app.importCancelled", { what }));
     else notify(t("app.importStopped", { what }));
     reload();
@@ -562,6 +595,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             <div className="screen-keep" hidden={screen === "settings"}>
               <Library
                 active={screen !== "settings"}
+                nowOpen={nowOpen}
                 baseUrl={baseUrl}
                 view={screen === "settings" ? "songs" : screen}
                 detail={place}
@@ -599,12 +633,15 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
 
           {/* 再生画面は、内容のパネルにかぶせる（プレーヤーは、パネルの外にある） */}
           {nowOpen && <NowPlaying onClose={closeNow} notify={notify} canDragToPlaylist={!isMobile} mobile={isMobile}
+            playlistRequest={playlistRequest} onPlaylistRequestHandled={consumePlaylistRequest}
             onOpenTrackDetail={openTrackDetail} />}
         </div>
 
         {/* 画面を切り替えても操作できるよう、プレーヤーは内容パネルの下に固定する */}
         <PlayerBar
           nowOpen={nowOpen}
+          notify={notify}
+          onOpenPlaylist={openPlaylist}
           artworkBackground={artworkBackground}
           onToggleNow={() => setNowOpen((v) => !v)}
           onOpenTrackDetail={openTrackDetail}

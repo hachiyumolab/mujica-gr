@@ -1382,7 +1382,7 @@
   color: var(--accent);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-/* 並べ替え：つかんでいるプレイリストは薄くし、落とすと入る位置に線を出す */
+/* 指の取っ手での並べ替え：つかんでいるプレイリストは薄くし、落とすと入る位置に線を出す */
 .pl-row.dragging {
   opacity: 0.4;
 }
@@ -1403,6 +1403,43 @@
 }
 .pl-row.insert-after::after {
   bottom: -3px;
+}
+/* マウスでの並べ替え中は、つかんだ行の代わりに空きを作り、ほかの行をそこへ詰める。 */
+.reorder-preview > [data-reorder-id] {
+  transform: translateY(var(--reorder-offset, 0px));
+  transition: transform 130ms ease-out;
+}
+.reorder-preview > .reorder-lifted {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reorder-preview > [data-reorder-id] {
+    transition: none;
+  }
+}
+/* つかんだ行はスクロール枠の外に描き、ポインターについていく。 */
+.reorder-floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.reorder-floating.navscroll {
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+.reorder-floating[hidden] {
+  display: none;
+}
+.reorder-native-image {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
 }
 .app.collapsed .pl-row {
   display: none;
