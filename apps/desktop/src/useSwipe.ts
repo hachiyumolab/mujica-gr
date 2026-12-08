@@ -1,4 +1,4 @@
-// トラックパッドの 2 本指の横スワイプを、1 回の操作として受け取る（OS の「戻る」と同じ感覚）。
+// トラックパッドの 2 本指の横スワイプ（プレーヤーでは指の横スワイプも）を、1 回の操作として受け取る（OS の「戻る」と同じ感覚）。
 //   ・プレーヤーは指を離した時点、ページ移動は横に一定の量だけ動いた時点で実行する
 //   ・横にスクロールできる場所（ホームの横に流れる列など）の上では、その場所のスクロールを優先する
 //   ・縦のスクロールの途中では、実行しない
@@ -153,11 +153,50 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options) {
       if (phase === "end") finishPlayerSwipe();
     };
 
+    // 指（スマホ・タブレット）：プレーヤーの上を横に払うと曲送り。指を離した時点で決める。
+    // 向きはトラックパッドにそろえる（指を右へ動かすと、移動量は負＝前の曲）。
+    // 縦にはっきり動いたら、スクロールや「下に払って閉じる」に任せる（move が止める）
+    let touch: { x: number; y: number } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      reset();
+      const target = e.target as Element | null;
+      // 再生位置のバー・音量・一覧の並べ替え・メニューの上では、その操作を優先する
+      touch = player && e.touches.length === 1 && !target?.closest("input, ol, .menu, [data-swipe-ignore]")
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch || e.touches.length !== 1) return;
+      const { clientX, clientY } = e.touches[0];
+      const deltaX = touch.x - clientX;
+      const deltaY = touch.y - clientY;
+      touch = { x: clientX, y: clientY };
+      move(deltaX, deltaY, e.target, () => e.preventDefault());
+    };
+    const onTouchEnd = () => {
+      if (!touch) return;
+      touch = null;
+      finishPlayerSwipe();
+    };
+    const onTouchCancel = () => {
+      touch = null;
+      reset();
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
+    if (player) {
+      el.addEventListener("touchstart", onTouchStart, { passive: true });
+      el.addEventListener("touchmove", onTouchMove, { passive: false });
+      el.addEventListener("touchend", onTouchEnd);
+      el.addEventListener("touchcancel", onTouchCancel);
+    }
     if (nativeTrackpad) window.addEventListener(MAC_TRACKPAD_EVENT, onTrackpad);
     window.addEventListener("blur", reset);
     return () => {
       el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchCancel);
       window.removeEventListener(MAC_TRACKPAD_EVENT, onTrackpad);
       window.removeEventListener("blur", reset);
       window.clearTimeout(timer);

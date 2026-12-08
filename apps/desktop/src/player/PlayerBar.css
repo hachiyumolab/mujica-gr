@@ -257,8 +257,11 @@
   width: 18px;
   height: 18px;
 }
-.pl-btn:hover:not(:disabled) {
-  background: var(--hover);
+/* 指の端末では、押したあとも「乗せている」扱いが残るので、乗せたときの色はマウスのときだけにする */
+@media (hover: hover) {
+  .pl-btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .pl-btn:disabled {
   color: var(--text-faint);
@@ -409,9 +412,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(224px, 1.6fr) minmax(0, 1fr);
   gap: var(--space-3);
 }
+/* 中間の幅では、ハートと星を置くと音量のスライダーが点のように潰れるので、音量はボタン（消音）だけにする */
 .app.medium .pl-vol .pl-range {
-  width: 80px;
-  min-width: 0;
+  display: none;
 }
 .app.medium .pl-vol .pl-btn {
   flex: none;

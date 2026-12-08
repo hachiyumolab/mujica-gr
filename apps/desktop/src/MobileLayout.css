@@ -28,15 +28,20 @@
 .app.mobile .player.idle {
   display: none;
 }
-/* 中央の操作は、再生と次の曲だけ残す。シャッフル・前の曲・リピートは、全画面の再生画面で使う */
+/* 中央の操作は、前の曲・再生・次の曲だけ残す。シャッフルとリピートは、全画面の再生画面で使う */
 .app.mobile .pl-center {
   display: contents;
 }
 .app.mobile .pl-btns {
   gap: var(--space-1);
 }
+/* ボタンは再生位置の線より手前。ボタンの下のほうを押しても、再生位置が動かないようにする
+   （プレーヤー全体の指定でボタンも線と同じ重なり順になっているので、ここで上げる） */
+.app.mobile .player .pl-btns {
+  position: relative;
+  z-index: 4;
+}
 .app.mobile .pl-btns > :nth-child(1),
-.app.mobile .pl-btns > :nth-child(2),
 .app.mobile .pl-btns > :nth-child(5) {
   display: none;
 }
@@ -49,31 +54,27 @@
   width: 48px;
   height: 48px;
 }
-/* ハートは、再生の左に置く */
-.pl-mini-like {
-  display: none !important;
-}
-.app.mobile .pl-btns .pl-mini-like {
-  display: inline-flex !important;
-  order: -1;
-}
-/* 再生位置は、カードの下端に細い線で見せる。タップや横になぞると、その位置へ移る */
+/* 再生位置は、カードの下端に細い線で見せるだけ（触れない）。
+   押す・払う・ボタンと重なると押し間違いで曲の途中に飛ぶので、位置を動かすのは再生画面のバーで行う。
+   線のあたりを押すと、カードのほかの場所と同じく再生画面が開く */
 .app.mobile .pl-progress {
+  pointer-events: none;
   position: absolute;
   top: auto;
   left: 18px;
   right: 18px;
-  bottom: 0; /* 触れる範囲は、アーティスト名にかからない高さにする */
+  /* 線はカードの下端すれすれに置く（再生ボタンの下を通らない） */
+  bottom: -7px;
   width: auto;
   height: 20px;
   align-self: end;
-  z-index: 3; /* カード全体の「再生画面を開く」より手前 */
+  z-index: 3; /* 線をカードの背景より手前に描く */
 }
 .app.mobile .pl-progress .pl-time {
   display: none;
 }
 .app.mobile .pl-seek {
-  height: 20px; /* 線は細いまま、指で触れる高さを取る */
+  height: 20px; /* 線そのものは細い。高さは、線を下端すれすれに置くための位置合わせ */
   margin: 0;
 }
 .app.mobile .pl-seek::-webkit-slider-thumb {
@@ -161,9 +162,11 @@
   padding: calc(60px + env(safe-area-inset-top)) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom));
   overflow-y: auto;
 }
-/* ジャケットは、幅いっぱいの正方形（高さが足りない小さな画面では、高さに合わせて小さくする） */
-.app.mobile .now-art {
-  width: min(100%, 38dvh, 360px);
+/* ジャケットは正方形。画面の高さから、ほかの部品（閉じる・曲名・操作・余白で約 450px）を引いた残りに収め、
+   再生画面がスクロールしないようにする。幅は画面の 80%（最大 360px）まで、小さくても 160px は保つ
+   （曲名が 2 行になるなどで収まらないときだけ、スクロールで見られる） */
+.app.mobile .now-main .now-art {
+  width: clamp(160px, calc(100dvh - 450px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), min(80vw, 360px));
   margin: 0 auto;
 }
 .app.mobile .now-art-stage {
@@ -273,18 +276,18 @@
 }
 
 /* ミニプレーヤーのアーティスト名とアルバム名は、1 行の文章として末尾を省略する（名前ごとにばらばらに切らない） */
-.app.mobile .player .pl-credits {
+.app:is(.mobile, .medium) .player .pl-credits {
   display: block;
 }
-.app.mobile .player .pl-credits * {
+.app:is(.mobile, .medium) .player .pl-credits * {
   display: inline;
 }
 
 /* 長い案内文は、文字の途中で切らずに「…」にする */
-.app.mobile .topbar input::placeholder {
+.topbar input::placeholder {
   text-overflow: ellipsis;
 }
-.app.mobile .topbar input {
+.topbar input {
   text-overflow: ellipsis;
 }
 /* 設定のように検索欄が無いページでも、テーマのボタンは右端に置く */

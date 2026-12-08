@@ -320,3 +320,8 @@
 .app.medium .now-next {
   display: none;
 }
+
+/* スマホの下の列の「プレイリストに追加」（＋だけ）。包みは並びに影響させない */
+.now-playlist-mini {
+  display: contents;
+}
