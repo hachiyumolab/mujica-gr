@@ -49,6 +49,14 @@
   width: 48px;
   height: 48px;
 }
+/* ハートは、再生の左に置く */
+.pl-mini-like {
+  display: none !important;
+}
+.app.mobile .pl-btns .pl-mini-like {
+  display: inline-flex !important;
+  order: -1;
+}
 /* 再生位置は、カードの下端に細い線で見せる。タップや横になぞると、その位置へ移る */
 .app.mobile .pl-progress {
   position: absolute;

@@ -37,7 +37,7 @@ test("短い試聴だけの曲は未再生と区別し、曲IDが変わっても
   const listens = [listen("1", track("端末", { contentHash: "同一" }), new Date(), false)];
   const tracks = [track("サーバー", { contentHash: "同一" }), track("新曲")];
   assert.deepEqual(homeDiscovery(tracks, listens)?.tracks.map((item) => item.id), ["新曲"]);
-  assert.equal(homeDiscovery(tracks.slice(0, 1), listens)?.title, "まだじっくり聴いていない曲");
+  assert.equal(homeDiscovery(tracks.slice(0, 1), listens)?.title, "少しだけ聴いた曲");
 });
 
 test("全曲を試聴しても、試聴だけの曲をホームとミックスに出す", () => {
@@ -45,10 +45,10 @@ test("全曲を試聴しても、試聴だけの曲をホームとミックス�
   const base = track("いつもの曲");
   const other = track("短く聴いた曲");
   const listens = [listen("1", base, now, false), listen("2", other, now, false)];
-  assert.equal(homeDiscovery([base, other], listens)?.title, "まだじっくり聴いていない曲");
+  assert.equal(homeDiscovery([base, other], listens)?.title, "少しだけ聴いた曲");
   const options = discoveryTracks([base], [base, other], listens, []);
   assert.deepEqual(mixDiscovery([base], options).queue, [base, other]);
-  assert.match(options[0].reason, /試聴/);
+  assert.match(options[0].reason, /少しだけ聴いた/);
 });
 
 test("全曲を最近聴いていても、回数が少なく最後に聴いた日が古い曲を選ぶ", () => {
@@ -65,7 +65,7 @@ test("全曲を最近聴いていても、回数が少なく最後に聴いた�
   ];
   const tracks = [base, morePlayed, newer, older];
   const home = homeDiscovery(tracks, listens, now.getTime());
-  assert.equal(home?.title, "もう一度聴いてみる曲");
+  assert.equal(home?.title, "あまり聴いていない曲");
   assert.equal(home?.tracks.at(-1)?.id, morePlayed.id);
   assert.deepEqual(discoveryTracks([base], [...tracks, alias], listens, [], now.getTime()).map(({ track: item }) => item.id),
     [older.id, newer.id, morePlayed.id]);

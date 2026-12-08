@@ -38,7 +38,7 @@ class ImportJobsTest {
 
     @Test
     fun progressTextShowsProcessedTotalImportedAndFailed() {
-        assertEquals("12 / 40 件（取り込み 10、失敗 2）", ImportJobs.progressText(total = 40, processed = 12, imported = 10, failed = 2))
+        assertEquals("12 / 40 件（成功 10・失敗 2）", ImportJobs.progressText(total = 40, processed = 12, imported = 10, failed = 2))
     }
 
     @Test

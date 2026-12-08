@@ -295,6 +295,7 @@ export const zhHant: Messages = {
   "mark.unlike": "從喜歡中移除",
   "mark.star": "加上星號",
   "mark.unstar": "移除星號",
+  "mark.starShort": "星號",
   "listening.unknownArtist": "未知藝人",
   "listening.noAlbum": "無專輯",
   "discovery.unheard.title": "還沒聽過的歌曲",

@@ -160,3 +160,29 @@ tr:hover .row-marks .mark,
   width: 46%;
   height: 46%;
 }
+
+/* 曲のタイル：付いている印を、ジャケットの左上に小さく出す（見せるだけ） */
+.tile-marks {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  pointer-events: none;
+}
+.tile-marks svg {
+  width: 14px;
+  height: 14px;
+}
+.mark-like-icon,
+.mark-like-btn svg {
+  color: var(--mark-like);
+}
+.mark-star-icon,
+.mark-star-btn svg {
+  color: var(--mark-star);
+}

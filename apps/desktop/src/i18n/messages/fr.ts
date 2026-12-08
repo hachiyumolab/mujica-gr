@@ -295,6 +295,7 @@ export const fr: Messages = {
   "mark.unlike": "Retirer des J’aime",
   "mark.star": "Ajouter une étoile",
   "mark.unstar": "Retirer l’étoile",
+  "mark.starShort": "Étoile",
   "listening.unknownArtist": "Artiste inconnu",
   "listening.noAlbum": "Sans album",
   "discovery.unheard.title": "Morceaux pas encore écoutés",

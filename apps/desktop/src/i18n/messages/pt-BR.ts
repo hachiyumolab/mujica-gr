@@ -295,6 +295,7 @@ export const ptBR: Messages = {
   "mark.unlike": "Remover das Curtidas",
   "mark.star": "Adicionar estrela",
   "mark.unstar": "Remover estrela",
+  "mark.starShort": "Estrela",
   "listening.unknownArtist": "Artista desconhecido",
   "listening.noAlbum": "Sem álbum",
   "discovery.unheard.title": "Músicas que você ainda não ouviu",

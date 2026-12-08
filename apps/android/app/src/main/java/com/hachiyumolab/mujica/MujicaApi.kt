@@ -53,7 +53,7 @@ object MujicaApi {
     fun buildUrl(baseUrl: String, route: String, query: Map<String, String> = emptyMap()): String {
         val trimmed = baseUrl.trim()
         require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            "接続先は http:// か https:// で始まる URL にしてください"
+            "接続先は http:// または https:// で始まる URL を入力してください"
         }
         val base = trimmed.trimEnd('/')
         val queryText = if (query.isEmpty()) {
@@ -106,7 +106,7 @@ object MujicaApi {
 
     // ジョブを止める・再開する・失敗分を再試行する。action は ImportJobs.actions の中のもの
     suspend fun importJobAction(baseUrl: String, id: String, action: String): ImportJob {
-        require(action in ImportJobs.actions) { "未知の操作です：$action" }
+        require(action in ImportJobs.actions) { "不明な操作です：$action" }
         return withContext(Dispatchers.IO) {
             parseImportJob(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/import-jobs/${encode(id)}/$action"), "{}")))
         }
@@ -222,7 +222,7 @@ object MujicaApi {
     // 名前の送信用 JSON。前後の空白を除き、1〜200 文字かを確かめる（サーバーと同じ決まり）
     internal fun playlistNameJson(name: String): String {
         val trimmed = name.trim()
-        require(trimmed.length in 1..200) { "名前は1〜200文字で入れてください" }
+        require(trimmed.length in 1..200) { "名前は 1〜200 文字で入力してください" }
         return JSONObject().put("name", trimmed).toString()
     }
 

@@ -295,6 +295,7 @@ export const vi: Messages = {
   "mark.unlike": "Xóa khỏi Đã thích",
   "mark.star": "Gắn sao",
   "mark.unstar": "Bỏ sao",
+  "mark.starShort": "Sao",
   "listening.unknownArtist": "Nghệ sĩ không rõ",
   "listening.noAlbum": "Không có album",
   "discovery.unheard.title": "Bài chưa nghe",

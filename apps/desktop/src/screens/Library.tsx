@@ -2624,6 +2624,12 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                 >
                   <div className="lib-album-art">
                     <div className="lib-album-cover">{art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <NoteIcon />}</div>
+                    {(marks.like.has(t.id) || marks.star.has(t.id)) && (
+                      <span className="tile-marks" aria-hidden="true">
+                        {marks.like.has(t.id) && <HeartIcon filled className="mark-like-icon" />}
+                        {marks.star.has(t.id) && <StarIcon filled className="mark-star-icon" />}
+                      </span>
+                    )}
                     <div className="lib-card-actions">
                       <button type="button" className="lib-album-play" aria-label={t.title && tr("lib.playNamed", { name: t.title })} title={tr("player.play")}
                         onClick={(e) => playButton(e, t.id, i)}>
@@ -2857,7 +2863,14 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               <button type="button" className="btn" aria-haspopup="menu" aria-expanded={selMenu?.kind === "queue"} onClick={openAbove("queue")}>
                 <QueueIcon />{t("lib.queueShort")}<ChevronRightIcon className="lib-queue-chevron" />
               </button>
-              {playlists.some((p) => p.id !== playlist?.id) && (
+              {/* 選んだ曲に、まとめてライク・スターを付ける（付いている曲はそのまま） */}
+              {canMark && (["like", "star"] as const).map((mark) => (
+                <button key={mark} type="button" className={`btn mark-${mark}-btn`} data-dopa={mark} disabled={busy || !selectedIds.length}
+                  onClick={() => void addToPlaylist(MARK_LISTS[mark], selectedIds).then(setNotice, (error) => setNotice(t("lib.changeFailed", { error: describeError(String(error)) })))}>
+                  {mark === "like" ? <HeartIcon /> : <StarIcon />}{t(mark === "like" ? "personal.current" : "mark.starShort")}
+                </button>
+              ))}
+              {playlists.some((p) => p.id !== playlist?.id && !isPersonalList(p.id)) && (
                 <button
                   type="button"
                   className="btn"
@@ -2914,7 +2927,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
           entries={[
             { kind: "heading", label: t("lib.addSelectedTo", { count: selectedIds.length }) },
             ...playlists
-              .filter((p) => p.id !== playlist?.id)
+              .filter((p) => p.id !== playlist?.id && !isPersonalList(p.id))
               .map(
                 (p): MenuEntry => ({
                   kind: "item",

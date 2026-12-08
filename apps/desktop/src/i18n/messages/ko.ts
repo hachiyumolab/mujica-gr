@@ -295,6 +295,7 @@ export const ko: Messages = {
   "mark.unlike": "좋아요에서 삭제",
   "mark.star": "별표 추가",
   "mark.unstar": "별표 해제",
+  "mark.starShort": "별표",
   "listening.unknownArtist": "알 수 없는 아티스트",
   "listening.noAlbum": "앨범 없음",
   "discovery.unheard.title": "아직 듣지 않은 곡",

@@ -77,7 +77,7 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
     <div className="reflection-head">
       <h1 className="page-title">{t("nav.reflection")}</h1>
       <nav className="set-tabs reflection-tabs" aria-label={t("ref.tabsLabel")}>
-        {(Object.keys(SECTIONS) as ReflectionTab[]).map((section) => (
+        {(Object.keys(SECTIONS) as ReflectionTab[]).filter((section) => section !== "past" || past.length > 0 || tab === "past").map((section) => (
           <button key={section} type="button" className={section === tab ? "set-tab on" : "set-tab"}
             aria-current={section === tab ? "page" : undefined} onClick={() => onTab(section)}>
             {t(SECTIONS[section])}
