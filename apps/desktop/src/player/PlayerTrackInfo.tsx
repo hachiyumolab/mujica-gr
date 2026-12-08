@@ -76,7 +76,7 @@ function TrackDetails({ track, error, controls }: {
         ) : track ? (
           <div className="pl-sub pl-credits">
             {/* 自動で流すのは曲名だけ。アーティストとアルバムまで別々に流れると、同時に動いて落ち着かない（乗せたときだけ流す） */}
-            <TrackArtistLinks text={track.artist}
+            <TrackArtistLinks text={track.artist} oneLine
               onOpen={open && ((name) => open("artist", track.id, name))} />
             <span aria-hidden="true">·</span>
             <TrackMetadataLink kind="album" text={track.album}
