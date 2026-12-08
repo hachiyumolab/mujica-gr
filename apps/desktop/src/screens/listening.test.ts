@@ -10,7 +10,7 @@ import {
   mixDiscovery,
   rankedListens,
   rediscoverTracks,
-  rotateCurrent,
+  withoutTrack,
   type Listen,
   type TrackMemory,
 } from "../listening/listeningData";
@@ -23,18 +23,14 @@ function listen(id: string, item: TrackMemory, date: Date, counted = true): List
   return { id, scope: "demo", track: item, startedAt: date.getTime(), counted };
 }
 
-test("切り替えると古い選曲の順番と期間を保持し、長期リストはそのまま残る", () => {
-  const original = emptyProfile();
-  original.currentSince = 100;
-  original.lists["personal-current"] = [track("2"), track("1")];
-  original.lists["personal-favorites"] = [track("3")];
-
-  const next = rotateCurrent(original, 200, "past");
-  assert.deepEqual(next.past, [{ id: "past", startedAt: 100, endedAt: 200, tracks: original.lists["personal-current"] }]);
-  assert.deepEqual(next.lists["personal-current"], []);
-  assert.deepEqual(next.lists["personal-favorites"], [track("3")]);
-  assert.equal(next.currentSince, null);
-  assert.equal(rotateCurrent(next, 300, "empty"), next);
+test("印を外すと、その曲だけが個人リストから消え、ほかの曲の順番は変わらない", () => {
+  const list = [track("1"), track("2", { contentHash: "h2" }), track("3")];
+  assert.deepEqual(withoutTrack(list, track("2"), () => undefined).map(({ id }) => id), ["1", "3"]);
+  // 曲 ID が変わっていても、同じ音源（内容のハッシュが同じ）なら外す
+  assert.deepEqual(withoutTrack(list, track("new", { contentHash: "h2" }), () => undefined).map(({ id }) => id), ["1", "3"]);
+  // 今のライブラリで同じ曲を指す古い記録も外す
+  assert.deepEqual(withoutTrack(list, track("now"), (item) => (item.id === "3" ? "now" : undefined)).map(({ id }) => id), ["1", "2"]);
+  assert.equal(emptyProfile().lists["personal-current"].length, 0);
 });
 
 test("短い試聴だけの曲は未再生と区別し、曲IDが変わっても同じ音源として扱う", () => {

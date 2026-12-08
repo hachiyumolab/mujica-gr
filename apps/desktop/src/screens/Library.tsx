@@ -23,6 +23,8 @@ import { formatSize } from "../qiDrive/paths";
 import type { LibraryPlaylist } from "../library/catalog";
 import { useLibrary, startTrackDrag, TRACKS_LABEL_MIME, TRACKS_MIME, type View } from "../library/LibraryContext";
 import { watchListening } from "../listening/listeningStore";
+import { isPersonalList, MARK_LISTS } from "../listening/listeningData";
+import { TrackMarks } from "../player/TrackMarks";
 import { createPortal } from "react-dom";
 import { silentWavBytes } from "./silentWav";
 import { getStreamQuality } from "../library/streamQuality";
@@ -118,6 +120,7 @@ import {
   CloseIcon,
   DownloadedIcon,
   EqIcon,
+  HeartIcon,
   MoreIcon,
   NoteIcon,
   PauseIcon,
@@ -128,6 +131,7 @@ import {
   SearchIcon,
   SortIcon,
   SavedOnDeviceIcon,
+  StarIcon,
   StorageIcon,
   TrashIcon,
   WarningIcon,
@@ -175,7 +179,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   useI18n(); // 言語が変わったら描き直す
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
-    addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory } = useLibrary();
+    addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark, toggleMark } = useLibrary();
   const supportsDownloads = !demo && !IS_PWA;
   const error = serverError ?? deviceError;
   const source: SourceKey = view;
@@ -216,7 +220,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   const [renameText, setRenameText] = useState(""); // 表示中のプレイリストの新しい名前
   const [confirmDelete, setConfirmDelete] = useState(false); // プレイリストの削除の確認の窓を開いているか
   const [confirmDeleteMany, setConfirmDeleteMany] = useState<LibraryPlaylist[] | null>(null); // 選んだプレイリストをまとめて削除する前の、確認の窓に出すもの
-  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [busy, setBusy] = useState(false); // サーバーとのやりとり中（同時に操作させない）
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null); // 開いている曲のメニュー
   const [cardMenu, setCardMenu] = useState<{ x: number; y: number; trackIds: string[]; label: string } | null>(null); // タイルの右クリックのメニュー
@@ -319,7 +322,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   useEffect(() => {
     setConfirmDelete(false);
     setConfirmDeleteMany(null);
-    setConfirmSwitch(false);
     setRenaming(false);
   }, [source, listeningScope]);
 
@@ -586,20 +588,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     if (queue.length) setNotice(added.length
       ? `${t("lib.discoveryNote", { title: added[0].track.title, reason: added[0].reason })}${added.length > 1 ? t("lib.discoveryMore", { count: added.length - 1 }) : ""}`
       : t("lib.playThisList"));
-  }
-
-  async function switchCurrentList() {
-    if (busy || !currentList?.track_ids.length) return;
-    setBusy(true);
-    try {
-      await rotatePersonalList();
-      setConfirmSwitch(false);
-      setNotice(t("lib.pastSaved"));
-    } catch {
-      setNotice(t("lib.switchFailed"));
-    } finally {
-      setBusy(false);
-    }
   }
 
   // 曲の行までスクロールし、少しのあいだ光らせる。行が無ければ何もしない（false を返す）
@@ -1297,16 +1285,20 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     }
   }
 
+  // ライク・スター付きのリストは、ジャケットの代わりにハートと星を出す（ほかのプレイリストは null）
+  function markIcon(id: string) {
+    if (id === MARK_LISTS.like) return <span className="mark-art mark-like"><HeartIcon filled /></span>;
+    if (id === MARK_LISTS.star) return <span className="mark-art mark-star"><StarIcon filled /></span>;
+    return null;
+  }
+
   // プレイリストの見出しの「…」のメニュー（管理の操作。押すと窓が出るものには「…」を付ける）
   function playlistMenuEntries(): MenuEntry[] {
     if (!playlist) return [];
     const entries: MenuEntry[] = [];
-    if (playlist.id === "personal-current") {
-      entries.push(
-        { kind: "item", label: t("lib.switchToNew"), disabled: busy || !playlist.writable || !playlist.track_ids.length,
-          onSelect: () => setConfirmSwitch(true) },
-        { kind: "item", label: t("lib.viewPast"), onSelect: openPastLists },
-      );
+    // 前の「新しいリストに切り替える」で残した過去の選曲は、振り返りで見られる
+    if (playlist.id === "personal-current" && listening.profile.past.length) {
+      entries.push({ kind: "item", label: t("lib.viewPast"), onSelect: openPastLists });
     }
     if (playlist.connected) {
       if (entries.length) entries.push({ kind: "divider" });
@@ -1384,7 +1376,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         rows: [...pinnedPlaylists, ...madePlaylists].map((p) => {
           const art = playlistArt(p.track_ids);
           return { key: p.id, title: p.name, trackIds: p.track_ids,
-            thumb: art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />,
+            thumb: markIcon(p.id) ?? (art ? <img src={coverAt(art, 160)} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />),
             cells: { ...common(p.track_ids), added: p.created_at.slice(0, 10).replace(/-/g, "/") } };
         }),
       };
@@ -1604,6 +1596,17 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       },
     });
     add({ kind: "divider" });
+    if (canMark) {
+      for (const mark of ["like", "star"] as const) {
+        const on = marks[mark].has(track.id);
+        add({
+          kind: "item",
+          label: t(mark === "like" ? (on ? "mark.unlike" : "mark.like") : (on ? "mark.unstar" : "mark.star")),
+          onSelect: () => void toggleMark(mark, track.id).catch((error) => setNotice(t("lib.changeFailed", { error: describeError(String(error)) }))),
+        });
+      }
+      add({ kind: "divider" });
+    }
 
     if (playlist !== null) {
       const i = playlist.track_ids.indexOf(track.id);
@@ -1616,10 +1619,10 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
       });
       add({ kind: "item", label: t("lib.removeFromPlaylist"), disabled: busy || !playlist.writable, onSelect: () => removeFromPlaylist(track.id) });
     }
-    if (playlists.some((p) => p.id !== playlist?.id)) {
+    const others = playlists.filter((p) => p.id !== playlist?.id && !isPersonalList(p.id));
+    if (others.length) {
       add({ kind: "heading", label: t("now.addToPlaylist") });
-      for (const p of playlists) {
-        if (p.id === playlist?.id) continue;
+      for (const p of others) {
         const already = p.track_ids.includes(track.id);
         add({
           kind: "item",
@@ -1765,7 +1768,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
         <div className="lib-album-art" draggable={!TOUCH && p.track_ids.length > 0}
           onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
           <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: p.name })} onClick={() => openPlaylist(p.id)}>
-            {art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />}
+            {markIcon(p.id) ?? (art ? <img src={art} alt="" loading="lazy" draggable={false} /> : <PlaylistIcon />)}
           </button>
           {p.track_ids.length > 0 && cardActions(p.track_ids, p.name)}
         </div>
@@ -2089,7 +2092,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             onDragStart={(e) => startTrackDrag(e, shownIds, playlist?.name ?? "")}
             title={TOUCH ? undefined : t("lib.dragToAdd")}
           >
-            {playlistArt(playlist.track_ids) ? <img src={playlistArt(playlist.track_ids)!} alt="" draggable={false} /> : <NoteIcon />}
+            {markIcon(playlist.id) ?? (playlistArt(playlist.track_ids) ? <img src={playlistArt(playlist.track_ids)!} alt="" draggable={false} /> : <NoteIcon />)}
           </div>
           <div className="lib-head-info">
             <div className="lib-head-kind">{t("nav.playlists")}</div>
@@ -2153,15 +2156,6 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               </button>
             )}
           </div>
-          {playlist.id === "personal-current" && confirmSwitch && (
-            <section className="listening-switch" aria-label={t("lib.switchSection")}>
-              <p className="listening-note">{t("lib.switchNote")}</p>
-              <div className="reflection-actions">
-                <button type="button" className="btn primary" disabled={busy} onClick={() => void switchCurrentList()}>{t("lib.saveAndSwitch")}</button>
-                <button type="button" className="btn" disabled={busy} onClick={() => setConfirmSwitch(false)}>{t("common.cancel")}</button>
-              </div>
-            </section>
-          )}
         </header>
       )}
 
@@ -2725,6 +2719,7 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
                           <div className="title-line">
                             {/* 切れている文字は、乗せたセルだけ横に流して読めるようにする（表では、いつも流すと探すのをじゃまするため） */}
                             <MarqueeLabel text={t.title} className="title-text" title={t.title} />
+                            {canMark && byId.has(t.id) && <TrackMarks trackId={t.id} className="row-marks" onNotice={setNotice} />}
                             {t.missing && !localPaths.has(t.id) && (
                               <span className="badge warn" title={tr("lib.missingBadgeTitle")}>
                                 <WarningIcon />

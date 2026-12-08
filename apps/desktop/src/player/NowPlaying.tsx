@@ -15,6 +15,8 @@ import { TrackMenu, type MenuEntry } from "../screens/TrackMenu";
 import { usePlayerSwipe } from "./usePlayerSwipe";
 import { playlistNameError } from "../screens/libraryData";
 import { TrackArtistLinks, TrackMetadataLink, type OpenTrackDetail } from "./TrackMetadataLink";
+import { TrackMarks } from "./TrackMarks";
+import { isPersonalList } from "../listening/listeningData";
 import { describeError } from "../qiDrive/errors";
 import { coverAt } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
@@ -63,7 +65,8 @@ function NowPlayingPlaylistButton({ trackId, notify, trigger, onCreate }: {
     }
   }
 
-  const entries: MenuEntry[] = playlists.map((playlist) => {
+  // ライク・スター付きは、曲名の下のハートと星で付け外しするので、ここには出さない
+  const entries: MenuEntry[] = playlists.filter((playlist) => !isPersonalList(playlist.id)).map((playlist) => {
     const alreadyAdded = playlist.track_ids.includes(id);
     const needsUpload = playlist.scope === "server" && deviceOnly;
     return {
@@ -287,6 +290,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
               onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />
             <TrackMetadataLink kind="album" text={track.album} className="now-album"
               onOpen={catalogId ? () => onOpenTrackDetail("album", catalogId) : undefined} />
+            <TrackMarks trackId={track.id} className="now-marks" onNotice={notify} />
           </div>
           {mobile && <NowControls />}
           {/* 曲送りで古い曲の追加メニューを閉じ、次の曲を誤って追加しない。 */}

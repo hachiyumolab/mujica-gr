@@ -37,6 +37,9 @@
   --dopa-1: var(--accent);
   --dopa-2: var(--brand-purple);
   --dopa-3: var(--brand-pink);
+  /* 曲の印：ライク（ハート）とスター（星）を付けたときの色。テーマの色を使うので、ダークでも見やすい */
+  --mark-like: var(--brand-pink);
+  --mark-star: var(--warning);
 
   /* --- ジャンルのタイル：色相（--genre-hue）だけをジャンルごとに変え、明るさと鮮やかさは全ジャンル共通（OKLCH）。
          上端の明るさ 0.52 は、どの色相でも白い文字のコントラスト比が 4.5 以上になる値（計算で確認済み） --- */
