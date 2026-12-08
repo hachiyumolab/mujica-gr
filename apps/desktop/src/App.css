@@ -42,15 +42,14 @@
   grid-template-columns: var(--rail-w) 1fr;
 }
 /* スマホのアドレスバーとホームインジケーターの内側に画面全体を収める。 */
+/* PWA のアプリの枠は、画面の四辺にぴったり固定し、時計やホームバーの分だけ内側に余白を取る。
+   高さを vh・dvh で決めると、iPhone のホーム画面から開いたときに画面より大きくなり、
+   下のミニプレーヤーが画面の外に切れることがある（単位の扱いが、端末と開き方で変わるため） */
 :root[data-pwa] .app {
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-/* ホーム画面から開いたときはアドレスバーが無いので、画面の端まで使う（dvh が上の帯の分だけ足りなくなる端末がある） */
-@media (display-mode: standalone) {
-  :root[data-pwa] .app {
-    height: 100vh;
-  }
 }
 /* iPhone の時計や電池の文字は、いつも白。明るい色合いでは、その裏だけを暗くして読めるようにする
    （上の安全領域が無い端末では、高さ 0 になって見えない） */
@@ -214,8 +213,9 @@
 /* スマホの引き出しは画面の上下の端まで伸ばし、中身だけを安全領域の内側に置く */
 :root[data-pwa] .app.mobile .side {
   top: 0;
+  bottom: 0;
   left: 0;
-  height: 100vh;
+  height: auto; /* 上下の端に固定して決める（vh は、iPhone のホーム画面から開くと画面より大きくなることがある） */
   padding-top: calc(14px + env(safe-area-inset-top));
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
   padding-left: calc(var(--side-pad-x) + env(safe-area-inset-left));
