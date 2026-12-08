@@ -76,6 +76,10 @@
   gap: var(--now-gap);
   padding: var(--space-12) var(--now-pad);
 }
+/* ジャケットの置き場所の枠。広い画面では、並びに影響させない（スマホでは、残りの高さを受け持つ） */
+.now-art-slot {
+  display: contents;
+}
 /* ジャケットの置き場所（ドパガキモードでは、周りに円形スペクトラムを重ねる） */
 .now-art-stage {
   position: relative;
