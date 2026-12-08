@@ -614,3 +614,17 @@ a:hover {
 :root:lang(zh-Hans) { --font-cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC"; }
 :root:lang(zh-Hant) { --font-cjk: "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC"; }
 :root:lang(ko) { --font-cjk: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"; }
+
+/* 指の端末：16px より小さい入力欄は、iPhone が選んだときに画面を拡大してしまう（部品ごとの指定より優先する） */
+@media (hover: none) {
+  input:not([type="range"], [type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* 2 回続けて押しても、ブラウザのように画面を拡大しない */
+html {
+  touch-action: manipulation;
+}

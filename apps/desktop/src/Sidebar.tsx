@@ -6,6 +6,7 @@
 //   下：取り込み中の進み具合（あるときだけ）と設定
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
 import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary, readTrackDrag, PLAYLIST_MIME, TRACKS_MIME, type View } from "./library/LibraryContext";
@@ -16,6 +17,8 @@ import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
 import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
 import { MarqueeLabel } from "./MarqueeLabel";
+import { TOUCH } from "./screens/useLongPress";
+import "./player/QueueGrip.css";
 import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
@@ -194,6 +197,34 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     const box = e.currentTarget.getBoundingClientRect();
     const after = e.clientY > box.top + box.height / 2;
     if (insertAt?.id !== id || insertAt.after !== after) setInsertAt({ id, after });
+  }
+
+  // 指の端末：右端の ≡ をなぞって並べ替える（ドラッグ＆ドロップは指では使えない）
+  function startGrip(event: ReactPointerEvent<HTMLElement>, id: string) {
+    event.preventDefault();
+    let drop: { id: string; after: boolean } | null = null;
+    setDragFrom(id);
+    const move = (e: PointerEvent) => {
+      const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-playlist-id]");
+      const target = playlists.find((p) => p.id === row?.dataset.playlistId);
+      if (!row || !target || target.id === id || !orderable(target)) drop = null;
+      else {
+        const box = row.getBoundingClientRect();
+        drop = { id: target.id, after: e.clientY > box.top + box.height / 2 };
+      }
+      setInsertAt(drop);
+    };
+    const end = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      setDragFrom(null);
+      setInsertAt(null);
+      if (e.type === "pointerup" && drop) void saveOrder(moveBefore(orderIds, id, drop.id, drop.after));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   }
 
   // 並べ替えを保存する。ids は上から順に並べたサーバーのプレイリストの ID
@@ -494,7 +525,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 className={rowClass}
                 data-playlist-id={p.id}
                 // サーバーのプレイリストは、つかんで動かすと並べ替えられる（曲は運ばない）
-                draggable={canOrder}
+                draggable={canOrder && !TOUCH}
                 onDragStart={(e) => {
                   if (!canOrder) return;
                   e.dataTransfer.effectAllowed = "move";
@@ -542,6 +573,12 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 >
                   <MoreIcon />
                 </button>}
+                {TOUCH && canOrder && (
+                  <button type="button" className="queue-grip pl-grip" data-swipe-ignore=""
+                    aria-label={t("queue.reorder", { title: p.name })} onPointerDown={(e) => startGrip(e, p.id)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" /></svg>
+                  </button>
+                )}
               </div>
             );
           })}

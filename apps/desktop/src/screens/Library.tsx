@@ -2,7 +2,7 @@
 // Mujica API（または端末・デモ）の曲を一覧にし、行をクリックするとその曲から再生する。
 // 再生そのものは画面の外のプレーヤー（PlayerContext）が受け持つので、別の画面に移っても音は止まらない。
 // 同じカタログを使い、検索と絞り込みは画面で行う。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { t, t as tr, useI18n } from "../i18n";
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import "./Library.css";
@@ -1760,7 +1760,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
     const art = playlistArt(p.track_ids);
     return (
       <div key={p.id} data-tile-key={p.id} className={selectedTiles.has(p.id) ? "lib-album selected" : "lib-album"}
-        onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => openCardMenu(e, p.track_ids, p.name)}>
+        onClickCapture={(e) => toggleTile(e, p.id)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, p.track_ids, p.name))}
+        onPointerDown={(e) => holdCard(e, p.track_ids, p.name)}>
         <div className="lib-album-art" draggable={!TOUCH && p.track_ids.length > 0}
           onDragStart={(e) => startTrackDrag(e, p.track_ids, p.name)}>
           <button type="button" className="lib-album-cover" aria-label={t("lib.open", { name: p.name })} onClick={() => openPlaylist(p.id)}>
@@ -1893,6 +1894,11 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
   function openCardMenu(event: MouseEvent, trackIds: string[], label: string) {
     event.preventDefault();
     setCardMenu({ x: event.clientX, y: event.clientY, trackIds, label });
+  }
+  // 指の端末：タイルを長押しすると、右クリックと同じメニューを開く
+  function holdCard(event: ReactPointerEvent, trackIds: string[], label: string) {
+    const { clientX: x, clientY: y } = event;
+    longPress.start(event, () => setCardMenu({ x, y, trackIds, label }), ".lib-card-actions");
   }
   function cardMenuEntries(trackIds: string[], label: string): MenuEntry[] {
     const list = tracksOf(trackIds);
@@ -2459,7 +2465,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             const art = a.coverTrackId ? artOf(a.coverTrackId, true) : null;
             return (
               <div key={a.name} data-tile-key={a.name} className={selectedTiles.has(a.name) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, a.name)} onContextMenu={(e) => openCardMenu(e, a.trackIds, a.name)}>
+                onClickCapture={(e) => toggleTile(e, a.name)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, a.trackIds, a.name))}
+        onPointerDown={(e) => holdCard(e, a.trackIds, a.name)}>
                 <div
                   className="lib-album-art"
                   draggable={!TOUCH}
@@ -2495,7 +2502,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
             const hue = genreHue(g.genre);
             return (
               <div key={g.genre} data-tile-key={g.genre} className={selectedTiles.has(g.genre) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, g.genre)} onContextMenu={(e) => openCardMenu(e, g.trackIds, g.genre || noGenre())}>
+                onClickCapture={(e) => toggleTile(e, g.genre)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, g.trackIds, g.genre || noGenre()))}
+        onPointerDown={(e) => holdCard(e, g.trackIds, g.genre || noGenre())}>
                 <div
                   className="lib-album-art"
                   draggable={!TOUCH}
@@ -2533,7 +2541,8 @@ export function Library({ active, baseUrl, view, detail, onView, searchSlot, hea
               : [];
             return (
               <div key={a.key} data-tile-key={a.key} className={selectedTiles.has(a.key) ? "lib-album selected" : "lib-album"}
-                onClickCapture={(e) => toggleTile(e, a.key)} onContextMenu={(e) => openCardMenu(e, a.trackIds, a.title)}>
+                onClickCapture={(e) => toggleTile(e, a.key)} onContextMenu={(e) => (TOUCH ? e.preventDefault() : openCardMenu(e, a.trackIds, a.title))}
+        onPointerDown={(e) => holdCard(e, a.trackIds, a.title)}>
                 {/* ジャケット（押すとアルバムを開く）と、その上に重ねる再生ボタン */}
                 <div
                   className="lib-album-art"
