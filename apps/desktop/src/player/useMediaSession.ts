@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { QueueItem } from "./PlayerContext";
+import { isGamePlaying } from "../game/gamePlaying";
 
 type Action = "play" | "pause" | "stop" | "nexttrack" | "previoustrack" | "seekto";
 
@@ -48,7 +49,8 @@ export function useMediaSession({ audio, current, playing, hasNext, handlers }: 
     const registered: Action[] = [];
     for (const [name, fn] of Object.entries(table) as [Action, MediaSessionActionHandler][]) {
       try {
-        session.setActionHandler(name, fn);
+        // クイズの出題中は、メディアキーでメインのプレーヤーを動かさない
+        session.setActionHandler(name, (details) => { if (!isGamePlaying()) fn(details); });
         registered.push(name);
       } catch {
         // この操作は、この WebView では使えない

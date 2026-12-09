@@ -19,7 +19,7 @@ import { appendTrackIds, moveBefore, playlistNameError, sortByOrder, uniquePlayl
 import { MarqueeLabel } from "./MarqueeLabel";
 import { TOUCH } from "./screens/useLongPress";
 import "./player/QueueGrip.css";
-import { AlbumIcon, ArtistIcon, GearIcon, GenreIcon, GridIcon, HeartIcon, HistoryIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon, StarIcon } from "./icons";
+import { AlbumIcon, ArtistIcon, GameIcon, GearIcon, GenreIcon, GridIcon, HeartIcon, HistoryIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon, StarIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
@@ -417,6 +417,17 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
         >
           <HistoryIcon className="ic" />
           <span className="lbl">{t("nav.reflection")}</span>
+        </button>
+
+        <button
+          type="button"
+          className={screen === "game" ? "nav active" : "nav"}
+          data-label={t("nav.game")}
+          aria-current={screen === "game" ? "page" : undefined}
+          onClick={() => onView("game")}
+        >
+          <GameIcon className="ic" />
+          <span className="lbl">{t("nav.game")}</span>
         </button>
 
         <div className="side-head">{t("nav.library")}</div>

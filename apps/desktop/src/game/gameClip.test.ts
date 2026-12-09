@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { prepareClip } from "./gameClip";
+
+// ブラウザの <audio> の代わり。「もう鳴っている」状態を作れる。playing の合図は出さない
+class PlayingAudio {
+  preload = "";
+  volume = 1;
+  src = "";
+  paused = false;
+  ended = false;
+  readyState = 4;
+  currentTime = 0;
+  addEventListener() {}
+  removeEventListener() {}
+  removeAttribute() {}
+  load() {}
+  pause() { this.paused = true; }
+  play() { return Promise.resolve(); }
+}
+
+test("すでに鳴っている問題の音は、合図が来なくても『鳴り始めた』とみなす", async () => {
+  const globals = globalThis as { Audio?: unknown; window?: unknown };
+  const before = { Audio: globals.Audio, window: globals.window };
+  globals.Audio = PlayingAudio;
+  globals.window = { setTimeout: () => 0, clearTimeout: () => {} };
+  try {
+    const clip = prepareClip("track", 0, 1);
+    assert.equal(await clip.start(), true);
+    clip.dispose();
+    assert.equal(await clip.start(), false); // 片付けたあとは鳴らさない
+  } finally {
+    globals.Audio = before.Audio;
+    globals.window = before.window;
+  }
+});
