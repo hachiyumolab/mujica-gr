@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
-use axum::http::header;
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -145,6 +145,10 @@ fn now_ms() -> i64 {
 }
 
 pub fn export(connection: &Connection) -> Result<Backup, ApiError> {
+    // 読んでいる間に、プレイリストなどが書き換えられても、つじつまの合った 1 つの時点を書き出す
+    // （1 つの読み取りトランザクションの中で、すべての表を読む）
+    let snapshot = connection.unchecked_transaction().map_err(failed)?;
+    let connection: &Connection = &snapshot;
     let tracks = all_track_refs(connection)?;
     // 曲を消してあとに残った ID（外部キーで、ふつうは起きない）は、飛ばす
     let refs = |ids: &[String]| ids.iter().filter_map(|id| tracks.get(id).cloned()).collect::<Vec<_>>();
@@ -408,6 +412,8 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
         unmatched: Vec::new(),
     };
     let mut report = Report { dry_run, listening_records: backup.listening.len(), ..Report::default() };
+    // 書き込みを始める前に、記録の形をすべて検査する（途中で失敗して、半分だけ戻った状態にしない）
+    listening_sync::validate_records(&backup.listening)?;
 
     // 端末で同期している記録は、曲の ID を使わない（指紋がキー）ので、そのまま戻す。新しい操作が勝つ
     if !dry_run {
@@ -569,14 +575,33 @@ pub fn write_daily(database_path: &Path, dir: &Path, keep: usize) -> Result<Opti
     let name = format!("{FILE_PREFIX}{stamp}.json");
     let temporary = dir.join(format!(".{name}.tmp"));
     let body = serde_json::to_vec(&backup).map_err(|e| ApiError::internal(format!("バックアップを作れません: {e}")))?;
-    // 書き終わってから名前を付けて、書きかけのファイルが控えとして残らないようにする
-    std::fs::write(&temporary, body)
-        .and_then(|_| std::fs::rename(&temporary, dir.join(&name)))
-        .map_err(|e| ApiError::internal(format!("バックアップを書き込めません: {e}")))?;
+    // 書き終わってから名前を付けて、書きかけのファイルが控えとして残らないようにする。
+    // 名前を付ける前に、ディスクまで書き切り（fsync）、読み戻して、戻せる中身か確かめる
+    let written = write_synced(&temporary, &body)
+        .and_then(|_| std::fs::read(&temporary))
+        .map_err(|e| ApiError::internal(format!("バックアップを書き込めません: {e}")))
+        .and_then(|bytes| parse(&bytes).map(|_| ()));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(e);
+    }
+    std::fs::rename(&temporary, dir.join(&name)).map_err(|e| ApiError::internal(format!("バックアップを書き込めません: {e}")))?;
+    // 名前の付け替えも、ディスクに残す（電源が落ちても、控えが消えないように）。できなくても、控えそのものは有効
+    if let Ok(directory) = std::fs::File::open(dir) {
+        let _ = directory.sync_all();
+    }
     for old in list_files(dir).into_iter().skip(keep.max(1)) {
         let _ = std::fs::remove_file(dir.join(old.name));
     }
     Ok(Some(name))
+}
+
+/// ファイルに書いて、ディスクまで書き切る
+fn write_synced(path: &Path, body: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(body)?;
+    file.sync_all()
 }
 
 pub fn spawn_worker(state: AppState, keep: usize) {
@@ -631,7 +656,25 @@ struct RestoreQuery {
 }
 
 // バックアップのファイルを受け取って、戻す
-async fn upload(State(state): State<AppState>, Query(query): Query<RestoreQuery>, body: Bytes) -> Result<Json<Report>, ApiError> {
+async fn upload(
+    State(state): State<AppState>,
+    Query(query): Query<RestoreQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Report>, ApiError> {
+    // 本文の種類が JSON のものだけ受け付ける。text/plain などは、ブラウザーが事前確認（プリフライト）なしで、
+    // ほかのサイトから送れてしまう。JSON を要求すれば、事前確認が要るので、ほかのサイトからは書き込めない
+    let is_json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim().to_ascii_lowercase().starts_with("application/json"));
+    if !is_json {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+            "バックアップは、Content-Type: application/json で送ってください",
+        ));
+    }
     let path = state.database_path.clone();
     let report = tokio::task::spawn_blocking(move || {
         let backup = parse(&body)?;
@@ -902,6 +945,66 @@ mod tests {
         let names: Vec<String> = list_files(&dir).into_iter().map(|f| f.name).collect();
         assert_eq!(names, vec![again, "mujica-backup-20200102-000000.json".to_owned()]);
         assert!(dir.join("memo.txt").exists(), "バックアップではないファイルは消さない");
+    }
+
+    #[test]
+    fn 形が正しくない同期の記録があれば_何も書き込まずに断る() {
+        let mut backup: Backup = parse(&exported(&original())).unwrap();
+        backup.listening.push(Record { kind: "bogus".into(), key: "x".into(), value: None, at: 1 });
+        let mut target = setup();
+        track(&target.connection, "n1", "01.flac", Some("ha"), "Intro", 180_000);
+        for dry_run in [true, false] {
+            assert_eq!(restore(&mut target.connection, &backup, dry_run).unwrap_err().code(), "invalid_record");
+        }
+        // 半分だけ戻った状態にならない
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 0);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playback_history"), 0);
+        assert_eq!(listening_sync::all_records(&target.connection).unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn 復元は_本文の種類が_json_のものだけ受け付ける() {
+        let source = original();
+        let body = String::from_utf8(exported(&source)).unwrap();
+        let target = setup();
+        track(&target.connection, "n1", "01.flac", Some("ha"), "Intro", 180_000);
+        let state = AppState {
+            database_path: std::sync::Arc::new(target.path.clone()),
+            music: std::sync::Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, crate::api::router(state)).await.unwrap() });
+        let client = reqwest::Client::new();
+        let url = format!("http://{address}/api/v1/backup/restore");
+
+        // ほかのサイトが、事前確認なしで送れる種類は、断る。何も書き込まれない
+        for kind in ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"] {
+            let response = client.post(&url).header("content-type", kind).body(body.clone()).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE, "{kind}");
+        }
+        let missing = client.post(&url).body(body.clone()).send().await.unwrap();
+        assert_eq!(missing.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 0);
+
+        // JSON なら受け付ける（大文字・charset 付きでも）。確認だけなら、書き込まない
+        let dry = client
+            .post(format!("{url}?dry_run=true"))
+            .header("content-type", "Application/JSON; charset=utf-8")
+            .body(body.clone())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(dry.status(), StatusCode::OK);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 0);
+        let real = client.post(&url).header("content-type", "application/json").body(body).send().await.unwrap();
+        assert_eq!(real.status(), StatusCode::OK);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 2);
+
+        // 書き出しと一覧は、そのまま読める
+        assert_eq!(client.get(format!("http://{address}/api/v1/backup")).send().await.unwrap().status(), StatusCode::OK);
+        assert_eq!(client.get(format!("http://{address}/api/v1/backup/files/..%2Fx.json")).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
+        server.abort();
     }
 
     #[test]

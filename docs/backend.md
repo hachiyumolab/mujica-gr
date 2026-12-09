@@ -111,7 +111,7 @@ cargo run --manifest-path server/Cargo.toml
 | API | 操作 |
 |---|---|
 | `GET /api/v1/backup` | 今のサーバーのバックアップを、ファイルとして返す（`Content-Disposition: attachment`）。アプリが、端末（パソコンなど）に保存する |
-| `POST /api/v1/backup/restore?dry_run=true\|false` | 本文に、書き出したファイルをそのまま送る。`dry_run=true` なら、何も書き込まず、戻したときの結果だけを返す。本文は 128 MiB まで。形式が違うと 400 `invalid_backup`、知らない版は 400 `unsupported_backup_version` |
+| `POST /api/v1/backup/restore?dry_run=true\|false` | 本文に、書き出したファイルをそのまま送る。`dry_run=true` なら、何も書き込まず、戻したときの結果だけを返す。本文は 128 MiB まで。**`Content-Type: application/json` が必須**（それ以外は 415 `unsupported_media_type`。理由は教科書 14 章）。形式が違うと 400 `invalid_backup`、知らない版は 400 `unsupported_backup_version`、同期の記録の形が正しくないと 400 `invalid_record`（**書き込みを始める前に、すべて検査する**） |
 | `GET /api/v1/backup/files` | サーバー機に、毎日自動で残してあるバックアップの一覧（`name`、`size_bytes`。新しいものから） |
 | `GET /api/v1/backup/files/{name}` | そのバックアップを返す。名前は `mujica-backup-…json` の形のものだけ受け付ける（それ以外は 400 `invalid_backup_name`、無ければ 404） |
 
@@ -133,7 +133,7 @@ cargo run --manifest-path server/Cargo.toml
 - **何度戻しても、結果は変わらない**（同じプレイリストが重ならない）。
 - 結果（`Report`）：`playlists_created`・`playlists_skipped`・`playlists_renamed`・`playlist_tracks_missing`・`history_added`・`history_skipped`・`history_unmatched`・`listening_records`・`matched_by_hash`・`matched_by_info`・`unmatched_total`・`unmatched`。
 
-**自動バックアップ**：サーバーは、起動したときと 1 時間ごとに確かめ、**その日（UTC）のバックアップがまだなければ**、DB と同じ場所の `backups/mujica-backup-<日付>-<時刻>.json` に書き出す。書き終わってから名前を付けるので、書きかけのファイルは残らない。残すのは `MUJICA_BACKUP_KEEP` 世代（既定 7）で、古いものから消す（`mujica-backup-…json` の形のファイルだけ。ほかのファイルには触れない）。**中身が空のバックアップは作らない**（DB が空になったときに、良い控えが押し出されるのを防ぐ）。
+**自動バックアップ**：サーバーは、起動したときと 1 時間ごとに確かめ、**その日（UTC）のバックアップがまだなければ**、DB と同じ場所の `backups/mujica-backup-<日付>-<時刻>.json` に書き出す。書き終わってから名前を付けるので、書きかけのファイルは残らない。名前を付ける前に、ディスクまで書き切り（fsync）、読み戻して戻せる中身か確かめる（確かめられなければ、控えとして残さずに、エラーにする）。書き出しは、1 つの読み取りトランザクションの中で行うので、途中でプレイリストなどが書き換えられても、つじつまの合った 1 つの時点が書き出される。残すのは `MUJICA_BACKUP_KEEP` 世代（既定 7）で、古いものから消す（`mujica-backup-…json` の形のファイルだけ。ほかのファイルには触れない）。**中身が空のバックアップは作らない**（DB が空になったときに、良い控えが押し出されるのを防ぐ）。
 
 注意：この「自動バックアップ」は、サーバー機のディスクにあるので、**ディスクごと壊れたら、一緒に失われる**。`GET /api/v1/backup` で、パソコンなどに書き出したファイルが、本当の備えになる。
 
