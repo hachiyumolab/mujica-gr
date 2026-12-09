@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { QueueItem } from "./PlayerContext";
 import type { PlaybackPreferences } from "./playbackPreferences";
-import { SEEK_FADE_MIN, cachedProfile, crossfadeVolumes, fadeAfterSeek, leadChanged, loadAudioProfile, normalizedVolume, planCrossfade, type AudioProfile } from "./audioProfile";
+import { SEEK_FADE_MIN, cachedProfile, crossfadeVolumes, fadeAfterSeek, leadChanged, loadAudioProfile, normalizedVolume, onProfileRetry, planCrossfade, type AudioProfile } from "./audioProfile";
 import { MIN_CONFIDENCE, planRemix, type RemixPlan, type RemixSide } from "./remix";
 import { cancelFx, deckLevel, fxReady, prepareSource, registerDecks, setDeckVolume, startFx, wantFx } from "./djfxGraph";
 import type { Technique } from "./djfxEngine";
@@ -174,12 +174,23 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
   useEffect(() => {
     if (!current || !currentSrc || (!normalize && !transition)) return;
     const controller = new AbortController();
-    void loadAudioProfile(currentSrc, current.durationSec, controller.signal).then((profile) => {
-      if (!profile || controller.signal.aborted) return;
-      measured.current = { src: currentSrc, profile };
-      updateVolume(true);
-    });
-    return () => controller.abort();
+    let done = false;
+    const measure = () => {
+      if (done || controller.signal.aborted) return;
+      void loadAudioProfile(currentSrc, current.durationSec, controller.signal).then((profile) => {
+        if (!profile || controller.signal.aborted) return;
+        done = true;
+        measured.current = { src: currentSrc, profile };
+        updateVolume(true);
+      });
+    };
+    measure();
+    // 通信の失敗で測れなかったときは、読み直してよい時が来たら、もう一度測る（曲が変わるまで諦めない）
+    const stopRetry = onProfileRetry(measure);
+    return () => {
+      stopRetry();
+      controller.abort();
+    };
   }, [current, currentSrc, normalize, transition, updateVolume]);
 
   useEffect(() => {
@@ -187,13 +198,20 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     const controller = new AbortController();
     const src = next.src();
     let candidate: Prepared | null = null;
-    void loadAudioProfile(src, next.durationSec, controller.signal).then((profile) => {
-      if (!profile || controller.signal.aborted) return;
-      candidate = { item: next, src, profile, deck: null };
-      prepared.current = candidate;
-      preloadPrepared();
-    });
+    const measure = () => {
+      if (candidate !== null || controller.signal.aborted) return;
+      void loadAudioProfile(src, next.durationSec, controller.signal).then((profile) => {
+        if (!profile || controller.signal.aborted || candidate !== null) return;
+        candidate = { item: next, src, profile, deck: null };
+        prepared.current = candidate;
+        preloadPrepared();
+      });
+    };
+    measure();
+    // 次の曲も、通信の失敗で測れなかったときは、読み直してよい時が来たらもう一度測る
+    const stopRetry = onProfileRetry(measure);
     return () => {
+      stopRetry();
       controller.abort();
       // すでに次の曲として採用した音声要素はそのまま流す。
       if (candidate?.deck && candidate.deck === active.current) return;

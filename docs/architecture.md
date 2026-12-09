@@ -194,6 +194,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 | `GET /api/v1/library/tracks/{id}/relink-candidates` | 同名の移動先候補とサイズ・登録状態を返す |
 | `GET /api/v1/library/tracks/{id}/audio` | 音声を中継し、上流が対応しない場合は単一バイト範囲を切り出す。`?quality=standard\|saver` で、ダウンロード用に AAC に変換して返す（F25） |
 | `GET /api/v1/library/tracks/{id}/cover` | 保存済みジャケットを返す |
+| `/api/v1/library/tracks/{id}/analysis?v=` | サーバーが裏で前もって作った曲の解析結果（光の演出と曲のつなぎに使う）を返す。端末が作った結果を置くこともできる |
 | `DELETE /api/v1/library/tracks/{id}` | カタログ行を削除。Qi Drive の音声ファイルは変更しない |
 | `/api/v1/playlists` | プレイリストの作成・取得・名前変更・削除と曲順の更新 |
 | `/api/v1/history` | クライアントからの再生開始を記録し、履歴を取得する |

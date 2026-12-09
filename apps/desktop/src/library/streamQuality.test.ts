@@ -29,7 +29,8 @@ test("光の演出の計測は、節約の再生では省容量の音声を、�
 test("通信を節約する再生では、計測のために同じ曲をもう一度取らない", async () => {
   const { fetch, OfflineAudioContext } = globalThis;
   let requests = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input: RequestInfo | URL) => {
+    if (String(input).includes("/analysis?")) return new Response(null, { status: 404 }); // 置いてある解析結果（数えない）
     requests += 1;
     return new Response(null, { status: 404 });
   };

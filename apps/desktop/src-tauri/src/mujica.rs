@@ -9,6 +9,10 @@ use std::time::Duration;
 const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// タグの読み取りを含む登録の上限（Qi Drive からファイルを読むため長めにする）。
 const REGISTER_TIMEOUT: Duration = Duration::from_secs(300);
+/// 大きな中身を読むときの、つながるまでの上限と、届かないまま止まっている時間の上限。
+/// 全体の時間では切らない（細い回線で大きな曲を読むと、届き続けていても時間切れになるため）
+const STALL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const STALL_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 接続先（基底 URL）に API の経路とクエリを付けた URL を作る。
 /// 接続先は `http` か `https` のみ受け付け、末尾の `/` は取り除く。
@@ -55,6 +59,15 @@ async fn read_json(response: reqwest::Response) -> Result<Value, String> {
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(timeout)
+        .build()
+        .map_err(|e| format!("通信の準備に失敗しました: {e}"))
+}
+
+/// 大きな中身を読むための通信。止まったら切り、届き続けている間は待つ
+fn streaming_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(STALL_CONNECT_TIMEOUT)
+        .read_timeout(STALL_READ_TIMEOUT)
         .build()
         .map_err(|e| format!("通信の準備に失敗しました: {e}"))
 }
@@ -351,7 +364,7 @@ pub const AUDIO_ANALYSIS_MAX_BYTES: usize = 48 * 1024 * 1024;
 pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String> {
     let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
     let url = build_url(base, &route, &[])?;
-    let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    let mut response = streaming_client()?.get(url).send().await.map_err(transport_error)?;
     if !response.status().is_success() {
         return Err(format!("計測用の音声を取得できません（HTTP {}）", response.status()));
     }
@@ -366,6 +379,108 @@ pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String>
         data.extend_from_slice(&chunk);
     }
     Ok(data)
+}
+
+/// 解析結果の上限（サーバーと同じ）
+pub const ANALYSIS_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// 置いてある解析結果を読む（`GET .../analysis?v=`）。まだ無ければ None。
+/// 解析結果は小さいので、曲をまるごと読んで計算するより、ずっと早く演出とつなぎを始められる
+pub async fn stored_analysis(base: &str, id: &str, version: u32) -> Result<Option<String>, String> {
+    let route = format!("/api/v1/library/tracks/{}/analysis", checked_id(id)?);
+    let url = build_url(base, &route, &[("v", &version.to_string())])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(format!("解析結果を取得できません（HTTP {}）", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > ANALYSIS_MAX_BYTES as u64) {
+        return Err("解析結果が大きすぎます".into());
+    }
+    let text = response.text().await.map_err(transport_error)?;
+    if text.len() > ANALYSIS_MAX_BYTES {
+        return Err("解析結果が大きすぎます".into());
+    }
+    Ok(Some(text))
+}
+
+/// 端末に保存した曲の解析結果の置き場所（保存した曲の置き場所 `offline` の隣）。
+/// `offline` の中に置くと、保存した曲の一覧に混ざってしまうので、別のフォルダにする
+pub fn analysis_dir(offline: &std::path::Path) -> std::path::PathBuf {
+    offline.parent().unwrap_or(offline).join("offline-analysis")
+}
+
+/// 解析結果の保存先（`<曲ID>.v<解析のやり方の番号>.json`）。やり方の番号が違う結果は、別のファイルになるので読まれない
+fn analysis_file(offline: &std::path::Path, id: &str, version: u32) -> Result<std::path::PathBuf, String> {
+    Ok(analysis_dir(offline).join(format!("{}.v{version}.json", checked_id(id)?)))
+}
+
+/// 解析結果を、保存した曲と一緒に端末に置く（電波が無くても、光の演出とつなぎを始められるように）。
+/// 書きかけは残さない（`.part` に書いてから名前を変える）
+pub fn keep_analysis(offline: &std::path::Path, id: &str, version: u32, body: &str) -> Result<(), String> {
+    if body.len() > ANALYSIS_MAX_BYTES {
+        return Err("解析結果が大きすぎます".into());
+    }
+    let path = analysis_file(offline, id, version)?;
+    let dir = analysis_dir(offline);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("解析結果の置き場所を作れません: {e}"))?;
+    let part = path.with_extension(format!("{}.part", unique_suffix()));
+    std::fs::write(&part, body).map_err(|e| format!("解析結果を保存できません: {e}"))?;
+    std::fs::rename(&part, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("解析結果を保存できません: {e}")
+    })
+}
+
+/// 端末に置いた解析結果を読む。無ければ None
+pub fn kept_analysis(offline: &std::path::Path, id: &str, version: u32) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(analysis_file(offline, id, version)?) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("解析結果を読めません: {e}")),
+    }
+}
+
+/// 曲の保存を消すときに、置いた解析結果も消す（解析のやり方の番号が違うものも）。曲 ID は完全一致（a1 と a10 を取り違えない）
+pub fn forget_analysis(offline: &std::path::Path, id: &str) -> Result<(), String> {
+    checked_id(id)?;
+    let entries = match std::fs::read_dir(analysis_dir(offline)) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("解析結果の置き場所を読めません: {e}")),
+    };
+    let own = format!("{id}.v");
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(rest) = name.strip_prefix(&own) else { continue };
+        // 「<番号>.json」または書きかけの「<番号>.<印>.part」だけ（a1.v1… と a1.v2… は同じ曲、a10.v1… は別の曲）
+        if rest.split('.').next().is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit())) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
+}
+
+/// 解析結果を置く（`PUT .../analysis?v=`）。中身は画面側が作った JSON
+pub async fn store_analysis(base: &str, id: &str, version: u32, body: String) -> Result<(), String> {
+    if body.len() > ANALYSIS_MAX_BYTES {
+        return Err("解析結果が大きすぎます".into());
+    }
+    let route = format!("/api/v1/library/tracks/{}/analysis", checked_id(id)?);
+    let url = build_url(base, &route, &[("v", &version.to_string())])?;
+    let response = client(SHORT_TIMEOUT)?
+        .put(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(format!("解析結果を保存できません（HTTP {}）", response.status()));
+    }
+    Ok(())
 }
 
 /// 色を測るためのジャケット画像の上限（ふつうは数百 KB）
@@ -967,5 +1082,35 @@ mod tests {
         let base = serve_once_as(b"<html>".to_vec(), "text/html");
         assert!(tauri::async_runtime::block_on(cover_for_palette(&base, "t1")).is_err());
         assert!(tauri::async_runtime::block_on(cover_for_palette("http://127.0.0.1:9", "../x")).is_err());
+    }
+
+    #[test]
+    fn 解析結果は保存した曲の一覧に混ざらず_曲を消すと一緒に消える() {
+        // テスト専用のフォルダ（プロセス ID で他と分ける）。終わったら消す
+        let root = std::env::temp_dir().join(format!("mujica-analysis-test-{}", std::process::id()));
+        let offline = root.join("offline");
+        std::fs::create_dir_all(&offline).unwrap();
+        std::fs::write(offline.join("a1.mp3"), b"x").unwrap();
+        keep_analysis(&offline, "a1", 1, r#"{"a":1}"#).unwrap();
+        keep_analysis(&offline, "a1", 2, r#"{"a":2}"#).unwrap();
+        keep_analysis(&offline, "a10", 1, r#"{"b":1}"#).unwrap();
+        // 保存した曲の一覧には、曲のファイルだけが出る
+        assert_eq!(offline_files(&offline).unwrap().len(), 1);
+        assert_eq!(kept_analysis(&offline, "a1", 1).unwrap().as_deref(), Some(r#"{"a":1}"#));
+        assert_eq!(kept_analysis(&offline, "a1", 3).unwrap(), None, "やり方の番号が違えば無い");
+        // 置き直せる（書きかけは残らない）
+        keep_analysis(&offline, "a1", 1, r#"{"a":9}"#).unwrap();
+        assert_eq!(kept_analysis(&offline, "a1", 1).unwrap().as_deref(), Some(r#"{"a":9}"#));
+        // a1 を消しても、a10 は残る
+        forget_analysis(&offline, "a1").unwrap();
+        assert_eq!(kept_analysis(&offline, "a1", 1).unwrap(), None);
+        assert_eq!(kept_analysis(&offline, "a1", 2).unwrap(), None);
+        assert_eq!(kept_analysis(&offline, "a10", 1).unwrap().as_deref(), Some(r#"{"b":1}"#));
+        let files: Vec<String> = std::fs::read_dir(analysis_dir(&offline)).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(files, vec!["a10.v1.json".to_string()]);
+        // 不正な ID は受け付けない
+        assert!(keep_analysis(&offline, "../x", 1, "{}").is_err());
+        assert!(kept_analysis(&offline, "a/b", 1).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

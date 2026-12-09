@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { IS_PWA } from "../pwa";
 import type { SyncRecord } from "../listening/syncData";
 import { t } from "../i18n";
+import { keepStoredProfile } from "../player/profileStore";
 
 async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
@@ -236,7 +237,13 @@ export function downloadTrack(
   id: string,
   options: { quality?: "original" | "standard" | "saver"; origin?: "manual" | "smart" } = {},
 ): Promise<string> {
-  return invoke<string>("mujica_download_track", { baseUrl, id, quality: options.quality ?? "original", origin: options.origin ?? "manual" });
+  return invoke<string>("mujica_download_track", { baseUrl, id, quality: options.quality ?? "original", origin: options.origin ?? "manual" }).then(
+    async (path) => {
+      // 解析結果も一緒に端末に置く（電波が無くても光の演出とつなぎを動かすため）。置けなくても保存は成功のまま
+      await keepStoredProfile(baseUrl, id).catch(() => {});
+      return path;
+    },
+  );
 }
 
 // 保存した曲の一覧の 1 件（id はサーバーの曲 ID。saved_at は UNIX 秒）

@@ -15,6 +15,8 @@ import { canUseFxSource, prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { coverAt } from "../screens/libraryData";
+import { preloadImage } from "./artworkPreload";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -188,6 +190,15 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const { startCrossfade, startSkip, resetMix, setTrackVolume, noteSeek, mixPending, finishMix } = useAudioEffects({
     active: audioRef, firstFx: firstFxRef, secondFx: secondFxRef, chooseDeck, current, currentSrc, next: nextItem, preferences, volume,
   });
+
+  // 次の曲のジャケットを前もって読み込む（下の帯の小さい版と、再生画面の大きい版）。
+  // 曲が変わった瞬間に、前の曲のジャケットが残ったり、空いたりしないように
+  const nextArt = nextItem?.art;
+  useEffect(() => {
+    if (!nextArt) return;
+    preloadImage(coverAt(nextArt, 160));
+    preloadImage(coverAt(nextArt, 960));
+  }, [nextArt]);
 
   // 次に開いたときのために選んだ音量を覚えておく。
   useEffect(() => {
