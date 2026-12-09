@@ -45,9 +45,9 @@ import { OverlayScrollbar } from "./OverlayScrollbar";
 // 表示する画面：ライブラリの一覧（サイドバーで選ぶ）か、設定。
 type Screen = View | "settings";
 
-// その画面が、スマホのどのタブの中にあるか（振り返りはホームの中の切り替え。設定は、ホームの右上から開くのでホームの中）
+// その画面が、スマホのどのタブの中にあるか（振り返りとゲームはホームの中の切り替え。設定は、ホームの右上から開くのでホームの中）
 function tabOf(screen: Screen): MobileTab {
-  if (screen === "home" || screen === "reflection" || screen === "settings") return "home";
+  if (screen === "home" || screen === "reflection" || screen === "game" || screen === "settings") return "home";
   if (screen === "search") return "search";
   return "library";
 }

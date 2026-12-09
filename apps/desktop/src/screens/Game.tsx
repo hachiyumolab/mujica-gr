@@ -39,9 +39,10 @@ type Props = {
   tracks: GameTrack[]; // 出題できる曲（再生できるものだけ）
   scope: string; // 記録を分けるための、ライブラリの名前
   headSlot?: HTMLElement | null; // ページ名を置く場所（スクロールする本文の外）
+  loading?: boolean; // ライブラリの曲をまだ読み込んでいる最中か（読み込み中は「曲がありません」と出さない）
 };
 
-export function Game({ tracks, scope, headSlot }: Props) {
+export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const { t } = useI18n();
   const [stage, setStage] = useState<Stage>({ name: "home" });
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,7 +135,7 @@ export function Game({ tracks, scope, headSlot }: Props) {
     <div className="game">
       {headSlot ? createPortal(head, headSlot) : head}
       {notice && <p className="game-notice" role="status">{notice}</p>}
-      {tracks.length === 0 && stage.name === "home" ? <p className="game-notice" role="status">{t("game.empty")}</p> : body}
+      {tracks.length === 0 && stage.name === "home" ? <p className="game-notice" role="status">{loading ? t("game.loading") : t("game.empty")}</p> : body}
     </div>
   );
 }

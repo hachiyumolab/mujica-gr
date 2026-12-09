@@ -1769,7 +1769,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   }
 
   if (source === "game") {
-    return <Game tracks={gameTracks} scope={listeningScope} headSlot={active ? headSlot : null} />;
+    return <Game tracks={gameTracks} scope={listeningScope} headSlot={active ? headSlot : null} loading={loading} />;
   }
 
   if (source === "reflection") {

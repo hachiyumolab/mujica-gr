@@ -704,3 +704,35 @@
 .app[data-dpgk="on"] :is(.game-card:not(.soon), .game-level, .game-artists button, .game-choice:not(:disabled)):hover {
   background-color: color-mix(in srgb, var(--field) 70%, transparent);
 }
+
+/* スマホ幅の出題画面：使える高さが少ないので、部品を詰める。
+   盤の枠には最低限の高さを持たせ、それでも足りない小さい画面では、重ならずにスクロールできるようにする */
+@media (max-width: 640px) {
+  .content:has(.game-play) {
+    overflow-y: auto;
+  }
+  .content:has(.game-play) > .screen-keep:not([hidden]),
+  .content:has(.game-play) .game,
+  .game-play {
+    min-height: min-content;
+  }
+  .game-play {
+    gap: var(--space-2);
+  }
+  .game-stage {
+    gap: var(--space-2);
+  }
+  .game-art-slot {
+    min-height: 104px;
+  }
+  .game-answer {
+    min-height: 92px;
+  }
+  .game-choice {
+    min-height: 72px;
+    padding: var(--space-2);
+  }
+  .game-next {
+    min-height: 56px;
+  }
+}
