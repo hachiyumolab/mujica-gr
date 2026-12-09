@@ -7,7 +7,7 @@
 ---
 
 ## プロジェクト概要（1行）
-Qi Drive（自宅サーバー）の音楽を、Windows / macOS / Android / iPhone / iPad で再生する自分専用の音楽アプリ（アプリ名：Muj¡c@）。Even G2 / R1 は Android / iOS アプリから操作する。
+自宅サーバーの音楽フォルダの音楽を、Windows / macOS / Android / iPhone / iPad で再生する自分専用の音楽アプリ（アプリ名：Muj¡c@）。Even G2 / R1 は Android / iOS アプリから操作する。
 
 - 企画：[`README.md`](README.md)
 - 要件（何を作るか）：[`docs/requirements.md`](docs/requirements.md)
@@ -23,7 +23,7 @@ Qi Drive（自宅サーバー）の音楽を、Windows / macOS / Android / iPhon
 | Android | `apps/android`: Kotlin（Even デバイス連携を含む） |
 | iOS | `apps/ios`: Swift（iPhone / iPad、Even デバイス連携を含む） |
 | Backend | `server`: Rust API + SQLite カタログ（Linux） |
-| 音声データ | Qi Drive を参照。Muj¡c@ に複製しない |
+| 音声データ | サーバー機の音楽フォルダを参照。Muj¡c@ に複製しない |
 
 ---
 
@@ -32,7 +32,7 @@ Qi Drive（自宅サーバー）の音楽を、Windows / macOS / Android / iPhon
 - 命名や書き方は、周囲の既存コードのスタイルに合わせる。
 - 不要な `console.log` やデバッグコードを残さない。
 - 色は生のhexを直書きせず、必ず **デザイントークン（CSS変数）経由** で参照する。
-- 特にテストを厚くする処理：Qi Drive との通信と、再生の操作（再生・停止・曲送り・巻き戻し）。
+- 特にテストを厚くする処理：音楽フォルダの読み書き（フォルダの外へ出さない・上書きしない）と、再生の操作（再生・停止・曲送り・巻き戻し）。
 
 ---
 

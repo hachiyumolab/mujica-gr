@@ -222,7 +222,6 @@ mod tests {
     use axum::body::to_bytes;
     use axum::http::Request;
     use axum::http::HeaderValue;
-    use reqwest::Client;
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -242,8 +241,7 @@ mod tests {
             .unwrap();
         let app = crate::api::router(AppState {
             database_path: Arc::new(db),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         });
         (temp, app, hash)
     }

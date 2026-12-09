@@ -278,7 +278,7 @@ private fun MujicaScreen(
         val player = controller ?: return
         val request = PlaybackRequest.from(songs, index, savedIds)
         if (request == null) {
-            message = "Qi Drive にファイルが見つかりません：${song.title ?: song.id}"
+            message = "ファイルが見つかりません：${song.title ?: song.id}"
             return
         }
         if (player.mediaItemCount == 0) {

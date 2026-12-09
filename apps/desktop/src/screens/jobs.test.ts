@@ -51,8 +51,8 @@ test("取り込み：進み具合の割合は 0〜1、完了は 1、件数が未
   assert.equal(progressRatio({ status: "running", processed: 130, total: 120 }), 1);
 });
 
-test("取り込み：対象が空（保存ルート）なら「Qi Drive 全体」", () => {
-  assert.equal(jobTarget(""), "Qi Drive 全体");
+test("取り込み：対象が空（音楽フォルダの直下）なら「音楽フォルダ全体」", () => {
+  assert.equal(jobTarget(""), "音楽フォルダ全体");
   assert.equal(jobTarget("音楽/夏"), "音楽/夏");
 });
 

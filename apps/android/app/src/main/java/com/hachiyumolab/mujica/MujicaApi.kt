@@ -103,7 +103,7 @@ object MujicaApi {
         return TrackPage(items = items, total = json.optInt("total", items.size))
     }
 
-    // フォルダの取り込みを始める（path は Qi Drive の相対パス。空ならルート）
+    // フォルダの取り込みを始める（path は音楽フォルダの相対パス。空なら直下）
     suspend fun startImportJob(baseUrl: String, path: String): ImportJob = withContext(Dispatchers.IO) {
         val body = JSONObject().put("path", path).toString()
         parseImportJob(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/import-jobs"), body)))
@@ -159,7 +159,7 @@ object MujicaApi {
         contentHash = item.optStringOrNull("content_hash"),
     )
 
-    // 端末の音声を Mujica に送る（Qi Drive の folder に、name という名前で保存して登録する）。
+    // 端末の音声を Mujica に送る（音楽フォルダの folder に、name という名前で保存して登録する）。
     // 同じ内容の曲がすでにあれば、保存せずその曲を返す（サーバー側の決まり）。
     suspend fun uploadTrack(baseUrl: String, folder: String, name: String, body: RequestBody): Track =
         withContext(Dispatchers.IO) {

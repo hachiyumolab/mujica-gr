@@ -9,13 +9,15 @@ import { OverlayScrollbar } from "../OverlayScrollbar";
 
 type Props = {
   track: Track;
-  where: "server" | "device" | "demo"; // サーバー（Qi Drive）の曲か、この端末の曲か、デモの曲か
+  where: "server" | "device" | "demo"; // サーバーの曲か、この端末の曲か、デモの曲か
   offline: boolean; // 端末に保存済みか（サーバーの曲のとき）
   savedQuality?: string; // 端末に保存した品質（「標準（AAC 160kbps）・自動で保存」など。保存していなければ無い）
+  onRefresh?: () => void; // ファイルから情報を読み直す（サーバーの曲だけ。無ければ、リンクを出さない）
+  refreshing?: boolean; // 読み直しなどの処理中は、押せなくする
   onClose: () => void;
 };
 
-export function TrackInfo({ track, where, offline, savedQuality, onClose }: Props) {
+export function TrackInfo({ track, where, offline, savedQuality, onRefresh, refreshing, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -97,6 +99,16 @@ export function TrackInfo({ track, where, offline, savedQuality, onClose }: Prop
             <dt>{t("ti.state")}</dt>
             <dd className={unavailable ? "info-warn" : ""}>{state}</dd>
           </div>
+          {onRefresh && (
+            <div className="info-row">
+              <dt />
+              <dd>
+                <button type="button" className="link" disabled={refreshing} onClick={onRefresh}>
+                  {t("ti.refresh")}
+                </button>
+              </dd>
+            </div>
+          )}
         </dl>
         <div className="modal-actions">
           <button ref={closeRef} type="button" className="btn" onClick={onClose}>

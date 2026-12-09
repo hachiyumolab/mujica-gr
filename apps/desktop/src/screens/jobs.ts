@@ -39,7 +39,7 @@ export function progressRatio(job: Pick<ImportJob, "status" | "processed" | "tot
   return Math.min(1, Math.max(0, job.processed / job.total));
 }
 
-// ジョブの対象の表示名。空（保存ルート）は「Qi Drive 全体」。
+// ジョブの対象の表示名。空（音楽フォルダの直下）は「音楽フォルダ全体」。
 export function jobTarget(sourcePath: string, rescan = false): string {
   const folder = sourcePath || t("job.wholeDrive");
   return rescan ? t("qd.rescanFolder", { folder }) : folder;

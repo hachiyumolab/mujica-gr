@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
 pub struct ImportTrackRequest {
-    /// Qi Drive の保存ルートからの相対パス。
+    /// 音楽フォルダからの相対パス。
     pub path: String,
 }
 

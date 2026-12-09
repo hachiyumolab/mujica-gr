@@ -31,6 +31,32 @@ async fn mujica_audio_for_analysis(base_url: String, id: String) -> Result<tauri
     mujica::audio_for_analysis(&base_url, &id).await.map(tauri::ipc::Response::new)
 }
 
+// 置いてある曲の解析結果を読む（まだ無ければ null）
+#[tauri::command]
+async fn mujica_stored_analysis(base_url: String, id: String, version: u32) -> Result<Option<String>, String> {
+    mujica::stored_analysis(&base_url, &id, version).await
+}
+
+// 曲の解析結果をサーバーに置く（ほかの端末や次の再生で、曲を読み直さずに使えるように）
+#[tauri::command]
+async fn mujica_store_analysis(base_url: String, id: String, version: u32, body: String) -> Result<(), String> {
+    mujica::store_analysis(&base_url, &id, version, body).await
+}
+
+// 保存した曲と一緒に、解析結果を端末に置く（電波が無くても、光の演出とつなぎを始められるように）
+#[tauri::command]
+fn mujica_keep_analysis(app: tauri::AppHandle, id: String, version: u32, body: String) -> Result<(), String> {
+    let dir = offline_dir(&app)?;
+    mujica::keep_analysis(&dir, &id, version, &body)
+}
+
+// 端末に置いた解析結果を読む（無ければ None）
+#[tauri::command]
+fn mujica_kept_analysis(app: tauri::AppHandle, id: String, version: u32) -> Result<Option<String>, String> {
+    let dir = offline_dir(&app)?;
+    mujica::kept_analysis(&dir, &id, version)
+}
+
 // D.P.G.K.モードの演出の色を測るため、ジャケット画像の中身を渡す（画面からは CORS で画素を読めないため）
 #[tauri::command]
 async fn mujica_cover_for_palette(base_url: String, id: String) -> Result<tauri::ipc::Response, String> {
@@ -310,12 +336,13 @@ fn mujica_offline_files(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
     Ok(serde_json::Value::Object(mujica::offline_files(&dir)?))
 }
 
-// 端末の保存を消す（Mujica のライブラリや Qi Drive には影響しない）
+// 端末の保存を消す（Mujica のライブラリや音楽フォルダには影響しない）
 #[tauri::command]
 fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String> {
     mujica::checked_id(&id)?;
     let dir = offline_dir(&app)?;
     mujica::remove_offline_files(&dir, &id)?;
+    mujica::forget_analysis(&dir, &id)?;
     mujica::forget_offline(&dir, &id)
 }
 
@@ -325,7 +352,7 @@ async fn mujica_health(base_url: String) -> Result<serde_json::Value, String> {
     mujica::health(&base_url).await
 }
 
-// Qi Drive のフォルダ一覧（Mujica API 経由）
+// 音楽フォルダの中のフォルダ一覧（Mujica API 経由）
 #[tauri::command]
 async fn mujica_list_folder(base_url: String, path: String) -> Result<serde_json::Value, String> {
     mujica::list_folder(&base_url, &path).await
@@ -395,13 +422,13 @@ async fn mujica_rename_playlist(
     mujica::rename_playlist(&base_url, &id, &name).await
 }
 
-// 曲をライブラリから外す（Mujica API 経由。Qi Drive の実ファイルは消えない）
+// 曲をライブラリから外す（Mujica API 経由。音楽フォルダの実ファイルは消えない）
 #[tauri::command]
 async fn mujica_remove_track(base_url: String, id: String) -> Result<serde_json::Value, String> {
     mujica::remove_track(&base_url, &id).await
 }
 
-// 曲のタグを Qi Drive から読み直す（Mujica API 経由）
+// 曲のタグを音楽フォルダのファイルから読み直す（Mujica API 経由）
 #[tauri::command]
 async fn mujica_rescan_track(base_url: String, id: String) -> Result<serde_json::Value, String> {
     mujica::rescan_track(&base_url, &id).await
@@ -449,7 +476,7 @@ async fn mujica_import_job_action(
     mujica::import_job_action(&base_url, &id, &action).await
 }
 
-// 端末の音声ファイルを、Qi Drive の `folder` に保存して登録する（Mujica API 経由）。
+// 端末の音声ファイルを、音楽フォルダの `folder` に保存して登録する（Mujica API 経由）。
 // local_path は端末のファイルの場所（ファイル選択で得たもの）。ファイル名はその名前を使う。
 #[tauri::command]
 async fn mujica_upload_file(
@@ -473,7 +500,7 @@ async fn mujica_delete_playlist(base_url: String, id: String) -> Result<serde_js
     mujica::delete_playlist(&base_url, &id).await
 }
 
-// 曲をライブラリに登録する（Mujica API 経由。Qi Drive からタグを読む）
+// 曲をライブラリに登録する（Mujica API 経由。音楽フォルダのファイルからタグを読む）
 #[tauri::command]
 async fn mujica_register_track(base_url: String, path: String) -> Result<serde_json::Value, String> {
     mujica::register_track(&base_url, &path).await
@@ -563,6 +590,10 @@ pub fn run() {
             mujica_import_job_action,
             mujica_download_track,
             mujica_audio_for_analysis,
+            mujica_stored_analysis,
+            mujica_store_analysis,
+            mujica_keep_analysis,
+            mujica_kept_analysis,
             mujica_cover_for_palette,
             local_audio_for_analysis,
             mujica_cancel_downloads,

@@ -48,7 +48,7 @@ object OfflineStore {
         }
     }
 
-    // 端末の保存を消す。音源は Qi Drive に残る。
+    // 端末の保存を消す。音源は、サーバーの音楽フォルダに残る。
     suspend fun remove(context: Context, trackId: String) = changes.withLock {
         withContext(Dispatchers.IO) {
             audioFile(context, trackId).delete()
