@@ -46,6 +46,7 @@ import {
   nextSort,
   playlistNameError,
   playlistTracks,
+  artistNames,
   matchTracks,
   rangeIds,
   sortTracks,
@@ -538,7 +539,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
 
   // ゲームで出題に使う曲（ゲームを開いているときだけ作る。再生できる曲だけ）
   const gameTracks = useMemo<GameTrack[]>(() => source !== "game" ? [] : toQueue(tracks).map((q) => ({
-    id: q.id, title: q.title, artist: q.artist, album: q.album, genre: q.listening?.track.genre ?? "",
+    id: q.id, title: q.title, artist: q.artist, artists: artistNames(q.artist), album: q.album, genre: q.listening?.track.genre ?? "",
     durationSec: q.durationSec, art: q.art, src: q.src,
   })), [source, toQueue, tracks]);
 

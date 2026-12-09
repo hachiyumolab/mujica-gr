@@ -186,6 +186,10 @@
 }
 
 /* アーティストの選択 */
+.game-search::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
 .game-search {
   width: 100%;
   max-width: 420px;
@@ -335,7 +339,8 @@
   min-width: 0;
 }
 .game-verdict {
-  font-size: var(--text-sm);
+  font-size: var(--text-lg, 1.1rem);
+  font-weight: 800;
 }
 .game-stage[data-result="right"] .game-verdict {
   color: var(--success);
@@ -409,7 +414,9 @@
   background: var(--surface-raised);
   color: var(--text);
   font: inherit;
+  font-size: var(--text-base, 1rem);
   font-weight: 600;
+  line-height: 1.35;
   text-align: center;
   cursor: pointer;
 }
@@ -779,4 +786,11 @@
   .game-rule {
     padding: var(--space-2) var(--space-4);
   }
+}
+
+/* 出題中の一言（何をするかを伝える）。答えが出たら、曲名に入れ替わる */
+.game-prompt {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }

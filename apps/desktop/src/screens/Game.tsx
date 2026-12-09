@@ -14,11 +14,13 @@ import {
   type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
 } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
+import { formatArtists } from "./libraryData";
 import { ConfirmDialog } from "./ConfirmDialog";
 import "./Game.css";
 
 /** 出題に使う曲：出題の計算に要る情報に、流すための URL と、答えを見せるときのジャケット・アルバム名を足したもの */
-export type GameTrack = QuizTrack & { album: string; art: string | null; src: () => string };
+export type GameTrack = QuizTrack & { artists: string[]; album: string; art: string | null; src: () => string };
+// artists は、タグの名義を、アーティストの一覧と同じ分け方で 1 人ずつに分けたもの（「A; B」は A と B の両方に数える）
 
 type Stage =
   | { name: "home" }
@@ -52,7 +54,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const live = usePlayerLive();
 
   const begin = useCallback((rule: Rule, difficulty: Difficulty, artist: string | null) => {
-    const pool = artist === null ? tracks : tracks.filter((track) => track.artist === artist);
+    const pool = artist === null ? tracks : tracks.filter((track) => track.artists.includes(artist));
     const built = buildQuiz(pool, tracks, rule, difficulty, Math.random);
     if ("error" in built) {
       setNotice(t("game.err.tooFew"));
@@ -240,7 +242,7 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
   const [query, setQuery] = useState("");
   const artists = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const track of tracks) if (track.artist) counts.set(track.artist, (counts.get(track.artist) ?? 0) + 1);
+    for (const track of tracks) for (const name of track.artists) counts.set(name, (counts.get(name) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [tracks]);
   const shown = useMemo(() => {
@@ -446,12 +448,15 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
             <>
               <strong className="game-verdict">{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
               <span className="game-answer-title">{revealTrack.title}</span>
-              <span className="game-answer-artist">{revealTrack.artist}</span>
+              <span className="game-answer-artist">{formatArtists(revealTrack.artist)}</span>
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
               {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
           ) : (
-            <SoundWave />
+            <>
+              <span className="game-prompt">{t("game.prompt")}</span>
+              <SoundWave />
+            </>
           )}
         </div>
       </div>
@@ -543,7 +548,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
   });
   const weak = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const track of missed) counts.set(track.artist, (counts.get(track.artist) ?? 0) + 1);
+    for (const track of missed) for (const name of track.artists) counts.set(name, (counts.get(name) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
   }, [missed]);
 
@@ -562,8 +567,9 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
 
   return (
     <section className="game-result">
-      <p className="game-result-banner" data-cleared={result.cleared ? "" : undefined}>
-        {rule === "guess" && !result.cleared ? t("game.result.reached", { count: result.correct }) : result.cleared ? t("game.result.cleared") : t("game.result.over")}
+      {/* クリアは、曲当てを全問正解したときだけ。イントロクイズは、最後まで進めたことだけを伝える（正解が少なくても「クリア」とは言わない） */}
+      <p className="game-result-banner" data-cleared={rule === "guess" && result.cleared ? "" : undefined}>
+        {rule === "guess" ? (result.cleared ? t("game.result.cleared") : t("game.result.reached", { count: result.correct })) : result.cleared ? t("game.result.finished") : t("game.result.over")}
         {record && <span className="game-record">{t("game.result.record")}</span>}
       </p>
       <div className="game-stats">
@@ -585,7 +591,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
           <ul>
             {missed.map((track) => (
               <li key={track.id}>
-                <span className="game-missed-text"><strong>{track.title}</strong><span>{track.artist}</span></span>
+                <span className="game-missed-text"><strong>{track.title}</strong><span>{formatArtists(track.artist)}</span></span>
                 <button type="button" className="btn" onClick={() => listen(track)} aria-label={listening === track.id ? t("game.result.stop") : t("game.result.listen")}>
                   {listening === track.id ? <PauseIcon /> : <PlayIcon />}
                 </button>
