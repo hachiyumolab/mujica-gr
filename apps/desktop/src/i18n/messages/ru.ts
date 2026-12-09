@@ -153,6 +153,7 @@ export const ru: Messages = {
   "game.quitTitle": "Выйти из игры?",
   "game.quitBody": "Результат не будет сохранён.",
   "game.correct": "Верно!",
+  "game.combo": "{n} подряд",
   "game.wrong": "Неверно",
   "game.timeUp": "Время вышло",
   "game.next": "Далее",
