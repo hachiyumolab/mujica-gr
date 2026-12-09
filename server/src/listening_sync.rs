@@ -92,6 +92,25 @@ fn merged(current: Option<&Record>, incoming: &Record) -> Option<Record> {
     (next != *current).then_some(next)
 }
 
+// バックアップから、記録をまとめて戻す。ふだんの同期と同じ「新しい操作が勝つ」やり方で足し合わせるので、
+// 今ある記録を消さず、同じバックアップを何度戻しても同じ結果になる。通し番号は新しく付くので、端末は次の同期で受け取る
+pub fn restore_records(connection: &mut Connection, records: Vec<Record>) -> Result<usize, ApiError> {
+    let total = records.len();
+    for chunk in records.chunks(MAX_CHANGES) {
+        exchange(connection, SyncRequest { since: i64::MAX, changes: chunk.to_vec() })?;
+    }
+    Ok(total)
+}
+
+// 書き出し用。通し番号の順に、外した記録（値が null のもの）も含めて、すべて読む
+pub fn all_records(connection: &Connection) -> Result<Vec<Record>, ApiError> {
+    let mut statement = connection
+        .prepare("SELECT kind, key, value, updated_at FROM listening_sync ORDER BY seq")
+        .map_err(failed)?;
+    let rows = statement.query_map([], read_record).map_err(failed)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(failed)
+}
+
 pub fn exchange(connection: &mut Connection, request: SyncRequest) -> Result<SyncResponse, ApiError> {
     if request.since < 0 || request.changes.len() > MAX_CHANGES {
         return Err(ApiError::bad_request("invalid_sync", "同期の指定が正しくありません"));

@@ -50,6 +50,8 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 | `MUJICA_BIND` | `127.0.0.1:3920` | HTTP の待受アドレス |
 | `MUJICA_ANALYZE` | （既定は行う） | `off` で、曲の解析を裏で前もって行うのをやめる（解析は端末が行う） |
 | `MUJICA_WATCH` | （既定は行う） | `off` で、音楽フォルダのファイルの変更を見張って、自動で読み直すのをやめる（手動の再スキャンだけにする） |
+| `MUJICA_BACKUP` | （既定は行う） | `off` で、サーバーのバックアップを、毎日自動で残すのをやめる（手動の書き出しは、そのまま使える） |
+| `MUJICA_BACKUP_KEEP` | `7` | 自動で残すバックアップの数（世代数）。古いものから消える |
 | `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | SQLite カタログの保存先 |
 | `MUJICA_MUSIC_DIR` | `./music` | 音楽が入っているサーバー機のフォルダ（直接読み書きする）。無い・開けないときは、起動時に理由を出して終了する。以前の `QI_DRIVE_URL` は使われない（設定が残っていれば、起動時に知らせる） |
 
@@ -101,6 +103,39 @@ cargo run --manifest-path server/Cargo.toml
 | `GET /api/v1/playlists/{id}/versions` | 残っている古い版（名前・曲順・保存日時）を新しい順に返す。名前か曲順が変わったときだけ残し、最大 10 件 |
 
 各プレイリストには `id`、`name`、`created_at`、`updated_at`、順序付きの `track_ids` が含まれる。同じ曲を複数回含められる。名前は前後の空白を除いて1〜200文字、曲は最大1万件。存在しない曲を含む更新は `400 track_not_found` を返し、変更を取り消す。プレイリストの削除は曲に影響しない。曲のライブラリ登録解除は各プレイリストからその曲の参照を取り除く。
+
+### サーバーのバックアップ
+
+サーバーに保存されている、プレイリスト（古い版を含む）・同期している記録（お気に入り・スター付き・過去の選曲・再生の記録）・再生履歴を、1 つの JSON ファイルに書き出し、あとから戻す（`server/src/backup.rs`）。曲のカタログ・音声・ジャケット・解析結果は入れない（音楽フォルダから作り直せる）。
+
+| API | 操作 |
+|---|---|
+| `GET /api/v1/backup` | 今のサーバーのバックアップを、ファイルとして返す（`Content-Disposition: attachment`）。アプリが、端末（パソコンなど）に保存する |
+| `POST /api/v1/backup/restore?dry_run=true\|false` | 本文に、書き出したファイルをそのまま送る。`dry_run=true` なら、何も書き込まず、戻したときの結果だけを返す。本文は 128 MiB まで。形式が違うと 400 `invalid_backup`、知らない版は 400 `unsupported_backup_version` |
+| `GET /api/v1/backup/files` | サーバー機に、毎日自動で残してあるバックアップの一覧（`name`、`size_bytes`。新しいものから） |
+| `GET /api/v1/backup/files/{name}` | そのバックアップを返す。名前は `mujica-backup-…json` の形のものだけ受け付ける（それ以外は 400 `invalid_backup_name`、無ければ 404） |
+
+**形式**（`format` は `mujica-server`、`version` は 1）：`created_at_ms`、`playlists`（上から順に並べた順番。各項目は `name`・`created_at`・`updated_at`・`tracks`・`versions`）、`history`（`track`・`played_at`）、`listening`（同期の記録をそのまま）。
+
+**曲の参照**：曲は、サーバーが付けた ID ではなく、`content_hash`（ファイル全体の SHA-256）・`path`（音楽フォルダからの相対パス）・`title`・`artist`・`album`・`duration_ms` で書く。曲の ID は、取り込みのたびに付くので、DB を作り直すと変わる。
+
+**曲を探す（復元のとき）**：今のカタログから、次の順に探して、新しい ID につなぎ直す。
+
+1. `content_hash` が同じ曲。同じ内容のファイルが複数あるときは、バックアップと同じ `path` の曲、なければファイルが残っている曲、なければ最初の曲を選ぶ。**パス（フォルダ構成）は問わない。**
+2. 1 で見つからないとき（タグの書き換えなどで、ファイルの中身が変わった曲）は、曲名・アーティスト名・アルバム名が同じ（前後の空白と大文字小文字は無視）で、長さの違いが 1 秒以内の曲。
+3. どれも無ければ、見つからなかった曲として結果に載せる（最大 200 曲。合計は `unmatched_total`）。
+
+**復元のしかた**：足し合わせる。今あるデータは消さない。
+
+- プレイリスト：同じ名前で同じ曲順のものが既にあれば、作らない。名前が同じで内容が違えば、「名前（復元）」「名前（復元 2）」… の名前で作る。見つからない曲は、飛ばして作る。古い版は、新しい 10 件を戻す。並び順は、バックアップの順。
+- 再生履歴：同じ曲・同じ時刻のものは、足さない。
+- 同期の記録：ふだんの同期と同じ「新しい操作が勝つ」やり方で足し合わせる（キーは端末が決めたもので、内容の指紋を使う）。
+- **何度戻しても、結果は変わらない**（同じプレイリストが重ならない）。
+- 結果（`Report`）：`playlists_created`・`playlists_skipped`・`playlists_renamed`・`playlist_tracks_missing`・`history_added`・`history_skipped`・`history_unmatched`・`listening_records`・`matched_by_hash`・`matched_by_info`・`unmatched_total`・`unmatched`。
+
+**自動バックアップ**：サーバーは、起動したときと 1 時間ごとに確かめ、**その日（UTC）のバックアップがまだなければ**、DB と同じ場所の `backups/mujica-backup-<日付>-<時刻>.json` に書き出す。書き終わってから名前を付けるので、書きかけのファイルは残らない。残すのは `MUJICA_BACKUP_KEEP` 世代（既定 7）で、古いものから消す（`mujica-backup-…json` の形のファイルだけ。ほかのファイルには触れない）。**中身が空のバックアップは作らない**（DB が空になったときに、良い控えが押し出されるのを防ぐ）。
+
+注意：この「自動バックアップ」は、サーバー機のディスクにあるので、**ディスクごと壊れたら、一緒に失われる**。`GET /api/v1/backup` で、パソコンなどに書き出したファイルが、本当の備えになる。
 
 ### 再生履歴
 

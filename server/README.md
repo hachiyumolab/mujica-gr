@@ -25,6 +25,8 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 | `MUJICA_BIND` | `127.0.0.1:3920` | API の bind アドレス。別端末から使う場合は Linux ホストの Tailscale IP を指定する |
 | `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | 共有カタログ DB |
 | `MUJICA_MUSIC_DIR` | `./music` | 音楽が入っているフォルダ。サーバーが直接読み書きする。起動時に、フォルダが無い・開けない場合は、理由を出して終了する。以前の `QI_DRIVE_URL` は使われない |
+| `MUJICA_BACKUP` | （既定は行う） | `off` / `0` / `false` で、サーバーのバックアップ（プレイリスト・お気に入り・スター・再生の記録・履歴）を、毎日自動で残すのをやめる。DB と同じ場所の `backups/` に置く |
+| `MUJICA_BACKUP_KEEP` | `7` | 自動で残すバックアップの数 |
 | `MUJICA_WATCH` | （既定は行う） | `off` / `0` / `false` で、音楽フォルダのファイルの変更を、5 分おきに見張って自動で読み直すのをやめる（手動の再スキャンだけにする） |
 | `MUJICA_ANALYZE` | （既定は行う） | `off` / `0` / `false` で、曲の解析を裏で前もって行うのをやめる（解析は端末が行う） |
 | `MUJICA_FFMPEG` | `ffmpeg` | ダウンロード品質（`?quality=`）の変換に使う ffmpeg。Docker イメージには入っている。無いときは元の音質を返す |

@@ -19,6 +19,7 @@ import { setStreamQuality, useStreamQuality } from "../library/streamQuality";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ChoiceSelect } from "./ChoiceSelect";
 import { BackupSettings } from "./BackupSettings";
+import { ServerBackupSettings } from "./ServerBackupSettings";
 import { resetListeningHistory } from "../listening/listeningStore";
 import { t } from "../i18n";
 import { describeError } from "../qiDrive/errors";
@@ -189,6 +190,7 @@ export function DataSettings() {
       </section>}
 
       {!IS_PWA && <BackupSettings />}
+      <ServerBackupSettings />
 
       <section className="set-section">
         <div className="set-section-heading">

@@ -402,3 +402,52 @@ export function syncListening(
   if (IS_PWA) return webRequest("/sync/listening", "POST", body);
   return invoke("mujica_sync_listening", { baseUrl, body });
 }
+
+// サーバーのバックアップ（プレイリスト・お気に入り・スター付き・再生の記録・再生履歴）の復元の結果。
+// dry_run のときは、何も書き込まず、戻したらどうなるかだけを返す
+export type ServerRestoreReport = {
+  dry_run: boolean;
+  playlists_created: number;
+  playlists_skipped: number;
+  playlists_renamed: number;
+  playlist_tracks_missing: number;
+  history_added: number;
+  history_skipped: number;
+  history_unmatched: number;
+  listening_records: number;
+  matched_by_hash: number;
+  matched_by_info: number;
+  unmatched_total: number;
+  unmatched: { title: string; artist: string; album: string; path: string }[];
+};
+
+// サーバーのエラーの本文（{ error: { message } }）から、画面に出す文を取る
+async function serverMessage(response: Response): Promise<string> {
+  const data: unknown = await response.json().catch(() => null);
+  const message = data && typeof data === "object" && "error" in data && data.error && typeof data.error === "object" && "message" in data.error
+    ? data.error.message : undefined;
+  return typeof message === "string" ? message : t("err.noServer");
+}
+
+// サーバーのバックアップを書き出す。JSON の本文を、そのまま文字列で返す（保存は呼び出し側が行う）
+export async function downloadServerBackup(baseUrl: string): Promise<string> {
+  if (!IS_PWA) return invoke<string>("mujica_backup_download", { baseUrl });
+  const response = await fetch("/api/v1/backup", { mode: "same-origin", cache: "no-store" })
+    .catch(() => { throw new Error(t("err.noServer")); });
+  if (!response.ok) throw new Error(await serverMessage(response));
+  return response.text();
+}
+
+// サーバーのバックアップを戻す。dryRun なら、何も書き込まず、結果だけを返す
+export async function restoreServerBackup(baseUrl: string, json: string, dryRun: boolean): Promise<ServerRestoreReport> {
+  if (!IS_PWA) return invoke<ServerRestoreReport>("mujica_backup_restore", { baseUrl, json, dryRun });
+  const response = await fetch(`/api/v1/backup/restore?dry_run=${dryRun}`, {
+    method: "POST",
+    mode: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: json,
+  }).catch(() => { throw new Error(t("err.noServer")); });
+  if (!response.ok) throw new Error(await serverMessage(response));
+  return (await response.json()) as ServerRestoreReport;
+}

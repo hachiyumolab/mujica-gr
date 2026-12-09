@@ -1,0 +1,188 @@
+import { useRef, useState, type ChangeEvent } from "react";
+import { createPortal } from "react-dom";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { downloadServerBackup, restoreServerBackup, type ServerRestoreReport } from "../qiDrive/client";
+import { useLibrary } from "../library/LibraryContext";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { t } from "../i18n";
+
+// 読み込めるバックアップの大きさの上限（サーバーの受け付ける上限と同じ）
+const LIMIT_BYTES = 128 * 1024 * 1024;
+const FORMAT = "mujica-server";
+
+type Preview = { name: string; json: string; playlists: number; history: number; records: number; report: ServerRestoreReport };
+
+// ファイルの本文を、サーバーのバックアップとして読めるか確かめ、含まれる件数を数える
+function summarize(json: string): { playlists: number; history: number; records: number } | null {
+  try {
+    const data: unknown = JSON.parse(json);
+    if (!data || typeof data !== "object" || (data as { format?: unknown }).format !== FORMAT) return null;
+    const count = (key: string) => {
+      const value = (data as Record<string, unknown>)[key];
+      return Array.isArray(value) ? value.length : 0;
+    };
+    return { playlists: count("playlists"), history: count("history"), records: count("listening") };
+  } catch {
+    return null;
+  }
+}
+
+// 端末に保存する。デスクトップ版は OS の保存ダイアログ、ブラウザーはダウンロード
+async function saveFile(json: string, name: string): Promise<boolean> {
+  if (isTauri()) return invoke<boolean>("save_desktop_backup", { json, name });
+  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  try {
+    link.click();
+    return true;
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+// 見つからなかった曲の名前の例（先頭の 3 曲）
+function sampleNames(report: ServerRestoreReport): string {
+  return report.unmatched.slice(0, 3).map((track) => track.title || track.path).join(t("bk.pendingJoin"));
+}
+
+function Matched({ report }: { report: ServerRestoreReport }) {
+  const found = report.matched_by_hash + report.matched_by_info;
+  return (
+    <>
+      {found > 0 && <span className="set-note">{t("sbk.matched", { found })}</span>}
+      {report.matched_by_info > 0 && <span className="set-note">{t("sbk.matchedInfo", { count: report.matched_by_info })}</span>}
+      {report.unmatched_total > 0 && (
+        <span className="set-note">{t("sbk.unmatched", { count: report.unmatched_total, names: sampleNames(report) })}</span>
+      )}
+    </>
+  );
+}
+
+// サーバーに保存されているもの（プレイリスト・お気に入り・スター付き・再生の記録）のバックアップ。
+// 曲は内容の指紋で見分けるので、フォルダ構成が変わっても、サーバーを入れ直しても戻せる
+export function ServerBackupSettings() {
+  const { listeningScope } = useLibrary();
+  const baseUrl = listeningScope.startsWith("server:") ? listeningScope.slice(7) : "";
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [result, setResult] = useState<ServerRestoreReport | null>(null);
+  if (!baseUrl) return null;
+
+  let host = "";
+  try {
+    host = new URL(baseUrl).host;
+  } catch {
+    // 接続先の形が読めなければ、復元先の表示を省く
+  }
+
+  async function exportFile() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const json = await downloadServerBackup(baseUrl);
+      const name = `mujica-backup-server-${new Date().toISOString().slice(0, 10)}.json`;
+      if (await saveFile(json, name)) setMessage(t("bk.exported"));
+    } catch (error) {
+      setMessage(t("bk.exportFailed", { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setPreview(null);
+    setResult(null);
+    setMessage(null);
+    setBusy(true);
+    try {
+      if (file.size > LIMIT_BYTES) throw new Error(t("backup.tooBigLoad"));
+      const json = await file.text();
+      const counts = summarize(json);
+      if (!counts) {
+        setMessage(t("sbk.notBackup"));
+        return;
+      }
+      // 戻したらどうなるかを、何も書き込まずに、サーバーに確かめる
+      setPreview({ name: file.name, json, ...counts, report: await restoreServerBackup(baseUrl, json, true) });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restore(prepared: Preview) {
+    setConfirming(false);
+    setBusy(true);
+    setMessage(null);
+    try {
+      setResult(await restoreServerBackup(baseUrl, prepared.json, false));
+      setPreview(null);
+    } catch (error) {
+      setMessage(t("bk.restoreFailed", { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="set-section">
+      <h2>{t("sbk.title")}</h2>
+      <p className="set-note">{t("sbk.note")}</p>
+      <p className="set-note">{t("sbk.note2")}</p>
+      <div className="set-row">
+        <button type="button" className="btn" disabled={busy} onClick={() => void exportFile()}>{t("bk.export")}</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>{t("bk.choose")}</button>
+        <input ref={input} type="file" accept=".json,application/json" onChange={(event) => void loadFile(event)} hidden />
+      </div>
+      {preview && (
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <div className="set-switch-copy">
+              <span className="set-label">{preview.name}</span>
+              {host && <span className="set-note">{t("bk.target", { server: host })}</span>}
+              <span className="set-note">{t("sbk.preview", { playlists: preview.playlists, history: preview.history, records: preview.records })}</span>
+              <Matched report={preview.report} />
+            </div>
+          </div>
+          <div className="set-pref-row">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirming(true)}>{t("bk.restoreBtn")}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
+      {message && <p className="set-msg" role="status">{message}</p>}
+      {result && (
+        <div role="status">
+          <p className="set-note">
+            {t("sbk.result", { created: result.playlists_created, skipped: result.playlists_skipped, history: result.history_added })}
+          </p>
+          {result.unmatched_total > 0 && (
+            <p className="set-note">{t("sbk.unmatched", { count: result.unmatched_total, names: sampleNames(result) })}</p>
+          )}
+        </div>
+      )}
+      {confirming && preview && createPortal(
+        <ConfirmDialog
+          title={t("bk.confirmTitle")}
+          message={t("sbk.confirmMsg", { target: host ? t("bk.confirmTarget", { server: host }) : "" })}
+          confirmLabel={t("bk.confirmBtn")}
+          tone="primary"
+          onConfirm={() => void restore(preview)}
+          onCancel={() => setConfirming(false)}
+        />,
+        document.body,
+      )}
+    </section>
+  );
+}
