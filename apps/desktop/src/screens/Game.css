@@ -266,43 +266,118 @@
   color: var(--text);
   font: inherit;
 }
+/* 検索欄と並び順を、一覧の上に 1 段でまとめる（狭いときは 2 段） */
+.game-artist-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.game-artist-tools .game-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+  align-self: auto;
+}
+.game-artist-sorts .game-rule {
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+@container game (max-width: 620px) {
+  .game-artist-tools .game-search {
+    max-width: none;
+  }
+  .game-artist-sorts {
+    width: 100%;
+  }
+  .game-artist-sorts .game-rule {
+    flex: 1;
+    padding: var(--space-1) var(--space-2);
+  }
+}
+
+/* アーティストの一覧：ジャケットを大きく置いた、太めの行 */
 .game-artists {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.game-artists li {
+  content-visibility: auto; /* 数百人いても、見えている行だけを描く */
+  contain-intrinsic-size: auto 88px;
+}
 .game-artists button {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2);
+  padding-right: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-raised);
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
 }
 .game-artists button:hover {
   border-color: var(--accent);
 }
-.game-artist-name {
+.game-artists button:active {
+  transform: scale(0.99);
+}
+.game-artist-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken, var(--field));
+  color: var(--text-muted);
+  font-size: 1.75rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm, none);
+}
+.game-artist-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.game-artist-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
+}
+.game-artist-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .game-artist-count {
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+@container game (max-width: 620px) {
+  .game-artists {
+    grid-template-columns: 1fr;
+  }
+  .game-artist-art {
+    width: 60px;
+    height: 60px;
+  }
 }
 
 /* 問題：上から、ジャケット → 曲名 → 制限時間 → 4 択。
