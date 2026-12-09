@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BEAT_HOP_SECONDS, estimateBeat, onsetEnvelope, type Beat } from "./beat";
 import { spectrumCollector, type Spectrum } from "./spectrum";
 import { isSavingStream } from "../library/savingStream";
+import { readStoredProfile, serverAudioOf, storeProfile } from "./profileStore";
 
 const BLOCK_SECONDS = 0.125;
 const SILENCE_DB = -62;
@@ -408,6 +409,16 @@ export function onProfileRetry(listener: () => void): () => void {
   };
 }
 
+// 結果を覚える（blob: の URL は、その場限りなので覚えない）
+function remember(src: string, profile: AudioProfile | null): void {
+  if (src.startsWith("blob:")) return;
+  if (profiles.size >= MAX_PROFILES) {
+    const oldest = profiles.keys().next().value;
+    if (oldest !== undefined) profiles.delete(oldest);
+  }
+  profiles.set(src, profile);
+}
+
 // 分析の計算をする係。はじめは画面側で計算し、アプリの起動時に裏の作業員（analysisClient.ts）へ差し替える
 export type Analyzer = (channels: Float32Array[], sampleRate: number) => Promise<AudioProfile | null>;
 let analyzer: Analyzer = async (channels, sampleRate) => measureAudio(channels, sampleRate);
@@ -440,6 +451,17 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
     if (abandoned()) return null;
     if (profiles.has(src)) return cachedProfile(src);
     try {
+      // サーバーの曲なら、まず置いてある解析結果を探す（曲をまるごと読むより、ずっと小さく早い）
+      const server = serverAudioOf(src);
+      if (server) {
+        const stored = await readStoredProfile(server, signal).catch(() => null); // 読めなければ、ここで解析する
+        if (abandoned()) return null;
+        if (stored) {
+          retries.delete(src);
+          remember(src, stored);
+          return stored;
+        }
+      }
       let data: ArrayBuffer | null;
       try {
         data = await readAudioForAnalysis(src, signal);
@@ -470,13 +492,10 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
       const profile = await analyzer(channels, audio.sampleRate);
       retries.delete(src);
       if (!profile) unusable.add(src); // 無音の曲など。読み直しても結果は変わらない
-      if (!src.startsWith("blob:")) {
-        if (profiles.size >= MAX_PROFILES) {
-          const oldest = profiles.keys().next().value;
-          if (oldest !== undefined) profiles.delete(oldest);
-        }
-        profiles.set(src, profile);
-      }
+      remember(src, profile);
+      // 元の音質から測った結果だけをサーバーに置く（小さくした音声では、音量の測り方が少し変わるため）。
+      // 置けなくても、この端末では使えるので気にしない
+      if (profile && server?.original) void storeProfile(server, profile).catch(() => {});
       return profile;
     } catch {
       // 想定していない失敗も、元のプレーヤーでは通常どおり再生を試す。時間をおいて読み直す

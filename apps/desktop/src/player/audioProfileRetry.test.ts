@@ -1,16 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadAudioProfile, onProfileRetry, profileRetryAt, profileSettled, retryProfilesNow } from "./audioProfile.ts";
+import { loadAudioProfile, measureAudio, onProfileRetry, profileRetryAt, profileSettled, retryProfilesNow, setAnalyzer, type AudioProfile } from "./audioProfile.ts";
+import { decodeProfile, encodeProfile } from "./profileStore.ts";
 
-// fetch と OfflineAudioContext を差し替えて、テストのあとで元に戻す
+// fetch と OfflineAudioContext を差し替えて、テストのあとで元に戻す。
+// 数えるのは音声の読み込みだけ。解析結果の置き場所（…/analysis）は、stored が答え、置いた中身は stores に残る
+type Analysis = { stored?: () => Promise<Response>; stores?: string[] };
 async function withAudio(
   respond: () => Promise<Response>,
   decode: () => Promise<AudioBuffer>,
   body: (requests: () => number) => Promise<void>,
+  analysis: Analysis = {},
 ) {
   const { fetch, OfflineAudioContext } = globalThis;
   let requests = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/analysis?")) {
+      if (init?.method === "PUT") {
+        analysis.stores?.push(String(init.body));
+        return new Response(null, { status: 204 });
+      }
+      return analysis.stored ? analysis.stored() : new Response(null, { status: 404 });
+    }
     requests += 1;
     return respond();
   };
@@ -86,4 +97,68 @@ test("通信が戻ったら、待ち時間を待たずに読み直しを知ら�
     assert.equal(notified, 1);
     assert.equal(profileRetryAt(src), 0);
   });
+});
+
+// 小さな解析結果の見本
+const sample = (): AudioProfile => ({
+  levelDb: -14, peak: 0.9, headDb: -30, tailDb: -40, headSilence: 0.1, tailSilence: 0.2, introSec: 1, outroSec: 2, audibleSec: 100,
+  beat: { bpm: 128, confidence: 0.8, head: { offset: 0.1, downbeat: 0.5 }, tail: { offset: 0.2, downbeat: 0.6 } },
+  motion: {
+    stepSeconds: 0.125, level: Float32Array.from([0, 0.5, 1]), bass: Float32Array.from([0.1, 0.2, 0.3]),
+    spectrum: new Uint8Array(3 * 32).fill(7), drive: 0.4, impacts: [{ time: 30, strength: 0.7 }],
+  },
+});
+
+test("解析結果は書き出して読み戻すと、同じ中身になる", () => {
+  const profile = sample();
+  assert.deepEqual(decodeProfile(encodeProfile(profile)), profile);
+  // 拍がはっきりしない曲（null）も読める
+  assert.deepEqual(decodeProfile(encodeProfile({ ...profile, beat: null })), { ...profile, beat: null });
+});
+
+test("形が合わない解析結果は使わない", () => {
+  const good = JSON.parse(encodeProfile(sample()));
+  for (const broken of [
+    "not json",
+    "null",
+    JSON.stringify({ ...good, levelDb: "loud" }),
+    JSON.stringify({ ...good, beat: { bpm: 120 } }),
+    JSON.stringify({ ...good, motion: { ...good.motion, level: "@@@" } }),
+    JSON.stringify({ ...good, motion: { ...good.motion, bass: good.motion.spectrum } }), // 長さが合わない
+    JSON.stringify({ ...good, motion: { ...good.motion, stepSeconds: 0 } }),
+  ]) {
+    assert.equal(decodeProfile(broken), null, broken.slice(0, 60));
+  }
+});
+
+test("サーバーに解析結果があれば、曲を読まずにそれを使う", async () => {
+  const src = "http://h:1/api/v1/library/tracks/stored/audio";
+  const stored = async () => new Response(encodeProfile(sample()));
+  await withAudio(() => Promise.reject(new Error("読まないはず")), noDecode, async (requests) => {
+    assert.deepEqual(await loadAudioProfile(src, 100, signal), sample());
+    assert.equal(requests(), 0);
+  }, { stored });
+});
+
+test("サーバーに無い曲は解析し、元の音質から測った結果だけをサーバーに置く", async () => {
+  const stores: string[] = [];
+  const channel = new Float32Array(48000).fill(0.5);
+  const decoded = async () => ({ duration: 1, numberOfChannels: 1, sampleRate: 48000, getChannelData: () => channel }) as unknown as AudioBuffer;
+  setAnalyzer(async () => sample());
+  try {
+    await withAudio(async () => new Response(new Uint8Array([1, 2, 3])), decoded, async (requests) => {
+      // 元の音質
+      assert.deepEqual(await loadAudioProfile("http://h:1/api/v1/library/tracks/fresh/audio", 100, signal), sample());
+      assert.equal(requests(), 1);
+      await new Promise((resolve) => setTimeout(resolve, 0)); // 置く処理は、結果を返したあとで走る
+      assert.equal(stores.length, 1);
+      assert.deepEqual(decodeProfile(stores[0]), sample());
+      // 光の演出のために小さくした音声から測った結果は、置かない
+      await loadAudioProfile("http://h:1/api/v1/library/tracks/small/audio?quality=saver&for=effects", 100, signal);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(stores.length, 1);
+    }, { stores });
+  } finally {
+    setAnalyzer(async (channels, sampleRate) => measureAudio(channels, sampleRate));
+  }
 });

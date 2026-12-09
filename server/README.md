@@ -51,6 +51,7 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 - `GET /api/v1/library/tracks/{id}/relink-candidates` — Qi Drive から同名ファイルを検索する
 - `GET /api/v1/library/tracks/{id}/audio` — Qi Drive の音声を中継。上流が Range を無視する場合は単一範囲を切り出す
 - `GET /api/v1/library/tracks/{id}/cover` — 登録または再スキャンで取得した埋め込みジャケット（`?size=160|480|960` で縮小版）
+- `GET` / `PUT /api/v1/library/tracks/{id}/analysis?v=` — 曲の解析結果（光の演出と曲のつなぎに使う）の置き場所
 - `DELETE /api/v1/library/tracks/{id}` — カタログ登録だけを解除。Qi Drive の削除 API は呼ばない
 - `/api/v1/playlists` — プレイリストと曲順の管理
 - `GET /api/v1/history` / `POST /api/v1/history` — 再生履歴の取得と記録

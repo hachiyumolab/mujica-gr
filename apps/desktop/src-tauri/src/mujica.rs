@@ -9,6 +9,10 @@ use std::time::Duration;
 const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// タグの読み取りを含む登録の上限（Qi Drive からファイルを読むため長めにする）。
 const REGISTER_TIMEOUT: Duration = Duration::from_secs(300);
+/// 大きな中身を読むときの、つながるまでの上限と、届かないまま止まっている時間の上限。
+/// 全体の時間では切らない（細い回線で大きな曲を読むと、届き続けていても時間切れになるため）
+const STALL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const STALL_READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 接続先（基底 URL）に API の経路とクエリを付けた URL を作る。
 /// 接続先は `http` か `https` のみ受け付け、末尾の `/` は取り除く。
@@ -55,6 +59,15 @@ async fn read_json(response: reqwest::Response) -> Result<Value, String> {
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(timeout)
+        .build()
+        .map_err(|e| format!("通信の準備に失敗しました: {e}"))
+}
+
+/// 大きな中身を読むための通信。止まったら切り、届き続けている間は待つ
+fn streaming_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(STALL_CONNECT_TIMEOUT)
+        .read_timeout(STALL_READ_TIMEOUT)
         .build()
         .map_err(|e| format!("通信の準備に失敗しました: {e}"))
 }
@@ -351,7 +364,7 @@ pub const AUDIO_ANALYSIS_MAX_BYTES: usize = 48 * 1024 * 1024;
 pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String> {
     let route = format!("/api/v1/library/tracks/{}/audio", checked_id(id)?);
     let url = build_url(base, &route, &[])?;
-    let mut response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    let mut response = streaming_client()?.get(url).send().await.map_err(transport_error)?;
     if !response.status().is_success() {
         return Err(format!("計測用の音声を取得できません（HTTP {}）", response.status()));
     }
@@ -366,6 +379,51 @@ pub async fn audio_for_analysis(base: &str, id: &str) -> Result<Vec<u8>, String>
         data.extend_from_slice(&chunk);
     }
     Ok(data)
+}
+
+/// 解析結果の上限（サーバーと同じ）
+pub const ANALYSIS_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// 置いてある解析結果を読む（`GET .../analysis?v=`）。まだ無ければ None。
+/// 解析結果は小さいので、曲をまるごと読んで計算するより、ずっと早く演出とつなぎを始められる
+pub async fn stored_analysis(base: &str, id: &str, version: u32) -> Result<Option<String>, String> {
+    let route = format!("/api/v1/library/tracks/{}/analysis", checked_id(id)?);
+    let url = build_url(base, &route, &[("v", &version.to_string())])?;
+    let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(format!("解析結果を取得できません（HTTP {}）", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > ANALYSIS_MAX_BYTES as u64) {
+        return Err("解析結果が大きすぎます".into());
+    }
+    let text = response.text().await.map_err(transport_error)?;
+    if text.len() > ANALYSIS_MAX_BYTES {
+        return Err("解析結果が大きすぎます".into());
+    }
+    Ok(Some(text))
+}
+
+/// 解析結果を置く（`PUT .../analysis?v=`）。中身は画面側が作った JSON
+pub async fn store_analysis(base: &str, id: &str, version: u32, body: String) -> Result<(), String> {
+    if body.len() > ANALYSIS_MAX_BYTES {
+        return Err("解析結果が大きすぎます".into());
+    }
+    let route = format!("/api/v1/library/tracks/{}/analysis", checked_id(id)?);
+    let url = build_url(base, &route, &[("v", &version.to_string())])?;
+    let response = client(SHORT_TIMEOUT)?
+        .put(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(format!("解析結果を保存できません（HTTP {}）", response.status()));
+    }
+    Ok(())
 }
 
 /// 色を測るためのジャケット画像の上限（ふつうは数百 KB）
