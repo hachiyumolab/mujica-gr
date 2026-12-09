@@ -251,10 +251,11 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
 
   // 遊んでいる間：メインのプレーヤーを止め、下のバーを隠し、OS の再生情報をゲームの名前にする（曲名を漏らさない）
   useEffect(() => {
-    if (latestPlayer.current.isPlaying) latestPlayer.current.toggle();
+    // 「切り替え」ではなく「止める」を使う（この準備は 2 回走ることがあり、切り替えだと鳴り直してしまう）
+    latestPlayer.current.pause();
     document.documentElement.dataset.gamePlay = "1";
     const session = navigator.mediaSession;
-    if (session && typeof MediaMetadata !== "undefined") session.metadata = new MediaMetadata({ title: t("nav.game"), artist: "Mujic@" });
+    if (session && typeof MediaMetadata !== "undefined") session.metadata = new MediaMetadata({ title: t("nav.game"), artist: "Muj¡c@" });
     const map = clips.current;
     return () => {
       delete document.documentElement.dataset.gamePlay;
@@ -275,7 +276,12 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     clips.current.set(i, prepareClip(track.src(), start, volume));
   }, [byId, questions, rule, volume]);
 
-  const finishRun = useCallback(() => onDone(answers.current, questions.length - skipped.current), [onDone, questions.length]);
+  // onDone や byId は、画面を描き直すたびに新しくなることがある。出題をやり直さないように、最新を ref に持つ
+  const latestDone = useRef(onDone);
+  latestDone.current = onDone;
+  const latestEnsure = useRef(ensure);
+  latestEnsure.current = ensure;
+  const finishRun = useCallback(() => latestDone.current(answers.current, questions.length - skipped.current), [questions.length]);
 
   // 問題が変わったら、音を読み込んで流し始める（次の問題の音も先に用意する）
   useEffect(() => {
@@ -285,8 +291,8 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     setLastAnswer(null);
     setRemaining(limit);
     locked.current = true;
-    ensure(index);
-    ensure(index + 1);
+    latestEnsure.current(index);
+    latestEnsure.current(index + 1);
     const clip = clips.current.get(index);
     void (async () => {
       const ok = clip ? (await clip.ready) && (await clip.start()) : false;
@@ -307,7 +313,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     return () => {
       alive = false;
     };
-  }, [ensure, finishRun, index, limit, questions.length]);
+  }, [finishRun, index, limit, questions.length]); // 実質、問題が変わったときだけ走る
 
   const answer = useCallback((chosenId: string | null, from?: Element | null) => {
     if (locked.current || !question) return;

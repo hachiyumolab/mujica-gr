@@ -21,6 +21,7 @@ import { useLibrary } from "../library/LibraryContext";
 import { MARK_LISTS, PERSONAL_LISTS, type TrackMark } from "../listening/listeningData";
 import { TrackMarks } from "./TrackMarks";
 import { AudioOutputButton } from "./AudioOutputButton";
+import { isGamePlaying } from "../game/gamePlaying";
 
 // ページから音量を変えられない端末か（iPhone・iPad のブラウザは、音量を決めても 1 のまま）。実際に決めてみて確かめる
 const VOLUME_FIXED = (() => {
@@ -106,7 +107,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const key = playerLetterOf(event);
-      if (!key) return;
+      if (!key || isGamePlaying()) return; // クイズの出題中は、文字キーも止める
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable ||
           target.closest("input, textarea, select, [role='textbox'], [role='combobox'], [role='menu'], [role='slider']"))) return;

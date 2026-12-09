@@ -59,6 +59,8 @@ export function prepareClip(src: string, startSec: number, volume: number): Clip
     start: () =>
       new Promise<boolean>((resolve) => {
         if (disposed) return resolve(false);
+        // すでに鳴っているときは「鳴り始めた」の合図がもう来ないので、そのまま成功にする
+        if (!audio.paused && !audio.ended) return resolve(true);
         const onPlaying = () => {
           audio.removeEventListener("playing", onPlaying);
           resolve(true);
