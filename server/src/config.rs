@@ -6,6 +6,8 @@ pub struct Config {
     pub qi_drive_url: String,
     /// スマホのホーム画面に入れる画面（PWA）を置いたフォルダ。指定があれば API と同じ配信元で配る
     pub pwa_dir: Option<PathBuf>,
+    /// 曲の解析を、サーバーが裏で前もって行うか（`MUJICA_ANALYZE=off` で止められる。既定は行う）
+    pub analyze_in_background: bool,
 }
 
 impl Config {
@@ -22,6 +24,10 @@ impl Config {
             pwa_dir: std::env::var_os("MUJICA_PWA_DIR")
                 .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from),
+            analyze_in_background: !matches!(
+                std::env::var("MUJICA_ANALYZE").ok().as_deref().map(str::to_ascii_lowercase).as_deref(),
+                Some("off" | "0" | "false" | "no")
+            ),
         }
     }
 }

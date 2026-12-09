@@ -1,4 +1,5 @@
 mod analysis;
+mod analyzer;
 mod api;
 mod compress;
 mod config;
@@ -32,6 +33,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         qi_drive_url: Arc::from(config.qi_drive_url),
         http: Client::builder().build()?,
     };
+
+    if config.analyze_in_background {
+        analysis::spawn_worker(state.clone());
+    }
 
     let address: SocketAddr = config.bind_address.parse()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
