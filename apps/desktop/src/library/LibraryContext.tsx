@@ -1,5 +1,5 @@
 // 音楽の一覧と、サイドバーから使うプレイリスト操作を共有する。
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { appendTrackIds, toTrack } from "../screens/libraryData";
 import { useCatalog } from "./useCatalog";
@@ -8,6 +8,7 @@ import { isPersonalList, MARK_LISTS, PERSONAL_LISTS, trackKey, withoutTrack, typ
 import { updateProfile } from "../listening/listeningStore";
 import { useListening } from "../listening/useListening";
 import { useListeningSync } from "../listening/useListeningSync";
+import { startAutoServerBackup } from "../deviceBackup/serverBackupAuto";
 import { t } from "../i18n";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
@@ -64,6 +65,8 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
   const listeningScope = baseUrl ? `server:${baseUrl.replace(/\/+$/, "")}` : library.demo ? "demo" : "device";
   const listening = useListening(listeningScope);
   useListeningSync(baseUrl, listeningScope);
+  // デスクトップ版は、決めたフォルダへ、サーバーのバックアップを 1 日 1 回、自動で保存する
+  useEffect(() => startAutoServerBackup(baseUrl), [baseUrl]);
   const { byId, tracks } = library;
   const byHash = useMemo(() => new Map(tracks.flatMap(({ track }) =>
     track.content_hash ? [[track.content_hash, track.id] as const] : [],

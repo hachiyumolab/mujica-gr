@@ -1,6 +1,8 @@
 mod analysis;
 mod analyzer;
 mod api;
+mod backup;
+mod backup_crypto;
 mod compress;
 mod config;
 mod covers;
@@ -47,6 +49,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if config.watch_files {
         watch::spawn_worker(state.clone());
+    }
+    if config.daily_backup {
+        backup::spawn_worker(state.clone(), config.backup_keep);
     }
 
     let address: SocketAddr = config.bind_address.parse()?;

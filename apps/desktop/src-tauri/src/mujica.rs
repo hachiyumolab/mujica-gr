@@ -9,6 +9,8 @@ use std::time::Duration;
 const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// タグの読み取りを含む登録の上限（大きなファイルを読むため長めにする）。
 const REGISTER_TIMEOUT: Duration = Duration::from_secs(300);
+/// サーバーのバックアップの書き出し・復元の上限（履歴が多いと、サーバーの処理に時間がかかる）。
+const BACKUP_TIMEOUT: Duration = Duration::from_secs(600);
 /// 大きな中身を読むときの、つながるまでの上限と、届かないまま止まっている時間の上限。
 /// 全体の時間では切らない（細い回線で大きな曲を読むと、届き続けていても時間切れになるため）
 const STALL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -80,6 +82,39 @@ fn transport_error(e: reqwest::Error) -> String {
 pub async fn sync_listening(base: &str, body: &Value) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/sync/listening", &[])?;
     let response = client(SHORT_TIMEOUT)?.post(url).json(body).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
+/// パスフレーズを渡すヘッダー（サーバーと同じ名前）。値は、画面が base64 にしたものを、そのまま転送する。
+/// URL に載せるとアクセスの記録に残るので、ヘッダーで渡す。
+const PASSPHRASE_HEADER: &str = "x-mujica-passphrase";
+
+/// サーバーのバックアップの書き出し（`GET /api/v1/backup`）。本文を、そのまま文字列で返す。保存は画面が行う。
+/// パスフレーズ（base64）があれば、サーバーが暗号化して返す。
+pub async fn backup_download(base: &str, passphrase: Option<&str>) -> Result<String, String> {
+    let url = build_url(base, "/api/v1/backup", &[])?;
+    let mut request = client(BACKUP_TIMEOUT)?.get(url);
+    if let Some(passphrase) = passphrase {
+        request = request.header(PASSPHRASE_HEADER, passphrase);
+    }
+    let response = request.send().await.map_err(transport_error)?;
+    let status = response.status();
+    if !status.is_success() {
+        let body: Value = response.json().await.unwrap_or(Value::Null);
+        return Err(error_message(status, &body));
+    }
+    response.text().await.map_err(transport_error)
+}
+
+/// バックアップの復元（`POST /api/v1/backup/restore`）。`dry_run` が true なら、何も書き込まず、結果だけを返す。
+/// 暗号化されたバックアップには、パスフレーズ（base64）を付ける。
+pub async fn backup_restore(base: &str, json: String, dry_run: bool, passphrase: Option<&str>) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/backup/restore", &[("dry_run", if dry_run { "true" } else { "false" })])?;
+    let mut request = client(BACKUP_TIMEOUT)?.post(url).header("content-type", "application/json").body(json);
+    if let Some(passphrase) = passphrase {
+        request = request.header(PASSPHRASE_HEADER, passphrase);
+    }
+    let response = request.send().await.map_err(transport_error)?;
     read_json(response).await
 }
 

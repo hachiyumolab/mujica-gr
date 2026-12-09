@@ -5,6 +5,7 @@ import { IS_PWA } from "../pwa";
 import type { SyncRecord } from "../listening/syncData";
 import { t } from "../i18n";
 import { keepStoredProfile } from "../player/profileStore";
+import { encodePassphrase } from "../deviceBackup/serverBackupCrypto";
 
 async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
@@ -401,4 +402,63 @@ export function syncListening(
   const body = { since, changes };
   if (IS_PWA) return webRequest("/sync/listening", "POST", body);
   return invoke("mujica_sync_listening", { baseUrl, body });
+}
+
+// サーバーのバックアップ（プレイリスト・お気に入り・スター付き・再生の記録・再生履歴）の復元の結果。
+// dry_run のときは、何も書き込まず、戻したらどうなるかだけを返す
+export type ServerRestoreReport = {
+  dry_run: boolean;
+  playlists_created: number;
+  playlists_skipped: number;
+  playlists_renamed: number;
+  playlists_completed: number;
+  playlist_tracks_missing: number;
+  history_added: number;
+  history_skipped: number;
+  history_unmatched: number;
+  listening_records: number;
+  matched_by_hash: number;
+  matched_by_info: number;
+  unmatched_total: number;
+  unmatched: { title: string; artist: string; album: string; path: string }[];
+  // 復元の前に、サーバー機へ残した、今の状態の控え（残すものが無ければ null）
+  safety_copy: string | null;
+};
+
+// サーバーのエラーの本文（{ error: { message } }）から、画面に出す文を取る
+async function serverMessage(response: Response): Promise<string> {
+  const data: unknown = await response.json().catch(() => null);
+  const message = data && typeof data === "object" && "error" in data && data.error && typeof data.error === "object" && "message" in data.error
+    ? data.error.message : undefined;
+  return typeof message === "string" ? message : t("err.noServer");
+}
+
+// パスフレーズを渡すヘッダー（サーバーと同じ名前）。URL に載せるとアクセスの記録に残るので、ヘッダーで渡す
+const PASSPHRASE_HEADER = "x-mujica-passphrase";
+
+// サーバーのバックアップを書き出す。本文を、そのまま文字列で返す（保存は呼び出し側が行う）。
+// パスフレーズを渡すと、サーバーが暗号化して返す
+export async function downloadServerBackup(baseUrl: string, passphrase?: string): Promise<string> {
+  const encoded = passphrase ? encodePassphrase(passphrase) : null;
+  if (!IS_PWA) return invoke<string>("mujica_backup_download", { baseUrl, passphrase: encoded });
+  const response = await fetch("/api/v1/backup", { mode: "same-origin", cache: "no-store", headers: encoded ? { [PASSPHRASE_HEADER]: encoded } : {} })
+    .catch(() => { throw new Error(t("err.noServer")); });
+  if (!response.ok) throw new Error(await serverMessage(response));
+  return response.text();
+}
+
+// サーバーのバックアップを戻す。dryRun なら、何も書き込まず、結果だけを返す
+// 暗号化されたバックアップには、パスフレーズを渡す
+export async function restoreServerBackup(baseUrl: string, json: string, dryRun: boolean, passphrase?: string): Promise<ServerRestoreReport> {
+  const encoded = passphrase ? encodePassphrase(passphrase) : null;
+  if (!IS_PWA) return invoke<ServerRestoreReport>("mujica_backup_restore", { baseUrl, json, dryRun, passphrase: encoded });
+  const response = await fetch(`/api/v1/backup/restore?dry_run=${dryRun}`, {
+    method: "POST",
+    mode: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...(encoded ? { [PASSPHRASE_HEADER]: encoded } : {}) },
+    body: json,
+  }).catch(() => { throw new Error(t("err.noServer")); });
+  if (!response.ok) throw new Error(await serverMessage(response));
+  return (await response.json()) as ServerRestoreReport;
 }
