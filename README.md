@@ -1,6 +1,6 @@
 # Muj¡c@
 
-Qi Drive（自宅サーバー）に保存した音楽を、Windows / macOS / Android / iPhone / iPad から聴くことを目指す個人用音楽アプリです。Even G2 / R1 をスマートフォンに接続し、再生を操作する機能も Android・iOS アプリに含めます。
+自宅サーバーの音楽フォルダに保存した音楽を、Windows / macOS / Android / iPhone / iPad から聴くことを目指す個人用音楽アプリです。Even G2 / R1 をスマートフォンに接続し、再生を操作する機能も Android・iOS アプリに含めます。
 
 ## リポジトリ構成
 
@@ -15,9 +15,9 @@ docs/         # 要件・設計・デザイン
 
 Even G2 / R1 専用の独立アプリは作らず、接続するスマートフォンの Android または iOS アプリから操作します。iPad は iOS アプリの対応デバイスとして扱います。
 
-Desktop アプリで Qi Drive 上の音声ファイルを選んでライブラリに登録します。音声データは Qi Drive に置いたまま、Muj¡c@ はファイルへの参照と音声タグを含むカタログ情報を管理します。ライブラリから削除しても、Qi Drive 上の実ファイルは削除しません。
+Desktop アプリで、サーバー機の音楽フォルダにある音声ファイルを選んでライブラリに登録します。音声データは音楽フォルダに置いたまま、Muj¡c@ はファイルへの参照と音声タグを含むカタログ情報を管理します。ライブラリから削除しても、音楽フォルダの実ファイルは削除しません。
 
-バックエンドの初期 API は実装済みで、Windows でのコンパイル、基本テスト、ローカル Qi Drive との接続を確認しています。Desktop には接続設定、フォルダ閲覧、曲の登録・検索・再生があります。Linux ホストを使った実音源での通し確認は未実施です。Android / iOS は構成と README のみです。
+バックエンドの初期 API は実装済みで、Windows でのコンパイル、基本テスト、ローカルの音楽フォルダでの動作を確認しています。Desktop には接続設定、フォルダ閲覧、曲の登録・検索・再生があります。Linux ホストを使った実音源での通し確認は未実施です。Android / iOS は構成と README のみです。
 
 ## デスクトップアプリの開発
 
@@ -40,11 +40,11 @@ Tauri の開発前提ツールは公式の [Prerequisites](https://tauri.app/sta
 
 ```bash
 MUJICA_BIND=100.x.y.z:3920 \
-QI_DRIVE_URL=http://100.x.y.z:9191 \
+MUJICA_MUSIC_DIR=/path/to/music \
 cargo run --manifest-path server/Cargo.toml
 ```
 
-`MUJICA_BIND` には Linux ホストの Tailscale IP を指定します。設定項目は [server/README.md](server/README.md) を参照してください。
+`MUJICA_BIND` には Linux ホストの Tailscale IP を、`MUJICA_MUSIC_DIR` には音楽が入っているフォルダを指定します。設定項目は [server/README.md](server/README.md) を参照してください。
 
 ## ドキュメント
 

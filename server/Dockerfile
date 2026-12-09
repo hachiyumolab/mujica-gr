@@ -26,6 +26,7 @@ COPY --from=build /build/target/release/mujica-server /usr/local/bin/mujica-serv
 COPY --from=pwa /build/apps/desktop/dist-pwa /app/pwa
 ENV MUJICA_BIND=0.0.0.0:3920
 ENV MUJICA_DATABASE_PATH=/data/mujica.sqlite3
+ENV MUJICA_MUSIC_DIR=/music
 ENV MUJICA_PWA_DIR=/app/pwa
 EXPOSE 3920
 VOLUME ["/data"]

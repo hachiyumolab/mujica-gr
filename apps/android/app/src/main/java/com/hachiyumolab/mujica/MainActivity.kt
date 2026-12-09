@@ -737,7 +737,7 @@ private fun playOrWarn(
 ) {
     val track = list[index]
     if (track.sourceMissing) {
-        onMessage("Qi Drive にファイルが見つかりません：${track.title ?: track.id}")
+        onMessage("ファイルが見つかりません：${track.title ?: track.id}")
         return
     }
     controller?.let { playFrom(it, context, baseUrl, list, index) }

@@ -26,7 +26,7 @@ async function webRequest<T>(path: string, method = "GET", body?: object): Promi
 const trackPath = (id: string) => `/library/tracks/${encodeURIComponent(id)}`;
 const playlistPath = (id: string) => `/playlists/${encodeURIComponent(id)}`;
 
-// Qi Drive のフォルダの中の1項目（Qi Drive の FileEntry と同じ形）。
+// 音楽フォルダの中の1項目。
 export type Entry = {
   name: string;
   kind: "file" | "folder";
@@ -34,7 +34,7 @@ export type Entry = {
   modified: number | null;
 };
 
-// フォルダの中身（Qi Drive の ListResponse と同じ形）。
+// フォルダの中身。
 export type FolderListing = {
   path: string;
   entries: Entry[];
@@ -59,7 +59,7 @@ export type ApiTrack = {
   genre: string | null;
   duration_ms: number;
   format: string;
-  // Qi Drive 上のファイルが見つからないとき true（参照切れ）
+  // 音楽フォルダのファイルが見つからないとき true（参照切れ）
   source_missing?: boolean;
   // ジャケット（カバー画像）が保存されているか
   has_cover?: boolean;
@@ -135,7 +135,7 @@ export function reorderPlaylists(baseUrl: string, ids: string[]): Promise<unknow
   return invoke<unknown>("mujica_reorder_playlists", { baseUrl, ids });
 }
 
-// 曲のタグと音声特性を、Qi Drive から読み直す。
+// 曲のタグと音声特性を、音楽フォルダのファイルから読み直す。
 export function rescanTrack(baseUrl: string, id: string): Promise<ApiTrack> {
   if (IS_PWA) return webRequest(`${trackPath(id)}/rescan`, "POST");
   return invoke<ApiTrack>("mujica_rescan_track", { baseUrl, id });
@@ -153,7 +153,7 @@ export function relinkTrack(baseUrl: string, id: string, path: string): Promise<
   return invoke<ApiTrack>("mujica_relink_track", { baseUrl, id, path });
 }
 
-// 曲をライブラリから外す。Qi Drive 上のファイルは消えない（カタログの行だけが消える）。
+// 曲をライブラリから外す。音楽フォルダのファイルは消えない（カタログの行だけが消える）。
 export function removeTrack(baseUrl: string, id: string): Promise<unknown> {
   if (IS_PWA) return webRequest(trackPath(id), "DELETE");
   return invoke("mujica_remove_track", { baseUrl, id });
@@ -177,13 +177,13 @@ export function checkHealth(baseUrl: string): Promise<unknown> {
   return invoke("mujica_health", { baseUrl });
 }
 
-// Qi Drive のフォルダ一覧を取る。path は保存ルートからの相対パス（ルートは空文字）。
+// 音楽フォルダの中のフォルダ一覧を取る。path は音楽フォルダからの相対パス（直下は空文字）。
 export function listFolder(baseUrl: string, path: string): Promise<FolderListing> {
   if (IS_PWA) return webRequest(`/source/files?${new URLSearchParams({ path })}`);
   return invoke<FolderListing>("mujica_list_folder", { baseUrl, path });
 }
 
-// 曲をライブラリに登録する。Mujica API が Qi Drive からタグを読む。
+// 曲をライブラリに登録する。Mujica API が音楽フォルダのファイルからタグを読む。
 export function registerTrack(baseUrl: string, path: string): Promise<RegisteredTrack> {
   if (IS_PWA) return webRequest("/library/tracks", "POST", { path });
   return invoke<RegisteredTrack>("mujica_register_track", { baseUrl, path });
@@ -293,12 +293,12 @@ export function offlineFiles(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("mujica_offline_files");
 }
 
-// 端末の保存を消す（ライブラリや Qi Drive には影響しない）。
+// 端末の保存を消す（ライブラリや音楽フォルダには影響しない）。
 export function deleteOffline(id: string): Promise<void> {
   return invoke<void>("mujica_delete_offline", { id });
 }
 
-// 端末の音声ファイルを、Qi Drive の folder に保存して登録する（Mujica 経由）。
+// 端末の音声ファイルを、音楽フォルダの folder に保存して登録する（Mujica 経由）。
 // localPath は端末のファイルの場所（ファイル選択で得たもの）。応答は登録された曲。
 export function uploadFile(baseUrl: string, folder: string, localPath: string): Promise<ApiTrack> {
   return invoke<ApiTrack>("mujica_upload_file", { baseUrl, folder, localPath });

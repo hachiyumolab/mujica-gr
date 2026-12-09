@@ -25,7 +25,7 @@ const POLL_MS = 3000; // 作業中のジョブがあるときの読み直しの�
 
 type Props = {
   onOpenSettings: () => void; // 接続先が無いときに「接続先を設定する」で、設定の「一般」へ移る
-  onOpenQiDrive: () => void; // 取り込みが無いときに「Qi Drive を開く」で移る
+  onOpenQiDrive: () => void; // 取り込みが無いときに「音楽フォルダを開く」で移る
 };
 
 // ジョブへの操作（停止・再開・失敗分の再試行）

@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=15 => {}
+        1..=16 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -255,6 +255,12 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
             )
             .map_err(|e| ApiError::internal(format!("解析結果の表を DB に足せません: {e}")))?;
     }
+    if version < 16 {
+        // 音楽フォルダのファイルの更新日時（ミリ秒）の列を足す。ファイルの変更を見張るために使う。
+        // 列を足すだけで、今あるデータは変えない（値は、見張りの最初の回に、今のファイルから入る）
+        add_source_modified(&connection)
+            .map_err(|e| ApiError::internal(format!("ファイルの更新日時の列を DB に足せません: {e}")))?;
+    }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
         [],
@@ -274,6 +280,21 @@ fn add_composer(connection: &Connection) -> rusqlite::Result<()> {
         transaction.execute_batch("ALTER TABLE tracks ADD COLUMN composer TEXT;")?;
     }
     transaction.execute_batch("PRAGMA user_version = 12;")?;
+    transaction.commit()
+}
+
+fn add_source_modified(connection: &Connection) -> rusqlite::Result<()> {
+    let transaction = connection.unchecked_transaction()?;
+    // 列が既にあれば足さない（版の番号だけ古い DB でも、移行をやり直せるように）
+    let exists: bool = transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('tracks') WHERE name = 'source_modified_ms')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        transaction.execute_batch("ALTER TABLE tracks ADD COLUMN source_modified_ms INTEGER;")?;
+    }
+    transaction.execute_batch("PRAGMA user_version = 16;")?;
     transaction.commit()
 }
 
@@ -571,6 +592,49 @@ pub fn set_content_hash(path: &Path, id: &str, hash: &str) -> Result<(), ApiErro
     Ok(())
 }
 
+/// ファイルの変更の見張りに使う、1 曲分の情報
+pub struct WatchRow {
+    pub id: String,
+    pub source_path: String,
+    /// 登録したときのファイルの大きさ
+    pub file_size: u64,
+    /// 登録したときのファイルの更新日時（ミリ秒）。まだ無い（古い DB から移行した）曲は None
+    pub modified_ms: Option<i64>,
+    pub missing: bool,
+}
+
+/// 見張る曲を、ID の小さい順に、`after` より後ろから最大 `limit` 件返す。参照切れの曲も含む（ファイルが戻ったかを見るため）
+pub fn watch_rows(path: &Path, after: &str, limit: u32) -> Result<Vec<WatchRow>, ApiError> {
+    let connection = open(path)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, source_path, file_size, source_modified_ms, source_missing FROM tracks WHERE id > ?1 ORDER BY id LIMIT ?2",
+        )
+        .map_err(|e| ApiError::internal(format!("見張る曲を取得できません: {e}")))?;
+    let rows = statement
+        .query_map(params![after, limit], |row| {
+            Ok(WatchRow {
+                id: row.get(0)?,
+                source_path: row.get(1)?,
+                file_size: row.get::<_, i64>(2)?.max(0) as u64,
+                modified_ms: row.get(3)?,
+                missing: row.get(4)?,
+            })
+        })
+        .map_err(|e| ApiError::internal(format!("見張る曲を取得できません: {e}")))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| ApiError::internal(format!("見張る曲を取得できません: {e}")))?;
+    Ok(rows)
+}
+
+/// 曲のファイルの更新日時（ミリ秒）を保存する。登録・読み直しのとき、ファイルを読む前に測った値を入れる
+pub fn set_source_modified(path: &Path, id: &str, modified_ms: i64) -> Result<(), ApiError> {
+    open(path)?
+        .execute("UPDATE tracks SET source_modified_ms = ?2 WHERE id = ?1", params![id, modified_ms])
+        .map_err(|e| ApiError::internal(format!("ファイルの更新日時を保存できません: {e}")))?;
+    Ok(())
+}
+
 // ハッシュがまだ無い曲（参照切れでないもの）を、ID の小さい順に最大 limit 件返す（ハッシュの後付け用）。
 pub fn tracks_without_hash(path: &Path, limit: u32) -> Result<Vec<(String, String)>, ApiError> {
     let connection = open(path)?;
@@ -835,7 +899,7 @@ mod tests {
         drop(connection);
         initialize(&db).unwrap();
         let version: i64 = Connection::open(&db).unwrap().query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 15); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 16); // そのあとの移行も続けて、最新の版まで上がる
         assert_eq!(get(&db, &with.id).unwrap().unwrap().cover_hash, Some(cover_hash(&[4, 5, 6])));
         assert_eq!(get(&db, &without.id).unwrap().unwrap().cover_hash, None);
         // 2 回目は何もしない（列を足し直さない）
@@ -1077,7 +1141,7 @@ mod paging_tests {
         conn.prepare("SELECT rescan FROM import_jobs").unwrap();
         conn.prepare("SELECT track_id FROM import_job_items").unwrap();
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
     }
 
     #[test]
@@ -1136,6 +1200,6 @@ mod paging_tests {
         let names: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(names, ["一番目", "二番目", "三番目"]);
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 15); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 16); // そのあとの移行も続けて、最新の版まで上がる
     }
 }

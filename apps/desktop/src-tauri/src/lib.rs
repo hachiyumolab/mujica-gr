@@ -336,7 +336,7 @@ fn mujica_offline_files(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
     Ok(serde_json::Value::Object(mujica::offline_files(&dir)?))
 }
 
-// 端末の保存を消す（Mujica のライブラリや Qi Drive には影響しない）
+// 端末の保存を消す（Mujica のライブラリや音楽フォルダには影響しない）
 #[tauri::command]
 fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String> {
     mujica::checked_id(&id)?;
@@ -352,7 +352,7 @@ async fn mujica_health(base_url: String) -> Result<serde_json::Value, String> {
     mujica::health(&base_url).await
 }
 
-// Qi Drive のフォルダ一覧（Mujica API 経由）
+// 音楽フォルダの中のフォルダ一覧（Mujica API 経由）
 #[tauri::command]
 async fn mujica_list_folder(base_url: String, path: String) -> Result<serde_json::Value, String> {
     mujica::list_folder(&base_url, &path).await
@@ -422,13 +422,13 @@ async fn mujica_rename_playlist(
     mujica::rename_playlist(&base_url, &id, &name).await
 }
 
-// 曲をライブラリから外す（Mujica API 経由。Qi Drive の実ファイルは消えない）
+// 曲をライブラリから外す（Mujica API 経由。音楽フォルダの実ファイルは消えない）
 #[tauri::command]
 async fn mujica_remove_track(base_url: String, id: String) -> Result<serde_json::Value, String> {
     mujica::remove_track(&base_url, &id).await
 }
 
-// 曲のタグを Qi Drive から読み直す（Mujica API 経由）
+// 曲のタグを音楽フォルダのファイルから読み直す（Mujica API 経由）
 #[tauri::command]
 async fn mujica_rescan_track(base_url: String, id: String) -> Result<serde_json::Value, String> {
     mujica::rescan_track(&base_url, &id).await
@@ -476,7 +476,7 @@ async fn mujica_import_job_action(
     mujica::import_job_action(&base_url, &id, &action).await
 }
 
-// 端末の音声ファイルを、Qi Drive の `folder` に保存して登録する（Mujica API 経由）。
+// 端末の音声ファイルを、音楽フォルダの `folder` に保存して登録する（Mujica API 経由）。
 // local_path は端末のファイルの場所（ファイル選択で得たもの）。ファイル名はその名前を使う。
 #[tauri::command]
 async fn mujica_upload_file(
@@ -500,7 +500,7 @@ async fn mujica_delete_playlist(base_url: String, id: String) -> Result<serde_js
     mujica::delete_playlist(&base_url, &id).await
 }
 
-// 曲をライブラリに登録する（Mujica API 経由。Qi Drive からタグを読む）
+// 曲をライブラリに登録する（Mujica API 経由。音楽フォルダのファイルからタグを読む）
 #[tauri::command]
 async fn mujica_register_track(base_url: String, path: String) -> Result<serde_json::Value, String> {
     mujica::register_track(&base_url, &path).await

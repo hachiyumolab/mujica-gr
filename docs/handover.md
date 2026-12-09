@@ -217,6 +217,5 @@ cd apps/android && gradle testDebugUnitTest assembleDebug
 - 要件：`docs/requirements.md`（F1〜F19。F10〜F12 がモバイルと Even）
 - 設計：`docs/architecture.md`（同期の設計、プレイリストの同一性、端末のライブラリ）
 - API：`docs/backend.md`
-- 互換：`docs/qi-drive-compat.md`
 - Android：`apps/android/README.md`
 - 変更履歴：`CHANGELOG.md`（Unreleased の「追加」）

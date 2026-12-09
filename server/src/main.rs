@@ -11,31 +11,42 @@ mod imports;
 mod listening_sync;
 mod metadata;
 mod models;
+mod music;
 mod playlists;
 mod pwa;
 mod transcode;
 mod uploads;
+mod watch;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use api::AppState;
 use config::Config;
-use reqwest::Client;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env();
     database::initialize(&config.database_path)?;
 
+    // 曲は、サーバー機の音楽フォルダを直接読み書きする（Qi Drive には、もう頼らない）
+    if std::env::var_os("QI_DRIVE_URL").is_some() {
+        eprintln!("QI_DRIVE_URL は使われなくなりました。音楽が入っているフォルダを MUJICA_MUSIC_DIR に指定してください");
+    }
+    let music = music::MusicDir::open(&config.music_dir)
+        .map_err(|message| format!("{message}。音楽が入っているフォルダを MUJICA_MUSIC_DIR に指定してください"))?;
+    eprintln!("音楽フォルダ: {}", music.root().display());
+
     let state = AppState {
         database_path: Arc::new(config.database_path),
-        qi_drive_url: Arc::from(config.qi_drive_url),
-        http: Client::builder().build()?,
+        music: Arc::new(music),
     };
 
     if config.analyze_in_background {
         analysis::spawn_worker(state.clone());
+    }
+    if config.watch_files {
+        watch::spawn_worker(state.clone());
     }
 
     let address: SocketAddr = config.bind_address.parse()?;

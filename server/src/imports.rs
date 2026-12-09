@@ -18,17 +18,8 @@ struct StartRequest {
     path: String,
 }
 
-#[derive(Deserialize)]
-struct Tree {
-    files: Vec<TreeFile>,
-    links: Vec<String>,
-    truncated: bool,
-}
-
-#[derive(Deserialize)]
-struct TreeFile {
-    path: String,
-}
+/// 1 回の取り込みで走査するファイル・フォルダの数の上限
+const TREE_LIMIT: usize = 1_000_000;
 
 #[derive(Serialize)]
 struct Failure {
@@ -123,7 +114,7 @@ async fn start_job(
     request: StartRequest,
     rescan: bool,
 ) -> Result<(StatusCode, Json<Job>), ApiError> {
-    // `/` だけの指定は保存ルートとして扱う（Qi Drive と同じ）
+    // `/` だけの指定は、音楽フォルダの直下として扱う
     let source_path = if request.path.trim_matches('/').is_empty() {
         String::new()
     } else {
@@ -348,53 +339,16 @@ async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
         return Ok(());
     }
     if !ready {
-        let mut response = state
-            .http
-            .get(format!(
-                "{}/api/v1/tree",
-                state.qi_drive_url.trim_end_matches('/')
-            ))
-            .timeout(std::time::Duration::from_secs(30))
-            .query(&[("path", folder)])
-            .send()
+        // 音楽フォルダの中を、直接たどる
+        let music = state.music.clone();
+        let target = folder.to_owned();
+        let tree = tokio::task::spawn_blocking(move || music.tree(&target, TREE_LIMIT))
             .await
-            .map_err(|e| {
-                ApiError::bad_gateway(
-                    "qi_drive_unreachable",
-                    format!("Qi Drive に接続できません: {e}"),
-                )
-            })?;
-        if !response.status().is_success() {
-            return Err(ApiError::bad_gateway(
-                "qi_drive_tree_failed",
-                format!(
-                    "Qi Drive の一覧取得に失敗しました（HTTP {}）",
-                    response.status()
-                ),
-            ));
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|e| {
-            ApiError::bad_gateway("qi_drive_tree_failed", format!("一覧を読み取れません: {e}"))
-        })? {
-            if bytes.len().saturating_add(chunk.len()) > 32 * 1024 * 1024 {
-                return Err(ApiError::bad_gateway(
-                    "qi_drive_tree_too_large",
-                    "Qi Drive の一覧が大きすぎます。小さいフォルダを指定してください",
-                ));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        let tree: Tree = serde_json::from_slice(&bytes).map_err(|e| {
-            ApiError::bad_gateway(
-                "qi_drive_tree_invalid",
-                format!("一覧の形式が不正です: {e}"),
-            )
-        })?;
+            .map_err(|e| ApiError::internal(format!("フォルダの走査が中断されました: {e}")))??;
         if tree.truncated {
-            return Err(ApiError::bad_gateway(
-                "qi_drive_tree_truncated",
-                "Qi Drive の一覧が上限を超えました。小さいフォルダを指定してください",
+            return Err(ApiError::unprocessable(
+                "source_tree_truncated",
+                "フォルダの中のファイルが多すぎます。小さいフォルダを指定してください",
             ));
         }
         let files: Vec<String> = tree
@@ -485,58 +439,44 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
+    // 読めるWAV（8kHz・16bit・モノラル・1 秒）
+    fn wav_bytes() -> Vec<u8> {
+        let mut wav = vec![0u8; 16044];
+        wav[0..4].copy_from_slice(b"RIFF");
+        wav[4..8].copy_from_slice(&(16036u32).to_le_bytes());
+        wav[8..16].copy_from_slice(b"WAVEfmt ");
+        wav[16..20].copy_from_slice(&16u32.to_le_bytes());
+        wav[20..22].copy_from_slice(&1u16.to_le_bytes());
+        wav[22..24].copy_from_slice(&1u16.to_le_bytes());
+        wav[24..28].copy_from_slice(&8000u32.to_le_bytes());
+        wav[28..32].copy_from_slice(&16000u32.to_le_bytes());
+        wav[32..34].copy_from_slice(&2u16.to_le_bytes());
+        wav[34..36].copy_from_slice(&16u16.to_le_bytes());
+        wav[36..40].copy_from_slice(b"data");
+        wav[40..44].copy_from_slice(&16000u32.to_le_bytes());
+        wav
+    }
+
     #[tokio::test]
     async fn folder_job_reports_success_failure_and_restart() {
-        let upstream = Router::new()
-            .route(
-                "/api/v1/tree",
-                get(|| async {
-                    Json(serde_json::json!({
-                        "files": [{"path":"song.wav"}, {"path":"bad.mp3"}, {"path":"note.txt"}],
-                        "links": ["linked-folder"], "truncated": false
-                    }))
-                }),
-            )
-            .route(
-                "/api/v1/content",
-                get(
-                    |axum::extract::Query(query): axum::extract::Query<
-                        std::collections::HashMap<String, String>,
-                    >| async move {
-                        if query
-                            .get("path")
-                            .is_some_and(|path| path.ends_with("bad.mp3"))
-                        {
-                            return vec![1, 2, 3];
-                        }
-                        let mut wav = vec![0u8; 16044];
-                        wav[0..4].copy_from_slice(b"RIFF");
-                        wav[4..8].copy_from_slice(&(16036u32).to_le_bytes());
-                        wav[8..16].copy_from_slice(b"WAVEfmt ");
-                        wav[16..20].copy_from_slice(&16u32.to_le_bytes());
-                        wav[20..22].copy_from_slice(&1u16.to_le_bytes());
-                        wav[22..24].copy_from_slice(&1u16.to_le_bytes());
-                        wav[24..28].copy_from_slice(&8000u32.to_le_bytes());
-                        wav[28..32].copy_from_slice(&16000u32.to_le_bytes());
-                        wav[32..34].copy_from_slice(&2u16.to_le_bytes());
-                        wav[34..36].copy_from_slice(&16u16.to_le_bytes());
-                        wav[36..40].copy_from_slice(b"data");
-                        wav[40..44].copy_from_slice(&16000u32.to_le_bytes());
-                        wav
-                    },
-                ),
-            );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let upstream_task =
-            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
         let temp = tempfile::tempdir().unwrap();
+        let music = temp.path().join("music");
+        let place = |path: &str, bytes: &[u8]| {
+            let target = music.join(path);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, bytes).unwrap();
+        };
+        // 取り込めるもの（song.wav）・読めないもの（bad.mp3）・音声ではないもの（note.txt）・中へ入らないリンク
+        place("album/song.wav", &wav_bytes());
+        place("album/bad.mp3", &[1, 2, 3]);
+        place("album/note.txt", b"memo");
+        place("album-extra/song.wav", &wav_bytes()); // 名前が同じ文字で始まる、隣のフォルダ
+        std::os::unix::fs::symlink(music.join("album-extra"), music.join("album/linked-folder")).unwrap();
         let db = temp.path().join("catalog.sqlite");
         database::initialize(&db).unwrap();
         let state = AppState {
             database_path: Arc::new(db.clone()),
-            qi_drive_url: Arc::from(format!("http://{address}")),
-            http: reqwest::Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&music).unwrap()),
         };
         let conn = database::open(&db).unwrap();
         conn.execute(
@@ -666,7 +606,6 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         assert!(completed, "resumed job did not complete");
-        upstream_task.abort();
     }
 
     // テスト用に、ジョブを直接 DB へ入れる（ワーカーは起動しない）
@@ -682,8 +621,7 @@ mod tests {
     fn state_for(db: &std::path::Path) -> AppState {
         AppState {
             database_path: Arc::new(db.to_path_buf()),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: reqwest::Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         }
     }
 
