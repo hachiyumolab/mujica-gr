@@ -172,6 +172,7 @@ export const ptBR: Messages = {
   "game.board.empty": "Ainda não há registros.",
   "game.result.understanding": "Compreensão",
   "game.result.correct": "Acertos",
+  "game.result.maxCombo": "Combo máximo",
   "game.result.time": "Tempo total",
   "game.result.average": "Velocidade média",
   "game.result.weak": "Artistas fracos",

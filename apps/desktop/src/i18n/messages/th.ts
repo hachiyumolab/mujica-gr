@@ -172,6 +172,7 @@ export const th: Messages = {
   "game.board.empty": "ยังไม่มีบันทึก",
   "game.result.understanding": "ความเข้าใจ",
   "game.result.correct": "ถูก",
+  "game.result.maxCombo": "คอมโบสูงสุด",
   "game.result.time": "เวลารวม",
   "game.result.average": "ความเร็วเฉลี่ย",
   "game.result.weak": "ศิลปินที่ยังไม่แม่น",

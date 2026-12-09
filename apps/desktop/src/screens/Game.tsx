@@ -10,7 +10,7 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scoreOf, summarize,
+  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scoreOf, summarize,
   type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
 } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
@@ -693,8 +693,11 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
         <button type="button" className="btn" onClick={onHome}>{t("game.result.home")}</button>
       </div>
       <div className="game-stats">
-        <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>
+        {/* イントロクイズは、間違えても続くので「最大コンボ」を出す（曲当ては、正解数がそのまま連続正解の数なので、正答率を出す） */}
         <div><span>{t("game.result.correct")}</span><strong>{result.correct} / {result.answered}</strong></div>
+        {rule === "intro"
+          ? <div><span>{t("game.result.maxCombo")}</span><strong>{maxStreakOf(answers)}</strong></div>
+          : <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>}
         <div><span>{t("game.result.time")}</span><strong>{formatSeconds(result.totalSec)}</strong></div>
         <div><span>{t("game.result.average")}</span><strong>{result.correct ? `${result.averageSec.toFixed(1)}s` : "—"}</strong></div>
       </div>

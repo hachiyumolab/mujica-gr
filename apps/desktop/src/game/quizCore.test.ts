@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, isQuizzable, judge, limitSecOf, scoreOf,
+  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, isQuizzable, judge, limitSecOf, scoreOf,
   normalizeTitle, pickClipStart, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
@@ -207,4 +207,13 @@ test("答えが 0 件のとき：理解度 0・平均 0", () => {
   assert.equal(result.understanding, 0);
   assert.equal(result.averageSec, 0);
   assert.equal(result.cleared, false);
+});
+
+test("最大コンボ：最後の問題の正解まで数える", () => {
+  const a = (...flags: boolean[]) => flags.map((correct) => ({ correct }));
+  assert.equal(maxStreakOf(a(false, true, true, true)), 3); // 最後の 3 問を連続で当てた
+  assert.equal(maxStreakOf(a(true, true, false, true)), 2);
+  assert.equal(maxStreakOf(a(true)), 1);
+  assert.equal(maxStreakOf(a(false, false)), 0);
+  assert.equal(maxStreakOf([]), 0);
 });

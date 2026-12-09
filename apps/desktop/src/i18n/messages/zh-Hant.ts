@@ -172,6 +172,7 @@ export const zhHant: Messages = {
   "game.board.empty": "還沒有紀錄。",
   "game.result.understanding": "理解度",
   "game.result.correct": "答對",
+  "game.result.maxCombo": "最大連擊",
   "game.result.time": "總用時",
   "game.result.average": "平均速度",
   "game.result.weak": "不熟悉的歌手",

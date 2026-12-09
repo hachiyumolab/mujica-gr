@@ -228,6 +228,17 @@ export function scoreOf(r: Pick<RunResult, "correct" | "answered" | "totalSec" |
   return r.correct * POINTS_PER_CORRECT + (r.cleared ? FINISH_BONUS : 0) + speed;
 }
 
+/** いちばん長い連続正解の数（最後の問題まで含める） */
+export function maxStreakOf(answers: readonly Pick<Answer, "correct">[]): number {
+  let best = 0;
+  let run = 0;
+  for (const answer of answers) {
+    run = answer.correct ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
 export type Grade = "S" | "A" | "B" | "C" | "D";
 
 /** 結果のランク。全問正解が S。それ以外は、正解の割合で A（90% 以上）・B（70%）・C（40%）・D */

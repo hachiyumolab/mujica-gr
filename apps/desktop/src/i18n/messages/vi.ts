@@ -172,6 +172,7 @@ export const vi: Messages = {
   "game.board.empty": "Chưa có bản ghi nào.",
   "game.result.understanding": "Mức hiểu biết",
   "game.result.correct": "Đúng",
+  "game.result.maxCombo": "Combo tối đa",
   "game.result.time": "Tổng thời gian",
   "game.result.average": "Tốc độ trung bình",
   "game.result.weak": "Nghệ sĩ còn yếu",

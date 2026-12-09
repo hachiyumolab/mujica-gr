@@ -172,6 +172,7 @@ export const id: Messages = {
   "game.board.empty": "Belum ada catatan.",
   "game.result.understanding": "Pemahaman",
   "game.result.correct": "Benar",
+  "game.result.maxCombo": "Kombo maks",
   "game.result.time": "Total waktu",
   "game.result.average": "Kecepatan rata-rata",
   "game.result.weak": "Artis lemah",

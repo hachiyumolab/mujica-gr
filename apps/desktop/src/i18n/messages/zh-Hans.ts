@@ -172,6 +172,7 @@ export const zhHans: Messages = {
   "game.board.empty": "还没有记录。",
   "game.result.understanding": "理解度",
   "game.result.correct": "答对",
+  "game.result.maxCombo": "最大连击",
   "game.result.time": "总用时",
   "game.result.average": "平均速度",
   "game.result.weak": "不熟悉的歌手",

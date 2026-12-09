@@ -172,6 +172,7 @@ export const ru: Messages = {
   "game.board.empty": "Записей пока нет.",
   "game.result.understanding": "Понимание",
   "game.result.correct": "Верно",
+  "game.result.maxCombo": "Макс. комбо",
   "game.result.time": "Общее время",
   "game.result.average": "Средняя скорость",
   "game.result.weak": "Слабые исполнители",

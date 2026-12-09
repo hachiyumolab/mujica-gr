@@ -172,6 +172,7 @@ export const ko: Messages = {
   "game.board.empty": "아직 기록이 없습니다.",
   "game.result.understanding": "이해도",
   "game.result.correct": "정답",
+  "game.result.maxCombo": "최대 콤보",
   "game.result.time": "총 시간",
   "game.result.average": "평균 속도",
   "game.result.weak": "약한 아티스트",

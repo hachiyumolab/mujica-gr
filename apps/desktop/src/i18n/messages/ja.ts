@@ -182,6 +182,7 @@ export const ja = {
   "game.board.empty": "まだ記録がありません。",
   "game.result.understanding": "正答率",
   "game.result.correct": "正解",
+  "game.result.maxCombo": "最大コンボ",
   "game.result.time": "合計時間",
   "game.result.average": "平均回答時間",
   "game.result.weak": "苦手なアーティスト",

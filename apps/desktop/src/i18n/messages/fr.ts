@@ -172,6 +172,7 @@ export const fr: Messages = {
   "game.board.empty": "Aucun résultat pour l'instant.",
   "game.result.understanding": "Compréhension",
   "game.result.correct": "Bonnes réponses",
+  "game.result.maxCombo": "Combo max",
   "game.result.time": "Temps total",
   "game.result.average": "Vitesse moyenne",
   "game.result.weak": "Artistes à revoir",
