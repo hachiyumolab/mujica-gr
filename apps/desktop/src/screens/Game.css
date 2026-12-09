@@ -45,6 +45,14 @@
   min-width: 0;
   min-height: 32px;
   padding-inline: 44px;
+  /* 下のカードや一覧（最大 880px）と左端をそろえる。広い画面で、戻るボタンだけ外にはみ出さないため */
+  width: 100%;
+  max-width: var(--game-w, 960px);
+  margin-inline: auto;
+}
+/* 難易度のカードの画面は 880px、アーティストの一覧などは 960px。見出しの幅を、下の内容にそろえる */
+.game-section:has(.game-levels) {
+  --game-w: 880px;
 }
 .game-section-head .game-back {
   position: absolute;
@@ -53,6 +61,8 @@
   transform: translateY(-50%);
 }
 .game-section-head h2 {
+  flex: none; /* 長いアーティスト名のとき、タイトルが途中で折れないようにする（名前のほうを省略する） */
+  white-space: nowrap;
   margin: 0;
   font-size: var(--text-lg, 1.1rem);
 }
