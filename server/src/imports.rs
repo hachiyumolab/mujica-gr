@@ -41,6 +41,7 @@ struct Failure {
 struct Job {
     id: String,
     source_path: String,
+    rescan: bool,
     status: String,
     total: i64,
     processed: i64,
@@ -57,6 +58,7 @@ struct Job {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/import-jobs", post(start).get(list))
+        .route("/api/v1/rescan-jobs", post(start_rescan))
         .route("/api/v1/import-jobs/{id}", get(read))
         .route("/api/v1/import-jobs/{id}/cancel", post(cancel))
         .route("/api/v1/import-jobs/{id}/resume", post(resume))
@@ -72,14 +74,14 @@ fn db_error(error: rusqlite::Error) -> ApiError {
 
 fn job(conn: &rusqlite::Connection, id: &str) -> Result<Job, ApiError> {
     let mut job = conn.query_row(
-        "SELECT id, source_path, status, total, processed, imported, failed, skipped_links, error, created_at, updated_at
+        "SELECT id, source_path, status, total, processed, imported, failed, skipped_links, error, created_at, updated_at, rescan
          FROM import_jobs WHERE id = ?1",
         [id],
         |row| Ok(Job {
             id: row.get(0)?, source_path: row.get(1)?, status: row.get(2)?,
             total: row.get(3)?, processed: row.get(4)?, imported: row.get(5)?,
             failed: row.get(6)?, skipped_links: row.get(7)?, error: row.get(8)?,
-            created_at: row.get(9)?, updated_at: row.get(10)?,
+            created_at: row.get(9)?, updated_at: row.get(10)?, rescan: row.get(11)?,
             failures: Vec::new(), failures_truncated: false,
         }),
     ).optional().map_err(db_error)?
@@ -106,6 +108,21 @@ async fn start(
     State(state): State<AppState>,
     Json(request): Json<StartRequest>,
 ) -> Result<(StatusCode, Json<Job>), ApiError> {
+    start_job(state, request, false).await
+}
+
+async fn start_rescan(
+    State(state): State<AppState>,
+    Json(request): Json<StartRequest>,
+) -> Result<(StatusCode, Json<Job>), ApiError> {
+    start_job(state, request, true).await
+}
+
+async fn start_job(
+    state: AppState,
+    request: StartRequest,
+    rescan: bool,
+) -> Result<(StatusCode, Json<Job>), ApiError> {
     // `/` だけの指定は保存ルートとして扱う（Qi Drive と同じ）
     let source_path = if request.path.trim_matches('/').is_empty() {
         String::new()
@@ -117,10 +134,11 @@ async fn start(
     let id = uuid::Uuid::new_v4().to_string();
     let job_id = id.clone();
     let initial = tokio::task::spawn_blocking(move || {
-        let conn = database::open(&db_path)?;
-        conn.execute(
-            "INSERT INTO import_jobs(id, source_path, status) VALUES (?1, ?2, 'queued')",
-            params![job_id, folder],
+        let mut conn = database::open(&db_path)?;
+        let tx = conn.transaction().map_err(db_error)?;
+        tx.execute(
+            "INSERT INTO import_jobs(id, source_path, status, rescan) VALUES (?1, ?2, 'queued', ?3)",
+            params![job_id, folder, rescan],
         )
         .map_err(|e| {
             if matches!(&e, rusqlite::Error::SqliteFailure(code, _) if code.extended_code == 2067) {
@@ -133,7 +151,23 @@ async fn start(
                 db_error(e)
             }
         })?;
-        job(&conn, &job_id)
+        if rescan {
+            // フォルダ自身や似た名前の別フォルダを含めず、配下の登録曲を選ぶ。
+            let prefix = format!("{folder}/");
+            let total = tx.execute(
+                "INSERT INTO import_job_items(job_id, position, source_path, track_id)
+                 SELECT ?1, ROW_NUMBER() OVER (ORDER BY source_path) - 1, source_path, id
+                 FROM tracks WHERE ?2 = '/' OR substr(source_path, 1, length(?2)) = ?2",
+                params![job_id, prefix],
+            ).map_err(db_error)?;
+            tx.execute(
+                "UPDATE import_jobs SET total = ?2, snapshot_ready = 1 WHERE id = ?1",
+                params![job_id, total as i64],
+            ).map_err(db_error)?;
+        }
+        let initial = job(&tx, &job_id)?;
+        tx.commit().map_err(db_error)?;
+        Ok::<_, ApiError>(initial)
     })
     .await
     .map_err(|e| ApiError::internal(format!("ジョブ作成が中断されました: {e}")))??;
@@ -397,14 +431,17 @@ async fn run(state: &AppState, id: &str, folder: &str) -> Result<(), ApiError> {
         if finish_if_cancelled(state, id)? {
             return Ok(());
         }
-        let next: Option<(i64, String)> = database::open(&state.database_path)?
-            .query_row("SELECT position, source_path FROM import_job_items WHERE job_id = ?1 AND status = 'pending' ORDER BY position LIMIT 1", [id], |row| Ok((row.get(0)?, row.get(1)?)))
+        let next: Option<(i64, String, Option<String>)> = database::open(&state.database_path)?
+            .query_row("SELECT position, source_path, track_id FROM import_job_items WHERE job_id = ?1 AND status = 'pending' ORDER BY position LIMIT 1", [id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
             .optional().map_err(db_error)?;
-        let Some((position, path)) = next else {
+        let Some((position, path, track_id)) = next else {
             break;
         };
         let result = match api::normalize_source_path(&path) {
-            Ok(path) => api::import_source_path(state.clone(), path, None).await,
+            Ok(path) => {
+                let expected = track_id.map(|id| (id, path.clone()));
+                api::import_source_path(state.clone(), path, expected).await
+            }
             Err(error) => Err(error),
         };
         let mut conn = database::open(&state.database_path)?;
@@ -553,6 +590,42 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         assert!(retried);
+        let original = database::list(&db, None, 10, 0).unwrap().0.remove(0);
+        let neighbor = api::import_source_path(state.clone(), "album-extra/song.wav".into(), None)
+            .await
+            .unwrap();
+        let conn = database::open(&db).unwrap();
+        conn.execute("UPDATE tracks SET artist = '古いアーティスト', cover_hash = 'old'", [])
+            .unwrap();
+        drop(conn);
+
+        // 読み直しでは未登録ファイルを取り込まず、同名で始まる隣のフォルダも更新しない。
+        let (_, Json(rescan)) = start_rescan(
+            State(state.clone()),
+            Json(StartRequest { path: "album".into() }),
+        )
+        .await
+        .unwrap();
+        assert!(rescan.rescan);
+        assert_eq!(rescan.total, 1);
+        let mut rescanned = false;
+        for _ in 0..100 {
+            let current = job(&database::open(&db).unwrap(), &rescan.id).unwrap();
+            if current.status == "completed" {
+                assert_eq!((current.processed, current.imported, current.failed), (1, 1, 0));
+                rescanned = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(rescanned);
+        let updated = database::get(&db, &original.id).unwrap().unwrap();
+        assert_eq!(updated.artist, None);
+        assert_eq!(updated.cover_hash, None);
+        let neighbor = database::get(&db, &neighbor.id).unwrap().unwrap();
+        assert_eq!(neighbor.artist.as_deref(), Some("古いアーティスト"));
+        assert_eq!(database::list(&db, None, 10, 0).unwrap().1, 2);
+
         let conn = database::open(&db).unwrap();
         conn.execute(
             "INSERT INTO import_jobs(id, source_path, status) VALUES ('pending', '', 'running')",

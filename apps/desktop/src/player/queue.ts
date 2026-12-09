@@ -51,3 +51,27 @@ export function insertAfter(order: number[], pos: number, added: number[]): numb
   const at = Math.max(0, Math.min(pos + 1, order.length));
   return [...order.slice(0, at), ...added, ...order.slice(at)];
 }
+
+// 順番の中の id の曲を、target の曲の前（after なら後ろ）へ動かす。
+// 動かせるのは、今の位置 pos より後ろの「次に再生」どうしだけ。動かせないときは、元の配列をそのまま返す。
+export function moveInOrder(order: number[], pos: number, id: number, target: number, after: boolean): number[] {
+  if (id === target || order.indexOf(id) <= pos || order.indexOf(target) <= pos) return order;
+  const rest = order.filter((i) => i !== id);
+  const at = rest.indexOf(target) + (after ? 1 : 0);
+  const moved = [...rest.slice(0, at), id, ...rest.slice(at)];
+  return moved.every((value, i) => value === order[i]) ? order : moved;
+}
+
+// 今の曲より後ろに、利用者が自分で足したり動かしたりした曲が残っているか。
+// 残っているときだけ、別の曲を選んだときに「置き換えるか」を尋ねる（一覧を順に流しているだけなら、失うものがない）。
+export function hasHandPicked<T>(queue: T[], order: number[], pos: number, picked: ReadonlySet<T>): boolean {
+  return order.slice(pos + 1).some((i) => picked.has(queue[i]));
+}
+
+// 今の曲より後ろを、キューから取り除く（「次に再生」をすべて削除）。流し終えた曲と今の曲は残す。
+// 取り除いた曲が、シャッフルの切り替えやリピートで戻ってこないように、曲の一覧そのものからも外す
+export function dropUpcoming<T>(queue: T[], order: number[], pos: number): { queue: T[]; order: number[] } {
+  const kept = order.slice(0, pos + 1);
+  const indices = [...kept].sort((a, b) => a - b); // 元の並び順は変えない
+  return { queue: indices.map((i) => queue[i]), order: kept.map((i) => indices.indexOf(i)) };
+}

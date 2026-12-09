@@ -121,6 +121,10 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     candidate.deck = deck;
     deck.preload = "auto";
     setDeckVolume(deck, 0);
+    // 先読みした再生器は、鳴らし始めるまで消音にしておく。iPhone は、止まっている再生器でも、前に鳴らしたことがあって
+    // 曲を読み込んだものを「再生中の曲」の持ち主に選ぶことがあり、ロック画面のボタンが ▶ のままになる。
+    // 消音の再生器は選ばれない（鳴らす直前に消音を外す）
+    deck.muted = true;
     prepareSource(deck, candidate.src);
     deck.src = candidate.src;
     deck.load();
@@ -249,6 +253,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       }
       // 予約した時刻から少し遅れても、その分だけ次の曲を先へ進めて、拍をそろえる
       to.currentTime = Math.max(0, remix.toAt + (from.currentTime - remix.fromAt));
+      to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
       void to.play().then(() => {
         if (mix.current !== job) return;
         if (!latest.current.transition || from.paused) {
@@ -323,6 +328,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
         if (mix.current !== job) return;
         // 予約より遅れて鳴らすときは、その分だけ次の曲を先へ進めて、時間割に合わせる
         to.currentTime = plan.toStart + Math.max(0, (performance.now() - switchAt) / 1000 - tl.toEntry);
+        to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
         void to.play().then(() => {
           // 重ねる技（前の曲がまだ鳴っている）では、拍がずれないように一度だけ直す
           window.setTimeout(() => {
@@ -402,6 +408,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     mix.current = job;
     setDeckVolume(to, 0);
     to.currentTime = start;
+    to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
     void to.play().then(() => {
       if (mix.current !== job) return;
       if (!latest.current.transition || from.paused) {
@@ -438,7 +445,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
   // 次の曲の先読みがまだでも、読み込めるまで前の曲を鳴らしておき、鳴り始めてから重ねる。
   // 重ねない（false）のは、つなぎがオフ・一時停止中・何も鳴っていないとき
   const startSkip = useCallback((item: QueueItem, promote: (deck: HTMLAudioElement, src: string) => boolean,
-    onFailure: () => void, backward = false): boolean => {
+    onFailure: (deck?: HTMLAudioElement) => void, backward = false): boolean => {
     if (!latest.current.transition || !active.current || active.current.paused || active.current.ended) return false;
     resetMix(false); // 重ねている途中なら終わらせる（連打したら、いま画面に出ている曲から次へ重ねる）
     const from = active.current;
@@ -467,6 +474,13 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     }
     const job: Mix = { from, to, timer: 0, promoted: false };
     mix.current = job;
+    // もう 1 つの再生器が再生を断られることがある（キー操作を「利用者の操作」と数えない端末など）。
+    // そのままでは曲名だけ進んで音が出ないので、鳴っていた再生器で次の曲を流し直す
+    const retryOnPrevious = (reason: unknown) => {
+      if (mix.current !== job) return;
+      resetMix(false);
+      if (reason instanceof DOMException && reason.name === "NotAllowedError") onFailure(from);
+    };
     setDeckVolume(to, 0);
     const start = profile ? Math.max(0, profile.headSilence - 0.05) : 0;
     to.currentTime = start;
@@ -493,9 +507,8 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       recentFx.current = [tl.technique, ...recentFx.current].slice(0, RECENT_TECHNIQUES);
       job.cue = window.setTimeout(() => {
         if (mix.current !== job) return;
-        void to.play().catch(() => {
-          if (mix.current === job) resetMix(); // 次の曲が鳴らせない知らせは、再生器のエラーから出る
-        });
+        to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
+        void to.play().catch(retryOnPrevious);
       }, (FX_SKIP_DELAY + tl.toEntry) * 1000);
       const begin = performance.now();
       const finishAt = FX_SKIP_DELAY + Math.max(tl.toEntry, tl.fromExit) + 0.1;
@@ -506,6 +519,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       }, 20);
       return true;
     }
+    to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
     const playing = to.play();
     // 画面はすぐ次の曲にする（押した手応え）。切り替えられなければ、普通に読み込み直す
     if (!promote(to, src)) {
@@ -531,10 +545,7 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
         setDeckVolume(to, loudness.to);
         if (progress === 1) resetMix();
       }, 20);
-    }).catch(() => {
-      if (mix.current !== job) return;
-      resetMix(); // 前の曲を止める。次の曲が鳴らせない知らせは、再生器のエラーから出る
-    });
+    }).catch(retryOnPrevious);
     return true;
   }, [active, chooseDeck, resetMix, volumeFor]);
 

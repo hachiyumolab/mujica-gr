@@ -51,6 +51,18 @@ button.home-card-art {
   height: 100%;
   object-fit: cover;
 }
+/* きょうの 1 枚が何種類もあるアルバムのとき：面と影はカードごとに付ける（Library.css の lib-stack-card） */
+.home-card-art.stack {
+  position: relative;
+  display: block;
+  background: transparent;
+  overflow: visible;
+  box-shadow: none;
+}
+.home-card-art.stack .lib-stack-card img {
+  width: 100%;
+  height: 100%;
+}
 .home-card-body {
   flex: 1;
   min-width: 0;
@@ -110,7 +122,10 @@ button.home-card-art {
   grid-auto-columns: 152px;
   gap: var(--space-5);
   overflow-x: auto;
-  padding-bottom: var(--space-3);
+  /* 重ねた絵の傾きや、乗せたときの広がりが、帯の端で切れないように内側を空ける（外側の位置は変えない） */
+  padding: var(--space-3);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  scroll-padding-inline: var(--space-3);
 }
 /* 狭い幅では、カードの中を縦に積む */
 .app.mobile .home-card {

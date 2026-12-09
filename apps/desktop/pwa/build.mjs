@@ -19,6 +19,10 @@ export function pwaBuild() {
         tags: [
           { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" } },
           { tag: "link", attrs: { rel: "apple-touch-icon", href: `/${touchIcon}` } },
+          // iPhone のホーム画面から開いたとき、時計や電池の帯は透かさない。透かす指定（black-translucent）だと、
+          // 画面の高さが帯の分だけ短くなって下に空白が残る iOS がある。帯の色は theme-color（src/pwa.ts）で地に合わせる
+          { tag: "meta", attrs: { name: "apple-mobile-web-app-capable", content: "yes" } },
+          { tag: "meta", attrs: { name: "apple-mobile-web-app-status-bar-style", content: "default" } },
         ],
       };
     },

@@ -144,7 +144,7 @@ fun MujicaScreen() {
         } catch (e: Exception) {
             tracks = emptyList()
             total = 0
-            message = "曲の一覧を読めませんでした：${e.message}"
+            message = "曲の一覧を読み込めませんでした：${e.message}"
         } finally {
             loading = false
         }
@@ -160,7 +160,7 @@ fun MujicaScreen() {
                 libraryById = MujicaApi.listAllTracks(baseUrl).associateBy { it.id }
             }
         } catch (e: Exception) {
-            message = "プレイリストを読めませんでした：${e.message}"
+            message = "プレイリストを読み込めませんでした：${e.message}"
         } finally {
             loading = false
         }
@@ -173,7 +173,7 @@ fun MujicaScreen() {
             try {
                 jobs = MujicaApi.listImportJobs(baseUrl)
             } catch (e: Exception) {
-                message = "取り込みの状況を読めませんでした：${e.message}"
+                message = "取り込み状況を取得できませんでした：${e.message}"
                 return@LaunchedEffect
             }
             if (jobs.none { ImportJobs.isActive(it.status) }) return@LaunchedEffect
@@ -199,7 +199,7 @@ fun MujicaScreen() {
         scope.launch {
             OfflineStore.remove(context, track.id)
             savedVersion += 1
-            message = "「${track.title ?: track.id}」を端末から消しました"
+            message = "「${track.title ?: track.id}」を端末から削除しました"
         }
     }
 
@@ -212,7 +212,7 @@ fun MujicaScreen() {
                 if (openPlaylist?.id == saved.id) openPlaylist = saved
                 message = null
             } catch (e: Exception) {
-                message = "プレイリストを変えられませんでした：${e.message}"
+                message = "プレイリストを変更できませんでした：${e.message}"
             }
         }
     }
@@ -224,9 +224,9 @@ fun MujicaScreen() {
                 val created = MujicaApi.createPlaylist(baseUrl, name)
                 playlists = playlists + created
                 newPlaylistName = ""
-                message = "「${created.name}」を作りました"
+                message = "「${created.name}」を作成しました"
             } catch (e: Exception) {
-                message = "作れませんでした：${e.message}"
+                message = "作成できませんでした：${e.message}"
             }
         }
     }
@@ -242,7 +242,7 @@ fun MujicaScreen() {
                 renaming = false
                 message = null
             } catch (e: Exception) {
-                message = "名前を変えられませんでした：${e.message}"
+                message = "名前を変更できませんでした：${e.message}"
             }
         }
     }
@@ -255,7 +255,7 @@ fun MujicaScreen() {
                 playlists = playlists.filterNot { it.id == target.id }
                 openPlaylist = null
                 confirmDelete = false
-                message = "「${target.name}」を削除しました（曲は消えていません）"
+                message = "「${target.name}」を削除しました（曲はライブラリに残ります）"
             } catch (e: Exception) {
                 message = "削除できませんでした：${e.message}"
             }
@@ -269,10 +269,10 @@ fun MujicaScreen() {
             try {
                 val job = MujicaApi.startImportJob(baseUrl, path)
                 jobs = listOf(job) + jobs.filterNot { it.id == job.id }
-                message = "取り込みを始めました"
+                message = "取り込みを開始しました"
                 jobsTick += 1
             } catch (e: Exception) {
-                message = "取り込みを始められませんでした：${e.message}"
+                message = "取り込みを開始できませんでした：${e.message}"
             }
         }
     }
@@ -298,7 +298,7 @@ fun MujicaScreen() {
             var sent = 0
             var failed = 0
             for ((index, uri) in uris.withIndex()) {
-                message = "送っています（${index + 1} / ${uris.size}）…"
+                message = "送信中（${index + 1} / ${uris.size}）…"
                 try {
                     val name = UploadSource.displayName(context, uri) ?: "upload-$index"
                     val size = UploadSource.size(context, uri)
@@ -308,7 +308,7 @@ fun MujicaScreen() {
                     failed += 1
                 }
             }
-            message = "$sent 件を送りました" + if (failed > 0) "（$failed 件は失敗）" else ""
+            message = "$sent 件を送信しました" + if (failed > 0) "（$failed 件は失敗）" else ""
             reloadTick += 1
         }
     }
@@ -347,13 +347,13 @@ fun MujicaScreen() {
                     Text("保存して接続")
                 }
                 if (baseUrl.isNotBlank()) {
-                    TextButton(onClick = { editingUrl = false; urlText = baseUrl }) { Text("やめる") }
+                    TextButton(onClick = { editingUrl = false; urlText = baseUrl }) { Text("キャンセル") }
                 }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(text = baseUrl, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { editingUrl = true }) { Text("接続先を変える") }
+                TextButton(onClick = { editingUrl = true }) { Text("接続先を変更") }
             }
         }
 
@@ -385,23 +385,23 @@ fun MujicaScreen() {
                     OutlinedTextField(
                         value = uploadFolder,
                         onValueChange = { uploadFolder = it },
-                        label = { Text("送り先のフォルダ（空ならルート）") },
+                        label = { Text("送信先のフォルダ（空欄ならルート）") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     Button(onClick = { pickAudio.launch(arrayOf("audio/*")) }, enabled = baseUrl.isNotBlank()) {
-                        Text("端末から送る")
+                        Text("端末から送信")
                     }
                 }
                 // 「追加」を押した曲を、どのプレイリストに足すかを選ぶ
                 pickerTrack?.let { picked ->
                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text(
-                            text = "「${picked.title ?: picked.id}」を足すプレイリスト",
+                            text = "「${picked.title ?: picked.id}」を追加するプレイリスト",
                             style = MaterialTheme.typography.labelMedium,
                         )
                         if (playlists.isEmpty()) {
-                            Text(text = "プレイリストがありません（「プレイリスト」の画面で作れます）", style = MaterialTheme.typography.bodySmall)
+                            Text(text = "プレイリストがありません（「プレイリスト」画面で作成できます）", style = MaterialTheme.typography.bodySmall)
                         }
                         playlists.forEach { target ->
                             TextButton(onClick = {
@@ -439,7 +439,7 @@ fun MujicaScreen() {
                                 tracks = tracks + page.items
                                 total = page.total
                             } catch (e: Exception) {
-                                message = "続きを読めませんでした：${e.message}"
+                                message = "続きを読み込めませんでした：${e.message}"
                             } finally {
                                 loading = false
                             }
@@ -489,14 +489,14 @@ fun MujicaScreen() {
                         TextButton(onClick = {
                             renameText = playlist.name
                             renaming = !renaming
-                        }) { Text(if (renaming) "やめる" else "名前を変える") }
+                        }) { Text(if (renaming) "キャンセル" else "名前を変更") }
                         TextButton(onClick = {
                             if (!confirmDelete) {
                                 confirmDelete = true
                             } else {
                                 deleteOpenedNow()
                             }
-                        }) { Text(if (confirmDelete) "本当に削除" else "削除") }
+                        }) { Text(if (confirmDelete) "削除" else "削除") }
                     }
                     if (renaming) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -512,7 +512,7 @@ fun MujicaScreen() {
                     }
                     if (missing > 0) {
                         Text(
-                            text = "Mujica に無い曲 $missing 件は表示していません",
+                            text = "ライブラリにない曲 $missing 件は表示していません",
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
@@ -545,7 +545,7 @@ fun MujicaScreen() {
 
             Section.IMPORTS -> {
                 Text(
-                    text = "フォルダの中の音声を、まとめて Mujica（Qi Drive）に取り込みます。",
+                    text = "フォルダ内の音声をまとめてライブラリに取り込みます。",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
@@ -553,7 +553,7 @@ fun MujicaScreen() {
                     OutlinedTextField(
                         value = importPath,
                         onValueChange = { importPath = it },
-                        label = { Text("フォルダのパス（空ならルート）") },
+                        label = { Text("フォルダのパス（空欄ならルート）") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -590,7 +590,7 @@ fun MujicaScreen() {
 
             Section.SAVED -> {
                 Text(
-                    text = "${savedTracks.size} 曲（通信がなくても聴けます）",
+                    text = "${savedTracks.size} 曲（オフラインでも聴けます）",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
@@ -675,7 +675,7 @@ private fun TrackList(
         }
         if (moreAvailable) {
             item {
-                TextButton(onClick = onMore) { Text("続きを読む") }
+                TextButton(onClick = onMore) { Text("さらに読み込む") }
             }
         }
     }
@@ -703,7 +703,7 @@ private fun TrackRow(
                 .padding(vertical = 8.dp),
         ) {
             Text(
-                text = (track.title ?: track.id) + if (track.sourceMissing) "（参照切れ）" else "",
+                text = (track.title ?: track.id) + if (track.sourceMissing) "（ファイルなし）" else "",
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
             )

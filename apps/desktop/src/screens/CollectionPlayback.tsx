@@ -48,6 +48,7 @@ export function CollectionPlayback({ canPlay, canShuffle, onAction }: {
       {menu && canPlay && (
         <TrackMenu
           {...menu}
+          anchor
           onClose={closeMenu}
           entries={[
             { kind: "item", label: t("queueChoice.next"), onSelect: () => onAction("next") },

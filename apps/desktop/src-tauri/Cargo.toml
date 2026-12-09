@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.2.0"
+version = "0.3.5"
 description = "Tauri + React + TypeScript スターターテンプレート"
 authors = ["you"]
 edition = "2021"
@@ -32,6 +32,10 @@ lofty = "0.25"
 sha2 = "0.10"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[target.'cfg(windows)'.dependencies]
+# 窓がほかの仮想デスクトップにあるかを調べる（隠れている間、ドパガキモードの描画を休ませる）
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 指を離した時点と慣性スクロールを分けるため、AppKit のイベントを使う。

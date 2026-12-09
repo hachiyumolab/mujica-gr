@@ -71,6 +71,15 @@ export const VolumeIcon = (p: IconProps & { level: number }) => {
   );
 };
 
+// 音の出力先（スピーカーの箱と、その上の音の波）
+export const OutputIcon = (p: IconProps) => (
+  <Line {...p}>
+    <rect x="6" y="9" width="12" height="12" rx="2" />
+    <circle cx="12" cy="15.5" r="2.2" />
+    <path d="M8.5 5.5a5 5 0 0 1 7 0M6 3a8.5 8.5 0 0 1 12 0" />
+  </Line>
+);
+
 export const MoreIcon = (p: IconProps) => (
   <Solid {...p}>
     <circle cx="5.5" cy="12" r="1.7" />
@@ -289,6 +298,14 @@ export const QueueIcon = (p: IconProps) => (
 
 // アルバム（ジャケットとレコード）
 // ホーム（家）
+// ライブラリ：棚に並んだ本（縦の 2 冊と、斜めに立てかけた 1 冊）
+export const LibraryIcon = (p: IconProps) => (
+  <Line {...p}>
+    <path d="M5 4v16M9.5 4v16" />
+    <path d="m14 5 5.5 14.5" />
+  </Line>
+);
+
 export const HomeIcon = (p: IconProps) => (
   <Line {...p}>
     <path d="M3 11.5 12 4l9 7.5" />
@@ -329,15 +346,16 @@ export const PlaylistIcon = (p: IconProps) => (
   </Line>
 );
 
-export const CurrentFavoritesIcon = (p: IconProps) => (
-  <Line {...p}>
-    <path d="M4 5v14m5-11v8m5-6v4m5-7v10" />
+// お気に入り（ハート）とスター（星）。filled で塗りつぶす（付いているとき）。付いていないときは線だけ
+export const HeartIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Line {...p} fill={filled ? "currentColor" : "none"}>
+    <path d="M20.5 9c0 4.4-8.5 9.5-8.5 9.5S3.5 13.4 3.5 9a4.2 4.2 0 0 1 8.5-.7 4.2 4.2 0 0 1 8.5.7Z" />
   </Line>
 );
 
-export const LongtimeFavoritesIcon = (p: IconProps) => (
-  <Line {...p}>
-    <path d="M20.5 9c0 4.4-8.5 9.5-8.5 9.5S3.5 13.4 3.5 9a4.2 4.2 0 0 1 8.5-.7 4.2 4.2 0 0 1 8.5.7Z" />
+export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Line {...p} fill={filled ? "currentColor" : "none"}>
+    <path d="M12 3.6l2.55 5.2 5.75.83-4.16 4.05.98 5.72L12 16.7l-5.12 2.7.98-5.72L3.7 9.63l5.75-.83Z" />
   </Line>
 );
 

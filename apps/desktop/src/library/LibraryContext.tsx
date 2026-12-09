@@ -4,13 +4,14 @@ import type { DragEvent, ReactNode } from "react";
 import { appendTrackIds, toTrack } from "../screens/libraryData";
 import { useCatalog } from "./useCatalog";
 import type { LibraryPlaylist } from "./catalog";
-import { isPersonalList, PERSONAL_LISTS, rotateCurrent, trackKey, type PersonalListId, type TrackMemory } from "../listening/listeningData";
-import { listeningId, updateProfile } from "../listening/listeningStore";
+import { isPersonalList, MARK_LISTS, PERSONAL_LISTS, trackKey, withoutTrack, type PersonalListId, type TrackMark, type TrackMemory } from "../listening/listeningData";
+import { updateProfile } from "../listening/listeningStore";
 import { useListening } from "../listening/useListening";
+import { useListeningSync } from "../listening/useListeningSync";
 import { t } from "../i18n";
 
 // ライブラリで見ている一覧。`pl:` の後ろはプレイリストの ID。
-export type View = "home" | "reflection" | "game" | "songs" | "albums" | "artists" | "genres" | "playlists" | `pl:${string}`;
+export type View = "home" | "reflection" | "game" | "search" | "songs" | "albums" | "artists" | "genres" | "playlists" | `pl:${string}`;
 
 // ドラッグで曲を運ぶときの種類（サイドバーのプレイリストに落とすと追加する）
 export const TRACKS_MIME = "application/x-mujica-tracks";
@@ -48,8 +49,10 @@ type Library = ReturnType<typeof useCatalog> & {
   addToPlaylist: (id: string, trackIds: string[]) => Promise<string>;
   listening: ReturnType<typeof useListening>;
   listeningScope: string;
-  rotatePersonalList: () => Promise<void>;
   resolveMemory: (track: TrackMemory) => string | undefined;
+  marks: Record<TrackMark, Set<string>>; // 印の付いた曲の ID
+  canMark: boolean; // 印を付け外しできる（記録を読み込めた）
+  toggleMark: (mark: TrackMark, trackId: string) => Promise<boolean>; // 付けたら true、外したら false
 };
 
 const LibraryContext = createContext<Library | null>(null);
@@ -60,6 +63,7 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
   const library = useCatalog(baseUrl, revision, reload);
   const listeningScope = baseUrl ? `server:${baseUrl.replace(/\/+$/, "")}` : library.demo ? "demo" : "device";
   const listening = useListening(listeningScope);
+  useListeningSync(baseUrl, listeningScope);
   const { byId, tracks } = library;
   const byHash = useMemo(() => new Map(tracks.flatMap(({ track }) =>
     track.content_hash ? [[track.content_hash, track.id] as const] : [],
@@ -147,13 +151,27 @@ export function LibraryProvider({ baseUrl, children }: { baseUrl: string; childr
     return t("lib.addedCount", { name: target.name, count: next.length - target.track_ids.length });
   }
 
-  const rotatePersonalList = () => updateProfile(listeningScope, (current) => {
-    if (current.revision !== profile.revision) throw new Error(t("err.listChangedCheck"));
-    return rotateCurrent(current, Date.now(), listeningId());
-  });
+  // 曲の印（ハートと星）。押すたびに、付ける・外すを切り替える
+  const marks = useMemo(() => {
+    const of = (mark: TrackMark) => new Set(playlists.find(({ id }) => id === MARK_LISTS[mark])?.track_ids ?? []);
+    return { like: of("like"), star: of("star") };
+  }, [playlists]);
+  async function toggleMark(mark: TrackMark, trackId: string) {
+    const memory = memoryOf(trackId);
+    if (!memory) throw new Error(t("err.playlistNotFound"));
+    const id = MARK_LISTS[mark];
+    let on = false;
+    await updateProfile(listeningScope, (current) => {
+      const tracks = current.lists[id];
+      const rest = withoutTrack(tracks, memory, resolveMemory);
+      on = rest.length === tracks.length; // 外すものが無ければ、付ける
+      return { ...current, lists: { ...current.lists, [id]: on ? [...tracks, memory] : rest } };
+    });
+    return on;
+  }
 
   return (
-    <LibraryContext.Provider value={{ ...library, reload, api, playlists, addToPlaylist, listening, listeningScope, rotatePersonalList, resolveMemory }}>
+    <LibraryContext.Provider value={{ ...library, reload, api, playlists, addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark: ready, toggleMark }}>
       {children}
     </LibraryContext.Provider>
   );

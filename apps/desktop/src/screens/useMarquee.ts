@@ -32,6 +32,17 @@ export function useMarquee(options: Options) {
     const { enabled, rootRef } = latest.current;
     if (!enabled || e.button !== 0) return;
     if ((e.target as HTMLElement).closest(IGNORE)) return;
+    // 指でなぞるのは画面のスクロール。範囲選択は始めず、何も無いところを軽く押したときに選択を外すだけにする
+    if (e.pointerType === "touch") {
+      const done = (up: PointerEvent) => {
+        window.removeEventListener("pointerup", done);
+        window.removeEventListener("pointercancel", done);
+        if (up.type === "pointerup" && Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) < DRAG_START_PX) latest.current.onClear();
+      };
+      window.addEventListener("pointerup", done);
+      window.addEventListener("pointercancel", done);
+      return;
+    }
     const root = rootRef.current;
     const scroller = root?.closest<HTMLElement>(".content");
     if (!root || !scroller) return;

@@ -6,6 +6,7 @@
 //   下：取り込み中の進み具合（あるときだけ）と設定
 // 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
 import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary, readTrackDrag, PLAYLIST_MIME, TRACKS_MIME, type View } from "./library/LibraryContext";
@@ -14,13 +15,16 @@ import { TrackMenu, type MenuEntry } from "./screens/TrackMenu";
 import { ConfirmDialog } from "./screens/ConfirmDialog";
 import type { ImportJob } from "./qiDrive/client";
 import { jobTarget, progressRatio, progressText } from "./screens/jobs";
-import { appendTrackIds, moveBefore, playlistNameError, uniquePlaylistName } from "./screens/libraryData";
+import { appendTrackIds, moveBefore, playlistNameError, sortByOrder, uniquePlaylistName } from "./screens/libraryData";
 import { MarqueeLabel } from "./MarqueeLabel";
-import { AlbumIcon, ArtistIcon, CurrentFavoritesIcon, GameIcon, GearIcon, GenreIcon, GridIcon, HistoryIcon, HomeIcon, ImportIcon, LongtimeFavoritesIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon } from "./icons";
+import { TOUCH } from "./screens/useLongPress";
+import "./player/QueueGrip.css";
+import { AlbumIcon, ArtistIcon, GameIcon, GearIcon, GenreIcon, GridIcon, HeartIcon, HistoryIcon, HomeIcon, ImportIcon, MoreIcon, NoteIcon, PlaylistIcon, PlusIcon, StarIcon } from "./icons";
 import { burstDopaGlitter, snapshotForDopa } from "./dopagakiBus";
 import { t, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
 import { describeError } from "./qiDrive/errors";
+import { startDragReorder } from "./dragReorder";
 import { OverlayScrollbar } from "./OverlayScrollbar";
 
 // ライブラリの項目。「広い（人・まとまり）→ 狭い（1 曲）」の順に並べる。
@@ -51,15 +55,20 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   const { api, playlists, addToPlaylist, loading } = useLibrary();
   // 並べ替えの対象：サーバーのプレイリスト（端末だけのものは、作った順のまま下に並ぶ）
   const sharesOrder = (p: LibraryPlaylist) => p.scope === "server" || p.scope === "demo";
-  const orderable = (p: LibraryPlaylist) => sharesOrder(p) && p.writable && !loading;
-  const orderIds = playlists.filter(sharesOrder).map((p) => p.id);
   const [creating, setCreating] = useState(false); // 新しいプレイリストの名前を入力中か
   const [newName, setNewName] = useState("");
   const [newTracks, setNewTracks] = useState<string[]>([]); // 曲を運んで作るとき、新しいプレイリストに入れる曲（名前を決めてから作る）
   const [busy, setBusy] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null); // 曲を落とそうとしているプレイリスト
-  const [dragFrom, setDragFrom] = useState<string | null>(null); // いま並べ替えのためにつかんでいるプレイリスト
-  const [insertAt, setInsertAt] = useState<{ id: string; after: boolean } | null>(null); // 並べ替えで、落とすと入る位置（この項目の前か後ろ）
+  const stopReorder = useRef<(() => void) | null>(null);
+  const [dragFrom, setDragFrom] = useState<string | null>(null); // 指の取っ手でつかんでいるプレイリスト
+  const [insertAt, setInsertAt] = useState<{ id: string; after: boolean } | null>(null); // 指で離すと入る位置
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  const orderable = (p: LibraryPlaylist) => sharesOrder(p) && p.writable && !loading && !pendingOrder;
+  const orderIds = playlists.filter(sharesOrder).map((p) => p.id);
+  const displayedPlaylists = pendingOrder
+    ? sortByOrder(playlists, [...playlists.filter((p) => p.scope === "personal").map((p) => p.id), ...pendingOrder])
+    : playlists;
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null); // id が null なら一覧末尾の余白のメニュー
   const newPlaylistInput = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState<LibraryPlaylist | null>(null); // 削除の確認の窓に出すプレイリスト
@@ -82,13 +91,14 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
       setDragging(false);
       setDropNew(false);
       setDropOn(null); // どの落とし先の強調も、ドラッグが終わったら必ず消す
-      setDragFrom(null);
-      setInsertAt(null);
+      stopReorder.current?.();
+      stopReorder.current = null;
     };
     window.addEventListener("dragstart", start);
     window.addEventListener("dragend", end);
     window.addEventListener("drop", end);
     return () => {
+      stopReorder.current?.();
       cancelReveal();
       window.removeEventListener("dragstart", start);
       window.removeEventListener("dragend", end);
@@ -166,11 +176,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   // 曲の行をプレイリストの上へ運んでいるとき。入ったときにも「落としてよい」と返す
   // （すばやく落とすと、上を動く出来事が起きないまま離されるため）
   function dragOver(e: DragEvent, id: string) {
-    if (e.dataTransfer.types.includes(PLAYLIST_MIME)) return reorderOver(e, id);
     if (!e.dataTransfer.types.includes(TRACKS_MIME)) return;
     e.stopPropagation(); // 無効な落とし先でも、新規作成の領域には伝えない。
     setDropNew(false);
-    if (loading || id === dragFrom || !playlists.find((p) => p.id === id)?.writable) {
+    if (loading || !playlists.find((p) => p.id === id)?.writable) {
       e.dataTransfer.dropEffect = "none";
       setDropOn(null);
       return;
@@ -180,25 +189,49 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     if (dropOn !== id) setDropOn(id);
   }
 
-  // プレイリストを別のプレイリストの上へ運んでいるとき（並べ替え）。上半分なら前、下半分なら後ろに入る
-  function reorderOver(e: DragEvent, id: string) {
-    e.stopPropagation();
-    const target = playlists.find((p) => p.id === id);
-    if (!dragFrom || id === dragFrom || !target || !orderable(target)) {
-      e.dataTransfer.dropEffect = "none";
+  function reorderPlaylist(row: HTMLDivElement, id: string, event: { clientX: number; clientY: number; dataTransfer: DataTransfer }) {
+    const scroller = row.closest<HTMLElement>(".navscroll");
+    if (!scroller) return;
+    stopReorder.current?.();
+    stopReorder.current = startDragReorder(row, scroller, event, (target, after) => {
+      const next = moveBefore(orderIds, id, target, after);
+      if (!next) return;
+      setPendingOrder(next);
+      void saveOrder(next).finally(() => setPendingOrder(null));
+    });
+  }
+
+  // 指の端末：右端の ≡ をなぞって並べ替える（ドラッグ＆ドロップは指では使えない）
+  function startGrip(event: ReactPointerEvent<HTMLElement>, id: string) {
+    event.preventDefault();
+    let drop: { id: string; after: boolean } | null = null;
+    setDragFrom(id);
+    const move = (e: PointerEvent) => {
+      const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-playlist-id]");
+      const target = playlists.find((p) => p.id === row?.dataset.playlistId);
+      if (!row || !target || target.id === id || !orderable(target)) drop = null;
+      else {
+        const box = row.getBoundingClientRect();
+        drop = { id: target.id, after: e.clientY > box.top + box.height / 2 };
+      }
+      setInsertAt(drop);
+    };
+    const end = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      setDragFrom(null);
       setInsertAt(null);
-      return;
-    }
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    const box = e.currentTarget.getBoundingClientRect();
-    const after = e.clientY > box.top + box.height / 2;
-    if (insertAt?.id !== id || insertAt.after !== after) setInsertAt({ id, after });
+      const next = e.type === "pointerup" && drop ? moveBefore(orderIds, id, drop.id, drop.after) : null;
+      if (next) void saveOrder(next);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   }
 
   // 並べ替えを保存する。ids は上から順に並べたサーバーのプレイリストの ID
-  async function saveOrder(ids: string[] | null) {
-    if (!ids) return;
+  async function saveOrder(ids: string[]) {
     try {
       await api.reorderPlaylists(ids);
     } catch (err) {
@@ -236,17 +269,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     setDropOn(null);
     cancelReveal();
     setDragging(false);
-    if (e.dataTransfer.types.includes(PLAYLIST_MIME)) {
-      // プレイリストの並べ替え：落とした位置（前か後ろ）に動かす
-      const moved = e.dataTransfer.getData(PLAYLIST_MIME);
-      const box = e.currentTarget.getBoundingClientRect();
-      const after = e.clientY > box.top + box.height / 2; // 落とした位置が、行の下半分なら後ろ
-      setDragFrom(null);
-      setInsertAt(null);
-      await saveOrder(moveBefore(orderIds, moved, id, after));
-      return;
-    }
-    if (id === dragFrom || loading) return;
+    if (loading || e.dataTransfer.types.includes(PLAYLIST_MIME)) return;
     const dragged = readTrackDrag(e.dataTransfer);
     if (!dragged) return;
     const row = e.currentTarget; // 待っている間に出来事の中身は変わるので、先に控える
@@ -453,10 +476,10 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             <GridIcon className="ic" />
             <span className="lbl">{t("nav.allPlaylists")}</span>
           </button>
-          {playlists.map((p, i) => {
+          {displayedPlaylists.map((p, i) => {
             const view: View = `pl:${p.id}`;
-            const Icon = p.id === "personal-current" ? CurrentFavoritesIcon
-              : p.id === "personal-favorites" ? LongtimeFavoritesIcon : PlaylistIcon;
+            const Icon = p.id === "personal-current" ? HeartIcon
+              : p.id === "personal-favorites" ? StarIcon : PlaylistIcon;
             if (renameId === p.id) {
               // 名前の書き換え中：その場に入力欄を出す（Enter で保存、Esc でやめる。ほかへ移っても保存する）
               return (
@@ -487,8 +510,8 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
               );
             }
             const canOrder = orderable(p);
-            // 最初からあるプレイリスト（マイブーム・マイベスト）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
-            const firstMade = p.scope !== "personal" && i > 0 && playlists[i - 1].scope === "personal";
+            // 最初からあるプレイリスト（お気に入り・スター付き）のすぐ後ろ、作ったプレイリストの 1 つめの上に、区切りの線を引く
+            const firstMade = p.scope !== "personal" && i > 0 && displayedPlaylists[i - 1].scope === "personal";
             const rowClass = [
               firstMade && "first-made",
               "pl-row",
@@ -504,24 +527,20 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 key={p.id}
                 className={rowClass}
                 data-playlist-id={p.id}
+                data-reorder-id={canOrder ? p.id : undefined}
                 // サーバーのプレイリストは、つかんで動かすと並べ替えられる（曲は運ばない）
-                draggable={canOrder}
+                draggable={canOrder && !TOUCH}
                 onDragStart={(e) => {
                   if (!canOrder) return;
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData(PLAYLIST_MIME, p.id);
-                  setDragFrom(p.id);
-                }}
-                onDragEnd={() => {
-                  setDragFrom(null);
-                  setInsertAt(null);
+                  reorderPlaylist(e.currentTarget, p.id, e);
                 }}
                 onDragEnter={(e) => dragOver(e, p.id)}
                 onDragOver={(e) => dragOver(e, p.id)}
                 onDragLeave={(e) => {
                   if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
                   setDropOn((cur) => (cur === p.id ? null : cur));
-                  setInsertAt((cur) => (cur?.id === p.id ? null : cur));
                 }}
                 onDrop={(e) => void drop(e, p.id)}
                 onContextMenu={p.scope === "personal" ? undefined : (e) => openMenu(e, p)}
@@ -553,6 +572,12 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
                 >
                   <MoreIcon />
                 </button>}
+                {TOUCH && canOrder && (
+                  <button type="button" className="queue-grip pl-grip" data-swipe-ignore=""
+                    aria-label={t("queue.reorder", { title: p.name })} onPointerDown={(e) => startGrip(e, p.id)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" /></svg>
+                  </button>
+                )}
               </div>
             );
           })}
@@ -621,7 +646,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
           >
             <ImportIcon className="ic imp-ic" />
             <span className="lbl imp-text">
-              <span>{t("sidebar.importing")}</span>
+              <span>{t(importing.some((job) => job.rescan) ? "job.rescanning" : "sidebar.importing")}</span>
               <span className="imp-count">
                 {t("sidebar.importCount", { done, all })}
               </span>
@@ -634,7 +659,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
             <div className="imp-pop" role="dialog" aria-label={t("sidebar.importPopup")}>
               {importing.map((j) => (
                 <div key={j.id} className="imp-job">
-                  <div className="imp-job-name">{jobTarget(j.source_path)}</div>
+                  <div className="imp-job-name">{jobTarget(j.source_path, j.rescan)}</div>
                   <div className="imp-bar" aria-hidden="true">
                     <span style={{ width: `${progressRatio(j) * 100}%` }} />
                   </div>

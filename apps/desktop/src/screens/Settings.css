@@ -44,9 +44,11 @@
   font-weight: 600;
   cursor: pointer;
 }
-.set-tab:hover {
-  color: var(--text);
-  background: var(--hover);
+@media (hover: hover) {
+  .set-tab:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
 }
 .set-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
@@ -59,6 +61,17 @@
 .set-panel {
   min-width: 0;
   padding-top: var(--space-6);
+}
+/* タブの下線のすぐ下に枠の上線があると、2 本並んで空の段に見える。先頭の枠だけ上線を消す */
+.set-panel > .set-pref-list:first-child,
+.set-panel > :first-child > .set-pref-list:first-child,
+.set-panel > :first-child > :first-child > .set-pref-list:first-child {
+  border-top: 0;
+}
+.set-panel > .set-pref-list:first-child > :first-child,
+.set-panel > :first-child > .set-pref-list:first-child > :first-child,
+.set-panel > :first-child > :first-child > .set-pref-list:first-child > :first-child {
+  padding-top: 0;
 }
 
 .set-stack {

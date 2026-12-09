@@ -125,6 +125,8 @@ test("ボタンの名前から、光り方を決める", () => {
   assert.equal(pressKindOf("シャッフル"), "shuffle");
   assert.equal(pressKindOf("シャッフルして再生"), "shuffle");
   assert.equal(pressKindOf("リピート"), "repeat");
+  assert.equal(pressKindOf("like"), "like"); // ハートと星は data-dopa で決める
+  assert.equal(pressKindOf("star"), "star");
   assert.equal(pressKindOf("削除"), "remove");
   assert.equal(pressKindOf("プレイリストから外す"), "remove");
   assert.equal(pressKindOf("再生キュー"), "default");

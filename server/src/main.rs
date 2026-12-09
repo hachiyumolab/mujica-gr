@@ -6,6 +6,7 @@ mod database;
 mod error;
 mod history;
 mod imports;
+mod listening_sync;
 mod metadata;
 mod models;
 mod playlists;

@@ -1,0 +1,81 @@
+/* 並び替えできる行：曲のボタンと、右端のつまみ（≡） */
+li[data-queue-id] {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+/* 長い曲名でも、つまみが押し出されないようにする */
+li[data-queue-id] > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+li[data-queue-id][data-dragging] {
+  opacity: 0.45;
+}
+/* 入る場所を示す線 */
+li[data-queue-id][data-drop]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+li[data-queue-id][data-drop="before"]::after {
+  top: -1px;
+}
+li[data-queue-id][data-drop="after"]::after {
+  bottom: -1px;
+}
+.queue-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none; /* 指でつまんだときに、画面が流れないようにする */
+}
+.queue-grip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.queue-grip:active {
+  cursor: grabbing;
+}
+.queue-grip svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+/* 「次に再生」の見出しの右端：すべて削除 */
+.queue-clear {
+  margin-left: auto;
+  padding: 4px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.queue-clear:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .queue-clear {
+    padding: 10px var(--space-3);
+    margin-block: -6px; /* 押せる高さを取りつつ、見出しの位置は変えない */
+  }
+}

@@ -40,8 +40,9 @@ export function progressRatio(job: Pick<ImportJob, "status" | "processed" | "tot
 }
 
 // ジョブの対象の表示名。空（保存ルート）は「Qi Drive 全体」。
-export function jobTarget(sourcePath: string): string {
-  return sourcePath || t("job.wholeDrive");
+export function jobTarget(sourcePath: string, rescan = false): string {
+  const folder = sourcePath || t("job.wholeDrive");
+  return rescan ? t("qd.rescanFolder", { folder }) : folder;
 }
 
 // 開始時刻の表示（例：「11/25 12:05」）。今年でなければ年も付ける。読めない値は空文字。

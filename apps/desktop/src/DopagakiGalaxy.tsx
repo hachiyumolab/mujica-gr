@@ -13,6 +13,7 @@ import { beamsAt, HIT_AGE, LASER_PATTERNS, scanBeam, segment, veilEnvelope, type
 import { dopaLevels, dropEnvelope, FLARE_MS, LASER_MS, projectPoint, sphereDrift, springStep, stretchOf, viewAngles, type ViewAngles } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
 import { usePlayer } from "./player/PlayerContext";
+import { appHidden, watchAppVisibility } from "./appVisibility";
 
 const LAT = 14;
 const LON = 26;
@@ -501,7 +502,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
 
     function loop(time: number) {
       frame = 0;
-      if (document.hidden) return;
+      if (appHidden()) return;
       if (time - last >= (state.current.isPlaying ? FRAME_MS : IDLE_FRAME_MS)) {
         const dt = Math.min(80, time - last);
         last = time;
@@ -512,7 +513,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     function syncVisibility() {
       window.cancelAnimationFrame(frame);
       last = performance.now();
-      frame = document.hidden ? 0 : window.requestAnimationFrame(loop);
+      frame = appHidden() ? 0 : window.requestAnimationFrame(loop);
     }
 
     function point(event: PointerEvent) {
@@ -530,7 +531,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       chargeTarget = data.charge;
     });
     const resized = new ResizeObserver(() => {
-      if (!document.hidden) draw(performance.now(), FRAME_MS);
+      if (!appHidden()) draw(performance.now(), FRAME_MS);
     });
     resized.observe(canvas);
     const carry = () => {
@@ -545,7 +546,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
     window.addEventListener("pointermove", point, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
     window.addEventListener("blur", leave); // 他のアプリを触っている間は向きを正面に戻す
-    document.addEventListener("visibilitychange", syncVisibility);
+    const stopWatching = watchAppVisibility(syncVisibility);
     syncVisibility();
     return () => {
       window.cancelAnimationFrame(frame);
@@ -557,7 +558,7 @@ export function DopagakiGalaxy({ nowOpen }: { nowOpen: boolean }) {
       window.removeEventListener("drop", put);
       document.documentElement.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
-      document.removeEventListener("visibilitychange", syncVisibility);
+      stopWatching();
     };
   }, [active]);
 

@@ -7,13 +7,14 @@
 :root,
 [data-theme-preview] {
   /* --- 面・文字・枠（ライト既定：白とすっきりしたグレー） --- */
+  --status-scrim: rgb(0 0 0 / 55%); /* 明るい色合いの PWA で、時計の白い文字の裏に敷く */
   --bg: #ffffff;
   --canvas: #e5e9ef; /* パネルのすき間に見える土台 */
   --surface: #f4f6f9;
   --surface-raised: #ffffff;
   --field: #edf0f5;
   --border: #d4dbe4;
-  --control-border: #a3adb9; /* 標準ボタンの輪郭は区切り線より濃くする */
+  --control-border: #929ca9; /* 標準ボタンの輪郭は区切り線より濃くする。白い背景で形が分かる濃さ */
   --hover: rgba(22, 30, 41, 0.055);
   --scrim: rgba(18, 27, 41, 0.42);
   --text: #161e29;
@@ -31,12 +32,17 @@
   --link: #245b9f;
   --link-hover: #18457e;
   --brand-purple: #a154e8;
+  --brand-ink: #161e29; /* ロゴの角丸の地（色合いに関係なく同じ）。白い人物を抜いて見せる */
+  --brand-on-ink: #ffffff; /* ロゴの角丸の上の人物 */
   --brand-pink: #e8549c;
   --brand-gradient: linear-gradient(135deg, #e8549c, #a154e8, #54a1e8);
   /* ドパガキモードの演出の色（星雲・グリッター・レーザー）。標準はブランドの色。スキンごとに下で着せ替える */
   --dopa-1: var(--accent);
   --dopa-2: var(--brand-purple);
   --dopa-3: var(--brand-pink);
+  /* 曲の印：お気に入り（ハート）とスター（星）を付けたときの色。テーマの色を使うので、ダークでも見やすい */
+  --mark-like: var(--brand-pink);
+  --mark-star: #e9a400; /* 金色。文字には使わない（印だけ） */
 
   /* --- ジャンルのタイル：色相（--genre-hue）だけをジャンルごとに変え、明るさと鮮やかさは全ジャンル共通（OKLCH）。
          上端の明るさ 0.52 は、どの色相でも白い文字のコントラスト比が 4.5 以上になる値（計算で確認済み） --- */
@@ -69,6 +75,9 @@
   --shadow-sm: 0 1px 2px rgba(28, 35, 45, 0.07), 0 1px 3px rgba(28, 35, 45, 0.04);
   --shadow-md: 0 6px 20px rgba(28, 35, 45, 0.12);
   --shadow-control: 0 1px 2px rgba(28, 35, 45, 0.20);
+  /* ジャケットの上に置くボタンの影。縁取りは足さず、絵から浮かせて輪郭を出す：
+     内側の細い明るい線（暗い絵の上で縁が見える）・近くの濃い影（形をはっきり）・遠くの薄い影（浮いて見える） */
+  --shadow-on-art: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 1px 2px rgb(0 0 0 / 35%), 0 6px 16px rgb(0 0 0 / 30%);
 }
 
 :root {
@@ -140,6 +149,7 @@
     --warning: #e7a93c;
     --warning-soft: rgba(231, 169, 60, 0.16);
     --danger: #ff6469;
+    --mark-star: #ffc233;
     --info: #81b6ee;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -177,6 +187,7 @@
   --warning: #e7a93c;
   --warning-soft: rgba(231, 169, 60, 0.16);
   --danger: #ff6469;
+  --mark-star: #ffc233;
   --info: #81b6ee;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -184,6 +195,28 @@
 
 :root[data-tone="light"] { color-scheme: light; }
 :root[data-tone="dark"] { color-scheme: dark; }
+
+/* ふつうのボタンの塗り。暗い色合いでは、縁を濃くするのではなく、塗りを一段明るくして背景から浮かせる
+   （縁だけを濃くすると、画面全体が線っぽく固くなる）。押せる面だと分かる明るさにし、乗せたときはもう一段明るくする */
+:root,
+[data-theme-preview] {
+  --control-bg: var(--surface-raised);
+  --control-bg-hover: var(--field);
+}
+[data-tone="dark"] {
+  --control-bg: color-mix(in oklab, var(--surface-raised), var(--text) 7%);
+  --control-bg-hover: color-mix(in oklab, var(--surface-raised), var(--text) 13%);
+}
+
+/* --- ロゴのマークの地。人物は白で抜く前提の絵なので、明るい色合いは暗い角丸の上に白で置く。
+   暗い色合いは地がもう暗いので、角丸を付けずに形だけを置く --- */
+:root,
+[data-tone="light"] {
+  --brand-mark-bg: var(--brand-ink);
+}
+[data-tone="dark"] {
+  --brand-mark-bg: transparent;
+}
 
 /* --- ラテ：ライトはミルクコーヒーと泡、ダークはエスプレッソと泡・カラメル --- */
 [data-theme="latte"][data-tone="light"] {
@@ -614,3 +647,17 @@ a:hover {
 :root:lang(zh-Hans) { --font-cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC"; }
 :root:lang(zh-Hant) { --font-cjk: "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC"; }
 :root:lang(ko) { --font-cjk: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"; }
+
+/* 指の端末：16px より小さい入力欄は、iPhone が選んだときに画面を拡大してしまう（部品ごとの指定より優先する） */
+@media (hover: none) {
+  input:not([type="range"], [type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* 2 回続けて押しても、ブラウザのように画面を拡大しない */
+html {
+  touch-action: manipulation;
+}

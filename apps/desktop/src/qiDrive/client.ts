@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { IS_PWA } from "../pwa";
+import type { SyncRecord } from "../listening/syncData";
 import { t } from "../i18n";
 
 async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
@@ -64,6 +65,7 @@ export type ApiTrack = {
   content_hash?: string | null;
   // ジャケット画像の指紋（同じ絵なら同じ値）。古いサーバーは返さない
   cover_hash?: string | null;
+  composer?: string | null; // 作曲者（タグの文字のまま。古いサーバーには無い）
   // ライブラリに登録された日時（サーバーの時計の UTC。「2026-11-26 15:52:13」の形）
   added_at?: string;
 };
@@ -188,6 +190,7 @@ export function registerTrack(baseUrl: string, path: string): Promise<Registered
 
 // 取り込みジョブ（Mujica API の応答の形）。
 export type ImportJob = {
+  rescan?: boolean;
   id: string;
   source_path: string;
   status: "queued" | "running" | "cancelling" | "cancelled" | "completed" | "failed" | "interrupted";
@@ -203,10 +206,10 @@ export type ImportJob = {
   failures_truncated: boolean;
 };
 
-// フォルダの取り込みを始める。応答はジョブ。
-export function startImportJob(baseUrl: string, path: string): Promise<ImportJob> {
-  if (IS_PWA) return webRequest("/import-jobs", "POST", { path });
-  return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path });
+// フォルダの取り込み、または登録曲のタグの読み直しを始める。
+export function startImportJob(baseUrl: string, path: string, rescan = false): Promise<ImportJob> {
+  if (IS_PWA) return webRequest(rescan ? "/rescan-jobs" : "/import-jobs", "POST", { path });
+  return invoke<ImportJob>("mujica_start_import_job", { baseUrl, path, rescan });
 }
 
 // 取り込みジョブの一覧。
@@ -382,4 +385,13 @@ export function fetchSyncManifest(baseUrl: string): Promise<SyncManifest> {
 // サーバーの曲を端末に取り込む（音声を端末に保存し、内容のハッシュを確かめてから登録する）。
 export function importFromServer(baseUrl: string, id: string, contentHash: string): Promise<LocalTrack> {
   return invoke<LocalTrack>("local_import_from_server", { baseUrl, id, contentHash });
+}
+
+// お気に入り・スター付き・再生の記録の同期。since より後の変更を受け取り、こちらの変更を送る
+export function syncListening(
+  baseUrl: string, since: number, changes: SyncRecord[],
+): Promise<{ seq: number; more: boolean; changes: SyncRecord[] }> {
+  const body = { since, changes };
+  if (IS_PWA) return webRequest("/sync/listening", "POST", body);
+  return invoke("mujica_sync_listening", { baseUrl, body });
 }

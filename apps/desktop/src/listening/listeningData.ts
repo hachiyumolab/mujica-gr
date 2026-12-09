@@ -19,7 +19,9 @@ export type Listen = {
   counted: boolean;
 };
 
-// 読むたびに、今の言語の名前にする
+// 読むたびに、今の言語の名前にする。
+// personal-current は「お気に入り」（ハート）、personal-favorites は「スター付き」（星）。
+// 保存の名前（ID）は、前の「マイブーム」「マイベスト」のときのまま使い、入っている曲をそのまま引き継ぐ
 export const PERSONAL_LISTS = {
   get "personal-current"() { return t("personal.current"); },
   get "personal-favorites"() { return t("personal.favorites"); },
@@ -28,6 +30,16 @@ export type PersonalListId = keyof typeof PERSONAL_LISTS;
 
 export function isPersonalList(id: string): id is PersonalListId {
   return id === "personal-current" || id === "personal-favorites";
+}
+
+// 曲の印（ハート＝お気に入り、星＝スター付き）と、入れる個人リスト
+export type TrackMark = "like" | "star";
+export const MARK_LISTS: Record<TrackMark, PersonalListId> = { like: "personal-current", star: "personal-favorites" };
+
+// 個人リストから、1 曲を外す（同じ音源として扱うものは、すべて外す）
+export function withoutTrack(tracks: TrackMemory[], memory: TrackMemory, resolve: (track: TrackMemory) => string | undefined): TrackMemory[] {
+  const key = trackKey(memory);
+  return tracks.filter((track) => trackKey(track) !== key && (resolve(track) ?? track.id) !== memory.id);
 }
 
 export type PastList = { id: string; startedAt: number; endedAt: number; tracks: TrackMemory[] };
@@ -40,17 +52,6 @@ export type ListeningProfile = {
 
 export function emptyProfile(): ListeningProfile {
   return { revision: 0, currentSince: null, lists: { "personal-current": [], "personal-favorites": [] }, past: [] };
-}
-
-export function rotateCurrent(profile: ListeningProfile, at: number, id: string): ListeningProfile {
-  const tracks = profile.lists["personal-current"];
-  if (!tracks.length) return profile;
-  return {
-    ...profile,
-    currentSince: null,
-    lists: { ...profile.lists, "personal-current": [] },
-    past: [{ id, tracks, startedAt: profile.currentSince ?? at, endedAt: at }, ...profile.past],
-  };
 }
 
 export function trackKey(track: TrackMemory): string {

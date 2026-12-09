@@ -76,6 +76,10 @@
   gap: var(--now-gap);
   padding: var(--space-12) var(--now-pad);
 }
+/* ジャケットの置き場所の枠。広い画面では、並びに影響させない（スマホでは、残りの高さを受け持つ） */
+.now-art-slot {
+  display: contents;
+}
 /* ジャケットの置き場所（ドパガキモードでは、周りに円形スペクトラムを重ねる） */
 .now-art-stage {
   position: relative;
@@ -180,6 +184,24 @@
 .now-track-details .now-album {
   color: var(--text-muted);
 }
+/* 作曲者：アルバム名の下に小さく。名前は押すと、その人のページを開く */
+.now-composer {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.now-composer-label {
+  flex: none;
+}
+.now-composer .track-artist-links {
+  min-width: 0;
+}
+.app:is(.mobile, .medium) .now-composer {
+  justify-content: center;
+}
 .now-playlist {
   margin-top: var(--space-3);
 }
@@ -229,6 +251,8 @@
   min-height: 0;
 }
 .now-next-label {
+  display: flex;
+  align-items: center;
   margin-bottom: var(--space-2);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -242,7 +266,9 @@
   overflow-y: auto;
   overscroll-behavior: contain; /* 端まで来ても、後ろの画面に続けてスクロールを渡さない */
 }
-.now-next button {
+.now-next li > button:first-child {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
   gap: var(--space-3);
@@ -257,7 +283,7 @@
   text-align: left;
   cursor: pointer;
 }
-.now-next button:hover {
+.now-next li > button:first-child:hover {
   background: var(--hover);
 }
 .now-next-title,
@@ -297,4 +323,39 @@
 .app.mobile .now-next,
 .app.medium .now-next {
   display: none;
+}
+
+/* スマホの下の列の「プレイリストに追加」（＋だけ）。包みは並びに影響させない */
+.now-playlist-mini {
+  display: contents;
+}
+
+/* 指の端末（スマホの幅）の再生画面は、下から出るシート。開くときは下からせり上がる */
+.app.mobile .now {
+  animation: now-sheet-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+@keyframes now-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* スマホの PWA の再生画面は、時計の裏からホームバーの下まで覆う
+   （内容のパネルに収めたままだと、上下の安全領域に帯が残る。中身の余白は MobileLayout.css が安全領域の分を空ける） */
+:root[data-pwa] .app.mobile .now {
+  position: fixed;
+}
+/* 指で下げている間は、上の角を丸めて影を付け、後ろの画面の上に乗ったシートに見せる */
+.app.mobile .now[data-sheet-dragging] {
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--shadow-md);
+}
+/* 中身が収まっているときに、スクロールの端でゴムのように伸ばさない */
+.app.mobile .now-main {
+  overscroll-behavior: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.mobile .now {
+    animation: none;
+  }
 }

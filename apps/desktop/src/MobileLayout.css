@@ -1,12 +1,290 @@
-/* ===== スマホ幅（〜640px）：浮かぶミニプレーヤーと、全画面の再生画面 =====
-   移動はサイドバー（左上のボタンか、左ふちのスワイプ）。下はミニプレーヤーだけにして、一覧を広く見せる。
-   ミニプレーヤーを押すと、全画面の再生画面（操作はすべてそこに集める）。 */
+/* ===== スマホ幅（〜640px）：下のタブ、浮かぶミニプレーヤー、全画面の再生画面 =====
+   移動は画面の下のタブ（ホーム・ライブラリ・検索）。タブの中は、上の切り替えで選ぶ
+   （ホーム：おすすめ｜振り返り、ライブラリ：プレイリスト｜アーティスト…）。サイドバーと、上に常にある検索欄は使わない。
+   ミニプレーヤーはタブのすぐ上に浮かべ、押すと全画面の再生画面（操作はすべてそこに集める）。 */
 
 .app.mobile {
   --mini-h: 64px; /* ミニプレーヤーの高さ */
   --mini-gap: var(--space-2); /* ミニプレーヤーの、左右・上下の余白 */
-  /* 一覧の下に出す通知などが、ミニプレーヤーに隠れないようにする（下の安全領域は .app の余白が受け持つ） */
-  --player-h: calc(var(--mini-h) + var(--mini-gap) * 2);
+  --tab-h: 52px; /* 下のタブの高さ */
+  /* 一覧の下に出す通知などが、ミニプレーヤーとタブに隠れないようにする（下の安全領域は .app の余白が受け持つ） */
+  --player-h: calc(var(--mini-h) + var(--mini-gap) * 2 + var(--tab-h));
+  grid-template-areas:
+    "main"
+    "player"
+    "tabs";
+}
+
+/* ===== 下のタブ ===== */
+.tabbar {
+  grid-area: tabs;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: var(--tab-h);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.tabbar .tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabbar .tab svg {
+  width: 24px;
+  height: 24px;
+}
+.tabbar .tab.on {
+  color: var(--accent);
+}
+.tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ドパガキモードは、背面の演出を透かす（本文と同じ半透明の面は .app 全体に敷いてある） */
+.app.mobile:has(> .dopa-space) .tabbar {
+  background: transparent;
+}
+
+/* ===== サイドバー・上のバー =====
+   サイドバーは使わない。上のバーは、タブの奥のページ（アルバムの中・設定など）で、戻るボタンだけを置く帯にする */
+.app.mobile > .side,
+.app.mobile .topbar :is(.hamburger, .tgl, .topbar-slot) {
+  display: none;
+}
+.app.mobile.at-tab-root .topbar {
+  display: none;
+}
+/* 一覧へ戻るボタンは、上のバーの戻るボタンと同じ役目なので出さない */
+.app.mobile .lib-back {
+  display: none;
+}
+
+/* ページ名と、その右のボタン（スマホのホーム・ライブラリの設定） */
+.page-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.page-action {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0; /* 押せる範囲は広く、見た目の位置はページ名の行にそろえる */
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  -webkit-tap-highlight-color: transparent;
+}
+.page-action svg {
+  width: 24px;
+  height: 24px;
+}
+.page-action .nav-alert {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* ===== ホーム・ライブラリのタブの見出し：ロゴ（またはタブの名前）と設定、その下にタブの中の切り替え ===== */
+.tab-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--content-pad-x) var(--space-2);
+}
+.tab-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+.tab-head-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* Muj¡c@ のマーク。白い人物と金の音符（ブランドの「金は音符だけ」）。
+   人物は白で抜く前提の絵なので、明るい色合いでも反転させず、インクの角丸の上に白で見せる。
+   暗い色合いは地がもう暗いので、角丸を付けずに形だけを置く（--brand-mark-bg）。ボタンの色の青は使わない。
+   本体と音符は、原本の形のまま 2 枚に分けた絵を重ねる */
+.tab-head-mark {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
+  background: var(--brand-mark-bg);
+}
+/* 暗い色合いは地が透明なので、角丸の切り抜きもやめる（残すと、iPhone で四隅に薄い弧が見える） */
+:root[data-tone="dark"] .tab-head-mark {
+  overflow: visible;
+  border-radius: 0;
+}
+.tab-head-mark::before,
+.tab-head-mark::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+}
+.tab-head-mark::before {
+  background-color: var(--brand-on-ink);
+  -webkit-mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+}
+.tab-head-mark::after {
+  background-color: var(--gold);
+  -webkit-mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+}
+.tab-head-wordmark {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tab-head-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* タブの中の切り替え。入りきらないときは横に払って送る（画面の端まで流す） */
+.tab-chips {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 calc(var(--content-pad-x) * -1);
+  padding: 4px 0 4px var(--content-pad-x);
+  overflow-x: auto;
+  scroll-padding-inline: var(--content-pad-x); /* 選んだ切り替えを送るときも、画面の端に余白を残す */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.tab-chips::-webkit-scrollbar {
+  display: none;
+}
+/* 右端の余白。横に送る箱の右の内側の余白は、ブラウザによっては送れる範囲に入らないので、空の部品で取る */
+.tab-chips::after {
+  content: "";
+  flex: none;
+  width: calc(var(--content-pad-x) - var(--space-2));
+}
+.tab-chip {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 見た目は 36px のまま、指で押せる範囲は上下に広げて 44px にする */
+.tab-chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* 選んでいる切り替えは、文字と地の色を入れ替えて、ひと目で分かるようにする */
+.tab-chip.on {
+  border-color: transparent;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 650;
+}
+/* 見出しにタブの名前と切り替えがあるので、ページ自身の名前は画面に出さない（読み上げには残す） */
+.app.mobile.tab-head-on :is(.content-head, .content) .page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app.mobile.tab-head-on .main {
+  --content-pad-top: var(--space-2);
+}
+/* 一覧の見出しは、検索欄と並べ替えを 1 段にまとめ、その下に再生の操作を置く（中身が始まるまでを短くする）。
+   並べ替えは、検索欄の右にアイコンだけのボタンで置く（今の並び順は、押して開くメニューで分かる。読み上げには名前で伝える）。
+   アーティストは、並べ替えと「アルバムアーティストだけ」の切り替えを並べるので、今のまま検索欄の上に置く */
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-head-search {
+  flex: 1 1 160px;
+  order: 1;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-browse-title {
+  order: 2;
+  margin-inline-end: 0;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) > :not(.lib-browse-title, .lib-head-search) {
+  order: 3;
+  flex-basis: 100%;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text);
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) .lib-sort svg {
+  width: 20px;
+  height: 20px;
+}
+.app.mobile.tab-head-on .lib-browse-head:not(:has(.lib-artist-tools)) :is(.lib-sort-label, .lib-sort-chevron) {
+  display: none;
+}
+/* アーティストの一覧は、ページ名を隠したぶん、並べ替えの文字の左端を本文の左端にそろえる */
+.app.mobile.tab-head-on .lib-artist-tools .lib-sort {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+/* ===== 一覧の検索欄：ページ名のすぐ下に、幅いっぱいで置く ===== */
+.lib-head-search {
+  flex: 1 1 100%;
+  order: 1;
+  min-width: 0;
+}
+.lib-browse-head > :not(.lib-browse-title, .lib-head-search) {
+  order: 2;
+}
+.lib-head-search .lib-topbar-tools,
+.lib-head-search .lib-search {
+  width: 100%;
+}
+.lib-head-search .lib-search {
+  height: 40px;
+}
+.lib-head-search .lib-search input {
+  font-size: 16px; /* 16px 未満だと、iPhone は入力のたびに画面を拡大する */
 }
 
 /* ===== ミニプレーヤー：画面の端につけず、浮かぶカードにする =====
@@ -28,15 +306,20 @@
 .app.mobile .player.idle {
   display: none;
 }
-/* 中央の操作は、再生と次の曲だけ残す。シャッフル・前の曲・リピートは、全画面の再生画面で使う */
+/* 中央の操作は、前の曲・再生・次の曲だけ残す。シャッフルとリピートは、全画面の再生画面で使う */
 .app.mobile .pl-center {
   display: contents;
 }
 .app.mobile .pl-btns {
   gap: var(--space-1);
 }
+/* ボタンは再生位置の線より手前。ボタンの下のほうを押しても、再生位置が動かないようにする
+   （プレーヤー全体の指定でボタンも線と同じ重なり順になっているので、ここで上げる） */
+.app.mobile .player .pl-btns {
+  position: relative;
+  z-index: 4;
+}
 .app.mobile .pl-btns > :nth-child(1),
-.app.mobile .pl-btns > :nth-child(2),
 .app.mobile .pl-btns > :nth-child(5) {
   display: none;
 }
@@ -49,23 +332,28 @@
   width: 48px;
   height: 48px;
 }
-/* 再生位置は、カードの下端に細い線で見せる（触らない。動かすのは全画面の再生画面） */
+/* 再生位置は、カードの下端に細い線で見せるだけ（触れない）。
+   押す・払う・ボタンと重なると押し間違いで曲の途中に飛ぶので、位置を動かすのは再生画面のバーで行う。
+   線のあたりを押すと、カードのほかの場所と同じく再生画面が開く */
 .app.mobile .pl-progress {
+  pointer-events: none;
   position: absolute;
   top: auto;
   left: 18px;
   right: 18px;
-  bottom: 2px;
+  /* 線はカードの下端すれすれに置く（再生ボタンの下を通らない） */
+  bottom: -7px;
   width: auto;
-  height: 16px;
+  height: 20px;
   align-self: end;
-  pointer-events: none;
+  z-index: 3; /* 線をカードの背景より手前に描く */
 }
 .app.mobile .pl-progress .pl-time {
   display: none;
 }
 .app.mobile .pl-seek {
-  height: 4px;
+  height: 20px; /* 線そのものは細い。高さは、線を下端すれすれに置くための位置合わせ */
+  margin: 0;
 }
 .app.mobile .pl-seek::-webkit-slider-thumb {
   display: none;
@@ -78,14 +366,19 @@
   display: none;
 }
 
-/* ===== 上のバー：幅が足りないので、検索欄を主役にする =====
-   スマホでは、戻るボタンだけ残す。ボタンは指で押せる大きさ（44px）にする。 */
+/* ===== 上のバー：タブの奥のページで、戻るボタンだけを置く =====
+   ボタンは指で押せる大きさ（44px）にする。 */
+/* 戻るボタンの帯は、ページ名の上に小さく置く（線で区切らず、ページ名と一続きに見せる） */
 .app.mobile .topbar {
   gap: var(--space-2);
-  padding: 10px var(--space-3);
+  padding: var(--space-1) var(--space-1) 0;
+  border-bottom: 0;
+}
+.app.mobile:not(.at-tab-root) .main {
+  --content-pad-top: var(--space-1);
 }
 /* 戻るボタンだけ残す（戻れるときだけ表示）。進むは、スマホでは使わない。
-   指の横の払いは、サイドバーを開け閉めするのに使う */
+   指を右へ払っても戻れる */
 .app.mobile .nav-hist button:nth-child(2),
 .app.mobile .nav-hist button:disabled,
 .app.mobile .topbar > .grow {
@@ -94,20 +387,6 @@
 .app.mobile .nav-hist button {
   width: 44px;
   height: 44px;
-}
-.app.mobile .topbar-slot {
-  flex: 1;
-}
-.app.mobile .topbar .topbar-slot .lib-search {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-}
-.app.mobile .topbar .hamburger,
-.app.mobile .topbar .tgl {
-  width: 44px;
-  height: 44px;
-  flex: none;
 }
 
 /* ミニプレーヤーは、どこを押しても全画面の再生画面を開く（曲名・アーティストのリンクより前面の透明なボタン）。
@@ -119,7 +398,7 @@
   display: block;
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2; /* 曲名の層（z-index: 1）より前に置く */
   border: 0;
   border-radius: 22px;
   background: transparent;
@@ -127,7 +406,7 @@
 }
 .app.mobile .pl-btns {
   position: relative;
-  z-index: 2;
+  z-index: 3;
 }
 
 /* ===== 全画面の再生画面 =====
@@ -137,6 +416,9 @@
 }
 .app.mobile.now-open {
   --player-h: 0px;
+}
+.app.mobile.now-open .tabbar {
+  display: none;
 }
 .app.mobile .now-close {
   top: calc(var(--space-3) + env(safe-area-inset-top));
@@ -152,10 +434,29 @@
   padding: calc(60px + env(safe-area-inset-top)) var(--space-6) calc(var(--space-4) + env(safe-area-inset-bottom));
   overflow-y: auto;
 }
-/* ジャケットは、幅いっぱいの正方形（高さが足りない小さな画面では、高さに合わせて小さくする） */
-.app.mobile .now-art {
-  width: min(100%, 38dvh, 360px);
+/* ジャケットの置き場所は、曲の情報と操作を置いた残りの高さ。作曲者の行や 2 行の曲名で情報が増えても、
+   ジャケットのほうが縮んで、再生画面がスクロールしないようにする。
+   ジャケットは、置き場所の幅と高さの短いほうに合わせた正方形（最大 360px）。
+   置き場所は 140px より小さくしない（それでも収まらない小さな画面だけ、スクロールで見られる） */
+.app.mobile .now-art-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex: 1 1 0;
+  min-height: 140px;
+  container-type: size;
+}
+.app.mobile .now-main .now-art {
+  width: min(100cqw, 100cqh, 360px);
   margin: 0 auto;
+}
+/* ドパガキモードは、ジャケットの周りに線の余白が要る。余白を含めた全体を置き場所に収める */
+.app.mobile .now-art-slot .now-art-stage:has(.dopa-spectrum) {
+  --spectrum-bleed: min(18cqw, 18cqh, 72px);
+}
+.app.mobile .now-art-slot .now-art-stage:has(.dopa-spectrum) .now-art {
+  width: min(64cqw, 64cqh, 230px);
 }
 .app.mobile .now-art-stage {
   align-self: center;
@@ -192,7 +493,8 @@
 }
 .now-seek .pl-range {
   width: 100%;
-  height: 28px; /* 指でつかめる高さ（線そのものは 4px のまま） */
+  height: 48px; /* 指でつかめる高さ（線そのものは 4px のまま） */
+  margin: -10px 0; /* 高くした分で、まわりの配置がずれないようにする */
 }
 .now-seek-times {
   display: flex;
@@ -260,4 +562,20 @@
 /* ホームの大きなカードは、幅が足りなければ 1 列にする（400px の下限があると、画面からはみ出す） */
 .app.mobile .home-hero {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ミニプレーヤーのアーティスト名とアルバム名は、1 行の文章として末尾を省略する（名前ごとにばらばらに切らない） */
+.app:is(.mobile, .medium) .player .pl-credits {
+  display: block;
+}
+.app:is(.mobile, .medium) .player .pl-credits * {
+  display: inline;
+}
+
+/* 長い案内文は、文字の途中で切らずに「…」にする */
+.topbar input::placeholder {
+  text-overflow: ellipsis;
+}
+.topbar input {
+  text-overflow: ellipsis;
 }

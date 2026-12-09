@@ -1,0 +1,14 @@
+{
+  "ink": "#161E29",
+  "white": "#FFFFFF",
+  "gold": "#FFC24B",
+  "dark": "#101010",
+  "dark_text": "#F2F2F2",
+  "gold_text_on_light": "#865707",
+  "gold_text_on_dark": "#FFCF6B",
+  "light_primary": "#255DA5",
+  "dark_primary": "#54A1E8",
+  "brand_blue": "#54A1E8",
+  "brand_purple": "#A154E8",
+  "brand_pink": "#E8549C"
+}

@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import type { AudioHTMLAttributes, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMediaSession } from "./useMediaSession";
-import { insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
+import { hasHandPicked, moveInOrder, dropUpcoming, insertAfter, nextRepeat, previousTrackPosition, shuffledOrder, stepOrder, straightOrder, withoutFromOrder, type Repeat } from "./queue";
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
@@ -48,7 +48,7 @@ type Player = {
   repeat: Repeat;
   playQueue: (items: QueueItem[], start: number, order?: "straight" | "shuffle") => void;
   requestQueue: (items: QueueItem[], start: number, order?: "straight" | "shuffle") => void;
-  restoreQueue: (items: QueueItem[], index: number, position: number, shuffled: boolean) => void;
+  restoreQueue: (items: QueueItem[], index: number, position: number, shuffled: boolean, picked?: number[]) => void;
   setIdleQueue: (items: QueueItem[]) => void; // 何も流れていないとき、再生ボタンで流す並び
   toggle: () => void;
   next: () => void;
@@ -58,7 +58,9 @@ type Player = {
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void; // オフ → すべて → 1 曲 → オフ
-  upcoming: () => { item: QueueItem; pos: number }[]; // これから流れる曲（今の曲の次から、順番どおり）
+  upcoming: () => { item: QueueItem; pos: number; id: number }[]; // これから流れる曲（今の曲の次から、順番どおり）。id は並び替えても変わらない番号
+  clearUpcoming: () => void; // 「次に再生」の曲を、すべてキューから外す
+  move: (id: number, target: number, after: boolean) => void; // 次に再生の id の曲を、target の曲の前か後ろへ動かす
   playAt: (pos: number) => void; // 順番の pos 番目へ飛ぶ（キューの一覧から選んだとき）
   playNext: (items: QueueItem[]) => void; // 今の曲のすぐ後に、並べた順に差し込む（何も流れていなければ、すぐ流す）
   addToQueue: (items: QueueItem[]) => void; // キューの最後に足す（何も流れていなければ、すぐ流す）
@@ -152,6 +154,8 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const [currentSrc, setCurrentSrc] = useState("");
   const [pos, setPos] = useState(-1);
   const [queueLength, setQueueLength] = useState(0);
+  const pickedRef = useRef(new Set<QueueItem>()); // 利用者が自分で足した・動かした曲
+  const [orderVersion, setOrderVersion] = useState(0); // 順番を手で並び替えた回数（一覧と、次に重ねる曲を作り直すため）
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(0);
@@ -215,12 +219,12 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   }, []);
 
   // 順番の p 番目の曲を読み込んで、頭から流す
-  const loadAt = useCallback((p: number, paused = false, position = 0) => {
+  const loadAt = useCallback((p: number, paused = false, position = 0, deck?: HTMLAudioElement) => {
     const item = queueRef.current[orderRef.current[p]];
     if (!item) return;
     resetMix();
     const src = item.src();
-    const audio = chooseDeck(src);
+    const audio = deck ?? chooseDeck(src);
     if (!audio) {
       if (src.startsWith("blob:")) URL.revokeObjectURL(src);
       return;
@@ -233,6 +237,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     if (previous?.startsWith("blob:") && previous !== src) URL.revokeObjectURL(previous);
     setTrackVolume(audio, src);
     prepareSource(audio, src); // DJ の技の作業場所に通せるよう、読める場所なら CORS で読む
+    audio.muted = false; // 次の曲の先読みで消音にしていた再生器を使うこともある
     audio.src = src;
     if (paused) {
       restorePosition.current = position;
@@ -277,7 +282,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       return true;
     };
     if (automatic) return startCrossfade(item, promote);
-    return startSkip(item, promote, () => loadAt(p), backward);
+    return startSkip(item, promote, (deck) => loadAt(p, false, 0, deck), backward);
   }, [loadAt, onPlaying, selectTrack, startCrossfade, startSkip]);
 
   // 並びを差し替えて、start 番目から流す。シャッフル中なら、選んだ曲のあとをばらばらにする
@@ -287,6 +292,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       queueShuffleRef.current = shuffle;
       setQueueShuffle(shuffle);
       queueRef.current = items;
+      pickedRef.current = new Set();
       orderRef.current = (shuffle ?? modeRef.current.shuffle) ? shuffledOrder(items.length, start) : straightOrder(items.length);
       setQueueLength(items.length);
       loadAt(orderRef.current.indexOf(start));
@@ -298,9 +304,10 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     idleRef.current = items;
   }, []);
 
-  const restoreQueue = useCallback((items: QueueItem[], index: number, position: number, shuffled: boolean) => {
+  const restoreQueue = useCallback((items: QueueItem[], index: number, position: number, shuffled: boolean, picked: number[] = []) => {
     if (!items.length || index < 0 || index >= items.length || posRef.current >= 0) return;
     queueRef.current = items;
+    pickedRef.current = new Set(picked.flatMap((i) => items[i] ?? []));
     orderRef.current = straightOrder(items.length);
     queueShuffleRef.current = shuffled;
     setQueueShuffle(shuffled);
@@ -318,8 +325,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       const ordered = orderRef.current.map((i) => queueRef.current[i]);
       if (ordered.some((row) => row?.listening?.scope !== scope)) return;
       const ids = ordered.map((row) => row.id);
+      const picked = ordered.flatMap((row, i) => (pickedRef.current.has(row) ? [i] : []));
       try {
-        localStorage.setItem("mujica.resume", JSON.stringify({ scope, ids, index,
+        localStorage.setItem("mujica.resume", JSON.stringify({ scope, ids, index, picked,
           position: restorePosition.current ?? audioRef.current?.currentTime ?? 0,
           shuffled: queueShuffleRef.current ?? modeRef.current.shuffle }));
       } catch { /* 保存できなくても再生は続ける。 */ }
@@ -328,7 +336,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     window.addEventListener("pagehide", save);
     return () => { window.clearInterval(timer); window.removeEventListener("pagehide", save); save(); };
     save();
-  }, [current, pos, queueLength, queueShuffle, mode.shuffle]);
+  }, [current, pos, queueLength, orderVersion, queueShuffle, mode.shuffle]);
 
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
   // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
@@ -411,11 +419,28 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     () =>
       orderRef.current
         .slice(posRef.current + 1)
-        .map((i, k) => ({ item: queueRef.current[i], pos: posRef.current + 1 + k })),
+        .map((i, k) => ({ item: queueRef.current[i], pos: posRef.current + 1 + k, id: i })),
     [],
   );
 
   const playAt = useCallback((p: number) => loadAt(p), [loadAt]);
+
+  const move = useCallback((id: number, target: number, after: boolean) => {
+    const moved = moveInOrder(orderRef.current, posRef.current, id, target, after);
+    if (moved === orderRef.current) return;
+    orderRef.current = moved;
+    pickedRef.current.add(queueRef.current[id]);
+    setOrderVersion((version) => version + 1);
+  }, []);
+
+  const clearUpcoming = useCallback(() => {
+    if (posRef.current < 0 || posRef.current >= orderRef.current.length - 1) return;
+    const rest = dropUpcoming(queueRef.current, orderRef.current, posRef.current);
+    queueRef.current = rest.queue;
+    orderRef.current = rest.order;
+    setQueueLength(rest.queue.length);
+    setOrderVersion((version) => version + 1);
+  }, []);
 
   // キューに曲を足す。next が真なら今の曲のすぐ後（並べた順のまま）、偽なら最後。
   // 何も流れていなければ、足した曲だけで流し始める
@@ -428,6 +453,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       }
       const base = queueRef.current.length;
       queueRef.current = [...queueRef.current, ...items];
+      for (const item of items) pickedRef.current.add(item);
       const added = items.map((_, k) => base + k);
       if (next) {
         orderRef.current = insertAfter(orderRef.current, posRef.current, added);
@@ -443,8 +469,10 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
 
   const requestQueue = useCallback((items: QueueItem[], start: number, order?: "straight" | "shuffle") => {
     if (!items.length) return;
-    if (posRef.current < 0) playQueue(items, start, order);
-    else setPendingQueue({ items, start, order });
+    // 尋ねるのは、置き換えると自分で組んだ順番が消えるときだけ。それ以外は、選んだ曲をすぐ流す
+    if (posRef.current >= 0 && hasHandPicked(queueRef.current, orderRef.current, posRef.current, pickedRef.current)) {
+      setPendingQueue({ items, start, order });
+    } else playQueue(items, start, order);
   }, [playQueue]);
 
   function resolveQueue(choice: "replace" | "next" | "append") {
@@ -551,7 +579,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     window.addEventListener("keydown", onTab, true);
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      if (e.repeat && e.code === "Space") return;
+      if (e.repeat && (e.code === "Space" || e.metaKey || e.ctrlKey)) return; // 曲送りは、押し続けても 1 曲だけ
       if (e.altKey) return; // Alt＋← → は、ページの戻る・進むに使う
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || el.closest("input, textarea, select, [role='slider'], [role='menu'], [role='combobox']"))) return;
@@ -635,7 +663,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       toggleShuffle,
       cycleRepeat,
       upcoming,
+      clearUpcoming,
       playAt,
+      move,
       playNext,
       addToQueue,
       forget,
@@ -645,7 +675,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, playAt, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, clearUpcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

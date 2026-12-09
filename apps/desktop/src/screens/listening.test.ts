@@ -10,7 +10,7 @@ import {
   mixDiscovery,
   rankedListens,
   rediscoverTracks,
-  rotateCurrent,
+  withoutTrack,
   type Listen,
   type TrackMemory,
 } from "../listening/listeningData";
@@ -23,25 +23,21 @@ function listen(id: string, item: TrackMemory, date: Date, counted = true): List
   return { id, scope: "demo", track: item, startedAt: date.getTime(), counted };
 }
 
-test("切り替えると古い選曲の順番と期間を保持し、長期リストはそのまま残る", () => {
-  const original = emptyProfile();
-  original.currentSince = 100;
-  original.lists["personal-current"] = [track("2"), track("1")];
-  original.lists["personal-favorites"] = [track("3")];
-
-  const next = rotateCurrent(original, 200, "past");
-  assert.deepEqual(next.past, [{ id: "past", startedAt: 100, endedAt: 200, tracks: original.lists["personal-current"] }]);
-  assert.deepEqual(next.lists["personal-current"], []);
-  assert.deepEqual(next.lists["personal-favorites"], [track("3")]);
-  assert.equal(next.currentSince, null);
-  assert.equal(rotateCurrent(next, 300, "empty"), next);
+test("印を外すと、その曲だけが個人リストから消え、ほかの曲の順番は変わらない", () => {
+  const list = [track("1"), track("2", { contentHash: "h2" }), track("3")];
+  assert.deepEqual(withoutTrack(list, track("2"), () => undefined).map(({ id }) => id), ["1", "3"]);
+  // 曲 ID が変わっていても、同じ音源（内容のハッシュが同じ）なら外す
+  assert.deepEqual(withoutTrack(list, track("new", { contentHash: "h2" }), () => undefined).map(({ id }) => id), ["1", "3"]);
+  // 今のライブラリで同じ曲を指す古い記録も外す
+  assert.deepEqual(withoutTrack(list, track("now"), (item) => (item.id === "3" ? "now" : undefined)).map(({ id }) => id), ["1", "2"]);
+  assert.equal(emptyProfile().lists["personal-current"].length, 0);
 });
 
 test("短い試聴だけの曲は未再生と区別し、曲IDが変わっても同じ音源として扱う", () => {
   const listens = [listen("1", track("端末", { contentHash: "同一" }), new Date(), false)];
   const tracks = [track("サーバー", { contentHash: "同一" }), track("新曲")];
   assert.deepEqual(homeDiscovery(tracks, listens)?.tracks.map((item) => item.id), ["新曲"]);
-  assert.equal(homeDiscovery(tracks.slice(0, 1), listens)?.title, "まだじっくり聴いていない曲");
+  assert.equal(homeDiscovery(tracks.slice(0, 1), listens)?.title, "少しだけ聴いた曲");
 });
 
 test("全曲を試聴しても、試聴だけの曲をホームとミックスに出す", () => {
@@ -49,10 +45,10 @@ test("全曲を試聴しても、試聴だけの曲をホームとミックス�
   const base = track("いつもの曲");
   const other = track("短く聴いた曲");
   const listens = [listen("1", base, now, false), listen("2", other, now, false)];
-  assert.equal(homeDiscovery([base, other], listens)?.title, "まだじっくり聴いていない曲");
+  assert.equal(homeDiscovery([base, other], listens)?.title, "少しだけ聴いた曲");
   const options = discoveryTracks([base], [base, other], listens, []);
   assert.deepEqual(mixDiscovery([base], options).queue, [base, other]);
-  assert.match(options[0].reason, /試聴/);
+  assert.match(options[0].reason, /少しだけ聴いた/);
 });
 
 test("全曲を最近聴いていても、回数が少なく最後に聴いた日が古い曲を選ぶ", () => {
@@ -69,7 +65,7 @@ test("全曲を最近聴いていても、回数が少なく最後に聴いた�
   ];
   const tracks = [base, morePlayed, newer, older];
   const home = homeDiscovery(tracks, listens, now.getTime());
-  assert.equal(home?.title, "もう一度聴いてみる曲");
+  assert.equal(home?.title, "あまり聴いていない曲");
   assert.equal(home?.tracks.at(-1)?.id, morePlayed.id);
   assert.deepEqual(discoveryTracks([base], [...tracks, alias], listens, [], now.getTime()).map(({ track: item }) => item.id),
     [older.id, newer.id, morePlayed.id]);

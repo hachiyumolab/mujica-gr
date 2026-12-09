@@ -7,6 +7,7 @@ import { ReflectionDateFilter } from "./ReflectionFilters";
 import { ChoiceSelect } from "./ChoiceSelect";
 import "./Reflection.css";
 import { currentLocale, dateFormat as dateFormatter, t } from "../i18n";
+import { formatArtists } from "./libraryData";
 
 const SECTIONS = {
   history: "ref.history",
@@ -47,7 +48,7 @@ function dateRange(start: number, end: number) {
 }
 
 function TrackLabel({ track }: { track: TrackMemory }) {
-  return <span className="reflection-track"><strong>{track.title}</strong><span>{track.artist}</span></span>;
+  return <span className="reflection-track"><strong>{track.title}</strong><span>{formatArtists(track.artist)}</span></span>;
 }
 
 export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed, available, addable, onPlay, onAdd }: Props) {
@@ -77,7 +78,7 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
     <div className="reflection-head">
       <h1 className="page-title">{t("nav.reflection")}</h1>
       <nav className="set-tabs reflection-tabs" aria-label={t("ref.tabsLabel")}>
-        {(Object.keys(SECTIONS) as ReflectionTab[]).map((section) => (
+        {(Object.keys(SECTIONS) as ReflectionTab[]).filter((section) => section !== "past" || past.length > 0 || tab === "past").map((section) => (
           <button key={section} type="button" className={section === tab ? "set-tab on" : "set-tab"}
             aria-current={section === tab ? "page" : undefined} onClick={() => onTab(section)}>
             {t(SECTIONS[section])}
@@ -165,7 +166,7 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
 
       {ready && tab === "past" && (
         <>
-          {past.length === 0 && <p className="reflection-empty">{t("ref.noPast", { list: t("personal.current") })}</p>}
+          {past.length === 0 && <p className="reflection-empty">{t("ref.noPast")}</p>}
           {past.map((session) => (
             <details className="reflection-card reflection-past" key={session.id}>
               <summary>{dateRange(session.startedAt, session.endedAt)} <span>{t("common.songCount", { count: session.tracks.length })}</span></summary>

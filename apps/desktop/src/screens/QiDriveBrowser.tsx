@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
 import { open } from "@tauri-apps/plugin-dialog";
-import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing } from "../qiDrive/client";
+import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing, type ImportJob } from "../qiDrive/client";
 import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
@@ -29,7 +29,7 @@ const NOTICE_MS = 6000; // 操作の結果を出しておく時間
 type Props = {
   onOpenSettings: () => void; // 接続先が無いときに「接続先を設定する」で、設定の「一般」へ移る
   onOpenJobs: () => void; // 取り込みを始めたあと「取り込み状況を見る」で移る
-  onJobStarted?: () => void; // 取り込みを始めたことを知らせる（サイドバーの進み具合をすぐ出すため）
+  onJobStarted?: (job: ImportJob) => void; // 取り込みを始めたことを知らせる（サイドバーの進み具合をすぐ出すため）
 };
 
 // 操作の結果。toJobs が真なら「取り込み状況を見る」も出す
@@ -105,16 +105,16 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   }
 
   // フォルダの中の音声をまとめて取り込む（進みは「取り込み状況」の画面で見られる）
-  async function importFolder(target: string) {
+  async function importFolder(target: string, rescan = false) {
     if (busy) return;
     setBusy(true);
     setNotice(null);
     try {
-      const job = await startImportJob(baseUrl, target);
-      onJobStarted?.();
-      setNotice({ text: t("qd.jobStarted", { path: job.source_path || t("job.wholeDrive") }), toJobs: true });
+      const job = await startImportJob(baseUrl, target, rescan);
+      onJobStarted?.(job);
+      setNotice({ text: t(rescan ? "qd.rescanStarted" : "qd.jobStarted", { path: job.source_path || t("job.wholeDrive") }), toJobs: true });
     } catch (e) {
-      setNotice({ text: t("dsync.importFailed", { error: describeError(String(e)) }) });
+      setNotice({ text: t(rescan ? "lib.rereadFailed" : "dsync.importFailed", { error: describeError(String(e)) }) });
     } finally {
       setBusy(false);
     }
@@ -177,6 +177,9 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
             <UploadIcon />
             {t("qd.upload")}
           </button>}
+          <button type="button" className="btn" disabled={busy || !listing} onClick={() => importFolder(path, true)}>
+            {t("qd.rescanFolder", { folder: path ? folderName : t("job.wholeDrive") })}
+          </button>
           {/* ルートをまるごと取り込むのは量が多すぎるので、フォルダの中に入ってからにする */}
           {path && (
             <button type="button" className="btn primary" disabled={busy} onClick={() => importFolder(path)}>

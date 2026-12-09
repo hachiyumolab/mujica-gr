@@ -42,9 +42,27 @@
   grid-template-columns: var(--rail-w) 1fr;
 }
 /* スマホのアドレスバーとホームインジケーターの内側に画面全体を収める。 */
+/* PWA のアプリの枠は、画面の四辺にぴったり固定し、時計やホームバーの分だけ内側に余白を取る。
+   高さを vh・dvh で決めると、iPhone のホーム画面から開いたときに画面より大きくなり、
+   下のミニプレーヤーが画面の外に切れることがある（単位の扱いが、端末と開き方で変わるため） */
 :root[data-pwa] .app {
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* iPhone の時計や電池の文字は、いつも白。明るい色合いでは、その裏だけを暗くして読めるようにする
+   （上の安全領域が無い端末では、高さ 0 になって見えない） */
+:root[data-pwa][data-tone="light"] body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  height: env(safe-area-inset-top);
+  background: linear-gradient(var(--status-scrim) 65%, transparent);
+  pointer-events: none;
 }
 /* ===== レスポンシブ =====
    中間幅（〜1024px）は JS 側で自動的にアイコンレール（.collapsed）にする。
@@ -129,7 +147,12 @@
   transition: opacity 0.12s;
   z-index: 70;
 }
-.app.collapsed .nav:hover::after,
+/* 指の端末では、押したあとも「乗せている」扱いが残るので、乗せたときの吹き出しは出さない */
+@media (hover: hover) {
+  .app.collapsed .nav:hover::after {
+    opacity: 1;
+  }
+}
 .app.collapsed .nav:focus-visible::after {
   opacity: 1;
 }
@@ -187,9 +210,15 @@
 :root[data-pwa] .app .side {
   height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
+/* スマホの引き出しは画面の上下の端まで伸ばし、中身だけを安全領域の内側に置く */
 :root[data-pwa] .app.mobile .side {
-  top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  height: auto; /* 上下の端に固定して決める（vh は、iPhone のホーム画面から開くと画面より大きくなることがある） */
+  padding-top: calc(14px + env(safe-area-inset-top));
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  padding-left: calc(var(--side-pad-x) + env(safe-area-inset-left));
 }
 
 /* ブランド行：高さをマークに合わせ、上下の余白は margin で確保する。
@@ -570,7 +599,7 @@
   padding: 0 14px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-md);
-  background: var(--surface-raised);
+  background: var(--control-bg);
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
@@ -579,7 +608,7 @@
   cursor: pointer;
 }
 .btn:hover:not(:disabled) {
-  background: var(--field);
+  background: var(--control-bg-hover);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -683,7 +712,7 @@
 /* その場に開くメニュー（曲の「…」など） */
 .menu {
   position: fixed;
-  z-index: 90;
+  z-index: 97; /* body に描くので、小さな窓（95）から開いたときも、その手前に出す */
   min-width: 220px;
   max-width: 320px;
   max-height: calc(100vh - 16px); /* 画面に収まる限り、全項目を見せる（プレイリストが増えても、無駄にスクロールさせない） */
@@ -1353,7 +1382,7 @@
   color: var(--accent);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-/* 並べ替え：つかんでいるプレイリストは薄くし、落とすと入る位置に線を出す */
+/* 指の取っ手での並べ替え：つかんでいるプレイリストは薄くし、落とすと入る位置に線を出す */
 .pl-row.dragging {
   opacity: 0.4;
 }
@@ -1374,6 +1403,43 @@
 }
 .pl-row.insert-after::after {
   bottom: -3px;
+}
+/* マウスでの並べ替え中は、つかんだ行の代わりに空きを作り、ほかの行をそこへ詰める。 */
+.reorder-preview > [data-reorder-id] {
+  transform: translateY(var(--reorder-offset, 0px));
+  transition: transform 130ms ease-out;
+}
+.reorder-preview > .reorder-lifted {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reorder-preview > [data-reorder-id] {
+    transition: none;
+  }
+}
+/* つかんだ行はスクロール枠の外に描き、ポインターについていく。 */
+.reorder-floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+.reorder-floating.navscroll {
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+.reorder-floating[hidden] {
+  display: none;
+}
+.reorder-native-image {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
 }
 .app.collapsed .pl-row {
   display: none;
@@ -1487,11 +1553,72 @@
 .track-artist-links {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.75em;
+}
+.track-artist-sep {
+  flex: none;
 }
 .pl-credits .track-artist-links {
   flex-wrap: nowrap;
 }
+/* 再生バーで何人もいるときは、1 つの文章として並べ、入りきらない後ろをまとめて「…」にする
+   （1 人ずつ縮めると「After th…、ま…、そ…」のように全員が読めなくなる） */
+.pl-credits .track-artist-links.one-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+a.track-metadata-link,
+a.track-metadata-link:hover {
+  color: inherit;
+}
 .app:is(.mobile, .medium) .now-artist {
   justify-content: center;
+}
+
+/* 指の端末：乗せる操作が無いので、プレイリストの「…」は常に出し、並べ替えの ≡ を右端に置く */
+@media (hover: none) {
+  .pl-more {
+    display: inline-flex;
+  }
+  .pl-row:has(.pl-grip) .pl-more {
+    right: 40px;
+  }
+  .pl-row:has(.pl-grip) .nav-pl {
+    padding-right: 76px;
+  }
+  .pl-grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 4px;
+  }
+  .app.collapsed .pl-grip,
+  .app.collapsed .pl-more {
+    display: none;
+  }
+}
+
+/* スマホのメニュー：画面の下から出すシート */
+.menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: var(--scrim);
+}
+.menu.sheet {
+  position: fixed;
+  z-index: 96;
+  left: calc(var(--space-2) + env(safe-area-inset-left));
+  right: calc(var(--space-2) + env(safe-area-inset-right));
+  top: auto;
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: none;
+  max-height: 70%;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+}
+.menu:is(.sheet, .touch) .menu-item {
+  min-height: 44px;
 }

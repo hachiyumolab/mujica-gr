@@ -3,8 +3,10 @@
 // 画面に常にボタンを並べると、どの曲に効くのか分かりにくく、押せないボタンばかりになるため。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { CheckIcon } from "../icons";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { TOUCH } from "./useLongPress";
 
 export type MenuEntry =
   | { kind: "item"; label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; keepOpen?: boolean; checked?: boolean }
@@ -15,15 +17,21 @@ type Props = {
   x: number; // 開く位置（画面の座標）
   y: number;
   above?: boolean; // 真なら、y を下端にして上向きに開く（画面の下のほうにあるボタンから開くとき）
+  // 画面に見えているボタンから開くメニューか。スマホでも下のシートにせず、ボタンのすぐそばに開く
+  // （押した場所から目を動かさずに選べるように）。長押しのメニューは、指で隠れないよう下のシートのまま
+  anchor?: boolean;
   entries: MenuEntry[];
   onClose: () => void;
 };
 
 const EDGE = 8; // 画面の端から離す距離
 
-export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
+export function TrackMenu({ x, y, above = false, anchor = false, entries, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
+  // スマホでは、指の位置ではなく、画面の下から出すシートにする（指でメニューが隠れないように）
+  const sheet = !anchor && TOUCH && window.matchMedia("(max-width: 640px)").matches;
+  const scrimRef = useRef<HTMLDivElement>(null);
 
   // 画面からはみ出す場合は、内側に寄せる（下にはみ出すなら、上に向けて開く）
   useLayoutEffect(() => {
@@ -38,7 +46,8 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
   // 外側をクリック・Esc・スクロール・ウィンドウの大きさ変更で閉じる
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
+      // 背景の薄い膜は、指を離したとき（click）に閉じる。下の画面に操作が抜けないように
+      if (!ref.current?.contains(e.target as Node) && e.target !== scrimRef.current) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -76,12 +85,12 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
     items[next]?.focus();
   }
 
-  return (
+  const menu = (
     <div
       ref={ref}
-      className="menu"
+      className={sheet ? "menu sheet" : TOUCH ? "menu touch" : "menu"}
       role="menu"
-      style={{ left: pos.left, top: pos.top }}
+      style={sheet ? undefined : { left: pos.left, top: pos.top }}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -114,5 +123,15 @@ export function TrackMenu({ x, y, above = false, entries, onClose }: Props) {
       })}
       <OverlayScrollbar />
     </div>
+  );
+  // 開いた場所（一覧の見出しなど）の重なりの中に置くと、後ろの一覧の行がメニューより手前に描かれることがある。
+  // いつもページのいちばん外（body）に描いて、ほかのすべての上に出す
+  if (!sheet) return createPortal(menu, document.body);
+  return createPortal(
+    <>
+      <div ref={scrimRef} className="menu-scrim" aria-hidden="true" onClick={(e) => { e.stopPropagation(); onClose(); }} />
+      {menu}
+    </>,
+    document.body,
   );
 }

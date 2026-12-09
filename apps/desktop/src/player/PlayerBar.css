@@ -257,8 +257,11 @@
   width: 18px;
   height: 18px;
 }
-.pl-btn:hover:not(:disabled) {
-  background: var(--hover);
+/* 指の端末では、押したあとも「乗せている」扱いが残るので、乗せたときの色はマウスのときだけにする */
+@media (hover: hover) {
+  .pl-btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .pl-btn:disabled {
   color: var(--text-faint);
@@ -409,9 +412,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(224px, 1.6fr) minmax(0, 1fr);
   gap: var(--space-3);
 }
+/* 中間の幅では、ハートと星を置くと音量のスライダーが点のように潰れるので、音量はボタン（消音）だけにする */
 .app.medium .pl-vol .pl-range {
-  width: 80px;
-  min-width: 0;
+  display: none;
 }
 .app.medium .pl-vol .pl-btn {
   flex: none;
@@ -601,4 +604,33 @@ button.queue-row:hover {
 .queue-automix svg {
   width: 14px;
   height: 14px;
+}
+
+/* 再生位置のバーは、指で動かしている間に画面が流れないようにする（流れると、操作が打ち切られる） */
+.pl-seek {
+  touch-action: none;
+}
+
+/* 指で操作する端末：再生位置のバーは、押せる高さを広く取り、つまみを常に見せる（指は乗せるだけの状態が作れない） */
+@media (pointer: coarse) {
+  .pl-seek {
+    height: 44px;
+    margin-block: -14px; /* 高くした分で、まわりの配置がずれないようにする */
+  }
+  .pl-seek::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    opacity: 1;
+  }
+  .pl-seek::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    opacity: 1;
+  }
+  /* 広げた範囲が、再生などのボタンを覆わないようにする */
+  .pl-btns {
+    position: relative;
+    z-index: 2;
+  }
 }

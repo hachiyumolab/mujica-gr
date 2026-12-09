@@ -6,8 +6,10 @@ import { t } from "../i18n";
 import { formatTime } from "../screens/playback";
 import { MIX_MODES, mixModeDescription, mixModeLabel } from "./playbackPreferences";
 import { AutoMixIcon, EqIcon, NoteIcon } from "../icons";
-import { coverAt } from "../screens/libraryData";
+import { coverAt, formatArtists } from "../screens/libraryData";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { QueueGrip } from "./QueueGrip";
+import { useQueueReorder } from "./useQueueReorder";
 
 const MAX_ROWS = 100; // 一度に並べる数（キューが長くても重くならないように）
 
@@ -19,6 +21,7 @@ export function QueuePanel({ onClose }: Props) {
   const p = usePlayer();
   const ref = useRef<HTMLElement>(null);
   const upcoming = p.upcoming();
+  const reorder = useQueueReorder(p.move);
 
   // 外側をクリック・Esc で閉じる（キューのボタンそのものは、ボタンの側で開閉する）
   useEffect(() => {
@@ -74,7 +77,7 @@ export function QueuePanel({ onClose }: Props) {
             </span>
             <span className="queue-meta">
               <span className="queue-title">{p.current.title}</span>
-              <span className="queue-sub">{p.current.artist}</span>
+              <span className="queue-sub">{formatArtists(p.current.artist)}</span>
               {p.current.discoveryReason && <span className="queue-sub" title={p.current.discoveryReason}>{p.current.discoveryReason}</span>}
             </span>
             <EqIcon playing={p.isPlaying} className="queue-eq" />
@@ -85,6 +88,7 @@ export function QueuePanel({ onClose }: Props) {
 
         <div className="queue-label">
           {t("now.upNext")}{upcoming.length > 0 && <span className="queue-count">{t("common.songCount", { count: upcoming.length })}</span>}
+          {upcoming.length > 0 && <button type="button" className="queue-clear" onClick={p.clearUpcoming}>{t("queue.clear")}</button>}
         </div>
         {upcoming.length === 0 ? (
           <p className="queue-empty">
@@ -92,19 +96,20 @@ export function QueuePanel({ onClose }: Props) {
           </p>
         ) : (
           <ol className="queue-list">
-            {upcoming.slice(0, MAX_ROWS).map(({ item, pos }) => (
-              <li key={pos}>
+            {upcoming.slice(0, MAX_ROWS).map(({ item, pos, id }) => (
+              <li key={id} {...reorder.rowProps(id)}>
                 <button type="button" className="queue-row" onClick={() => p.playAt(pos)} title={t("queue.jump")}>
                   <span className="queue-art" aria-hidden="true">
                     {item.art ? <img src={coverAt(item.art, 160)} alt="" loading="lazy" /> : <NoteIcon />}
                   </span>
                   <span className="queue-meta">
                     <span className="queue-title">{item.title}</span>
-                    <span className="queue-sub">{item.artist}</span>
+                    <span className="queue-sub">{formatArtists(item.artist)}</span>
                     {item.discoveryReason && <span className="queue-sub">{item.discoveryReason}</span>}
                   </span>
                   <span className="queue-time">{formatTime(item.durationSec)}</span>
                 </button>
+                <QueueGrip id={id} title={item.title} reorder={reorder} />
               </li>
             ))}
           </ol>

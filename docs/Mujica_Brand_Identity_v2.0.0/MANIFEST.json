@@ -1,0 +1,758 @@
+{
+  "package": "Mujica Brand Identity",
+  "version": "2.0.0",
+  "owner": "HachiyumoLab",
+  "geometry": "1.2",
+  "files": [
+    {
+      "path": "01_Brand_Manual/brand-manual.html",
+      "bytes": 262077,
+      "sha256": "893bcccdf134c48c47e53ff33ed4f59182a5e5f27363623880cdcb41c8ccd3d1"
+    },
+    {
+      "path": "01_Brand_Manual/brand-manual.md",
+      "bytes": 4911,
+      "sha256": "3b716ee6a834a765196fd413506db35544bdd068cbbfd7872ae824bb48454ddb"
+    },
+    {
+      "path": "01_Brand_Manual/brand-manual.pdf",
+      "bytes": 486372,
+      "sha256": "919ced0c990d615eb0b87bc7302628b211bea39543c88dbd995602e81e90c48a"
+    },
+    {
+      "path": "02_Product_Vision/product-vision.md",
+      "bytes": 573,
+      "sha256": "45124ff464e88388a779064af577ab2009fe7c2e568a0f1c55fd0cc671b74c18"
+    },
+    {
+      "path": "03_Master_Assets/approved-symbol-v1.2.svg",
+      "bytes": 1842,
+      "sha256": "e04521a1f6520b8d720eebbb40c9ad7e2f44af616feaee6cf388d68ba97c263f"
+    },
+    {
+      "path": "03_Master_Assets/mujica-symbol-master.pdf",
+      "bytes": 2071,
+      "sha256": "1deedd7aedec3116a2633fa7e2e152554e0a1cd4cba322ea3eeb796c609eb425"
+    },
+    {
+      "path": "03_Master_Assets/mujica-symbol-master.png",
+      "bytes": 59694,
+      "sha256": "99902aeb2ee3540142c92a11931ca5392bc585d5008cadd99fe18b6b32d66c0c"
+    },
+    {
+      "path": "03_Master_Assets/mujica-symbol-master.svg",
+      "bytes": 1633,
+      "sha256": "0ab261e80274b403585753c7ec17c32011b0b806e93ea4a8a12dd7b1dd6b07ab"
+    },
+    {
+      "path": "04_Symbol/icon-mono-dark.pdf",
+      "bytes": 2136,
+      "sha256": "27722f4d2e46db04d1356e06c3aac268159b85513a2fb34f8a06c8711353425e"
+    },
+    {
+      "path": "04_Symbol/icon-mono-dark.png",
+      "bytes": 76802,
+      "sha256": "d6a5bb00b347bf3295236f2ace56cd93ff9ea13eeb828947c34f4d7bd97161cb"
+    },
+    {
+      "path": "04_Symbol/icon-mono-dark.svg",
+      "bytes": 1752,
+      "sha256": "d051822d4c389685cb0a6e1538649231737ee02004d1ca8df81d9099646bb0c0"
+    },
+    {
+      "path": "04_Symbol/icon-mono-light.pdf",
+      "bytes": 2135,
+      "sha256": "7922687c61bc1d930196a22416a87cd4f4b5acc61e0d0225a02030691d20b59c"
+    },
+    {
+      "path": "04_Symbol/icon-mono-light.png",
+      "bytes": 73242,
+      "sha256": "4c4db852c5dbd5b2fa9f32d117973f3bc6a57ca54ac8e9cfa17ab93ac09d050a"
+    },
+    {
+      "path": "04_Symbol/icon-mono-light.svg",
+      "bytes": 1752,
+      "sha256": "8d1c3a18a8e4dc35c35c10b923fe969a67bc71ba36ef3db758d190ecfe040634"
+    },
+    {
+      "path": "04_Symbol/icon-primary.pdf",
+      "bytes": 2150,
+      "sha256": "dbac1f157477d9e6e89ba0c88ad6c384c97845fccfb0032f2d1431e8b5e584df"
+    },
+    {
+      "path": "04_Symbol/icon-primary.png",
+      "bytes": 76910,
+      "sha256": "4c18e7a511d0ddd5fbe0cf91b7d60fcd0e2ef301f7d0693f87104d1bc82965f5"
+    },
+    {
+      "path": "04_Symbol/icon-primary.svg",
+      "bytes": 1752,
+      "sha256": "c5c7712b20a8ff59b7f06f05fda99a734a08aa73a695b84a47ba03c4ef080a56"
+    },
+    {
+      "path": "04_Symbol/symbol-mono-white.pdf",
+      "bytes": 2056,
+      "sha256": "64709f9ad1e2de861a613b8c193e6db9b23344a36e0a55803dcdf70168097230"
+    },
+    {
+      "path": "04_Symbol/symbol-mono-white.png",
+      "bytes": 46074,
+      "sha256": "959702a9ac3cad06e062b17b38fd70a9b004d096c2695554e01e2419aa58b238"
+    },
+    {
+      "path": "04_Symbol/symbol-mono-white.svg",
+      "bytes": 1633,
+      "sha256": "eaf256a909e65efabb09cf4f61271e6e2a5650f0b3c42f7e3708f2580bc6ece6"
+    },
+    {
+      "path": "04_Symbol/symbol-on-dark.pdf",
+      "bytes": 2071,
+      "sha256": "96244d1832919c6dfe2caf64332204ef720e38cc3af60e5077d87c4f9e9787c5"
+    },
+    {
+      "path": "04_Symbol/symbol-on-dark.png",
+      "bytes": 46654,
+      "sha256": "bf43e012e7fae4cf2f8a6f50f5f90bc1674b84230bb59101c310b2592a328e63"
+    },
+    {
+      "path": "04_Symbol/symbol-on-dark.svg",
+      "bytes": 1633,
+      "sha256": "651c77f8be7a28723f762b45334412390771c172720fafbcb3ab8040643d62b4"
+    },
+    {
+      "path": "04_Symbol/symbol-small-mono.pdf",
+      "bytes": 1785,
+      "sha256": "77218afe924003dc0b86af2807bbf1c78bd981b7c0085bc400e68d5367ebac6a"
+    },
+    {
+      "path": "04_Symbol/symbol-small-mono.png",
+      "bytes": 56077,
+      "sha256": "1c39888a8a28d3fae0b7c26edf0107aa701246a74250f19b92651a7eb8779a95"
+    },
+    {
+      "path": "04_Symbol/symbol-small-mono.svg",
+      "bytes": 1242,
+      "sha256": "664af6dcb2af8b6406889a096d20a28797d30c50436a227f53f20fde83a4a736"
+    },
+    {
+      "path": "05_Wordmark/wordmark-dark.pdf",
+      "bytes": 2253,
+      "sha256": "a525364f632f2a3dc7562f2c1735ecce9766dc75678a5a8e834cc1053df3f041"
+    },
+    {
+      "path": "05_Wordmark/wordmark-dark.png",
+      "bytes": 15814,
+      "sha256": "7cf06adee2623e67aa4dd5aa3619fc997247edd9c310d3577878ce0eed6fef33"
+    },
+    {
+      "path": "05_Wordmark/wordmark-dark.svg",
+      "bytes": 1991,
+      "sha256": "d4bc42cbb523c75c0a55c3976ef630fc253d7e7607db306bf8629f33c2b28fc0"
+    },
+    {
+      "path": "05_Wordmark/wordmark-light.pdf",
+      "bytes": 2266,
+      "sha256": "8a2be7c3f657548a79ade77cddb45e4532431db720644d1cfc9e5cd766f447ec"
+    },
+    {
+      "path": "05_Wordmark/wordmark-light.png",
+      "bytes": 21313,
+      "sha256": "2b29c89059254d6aa8161c69407ea24cbc49f412b4abc28de8223e95693c9e84"
+    },
+    {
+      "path": "05_Wordmark/wordmark-light.svg",
+      "bytes": 1991,
+      "sha256": "24d6e4e6eec91f790b3b914b1afb954a82d55272d237e36a3a41ab0d113db37b"
+    },
+    {
+      "path": "05_Wordmark/wordmark-mono.pdf",
+      "bytes": 2266,
+      "sha256": "8a2be7c3f657548a79ade77cddb45e4532431db720644d1cfc9e5cd766f447ec"
+    },
+    {
+      "path": "05_Wordmark/wordmark-mono.png",
+      "bytes": 21313,
+      "sha256": "2b29c89059254d6aa8161c69407ea24cbc49f412b4abc28de8223e95693c9e84"
+    },
+    {
+      "path": "05_Wordmark/wordmark-mono.svg",
+      "bytes": 1991,
+      "sha256": "24d6e4e6eec91f790b3b914b1afb954a82d55272d237e36a3a41ab0d113db37b"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-dark.pdf",
+      "bytes": 3337,
+      "sha256": "0aa5099329bcb223ce3c7630f4733710906692fc5a627f0a75df117cc9cfd3e8"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-dark.png",
+      "bytes": 24287,
+      "sha256": "5d51689063b3ba27cb14c1df7648bfa3532a02e507d68939ba0520c286c9aabc"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-dark.svg",
+      "bytes": 3553,
+      "sha256": "10afdb294fb70c398aa65bf17ec9124f74f0ee09c2a517e930fe9c5de7923b0f"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-light.pdf",
+      "bytes": 3333,
+      "sha256": "3585dc27d08fc0db87930308829a2967c82c6f81d8c759f46682a3919c1abdb8"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-light.png",
+      "bytes": 32238,
+      "sha256": "c934ac7e655b590945026ae3af9cf0aab620fb80184bb3a6fc9dd076c7c8caf2"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-light.svg",
+      "bytes": 3610,
+      "sha256": "bdafada9469600faf68dc6ca7ef176a78ffbdbd14461aa0d364ab31ee3696aef"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-mono.pdf",
+      "bytes": 3333,
+      "sha256": "19cba9a0ad5c74310e608875a3e6153364fa32dbe6ac22b96dd0bf0782b4bd12"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-mono.png",
+      "bytes": 33232,
+      "sha256": "9e7fde7c2f1884479009ae318129b4f6a64b81b89514f1ba69345fb0902a9bae"
+    },
+    {
+      "path": "06_Combination_Logos/horizontal-mono.svg",
+      "bytes": 3553,
+      "sha256": "b5d6b60660ab3795d79050ea6ca75e3494f051219c5a341869191d4a1beca637"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-dark.pdf",
+      "bytes": 3357,
+      "sha256": "666b4c51ab871ecb3e881093e75c9f32f1b5db2685072ab324644cac74367a77"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-dark.png",
+      "bytes": 24024,
+      "sha256": "9e1fb5f6b3a33037277b235f20a97c75b7621bca41d050fbff9f4383d7acc90a"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-dark.svg",
+      "bytes": 3552,
+      "sha256": "9675c7bdbba24b04c3b22ee23ae504511365be1e4de1dc595d17938c2fafa1c0"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-light.pdf",
+      "bytes": 3449,
+      "sha256": "f43ab2a9b5c56ef4acbe36bb687c00803c074e64b27a3d96dab0fe0efaa7dae5"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-light.png",
+      "bytes": 31210,
+      "sha256": "cc0ed6aa4950821f35cecc6bb7c00c970137a03bbedacda036292a3894890107"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-light.svg",
+      "bytes": 3609,
+      "sha256": "df7e32b39168fa349250d7738ea3f0adea5690ffe74708e7eb476a889709b392"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-mono.pdf",
+      "bytes": 3351,
+      "sha256": "e8d3c7b328b7ac6309f0f9650a55232861a2298961b5cdd9bbccacb8a28f711b"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-mono.png",
+      "bytes": 32605,
+      "sha256": "f145ae796542d65ec15c6e93d4f76b0d1141df445ac653db3d069a4b52ef3242"
+    },
+    {
+      "path": "06_Combination_Logos/vertical-mono.svg",
+      "bytes": 3552,
+      "sha256": "6a26d556899acdb2ed3a2b6bb0c65a80d944b564c6e865589ee354166e435449"
+    },
+    {
+      "path": "07_Platform_Icons/android/adaptive-background.svg",
+      "bytes": 203,
+      "sha256": "4a6bcb4bbffc047c5dbd0a37f66ad44532005bce0d4c546f54f0c0b77c67de83"
+    },
+    {
+      "path": "07_Platform_Icons/android/adaptive-foreground.svg",
+      "bytes": 1715,
+      "sha256": "44c721e9637d30142aca78939efd49b1b828ff8c4faafc635297390b54b1e4b0"
+    },
+    {
+      "path": "07_Platform_Icons/android/play-store-512.png",
+      "bytes": 27316,
+      "sha256": "9743acd7ce4a9bd7f82a330bacf0b37c694f4900aec2c296f83cfb7fdad7608c"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/drawable/ic_launcher_foreground.xml",
+      "bytes": 2089,
+      "sha256": "ff1456eccbf2dda9e9d05bbba1c91003624b206007640b363e51e8b0e6a8f795"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/drawable/ic_launcher_monochrome.xml",
+      "bytes": 2089,
+      "sha256": "520d6f89fed3efec7d9b6cf85d423fa11a2dfaa215ed37416d37d996d50c39f9"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "bytes": 217,
+      "sha256": "a2bc00ff6dc33be7b36edae816e6d1b8cd49068b9ff40924a33f83b74b7fb5d8"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "bytes": 217,
+      "sha256": "a2bc00ff6dc33be7b36edae816e6d1b8cd49068b9ff40924a33f83b74b7fb5d8"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-anydpi-v33/ic_launcher.xml",
+      "bytes": 282,
+      "sha256": "6b8cca35450a2e75cbd2048fa048e337b9eeac496a2b11630015793013402c16"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-anydpi-v33/ic_launcher_round.xml",
+      "bytes": 282,
+      "sha256": "6b8cca35450a2e75cbd2048fa048e337b9eeac496a2b11630015793013402c16"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 4165,
+      "sha256": "73213262def6cc036fdb263b9d312bd22a2ead972e12741f24ff7321e6325747"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-hdpi/ic_launcher_round.png",
+      "bytes": 4377,
+      "sha256": "5914da6e1addbde816de97624253c65cbc7ecb18f4f11f3ff8e02f7e9a092f48"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 2660,
+      "sha256": "f2ec2a0043330afbcbc95d2177d8f43db27d17b9c822fb9809bbcf5966ba5af6"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-mdpi/ic_launcher_round.png",
+      "bytes": 2737,
+      "sha256": "b086dac03b57ec5b92cdc89f67b7ac5a0038ee934d69f53fff34c27b0aaf4e27"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 5662,
+      "sha256": "f6e60168e58d415a0521a4c638017cdac11f8cb8d959739f84e84c42794e96c2"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xhdpi/ic_launcher_round.png",
+      "bytes": 5979,
+      "sha256": "ffaa8f5cea424a53d981eb89a6b8f38316bcaf42c6cbfa83fe2b6df382c68c56"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 8805,
+      "sha256": "91cdd43bad5b7e93d0746cb20db769a1add06193dff90008d069f7c93ef343e3"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "bytes": 9118,
+      "sha256": "d2c5f29b43b8f9d8564bf56b8bcebf782c59fad6676585c3e19b8f93612014df"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 11773,
+      "sha256": "43e1808c8ce7722a4f01e120a18c80219aa3d6a2b650d939ac5873f751394784"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "bytes": 12365,
+      "sha256": "b0a91da5c52e119e59d25ec078ad8ce7a32a906c3753e9cd85a910a345ed2dbc"
+    },
+    {
+      "path": "07_Platform_Icons/android/res/values/mujica_icon_colors.xml",
+      "bytes": 75,
+      "sha256": "3d6ed558fa3d2c518985ee7f299cd07e65afe65dd87e46ab1501067fb9d6944b"
+    },
+    {
+      "path": "07_Platform_Icons/apple-icon-composer/dark/background.svg",
+      "bytes": 203,
+      "sha256": "759e4a0d24209315dbbb2814f82389bb5377924b3b9f214031280f52126c4138"
+    },
+    {
+      "path": "07_Platform_Icons/apple-icon-composer/dark/foreground.svg",
+      "bytes": 1633,
+      "sha256": "651c77f8be7a28723f762b45334412390771c172720fafbcb3ab8040643d62b4"
+    },
+    {
+      "path": "07_Platform_Icons/apple-icon-composer/default/background.svg",
+      "bytes": 203,
+      "sha256": "4a6bcb4bbffc047c5dbd0a37f66ad44532005bce0d4c546f54f0c0b77c67de83"
+    },
+    {
+      "path": "07_Platform_Icons/apple-icon-composer/default/foreground.svg",
+      "bytes": 1633,
+      "sha256": "651c77f8be7a28723f762b45334412390771c172720fafbcb3ab8040643d62b4"
+    },
+    {
+      "path": "07_Platform_Icons/ios/AppIcon.appiconset/Contents.json",
+      "bytes": 683,
+      "sha256": "9f59cd6525aafa564453f7ea42bcfa11f717286685dd27a9343a60773c270f1f"
+    },
+    {
+      "path": "07_Platform_Icons/ios/AppIcon.appiconset/dark.png",
+      "bytes": 58098,
+      "sha256": "ddf94fe84b789ec47020fefbcffb8b6b6891b38a30c0de0d45e05eca34a7e009"
+    },
+    {
+      "path": "07_Platform_Icons/ios/AppIcon.appiconset/default.png",
+      "bytes": 59268,
+      "sha256": "11acb17189de23b73ff80a09f654cd8da040c3e74383d4c32d342b2251e88402"
+    },
+    {
+      "path": "07_Platform_Icons/ios/AppIcon.appiconset/tinted.png",
+      "bytes": 57775,
+      "sha256": "eb83262581493492c28b6865828dc815efc1fdf413e0d1ac9946d700c06a7cac"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/128x128/apps/mujica.png",
+      "bytes": 7729,
+      "sha256": "0769b502d2d7816521b75b0077b1116df81a5c5af8eb7c282811db559be98aa9"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/16x16/apps/mujica.png",
+      "bytes": 700,
+      "sha256": "be6b8cda2e1f35c57a3aafc52561fe295ea5f9bc2dcbb5574008ffa18107dc9c"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/24x24/apps/mujica.png",
+      "bytes": 1162,
+      "sha256": "4cc954bdd394d38e81a926a8faf0b407cd926e4f5dd6e1b8c80df51d1423d091"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/256x256/apps/mujica.png",
+      "bytes": 16296,
+      "sha256": "9b74d8ba567e653e470ec91ea8b3201c3ca735307a325ff8a3f168ea0b45682a"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/32x32/apps/mujica.png",
+      "bytes": 1668,
+      "sha256": "2969897cd9a2b528a0b336dc59a4fbb33ec8ba78157055c18ed363317af169ce"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/48x48/apps/mujica.png",
+      "bytes": 2660,
+      "sha256": "f2ec2a0043330afbcbc95d2177d8f43db27d17b9c822fb9809bbcf5966ba5af6"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/512x512/apps/mujica.png",
+      "bytes": 34567,
+      "sha256": "5d560856a162de5cffc90bdd5df51d07126b9721a9269ddf51b372ea176eb79e"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/64x64/apps/mujica.png",
+      "bytes": 3732,
+      "sha256": "8a2a75788ffb1fb2d884614929e5ff068b22d58daae79abd5b003676de0a4d6c"
+    },
+    {
+      "path": "07_Platform_Icons/linux/hicolor/scalable/apps/mujica.svg",
+      "bytes": 1752,
+      "sha256": "c5c7712b20a8ff59b7f06f05fda99a734a08aa73a695b84a47ba03c4ef080a56"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.icns",
+      "bytes": 231029,
+      "sha256": "3ca4c4569fe81905611b3915d6210548a12ee6f011de549a5c3d18d70a6b1066"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_128x128.png",
+      "bytes": 7729,
+      "sha256": "0769b502d2d7816521b75b0077b1116df81a5c5af8eb7c282811db559be98aa9"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_128x128@2x.png",
+      "bytes": 16296,
+      "sha256": "9b74d8ba567e653e470ec91ea8b3201c3ca735307a325ff8a3f168ea0b45682a"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_16x16.png",
+      "bytes": 700,
+      "sha256": "be6b8cda2e1f35c57a3aafc52561fe295ea5f9bc2dcbb5574008ffa18107dc9c"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_16x16@2x.png",
+      "bytes": 1668,
+      "sha256": "2969897cd9a2b528a0b336dc59a4fbb33ec8ba78157055c18ed363317af169ce"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_256x256.png",
+      "bytes": 16296,
+      "sha256": "9b74d8ba567e653e470ec91ea8b3201c3ca735307a325ff8a3f168ea0b45682a"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_256x256@2x.png",
+      "bytes": 34567,
+      "sha256": "5d560856a162de5cffc90bdd5df51d07126b9721a9269ddf51b372ea176eb79e"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_32x32.png",
+      "bytes": 1668,
+      "sha256": "2969897cd9a2b528a0b336dc59a4fbb33ec8ba78157055c18ed363317af169ce"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_32x32@2x.png",
+      "bytes": 3732,
+      "sha256": "8a2a75788ffb1fb2d884614929e5ff068b22d58daae79abd5b003676de0a4d6c"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_512x512.png",
+      "bytes": 34567,
+      "sha256": "5d560856a162de5cffc90bdd5df51d07126b9721a9269ddf51b372ea176eb79e"
+    },
+    {
+      "path": "07_Platform_Icons/macos/mujica.iconset/icon_512x512@2x.png",
+      "bytes": 75050,
+      "sha256": "f86dcb5a886838e7a33028272cbd27c5679c6816e771380c91cdc808d3161fd8"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-1024.png",
+      "bytes": 75050,
+      "sha256": "f86dcb5a886838e7a33028272cbd27c5679c6816e771380c91cdc808d3161fd8"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-128.png",
+      "bytes": 7729,
+      "sha256": "0769b502d2d7816521b75b0077b1116df81a5c5af8eb7c282811db559be98aa9"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-16.png",
+      "bytes": 700,
+      "sha256": "be6b8cda2e1f35c57a3aafc52561fe295ea5f9bc2dcbb5574008ffa18107dc9c"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-192.png",
+      "bytes": 11773,
+      "sha256": "43e1808c8ce7722a4f01e120a18c80219aa3d6a2b650d939ac5873f751394784"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-20.png",
+      "bytes": 909,
+      "sha256": "85c9e627b9d9337aea6dddbc04fe23101c2b1b45fd5f246b0802becddeca2fb9"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-24.png",
+      "bytes": 1162,
+      "sha256": "4cc954bdd394d38e81a926a8faf0b407cd926e4f5dd6e1b8c80df51d1423d091"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-256.png",
+      "bytes": 16296,
+      "sha256": "9b74d8ba567e653e470ec91ea8b3201c3ca735307a325ff8a3f168ea0b45682a"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-32.png",
+      "bytes": 1668,
+      "sha256": "2969897cd9a2b528a0b336dc59a4fbb33ec8ba78157055c18ed363317af169ce"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-40.png",
+      "bytes": 2136,
+      "sha256": "de5a81ae25622e76ae5f67727a683cce47d0696eff6748277ae400f53a555eed"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-48.png",
+      "bytes": 2660,
+      "sha256": "f2ec2a0043330afbcbc95d2177d8f43db27d17b9c822fb9809bbcf5966ba5af6"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-512.png",
+      "bytes": 34567,
+      "sha256": "5d560856a162de5cffc90bdd5df51d07126b9721a9269ddf51b372ea176eb79e"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-64.png",
+      "bytes": 3732,
+      "sha256": "8a2a75788ffb1fb2d884614929e5ff068b22d58daae79abd5b003676de0a4d6c"
+    },
+    {
+      "path": "07_Platform_Icons/png/icon-96.png",
+      "bytes": 5662,
+      "sha256": "f6e60168e58d415a0521a4c638017cdac11f8cb8d959739f84e84c42794e96c2"
+    },
+    {
+      "path": "07_Platform_Icons/web/apple-touch-icon.png",
+      "bytes": 8728,
+      "sha256": "9350dec84b6b5e77393d2312ce9a9a035c22db987f7904d63ddbddd249e3366f"
+    },
+    {
+      "path": "07_Platform_Icons/web/favicon.ico",
+      "bytes": 5082,
+      "sha256": "b3c7ce003da36510f0b38d15e1e7210117154d689793ef8ad3f763e1f66153de"
+    },
+    {
+      "path": "07_Platform_Icons/web/favicon.svg",
+      "bytes": 1361,
+      "sha256": "dc212a8d245e399dc65c10597724fdde20e2318daf965ca8c2638339736141ab"
+    },
+    {
+      "path": "07_Platform_Icons/web/icon-192.png",
+      "bytes": 11773,
+      "sha256": "43e1808c8ce7722a4f01e120a18c80219aa3d6a2b650d939ac5873f751394784"
+    },
+    {
+      "path": "07_Platform_Icons/web/icon-512.png",
+      "bytes": 34567,
+      "sha256": "5d560856a162de5cffc90bdd5df51d07126b9721a9269ddf51b372ea176eb79e"
+    },
+    {
+      "path": "07_Platform_Icons/web/icon-maskable-192.png",
+      "bytes": 8656,
+      "sha256": "082ebf5e2f1e04781151b8f0691e3f2561c1a40601e33233300ba4718eac974d"
+    },
+    {
+      "path": "07_Platform_Icons/web/icon-maskable-512.png",
+      "bytes": 25252,
+      "sha256": "b3d3370a1825f4e57cb7461ca03722dc7d3b034f6c09320a616d1227dab358ce"
+    },
+    {
+      "path": "07_Platform_Icons/web/manifest.icons.json",
+      "bytes": 520,
+      "sha256": "fff9b74c8e02a08f53de7bfb9e7ba0d01d8a29e2aa6510c46974dc20a88dc565"
+    },
+    {
+      "path": "07_Platform_Icons/windows/mujica.ico",
+      "bytes": 42820,
+      "sha256": "15de1e65b77de3f73bd9e4790c030d84b07b64ba922b78ea9c9956e96b2eb219"
+    },
+    {
+      "path": "08_Construction_Grid/construction-grid.pdf",
+      "bytes": 7774,
+      "sha256": "3f75d3b55087f7210019e5bf06534fbeb89fc2df82f7b4c86a0943c2a604c3fb"
+    },
+    {
+      "path": "08_Construction_Grid/construction-grid.png",
+      "bytes": 109561,
+      "sha256": "64e600be036e8dbad36745b4a1ba6b45720a60db35e3b1cfeae2e6acbe3fd48a"
+    },
+    {
+      "path": "08_Construction_Grid/construction-grid.svg",
+      "bytes": 17060,
+      "sha256": "c242e7f03b3f7a29f174957620b87245e56f8745d32a43bf346574e587eb5674"
+    },
+    {
+      "path": "08_Construction_Grid/eighth-note-detail.pdf",
+      "bytes": 3366,
+      "sha256": "7423645ba687903b43e16a370cad1c0657fc6c7d50c224bb70de279c950bef62"
+    },
+    {
+      "path": "08_Construction_Grid/eighth-note-detail.png",
+      "bytes": 24767,
+      "sha256": "fadf321ead3edeb566706caf9d17c09611552e79c5fb9247518948da28b4103b"
+    },
+    {
+      "path": "08_Construction_Grid/eighth-note-detail.svg",
+      "bytes": 4031,
+      "sha256": "3b64d507929f61385a8e3d2277271ad37ec17a6e0bad2529c66619170136a823"
+    },
+    {
+      "path": "08_Construction_Grid/numeric-specification.md",
+      "bytes": 1219,
+      "sha256": "eaa83240514aaabe23e764e517faaebd0ffad81e5bed743842c4782c378768dc"
+    },
+    {
+      "path": "09_Generator/build_manual.py",
+      "bytes": 3027,
+      "sha256": "7164429e84f7092859ba58958a3dfdbbd1249bcdb04c2612eb5516f622ee3ce1"
+    },
+    {
+      "path": "09_Generator/generate.py",
+      "bytes": 15499,
+      "sha256": "88e871348114c4751cddebc1cda005857f02955061af33340d0ca1edf44663ce"
+    },
+    {
+      "path": "09_Generator/geometry.json",
+      "bytes": 2149,
+      "sha256": "aa27a2aa1a290752a42cc47dd39adf35a72701ccd8ce8952c4d1da2abcdc44f4"
+    },
+    {
+      "path": "09_Generator/requirements.txt",
+      "bytes": 39,
+      "sha256": "399a9d3aa91aab76c810ab5f8aea8c133f67befb1071ebd9548fcd4843a2cf38"
+    },
+    {
+      "path": "09_Generator/wordmark.json",
+      "bytes": 2085,
+      "sha256": "d1a0775d123b721caabc79d7dd8cc8f7355781fa1ec9eabb636ba64c56f5ca3d"
+    },
+    {
+      "path": "10_Design_Tokens/brand.css",
+      "bytes": 391,
+      "sha256": "090408847ed63d21c12e4cb757e8ee2772047f63ca9066d245d8ca2f67170ef9"
+    },
+    {
+      "path": "10_Design_Tokens/colors.json",
+      "bytes": 324,
+      "sha256": "c3a15ed9b7c6071b5e59a2e74c36a23acc6e362f7555d44e5862fb2d5063399d"
+    },
+    {
+      "path": "11_Previews/colors.png",
+      "bytes": 7153,
+      "sha256": "9b7f3c570d3934db869be9dd83b374e2c0357d29c9db29034f0baaa2f5cf5201"
+    },
+    {
+      "path": "11_Previews/misuse.png",
+      "bytes": 62213,
+      "sha256": "6aea9157f937e527fe8c6acab6a2188767f3a3333d862db7083efd13ffcef188"
+    },
+    {
+      "path": "11_Previews/sizes.png",
+      "bytes": 39535,
+      "sha256": "4b365c4ef49d7705c44528fc90d66b9e7e9ce6f59e36a18f740bb734c6abb378"
+    },
+    {
+      "path": "11_Previews/usage.png",
+      "bytes": 50333,
+      "sha256": "1e0be28157056a8ea43b3110a0dd9271cf7db85e9e372bbc53e208aa6eb24a74"
+    },
+    {
+      "path": "12_Quality_Assurance/android-safe-zone.json",
+      "bytes": 122,
+      "sha256": "f456dc3d2868f20d8b9bac64ee3009c93c301e7ab86e4a103a1758fea34b1360"
+    },
+    {
+      "path": "12_Quality_Assurance/geometry-validation.json",
+      "bytes": 287,
+      "sha256": "27f86fb9022b63c490ac4d011c0781bed43310dab8c58f98d37faa434dc7ae37"
+    },
+    {
+      "path": "12_Quality_Assurance/release-review.md",
+      "bytes": 477,
+      "sha256": "ee0a8de1d2f1696ea20c3e20092169d313b95c2db095f428eff1c85cbecb14c4"
+    },
+    {
+      "path": "12_Quality_Assurance/symbol-bounds.json",
+      "bytes": 103,
+      "sha256": "800ca66a30ede1e2f986923a30461f990d6dd08ad4709c69e9c9179d71e5c869"
+    },
+    {
+      "path": "12_Quality_Assurance/web-safe-zone.json",
+      "bytes": 109,
+      "sha256": "0d4e42d9bf606595bccaa6ed7d0e8dc3f41de3008dc7c7a10dd4abe635f876b3"
+    },
+    {
+      "path": "13_Brand_Usage_Policy/BRAND_LICENSE.md",
+      "bytes": 1412,
+      "sha256": "55f015f39163c10357134dbf75c4a46e82ccea544fe0602307a8da715071ff91"
+    },
+    {
+      "path": "BRAND_LICENSE.md",
+      "bytes": 1412,
+      "sha256": "55f015f39163c10357134dbf75c4a46e82ccea544fe0602307a8da715071ff91"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 1550,
+      "sha256": "0dad95121e09f4be0bb9266b5fd517dbfc3413fe74621ccdda2439e50283bac1"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1332,
+      "sha256": "0382a3f9666521adf5e2eb068dd0764756356c17af8c7f454314cbec6fff1664"
+    }
+  ]
+}

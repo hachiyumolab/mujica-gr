@@ -11,6 +11,7 @@ mod legacy;
 
 #[cfg(target_os = "macos")]
 mod trackpad;
+mod window_presence;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -341,6 +342,12 @@ async fn mujica_list_tracks(
     mujica::list_tracks(&base_url, &q, limit, offset).await
 }
 
+// お気に入り・スター付き・再生の記録の同期（Mujica API 経由）
+#[tauri::command]
+async fn mujica_sync_listening(base_url: String, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    mujica::sync_listening(&base_url, &body).await
+}
+
 // プレイリストの一覧（Mujica API 経由）
 #[tauri::command]
 async fn mujica_list_playlists(base_url: String) -> Result<serde_json::Value, String> {
@@ -418,8 +425,12 @@ async fn mujica_relink_track(
 
 // フォルダの取り込みを始める（Mujica API 経由。ジョブ ID を返す）
 #[tauri::command]
-async fn mujica_start_import_job(base_url: String, path: String) -> Result<serde_json::Value, String> {
-    mujica::start_import_job(&base_url, &path).await
+async fn mujica_start_import_job(
+    base_url: String,
+    path: String,
+    rescan: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    mujica::start_import_job(&base_url, &path, rescan.unwrap_or(false)).await
 }
 
 // 取り込みジョブの一覧（Mujica API 経由）
@@ -518,6 +529,8 @@ pub fn run() {
             if let Some(webview) = app.get_webview_window("main") {
                 trackpad::install(webview);
             }
+            // 窓が最小化・ほかの仮想デスクトップにあるかを見張り、ドパガキモードの描画を休ませる
+            window_presence::watch(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
@@ -535,6 +548,7 @@ pub fn run() {
             mujica_list_tracks,
             mujica_list_playlists,
             mujica_sync_manifest,
+            mujica_sync_listening,
             mujica_create_playlist,
             mujica_set_playlist_tracks,
             mujica_rename_playlist,

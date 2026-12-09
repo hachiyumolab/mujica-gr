@@ -7,7 +7,7 @@ object ImportJobs {
     fun statusLabel(status: String): String = when (status) {
         "queued" -> "待機中"
         "running" -> "取り込み中"
-        "cancelling" -> "停止しています"
+        "cancelling" -> "停止中"
         "cancelled" -> "停止しました"
         "completed" -> "完了"
         "failed" -> "失敗"
@@ -26,7 +26,7 @@ object ImportJobs {
 
     // 進み具合の文
     fun progressText(total: Int, processed: Int, imported: Int, failed: Int): String =
-        "$processed / $total 件（取り込み $imported、失敗 $failed）"
+        "$processed / $total 件（成功 $imported・失敗 $failed）"
 
     // 通信で使ってよい操作（サーバーの決まり）。それ以外は送らない
     val actions: Set<String> = setOf("cancel", "resume", "retry-failures")
