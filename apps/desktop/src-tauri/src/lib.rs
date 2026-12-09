@@ -7,6 +7,7 @@ mod mujica;
 // 端末だけで動くライブラリ（F17。サーバーに接続しない）
 mod local;
 mod backup_file;
+mod auto_backup;
 mod legacy;
 
 #[cfg(target_os = "macos")]
@@ -518,6 +519,54 @@ async fn mujica_register_track(base_url: String, path: String) -> Result<serde_j
     mujica::register_track(&base_url, &path).await
 }
 
+// サーバーのバックアップの自動保存先を覚えておく設定ファイル
+fn server_backup_folder_config(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.state::<DataDirectory>().0.join("server_backup_folder.txt")
+}
+
+// 自動保存の保存先のフォルダを、OS のダイアログで選ばせて、覚える（選ばなければ None）。
+// 保存先は、このダイアログからだけ受け取る。画面から任意のパスを渡せる入口は作らない。
+#[tauri::command]
+async fn choose_server_backup_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let config = server_backup_folder_config(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(selection) = app.dialog().file().set_title("サーバーのバックアップの保存先").blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = selection.into_path().map_err(|_| "保存先を読み取れません。".to_string())?;
+        auto_backup::write_folder(&config, &folder).map_err(|e| format!("保存先を覚えられませんでした。{e}"))?;
+        Ok(Some(folder.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| format!("保存先の選択が中断されました。{e}"))?
+}
+
+// 覚えてある自動保存先のフォルダ（無い、または、フォルダが無くなっていれば None）
+#[tauri::command]
+fn server_backup_folder(app: tauri::AppHandle) -> Option<String> {
+    auto_backup::read_folder(&server_backup_folder_config(&app)).map(|folder| folder.to_string_lossy().into_owned())
+}
+
+// 自動保存をやめる。保存済みのバックアップは、消さない
+#[tauri::command]
+fn clear_server_backup_folder(app: tauri::AppHandle) -> Result<(), String> {
+    auto_backup::clear_folder(&server_backup_folder_config(&app)).map_err(|e| format!("自動保存をやめられませんでした。{e}"))
+}
+
+// 覚えてある保存先に、サーバーのバックアップを保存する（保存先が無ければ false）。
+// 受け取るのは、中身と、決まった形のファイル名だけ。保存先のパスは、画面から受け取らない。
+#[tauri::command]
+async fn save_server_backup_auto(app: tauri::AppHandle, json: String, name: String) -> Result<bool, String> {
+    let Some(folder) = auto_backup::read_folder(&server_backup_folder_config(&app)) else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || auto_backup::save(&folder, &name, json.as_bytes()).map(|_| true))
+        .await
+        .map_err(|e| format!("バックアップの保存が中断されました。{e}"))?
+}
+
 // 保存先は OS のダイアログだけから受け取る。画面から任意のパスを書き換えられる入口は作らない。
 #[tauri::command]
 async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) -> Result<bool, String> {
@@ -627,7 +676,11 @@ pub fn run() {
             local_set_playlist_sync,
             mujica_upload_file,
             mujica_register_track,
-            save_desktop_backup
+            save_desktop_backup,
+            choose_server_backup_folder,
+            server_backup_folder,
+            clear_server_backup_folder,
+            save_server_backup_auto
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

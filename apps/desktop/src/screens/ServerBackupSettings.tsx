@@ -1,7 +1,8 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { downloadServerBackup, restoreServerBackup, type ServerRestoreReport } from "../qiDrive/client";
+import { readAutoState, readExportedAt, rememberExportedAt, runAutoServerBackup, type AutoState } from "../deviceBackup/serverBackupAuto";
 import { useLibrary } from "../library/LibraryContext";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { currentLocale, t } from "../i18n";
@@ -10,27 +11,7 @@ import { currentLocale, t } from "../i18n";
 const LIMIT_BYTES = 128 * 1024 * 1024;
 const FORMAT = "mujica-server";
 
-// このパソコンで、最後に書き出した日時（接続先ごと）。バックアップは、書き出して保管してこそ備えになるので、知らせるのに使う
-const EXPORTED_KEY = "mujica.serverBackupExportedAt";
 const STALE_DAYS = 30;
-
-function readExportedAt(baseUrl: string): number | null {
-  try {
-    const value = Number(JSON.parse(localStorage.getItem(EXPORTED_KEY) ?? "{}")[baseUrl]);
-    return Number.isFinite(value) && value > 0 ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function rememberExportedAt(baseUrl: string, at: number) {
-  try {
-    const all = JSON.parse(localStorage.getItem(EXPORTED_KEY) ?? "{}");
-    localStorage.setItem(EXPORTED_KEY, JSON.stringify({ ...all, [baseUrl]: at }));
-  } catch {
-    // 覚えられなくても、書き出し自体は成功している
-  }
-}
 
 type Preview = { name: string; json: string; playlists: number; history: number; records: number; report: ServerRestoreReport };
 
@@ -96,6 +77,14 @@ export function ServerBackupSettings() {
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<ServerRestoreReport | null>(null);
   const [exportedAt, setExportedAt] = useState<number | null>(() => readExportedAt(baseUrl));
+  const desktop = isTauri();
+  const [folder, setFolder] = useState<string | null>(null);
+  const [auto, setAuto] = useState<AutoState>(() => readAutoState(baseUrl));
+  // デスクトップ版は、自動保存の保存先を、Rust 側に覚えてあるものから読む
+  useEffect(() => {
+    if (!desktop) return;
+    void invoke<string | null>("server_backup_folder").then(setFolder).catch(() => setFolder(null));
+  }, [desktop]);
   if (!baseUrl) return null;
   const staleDays = exportedAt === null ? null : Math.floor((Date.now() - exportedAt) / 86_400_000);
 
@@ -119,6 +108,37 @@ export function ServerBackupSettings() {
       }
     } catch (error) {
       setMessage(t("bk.exportFailed", { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 自動保存の保存先を選ぶ。選んだら、すぐ 1 回保存する
+  async function chooseFolder() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const chosen = await invoke<string | null>("choose_server_backup_folder");
+      if (!chosen) return;
+      setFolder(chosen);
+      await runAutoServerBackup(baseUrl, { force: true });
+      setAuto(readAutoState(baseUrl));
+      setExportedAt(readExportedAt(baseUrl));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopAuto() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await invoke("clear_server_backup_folder");
+      setFolder(null);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
@@ -181,6 +201,24 @@ export function ServerBackupSettings() {
         <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>{t("bk.choose")}</button>
         <input ref={input} type="file" accept=".json,application/json" onChange={(event) => void loadFile(event)} hidden />
       </div>
+      {desktop && (
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <div className="set-switch-copy">
+              <span className="set-label">{t("sbk.autoLabel")}</span>
+              <span className="set-note">{t("sbk.autoNote")}</span>
+              <span className="set-note">{folder ? t("sbk.autoFolder", { folder }) : t("sbk.autoNone")}</span>
+              {folder && auto.error && auto.failedAt !== undefined && auto.failedAt > (auto.savedAt ?? 0) && (
+                <span className="set-msg ng">{t("sbk.autoFailed", { error: auto.error })}</span>
+              )}
+            </div>
+          </div>
+          <div className="set-pref-row">
+            <button type="button" className="btn" disabled={busy} onClick={() => void chooseFolder()}>{t("sbk.autoChoose")}</button>
+            {folder && <button type="button" className="btn" disabled={busy} onClick={() => void stopAuto()}>{t("sbk.autoStop")}</button>}
+          </div>
+        </div>
+      )}
       {preview && (
         <div className="set-pref-list">
           <div className="set-pref-row">
