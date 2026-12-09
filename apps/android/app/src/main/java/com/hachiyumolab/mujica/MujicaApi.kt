@@ -9,6 +9,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -25,6 +27,11 @@ data class Track(
     val durationMs: Long,
     val hasCover: Boolean,
     val sourceMissing: Boolean,
+    val albumArtist: String? = null,
+    val genre: String? = null,
+    val addedAt: String? = null,
+    val contentHash: String? = null,
+    val deviceUri: String? = null,
 )
 
 // 曲の一覧の一ページ分（total は全部の件数）
@@ -68,6 +75,9 @@ object MujicaApi {
     fun audioUrl(baseUrl: String, trackId: String): String =
         buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/audio")
 
+    fun coverUrl(baseUrl: String, trackId: String): String =
+        buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/cover")
+
     // 疎通確認。Mujica が応答すれば true。
     suspend fun health(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
         getText(buildUrl(baseUrl, "/api/v1/health"))
@@ -93,7 +103,7 @@ object MujicaApi {
         return TrackPage(items = items, total = json.optInt("total", items.size))
     }
 
-    // フォルダの取り込みを始める（path は Qi Drive の相対パス。空ならルート）
+    // フォルダの取り込みを始める（path は音楽フォルダの相対パス。空なら直下）
     suspend fun startImportJob(baseUrl: String, path: String): ImportJob = withContext(Dispatchers.IO) {
         val body = JSONObject().put("path", path).toString()
         parseImportJob(JSONObject(send("POST", buildUrl(baseUrl, "/api/v1/import-jobs"), body)))
@@ -143,9 +153,13 @@ object MujicaApi {
         durationMs = item.optLong("duration_ms", 0L),
         hasCover = item.optBoolean("has_cover", false),
         sourceMissing = item.optBoolean("source_missing", false),
+        albumArtist = item.optStringOrNull("album_artist"),
+        genre = item.optStringOrNull("genre"),
+        addedAt = item.optStringOrNull("added_at"),
+        contentHash = item.optStringOrNull("content_hash"),
     )
 
-    // 端末の音声を Mujica に送る（Qi Drive の folder に、name という名前で保存して登録する）。
+    // 端末の音声を Mujica に送る（音楽フォルダの folder に、name という名前で保存して登録する）。
     // 同じ内容の曲がすでにあれば、保存せずその曲を返す（サーバー側の決まり）。
     suspend fun uploadTrack(baseUrl: String, folder: String, name: String, body: RequestBody): Track =
         withContext(Dispatchers.IO) {
@@ -179,6 +193,16 @@ object MujicaApi {
     // プレイリストの一覧（曲は ID の並び）
     suspend fun listPlaylists(baseUrl: String): List<Playlist> = withContext(Dispatchers.IO) {
         parsePlaylists(getText(buildUrl(baseUrl, "/api/v1/playlists")))
+    }
+
+    suspend fun readPlaylist(baseUrl: String, id: String): Playlist = withContext(Dispatchers.IO) {
+        parsePlaylist(JSONObject(getText(buildUrl(baseUrl, "/api/v1/playlists/${encode(id)}"))))
+    }
+
+    // 一覧の並び順をサーバーへ保存し、他端末にも反映する。
+    suspend fun reorderPlaylists(baseUrl: String, ids: List<String>): Unit = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("ids", JSONArray(ids)).toString()
+        send("PUT", buildUrl(baseUrl, "/api/v1/playlists/order"), body)
     }
 
     internal fun parsePlaylists(text: String): List<Playlist> {
@@ -242,8 +266,7 @@ object MujicaApi {
             connection.inputStream.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             }
-            target.delete()
-            if (!temp.renameTo(target)) throw IOException("音声を端末に保存できませんでした")
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
             temp.delete()
             throw e
@@ -260,6 +283,10 @@ object MujicaApi {
         put("album", track.album ?: JSONObject.NULL)
         put("duration_ms", track.durationMs)
         put("has_cover", track.hasCover)
+        put("album_artist", track.albumArtist)
+        put("genre", track.genre)
+        put("added_at", track.addedAt)
+        put("content_hash", track.contentHash)
         put("source_missing", track.sourceMissing)
     }
 
@@ -286,6 +313,11 @@ object MujicaApi {
     }
 
     // POST・PATCH・PUT・DELETE を送り、応答の本文を返す。2xx 以外は Mujica のエラーの文で例外にする
+    internal suspend fun exchangeListening(baseUrl: String, request: JSONObject): ListeningPage =
+        withContext(Dispatchers.IO) {
+            ListeningPage.decode(send("POST", buildUrl(baseUrl, "/api/v1/sync/listening"), request.toString()))
+        }
+
     private fun send(method: String, url: String, json: String?): String {
         val body = json?.toRequestBody(JSON_TYPE)
         val request = Request.Builder().url(url).method(method, body).build()

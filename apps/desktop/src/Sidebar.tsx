@@ -4,7 +4,7 @@
 //   プレイリスト：一覧と「＋」。曲・アルバム・アーティストのジャケットを落とすと追加できる。
 //     プレイリスト自身は、つかんで動かして並べ替える（サーバーのものだけ）。右クリックか「…」で、名前の変更・複製・削除
 //   下：取り込み中の進み具合（あるときだけ）と設定
-// 接続先・取り込み状況・Qi Drive などの管理は、すべて設定の中に置く。
+// 接続先・取り込み状況・音楽フォルダなどの管理は、すべて設定の中に置く。
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { DragEvent, ReactNode } from "react";

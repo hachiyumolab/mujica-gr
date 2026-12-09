@@ -346,6 +346,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
   const track = p.current;
   if (!track) return null;
   const art = track.art && coverAt(track.art, 960); // 大きく見せる画面だけ、大きい版を使う
+  // 小さい版は下の帯ですでに読み込んである。大きい版が届くまで、これを下に敷いて先に見せる
+  const smallArt = track.art && coverAt(track.art, 160);
   const catalogId = byId.get(track.id)?.track.id;
   // 作曲者（タグにある曲だけ）。押すと、その人のページで作曲した曲を見られる
   const composer = byId.get(track.id)?.track.composer?.trim();
@@ -357,7 +359,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
       style={{ "--now-swipe-x": `${swipeOffset}px` } as CSSProperties}>
       {/* 背景：ジャケットをぼかして敷く（無ければブランドのグラデ） */}
       {art && (
-        <div className="now-bg" style={{ "--now-art": `url("${art}")` } as CSSProperties} aria-hidden="true" />
+        // 強くぼかして薄く敷くだけなので、小さい版で足りる（大きい版を待たずに出せる）
+        <div className="now-bg" style={{ "--now-art": `url("${smallArt}")` } as CSSProperties} aria-hidden="true" />
       )}
 
       <button type="button" className="now-close" onClick={closeByButton} aria-label={t("player.closeNow")} title={t("now.closeHint")}>
@@ -373,6 +376,7 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
             {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
           </span>}
           <div className="now-art" draggable={canDrag}
+            style={smallArt ? { "--now-art-low": `url("${smallArt}")` } as CSSProperties : undefined}
             title={canDrag ? t("now.dragHint") : undefined}
             onDragStart={(event) => {
               if (!canDrag || !catalogId) return;
@@ -385,7 +389,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
               window.requestAnimationFrame(() => preview.style.removeProperty("visibility"));
             }}
           >
-            {art ? <img src={art} alt="" draggable={false} /> : <NoteIcon />}
+            {/* 曲ごとに作り直す（同じ要素の src を替えると、新しい画像が届くまで前の曲のジャケットが残る） */}
+            {art ? <img key={art} src={art} alt="" draggable={false} /> : <NoteIcon />}
           </div>
         </div>
         </div>

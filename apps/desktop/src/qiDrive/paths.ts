@@ -1,6 +1,6 @@
 import { t } from "../i18n";
-// Qi Drive 内のパスを扱う小さな関数。
-// パスは `/` 区切りの相対パスで、保存ルートは空文字で表す（Qi Drive と同じ）。
+// 音楽フォルダ内のパスを扱う小さな関数。
+// パスは `/` 区切りの相対パスで、音楽フォルダの直下は空文字で表す。
 
 // フォルダ（dir）の中の名前（name）のパスを作る。
 export function joinPath(dir: string, name: string): string {

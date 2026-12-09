@@ -233,7 +233,7 @@ async fn rename(
         .map_err(db_error)?;
         let item = playlist(&tx, &id)?;
         tx.commit().map_err(db_error)?;
-        Ok(item)
+        Ok::<_, ApiError>(item)
     })
     .await
     .map_err(|e| ApiError::internal(format!("名前の更新が中断されました: {e}")))??;
@@ -355,8 +355,7 @@ mod tests {
         drop(conn);
         let state = AppState {
             database_path: Arc::new(db_path.clone()),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: reqwest::Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -459,8 +458,7 @@ mod tests {
         drop(conn);
         let state = AppState {
             database_path: Arc::new(db_path.clone()),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: reqwest::Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -561,8 +559,7 @@ mod tests {
         database::initialize(&db_path).unwrap();
         let state = AppState {
             database_path: Arc::new(db_path.clone()),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: reqwest::Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

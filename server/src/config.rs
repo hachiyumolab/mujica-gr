@@ -3,9 +3,14 @@ use std::path::PathBuf;
 pub struct Config {
     pub bind_address: String,
     pub database_path: PathBuf,
-    pub qi_drive_url: String,
+    /// 音楽が入っているフォルダ（サーバー機のフォルダ）。`MUJICA_MUSIC_DIR`
+    pub music_dir: PathBuf,
     /// スマホのホーム画面に入れる画面（PWA）を置いたフォルダ。指定があれば API と同じ配信元で配る
     pub pwa_dir: Option<PathBuf>,
+    /// 曲の解析を、サーバーが裏で前もって行うか（`MUJICA_ANALYZE=off` で止められる。既定は行う）
+    pub analyze_in_background: bool,
+    /// 音楽フォルダのファイルの変更を見張って、変わった曲を自動で読み直すか（`MUJICA_WATCH=off` で止められる。既定は行う）
+    pub watch_files: bool,
 }
 
 impl Config {
@@ -17,11 +22,21 @@ impl Config {
             database_path: std::env::var_os("MUJICA_DATABASE_PATH")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("./data/mujica.sqlite3")),
-            qi_drive_url: std::env::var("QI_DRIVE_URL")
-                .unwrap_or_else(|_| "http://127.0.0.1:9191".to_owned()),
+            music_dir: std::env::var_os("MUJICA_MUSIC_DIR")
+                .filter(|dir| !dir.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("./music")),
             pwa_dir: std::env::var_os("MUJICA_PWA_DIR")
                 .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from),
+            analyze_in_background: !matches!(
+                std::env::var("MUJICA_ANALYZE").ok().as_deref().map(str::to_ascii_lowercase).as_deref(),
+                Some("off" | "0" | "false" | "no")
+            ),
+            watch_files: !matches!(
+                std::env::var("MUJICA_WATCH").ok().as_deref().map(str::to_ascii_lowercase).as_deref(),
+                Some("off" | "0" | "false" | "no")
+            ),
         }
     }
 }

@@ -3,7 +3,7 @@
 import type { ApiTrack } from "../qiDrive/client";
 import { compareText, inEveryLanguage, t } from "../i18n";
 
-// 画面で使う1曲分の情報。durationSec は秒。missing は Qi Drive 上のファイルが見つからない（参照切れ）。
+// 画面で使う1曲分の情報。durationSec は秒。missing は音楽フォルダのファイルが見つからない（参照切れ）。
 export type Track = {
   id: string;
   contentHash?: string;
@@ -18,7 +18,7 @@ export type Track = {
   missing: boolean;
   hasCover: boolean;
   coverHash?: string; // ジャケット画像の指紋（同じ絵なら同じ値。古いサーバーや端末の曲には無い）
-  sourcePath: string; // Qi Drive 上の場所（保存ルートからの相対パス）
+  sourcePath: string; // 音楽フォルダ内の場所（音楽フォルダからの相対パス）
   format: string; // 音声の形式（Flac・Mp3 など。分からなければ空文字）
   addedAt: string; // ライブラリに登録された日時（「最近追加」の並びに使う。分からなければ空文字）
 };
@@ -305,7 +305,7 @@ export function pickCovers(ids: readonly string[], seed: number, salt: string, m
   return shuffled.slice(0, max);
 }
 
-// 曲の音声を再生する URL（Mujica API が Qi Drive から中継する）。
+// 曲の音声を再生する URL（Mujica API が音楽フォルダのファイルを返す）。
 // 末尾の `/` は取り除き、曲 ID は URL に入る形にエスケープする。
 export function audioUrl(baseUrl: string, id: string, quality: "original" | "standard" | "saver" = "original"): string {
   const base = baseUrl.trim().replace(/\/+$/, "");

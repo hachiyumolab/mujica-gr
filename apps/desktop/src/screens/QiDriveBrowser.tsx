@@ -1,5 +1,5 @@
-// Qi Drive ブラウザー画面。
-// Qi Drive のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
+// 音楽フォルダの閲覧画面。
+// 音楽フォルダの中のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
 // フォルダはまとめて取り込める（進みは「取り込み状況」の画面で見る）。
 import { useEffect, useState } from "react";
 import "./QiDriveBrowser.css";
@@ -75,7 +75,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
     return () => window.clearTimeout(timer);
   }, [notice, busy]);
 
-  // 端末の音声ファイルを選んで、今のフォルダにアップロードする（Qi Drive に保存して登録する）
+  // 端末の音声ファイルを選んで、今のフォルダにアップロードする（音楽フォルダに保存して登録する）
   async function uploadHere() {
     if (busy) return;
     const picked = await open({ multiple: true, filters: [{ name: t("dsync.audioFilter"), extensions: AUDIO_EXTENSIONS }] });
@@ -166,7 +166,7 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
                   disabled={last}
                   onClick={() => setPath(crumb.path)}
                 >
-                  {crumb.path === "" ? "Qi Drive" : crumb.label}
+                  {crumb.path === "" ? t("qd.root") : crumb.label}
                 </button>
               </span>
             );

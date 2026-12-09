@@ -388,6 +388,25 @@
   background-color: color-mix(in srgb, var(--dpgk-popup-tint) 86%, transparent);
 }
 
+/* スマホ幅で塗りつぶしのまま残る面も透かす。
+   選択中のバー・再生キュー・閉じるボタンは文字の上に重なるので、塗りを濃くする
+   （ぼかしが効かない描き方の環境でも、後ろの文字と混ざらないように） */
+.app.mobile[data-dpgk="on"] .lib-search {
+  background: color-mix(in srgb, var(--field) 55%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.app.mobile[data-dpgk="on"] :is(.selbar, .now-close) {
+  background: color-mix(in srgb, var(--surface-raised) 95%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.app.mobile[data-dpgk="on"] .now .queue {
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  backdrop-filter: blur(30px) saturate(1.4);
+}
+
 /* マウスの軌跡（DopagakiTrail）。一番手前に描き、入力は下へ通す */
 .dopa-pointer-trail {
   position: fixed;

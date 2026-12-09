@@ -3,18 +3,18 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::database;
 use crate::error::ApiError;
 use crate::metadata;
+use crate::music::{MusicDir, SourceError};
 use crate::transcode::{self, Quality, TranscodeError};
 use crate::models::{
     BatchImportError, BatchImportItem, BatchImportRequest, BatchImportResponse, Health,
@@ -24,8 +24,8 @@ use crate::models::{
 #[derive(Clone)]
 pub struct AppState {
     pub database_path: Arc<PathBuf>,
-    pub qi_drive_url: Arc<str>,
-    pub http: Client,
+    /// 音楽フォルダ（曲の置き場所。サーバー機のフォルダ）
+    pub music: Arc<MusicDir>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::history::router())
         .merge(crate::imports::router())
         .merge(crate::listening_sync::router())
+        .merge(crate::analysis::router())
         .layer(axum::middleware::from_fn(allow_app_origin))
         .with_state(state)
 }
@@ -114,40 +115,16 @@ struct SourceFilesQuery {
     path: String,
 }
 
+// 音楽フォルダの中のフォルダの一覧（`GET /api/v1/source/files?path=`）。`/` だけの指定は、音楽フォルダの直下
 async fn source_files(
     State(state): State<AppState>,
     Query(query): Query<SourceFilesQuery>,
-) -> Result<Response, ApiError> {
-    // 一覧はカタログに保存しないので、パスの検査は Qi Drive に任せる。
-    // そうすると、不正なパスでも Qi Drive と同じ応答（同じエラーコード）になる。
-    // `/` だけの指定は保存ルート（空の相対パス）として渡す。
-    let path = if query.path.trim_matches('/').is_empty() {
-        String::new()
-    } else {
-        query.path
-    };
-    let url = format!("{}/api/v1/files", state.qi_drive_url.trim_end_matches('/'));
-    let upstream = state
-        .http
-        .get(url)
-        .query(&[("path", path)])
-        .send()
+) -> Result<Json<crate::music::Listing>, ApiError> {
+    let music = state.music.clone();
+    let listing = tokio::task::spawn_blocking(move || music.list(&query.path))
         .await
-        .map_err(|e| {
-            ApiError::bad_gateway(
-                "qi_drive_unreachable",
-                format!("Qi Drive に接続できません: {e}"),
-            )
-        })?;
-    let status = upstream.status();
-    let content_type = upstream.headers().get(header::CONTENT_TYPE).cloned();
-    let mut response = Response::builder().status(status);
-    if let Some(value) = content_type {
-        response = response.header(header::CONTENT_TYPE, value);
-    }
-    response
-        .body(Body::from_stream(upstream.bytes_stream()))
-        .map_err(|e| ApiError::internal(format!("フォルダ一覧の応答を作成できません: {e}")))
+        .map_err(|e| ApiError::internal(format!("フォルダ一覧の取得が中断されました: {e}")))??;
+    Ok(Json(listing))
 }
 
 async fn list_tracks(
@@ -301,20 +278,6 @@ async fn relink_track(
     ))
 }
 
-#[derive(Deserialize)]
-struct SearchResponse {
-    hits: Vec<SearchHit>,
-    truncated: bool,
-}
-
-#[derive(Deserialize)]
-struct SearchHit {
-    parent: String,
-    name: String,
-    kind: String,
-    size: Option<u64>,
-}
-
 #[derive(Serialize)]
 struct Candidate {
     path: String,
@@ -329,6 +292,9 @@ struct CandidateResponse {
     truncated: bool,
 }
 
+/// 同じファイル名の候補を探す件数の上限
+const RELINK_CANDIDATE_LIMIT: usize = 100;
+
 async fn relink_candidates(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -338,69 +304,17 @@ async fn relink_candidates(
         .source_path
         .rsplit('/')
         .next()
-        .ok_or_else(|| ApiError::internal("曲のファイル名を取得できません"))?;
-    let url = format!("{}/api/v1/search", state.qi_drive_url.trim_end_matches('/'));
-    let mut response = state
-        .http
-        .get(url)
-        .query(&[("path", ""), ("q", filename)])
-        .timeout(std::time::Duration::from_secs(30))
-        .send()
+        .ok_or_else(|| ApiError::internal("曲のファイル名を取得できません"))?
+        .to_owned();
+    let music = state.music.clone();
+    let (found, truncated) = tokio::task::spawn_blocking(move || music.find_files_named(&filename, RELINK_CANDIDATE_LIMIT))
         .await
-        .map_err(|e| {
-            ApiError::bad_gateway(
-                "qi_drive_unreachable",
-                format!("Qi Drive に接続できません: {e}"),
-            )
-        })?;
-    if !response.status().is_success() {
-        return Err(ApiError::bad_gateway(
-            "qi_drive_search_failed",
-            format!(
-                "Qi Drive の検索に失敗しました（HTTP {}）",
-                response.status()
-            ),
-        ));
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| {
-        ApiError::bad_gateway(
-            "qi_drive_search_failed",
-            format!("検索結果を読み取れません: {e}"),
-        )
-    })? {
-        if bytes.len().saturating_add(chunk.len()) > 8 * 1024 * 1024 {
-            return Err(ApiError::bad_gateway(
-                "qi_drive_search_too_large",
-                "Qi Drive の検索結果が大きすぎます",
-            ));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let search: SearchResponse = serde_json::from_slice(&bytes).map_err(|e| {
-        ApiError::bad_gateway(
-            "qi_drive_search_invalid",
-            format!("検索結果の形式が不正です: {e}"),
-        )
-    })?;
-    let mut paths = Vec::new();
-    for hit in search.hits {
-        if hit.kind != "file"
-            || hit.name != filename
-            || hit.name.contains('/')
-            || hit.name.contains('\\')
-        {
-            continue;
-        }
-        let path = if hit.parent.is_empty() {
-            hit.name
-        } else {
-            format!("{}/{}", hit.parent, hit.name)
-        };
-        if path != track.source_path && normalize_source_path(&path).is_ok() {
-            paths.push((path, hit.size));
-        }
-    }
+        .map_err(|e| ApiError::internal(format!("候補の検索が中断されました: {e}")))??;
+    let paths: Vec<(String, Option<u64>)> = found
+        .into_iter()
+        .filter(|hit| hit.path != track.source_path && normalize_source_path(&hit.path).is_ok())
+        .map(|hit| (hit.path, Some(hit.size)))
+        .collect();
     let db_path = state.database_path.clone();
     let items = tokio::task::spawn_blocking(move || {
         let conn = database::open(&db_path)?;
@@ -425,99 +339,55 @@ async fn relink_candidates(
     })
     .await
     .map_err(|e| ApiError::internal(format!("候補の確認が中断されました: {e}")))??;
-    Ok(Json(CandidateResponse {
-        items,
-        truncated: search.truncated,
-    }))
+    Ok(Json(CandidateResponse { items, truncated }))
 }
 
-// タグ解析用の一時ファイル。元のファイルと同じ拡張子を付ける。
-// 拡張子が無いと中身だけで形式を当てることになり、ID3 タグが 2 つ続く MP3 などは当てられない
-fn analysis_file(source_path: &str) -> std::io::Result<tempfile::NamedTempFile> {
-    let suffix = std::path::Path::new(source_path)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .filter(|ext| ext.len() <= 8 && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .map(|ext| format!(".{ext}"))
-        .unwrap_or_default();
-    tempfile::Builder::new().suffix(&suffix).tempfile()
-}
-
+/// 音楽フォルダのファイルを読んで、タグと音声情報をカタログに登録する。
+/// `expected` は、既に登録された曲を読み直す（再スキャン・再リンク）ときの（ID, 登録済みのパス）
 pub(crate) async fn import_source_path(
     state: AppState,
     source_path: String,
     expected: Option<(String, String)>,
 ) -> Result<Track, ApiError> {
-    let temp_file = analysis_file(&source_path)
-        .map_err(|e| ApiError::internal(format!("タグ解析用の一時ファイルを作れません: {e}")))?;
-    let mut output = tokio::fs::File::from_std(
-        temp_file
-            .reopen()
-            .map_err(|e| ApiError::internal(format!("一時ファイルを開けません: {e}")))?,
-    );
-
-    let content_url = format!(
-        "{}/api/v1/content",
-        state.qi_drive_url.trim_end_matches('/')
-    );
-    let mut response = state
-        .http
-        .get(content_url)
-        .timeout(std::time::Duration::from_secs(600))
-        .query(&[("path", source_path.as_str())])
-        .send()
+    let music = state.music.clone();
+    let relative = source_path.clone();
+    let located = tokio::task::spawn_blocking(move || music.file_path(&relative))
         .await
-        .map_err(|e| {
-            ApiError::bad_gateway(
-                "qi_drive_unreachable",
-                format!("Qi Drive に接続できません: {e}"),
-            )
-        })?;
-
-    if !response.status().is_success() {
-        let status = if response.status() == StatusCode::NOT_FOUND {
+        .map_err(|e| ApiError::internal(format!("ファイルの確認が中断されました: {e}")))?;
+    let real = match located {
+        Ok(real) => real,
+        Err(SourceError::NotFound) => {
+            // 登録済みの曲のファイルが無くなっていたら、参照切れとして記録する
             if let Some((id, old_path)) = &expected {
                 if *old_path == source_path {
                     set_source_missing(&state, id.clone(), old_path.clone(), true).await?;
                 }
             }
-            StatusCode::NOT_FOUND
-        } else {
-            StatusCode::BAD_GATEWAY
-        };
-        return Err(ApiError::new(
-            status,
-            "qi_drive_file_unavailable",
-            format!(
-                "Qi Drive からファイルを取得できません（HTTP {}）",
-                response.status()
-            ),
-        ));
-    }
+            return Err(SourceError::NotFound.into());
+        }
+        Err(error) => return Err(error.into()),
+    };
 
-    // 内容のハッシュ（SHA-256）も、読みながら計算する（同じ曲の突き合わせに使う）
-    let mut hasher = sha2::Sha256::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| {
-        ApiError::bad_gateway(
-            "qi_drive_read_failed",
-            format!("Qi Drive の読み込みに失敗しました: {e}"),
-        )
-    })? {
-        sha2::Digest::update(&mut hasher, &chunk);
-        output.write_all(&chunk).await.map_err(|e| {
-            ApiError::internal(format!("タグ解析用の一時ファイルに書けません: {e}"))
-        })?;
-    }
-    let content_hash = hex_digest(hasher);
-    output
-        .flush()
-        .await
-        .map_err(|e| ApiError::internal(format!("タグ解析用ファイルを書き終えられません: {e}")))?;
-    drop(output);
-
-    let metadata = tokio::task::spawn_blocking(move || metadata::read(temp_file.path()))
-        .await
-        .map_err(|e| ApiError::internal(format!("タグ解析が中断されました: {e}")))??;
+    // 内容のハッシュ（SHA-256。同じ曲の突き合わせに使う）を読みながら計算し、タグを読む。
+    // ファイルの更新日時は、読む前に測って残す（読んでいる間に書き換わっても、次の見張りで気づける）
+    let (content_hash, metadata, modified_ms) = tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let modified_ms = crate::watch::modified_ms(&real);
+        let mut file = std::fs::File::open(&real).map_err(|e| ApiError::from(SourceError::from(e)))?;
+        let mut hasher = sha2::Sha256::new();
+        let mut buffer = vec![0u8; 1024 * 1024];
+        loop {
+            let read = file.read(&mut buffer).map_err(|e| ApiError::from(SourceError::from(e)))?;
+            if read == 0 {
+                break;
+            }
+            sha2::Digest::update(&mut hasher, &buffer[..read]);
+        }
+        let metadata = metadata::read(&real)?;
+        Ok::<_, ApiError>((hex_digest(hasher), metadata, modified_ms))
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("タグ解析が中断されました: {e}")))??;
 
     let db_path = state.database_path.clone();
     let track = tokio::task::spawn_blocking(move || {
@@ -530,6 +400,9 @@ pub(crate) async fn import_source_path(
                 .map(|(id, path)| (id.as_str(), path.as_str())),
         )?;
         database::set_content_hash(&db_path, &track.id, &content_hash)?;
+        if let Some(modified_ms) = modified_ms {
+            database::set_source_modified(&db_path, &track.id, modified_ms)?;
+        }
         track.content_hash = Some(content_hash);
         Ok::<Track, ApiError>(track)
     })
@@ -675,102 +548,125 @@ async fn stream_track(
         }
     }
 
-    let content_url = format!(
-        "{}/api/v1/content",
-        state.qi_drive_url.trim_end_matches('/')
-    );
-    let mut upstream_request = state
-        .http
-        .get(content_url)
-        .header(header::ACCEPT_ENCODING, "identity")
-        .query(&[("path", track.source_path.as_str())]);
-    if let Some(range) = request_headers.get(header::RANGE) {
-        upstream_request = upstream_request.header(header::RANGE, range);
-    }
-    if let Some(if_range) = request_headers.get(header::IF_RANGE) {
-        upstream_request = upstream_request.header(header::IF_RANGE, if_range);
-    }
-
-    let upstream = upstream_request.send().await.map_err(|e| {
-        ApiError::bad_gateway(
-            "qi_drive_unreachable",
-            format!("Qi Drive に接続できません: {e}"),
-        )
-    })?;
-    let status = upstream.status();
-    if status == StatusCode::NOT_FOUND && !track.source_missing {
-        set_source_missing(&state, track.id.clone(), track.source_path.clone(), true).await?;
-    } else if status.is_success() && track.source_missing {
+    // 元の音質：音楽フォルダのファイルを、そのまま返す（途中からの読み込み Range に応える）
+    let music = state.music.clone();
+    let source_path = track.source_path.clone();
+    let located = tokio::task::spawn_blocking(move || music.file_path(&source_path))
+        .await
+        .map_err(|e| ApiError::internal(format!("ファイルの確認が中断されました: {e}")))?;
+    let path = match located {
+        Ok(path) => path,
+        Err(SourceError::NotFound) => {
+            if !track.source_missing {
+                set_source_missing(&state, track.id.clone(), track.source_path.clone(), true).await?;
+            }
+            return Err(SourceError::NotFound.into());
+        }
+        Err(error) => return Err(error.into()),
+    };
+    if track.source_missing {
         set_source_missing(&state, track.id.clone(), track.source_path.clone(), false).await?;
     }
-    if !status.is_success() && status != StatusCode::RANGE_NOT_SATISFIABLE {
-        let mapped_status = if status == StatusCode::NOT_FOUND {
-            StatusCode::NOT_FOUND
-        } else {
-            StatusCode::BAD_GATEWAY
-        };
-        return Err(ApiError::new(
-            mapped_status,
-            "qi_drive_stream_failed",
-            format!("Qi Drive から音声を取得できません（HTTP {status}）"),
-        ));
-    }
+    original_response(&path, &request_headers).await
+}
 
-    let source_headers = upstream.headers().clone();
-    if status == StatusCode::OK
-        && !request_headers.contains_key(header::IF_RANGE)
-        && !source_headers.contains_key(header::CONTENT_ENCODING)
+/// 音声のファイルの種類（拡張子から決める）
+fn audio_mime(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
     {
-        if let (Some(range), Some(length)) = (
+        Some("mp3") => "audio/mpeg",
+        Some("flac") => "audio/flac",
+        Some("m4a" | "mp4") => "audio/mp4",
+        Some("aac") => "audio/aac",
+        Some("wav") => "audio/wav",
+        Some("aiff" | "aif") => "audio/aiff",
+        Some("ogg" | "opus" | "spx") => "audio/ogg",
+        Some("ape") => "audio/x-ape",
+        Some("mpc") => "audio/x-musepack",
+        Some("wv") => "audio/x-wavpack",
+        _ => "application/octet-stream",
+    }
+}
+
+/// ファイルの `length` バイトを、前から少しずつ流す
+fn file_stream(
+    file: tokio::fs::File,
+    length: u64,
+) -> impl futures_util::Stream<Item = std::io::Result<axum::body::Bytes>> {
+    futures_util::stream::try_unfold((file, length), |(mut file, remaining)| async move {
+        if remaining == 0 {
+            return Ok(None);
+        }
+        let mut buffer = vec![0u8; remaining.min(64 * 1024) as usize];
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            // 流している途中でファイルが縮んだ
+            return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+        }
+        buffer.truncate(read);
+        Ok(Some((axum::body::Bytes::from(buffer), (file, remaining - read as u64))))
+    })
+}
+
+/// 音楽フォルダのファイルを、そのまま返す。大きさを先に伝え、途中からの読み込み（Range）に応える。
+/// iPhone は、Range に応えない音声を再生できない。`If-Range` が今のファイルと合わないときは、全体を返す
+async fn original_response(path: &Path, request_headers: &HeaderMap) -> Result<Response, ApiError> {
+    let read_error = |e: std::io::Error| ApiError::from(SourceError::from(e));
+    let mut file = tokio::fs::File::open(path).await.map_err(read_error)?;
+    let meta = file.metadata().await.map_err(read_error)?;
+    let length = meta.len();
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    // ファイルが書き換わると変わる目印（大きさと更新日時）
+    let etag = format!("\"{length:x}-{modified:x}\"");
+    let range = request_headers
+        .get(header::RANGE)
+        .filter(|_| {
             request_headers
-                .get(header::RANGE)
-                .and_then(|value| value.to_str().ok()),
-            upstream.content_length(),
-        ) {
-            match byte_range(range, length) {
-                Some(Ok((start, end))) => return partial_audio(upstream, start, end, length),
-                Some(Err(())) => {
-                    return Response::builder()
-                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                        .header(header::CONTENT_RANGE, format!("bytes */{length}"))
-                        .body(Body::empty())
-                        .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")));
-                }
-                None => {}
-            }
+                .get(header::IF_RANGE)
+                .map_or(true, |value| value.to_str().ok() == Some(etag.as_str()))
+        })
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| byte_range(value, length));
+    let mut response = Response::builder()
+        .header(header::CONTENT_TYPE, audio_mime(path))
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, &etag)
+        .header(QUALITY_HEADER, Quality::Original.as_str());
+    let (start, size) = match range {
+        None => (0, length),
+        Some(Ok((start, end))) => {
+            response = response
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{length}"));
+            (start, end - start + 1)
         }
-    }
-    let body = Body::from_stream(upstream.bytes_stream());
-    let mut response = Response::builder().status(status);
-    for name in [
-        header::CONTENT_TYPE,
-        header::CONTENT_ENCODING,
-        header::CONTENT_LENGTH,
-        header::CONTENT_RANGE,
-        header::ACCEPT_RANGES,
-        header::ETAG,
-        header::LAST_MODIFIED,
-    ] {
-        copy_header(response.headers_mut(), &source_headers, name);
-    }
-    response = response.header(QUALITY_HEADER, Quality::Original.as_str());
-    if status == StatusCode::OK
-        && source_headers.contains_key(header::CONTENT_LENGTH)
-        && !source_headers.contains_key(header::CONTENT_ENCODING)
-    {
-        if let Some(headers) = response.headers_mut() {
-            headers.insert(
-                header::ACCEPT_RANGES,
-                axum::http::HeaderValue::from_static("bytes"),
-            );
+        Some(Err(())) => {
+            return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{length}"))
+                .body(Body::empty())
+                .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")));
         }
+    };
+    if start > 0 {
+        file.seek(std::io::SeekFrom::Start(start)).await.map_err(read_error)?;
     }
     response
-        .body(body)
+        .header(header::CONTENT_LENGTH, size)
+        .body(Body::from_stream(file_stream(file, size)))
         .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
 }
 
-// 変換したファイル（カタログの隣の transcode/ に置く）を用意する。元のファイルは Qi Drive から一時ファイルに取ってくる
+// 変換したファイル（カタログの隣の transcode/ に置く）を用意する。元の音声は、音楽フォルダのファイルをそのまま使う
 async fn transcoded_audio(state: &AppState, track: &Track, kbps: u32) -> Result<PathBuf, TranscodeError> {
     let cache_dir = state
         .database_path
@@ -778,30 +674,13 @@ async fn transcoded_audio(state: &AppState, track: &Track, kbps: u32) -> Result<
         .map(|dir| dir.join("transcode"))
         .unwrap_or_else(|| PathBuf::from("transcode"));
     let name = transcode::cache_name(track.content_hash.as_deref(), &track.id, kbps);
-    let content_url = format!("{}/api/v1/content", state.qi_drive_url.trim_end_matches('/'));
-    let http = state.http.clone();
+    let music = state.music.clone();
     let source_path = track.source_path.clone();
-    transcode::transcoded(&cache_dir, &name, kbps, |to| async move {
-        let mut upstream = http
-            .get(content_url)
-            .header(header::ACCEPT_ENCODING, "identity")
-            .query(&[("path", source_path.as_str())])
-            .send()
-            .await
-            .map_err(|e| format!("Qi Drive に接続できません: {e}"))?;
-        if !upstream.status().is_success() {
-            return Err(format!("Qi Drive から音声を取得できません（HTTP {}）", upstream.status()));
-        }
-        let mut file = tokio::fs::File::create(&to)
-            .await
-            .map_err(|e| format!("一時ファイルに書けません: {e}"))?;
-        while let Some(chunk) = upstream.chunk().await.map_err(|e| format!("音声の受信に失敗しました: {e}"))? {
-            file.write_all(&chunk).await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
-        }
-        file.flush().await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
-        Ok(())
-    })
-    .await
+    let source = tokio::task::spawn_blocking(move || music.file_path(&source_path))
+        .await
+        .map_err(|e| TranscodeError::Failed(format!("ファイルの確認が中断されました: {e}")))?
+        .map_err(|e| TranscodeError::Failed(format!("元の音声を開けません: {e:?}")))?;
+    transcode::transcoded(&cache_dir, &name, kbps, &source).await
 }
 
 // 変換したファイルを返す（大きさを先に伝え、端末のダウンロードの進み具合を出せるようにする）。
@@ -872,48 +751,6 @@ fn byte_range(value: &str, length: u64) -> Option<Result<(u64, u64), ()>> {
     })
 }
 
-fn partial_audio(
-    upstream: reqwest::Response,
-    start: u64,
-    end: u64,
-    length: u64,
-) -> Result<Response, ApiError> {
-    let size = end - start + 1;
-    let mut response = Response::builder()
-        .status(StatusCode::PARTIAL_CONTENT)
-        .header(header::ACCEPT_RANGES, "bytes")
-        .header(
-            header::CONTENT_RANGE,
-            format!("bytes {start}-{end}/{length}"),
-        )
-        .header(header::CONTENT_LENGTH, size);
-    for name in [header::CONTENT_TYPE, header::ETAG, header::LAST_MODIFIED] {
-        copy_header(response.headers_mut(), upstream.headers(), name);
-    }
-    let stream = futures_util::stream::try_unfold(
-        (upstream, start, size),
-        |(mut upstream, mut skip, remaining)| async move {
-            if remaining == 0 {
-                return Ok(None);
-            }
-            while let Some(chunk) = upstream.chunk().await.map_err(std::io::Error::other)? {
-                if skip >= chunk.len() as u64 {
-                    skip -= chunk.len() as u64;
-                    continue;
-                }
-                let offset = skip as usize;
-                let count = remaining.min((chunk.len() - offset) as u64);
-                let bytes = chunk.slice(offset..offset + count as usize);
-                return Ok(Some((bytes, (upstream, 0, remaining - count))));
-            }
-            Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
-        },
-    );
-    response
-        .body(Body::from_stream(stream))
-        .map_err(|e| ApiError::internal(format!("音声応答を作成できません: {e}")))
-}
-
 async fn set_source_missing(
     state: &AppState,
     id: String,
@@ -926,12 +763,6 @@ async fn set_source_missing(
     })
     .await
     .map_err(|e| ApiError::internal(format!("参照状態の更新が中断されました: {e}")))?
-}
-
-fn copy_header(destination: Option<&mut HeaderMap>, source: &HeaderMap, name: HeaderName) {
-    if let (Some(destination), Some(value)) = (destination, source.get(&name)) {
-        destination.insert(name, value.clone());
-    }
 }
 
 async fn remove_track(
@@ -951,8 +782,8 @@ async fn remove_track(
     }
 }
 
-// Qi Drive の相対パスとして正しいかを確かめ、正規化した形を返す。
-// Qi Drive 本体（storage.rs の split_relative）と同じく、前後の `/` は取り除いてから判定する。
+// 音楽フォルダの相対パスとして正しいかを確かめ、正規化した形を返す。
+// 前後の `/` は取り除いてから判定する。
 // 取り除いた形を返すので、`/a.flac` と `a.flac` は同じ曲（同じ source_path）になる。
 pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
     let trimmed = path.trim_matches('/');
@@ -965,7 +796,7 @@ pub(crate) fn normalize_source_path(path: &str) -> Result<String, ApiError> {
     {
         return Err(ApiError::bad_request(
             "invalid_source_path",
-            "Qi Drive の相対パスを指定してください",
+            "音楽フォルダの相対パスを指定してください",
         ));
     }
     let parsed = Path::new(trimmed);
@@ -1006,9 +837,10 @@ mod tests {
             bytes.extend([0xff, 0xfb, 0x90, 0x64]);
             bytes.extend([0u8; 413]);
         }
-        let file = super::analysis_file("Music/a/song.mp3").unwrap();
-        std::fs::write(file.path(), &bytes).unwrap();
-        let metadata = crate::metadata::read(file.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("song.mp3");
+        std::fs::write(&file, &bytes).unwrap();
+        let metadata = crate::metadata::read(&file).unwrap();
         assert_eq!(metadata.format, "Mpeg");
         assert!(metadata.title.is_some());
     }
@@ -1039,7 +871,7 @@ mod tests {
     #[test]
     fn source_paths_reject_aliases_and_traversal() {
         assert_eq!(normalize_source_path("音楽/曲.flac").unwrap(), "音楽/曲.flac");
-        // 前後の `/` は取り除いて、Qi Drive と同じ形にそろえる
+        // 前後の `/` は取り除いて、同じ形にそろえる
         assert_eq!(normalize_source_path("/音楽/曲.flac").unwrap(), "音楽/曲.flac");
         assert_eq!(normalize_source_path("音楽/").unwrap(), "音楽");
         for path in ["", "/", "//", "a//b", "a/./b", "a/../b", "a\\b", "a\0b"] {
@@ -1055,13 +887,12 @@ mod tests {
         database::initialize(&db).unwrap();
         let state = AppState {
             database_path: Arc::new(db),
-            qi_drive_url: Arc::from("http://127.0.0.1:9"),
-            http: Client::new(),
+            music: Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move { axum::serve(listener, router(state)).await.unwrap() });
-        let client = Client::new();
+        let client = reqwest::Client::new();
         let allowed = |origin: &'static str| {
             let client = client.clone();
             async move {
@@ -1092,183 +923,158 @@ mod tests {
         task.abort();
     }
 
-    #[tokio::test]
-    async fn relink_candidates_report_matching_paths_without_changing_tracks() {
-        use super::*;
-        let upstream = Router::new().route(
-            "/api/v1/search",
-            get(|| async {
-                Json(serde_json::json!({
-                    "hits": [
-                        {"parent":"new", "name":"song.flac", "kind":"file", "size":42},
-                        {"parent":"other", "name":"song.flac", "kind":"file", "size":99},
-                        {"parent":"new", "name":"song.flac.bak", "kind":"file", "size":42},
-                        {"parent":"unsafe/..", "name":"song.flac", "kind":"file", "size":42}
-                    ],
-                    "truncated": true
-                }))
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let upstream_task =
-            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    /// 試験用の場所：音楽フォルダ（`music/`）と、カタログのファイル。カタログの隣に、変換の置き場所もできる
+    fn workspace() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
         let temp = tempfile::tempdir().unwrap();
+        let music = temp.path().join("music");
+        std::fs::create_dir_all(&music).unwrap();
         let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute("INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'old/song.flac', 0, 'Flac', 42), ('two', 'other/song.flac', 0, 'Flac', 99)", []).unwrap();
-        let state = AppState {
-            database_path: Arc::new(db.clone()),
-            qi_drive_url: Arc::from(format!("http://{address}")),
-            http: Client::new(),
-        };
-        let result = relink_candidates(State(state), AxumPath("one".into()))
-            .await
-            .unwrap()
-            .0;
-        assert!(result.truncated);
-        assert_eq!(result.items.len(), 2);
-        assert_eq!(result.items[0].path, "new/song.flac");
-        assert!(result.items[0].size_matches && !result.items[0].already_registered);
-        assert!(!result.items[1].size_matches && result.items[1].already_registered);
-        assert_eq!(
-            database::get(&db, "one").unwrap().unwrap().source_path,
-            "old/song.flac"
-        );
-        upstream_task.abort();
+        crate::database::initialize(&db).unwrap();
+        (temp, music, db)
     }
 
-    #[tokio::test]
-    async fn source_files_passes_paths_and_errors_through_from_qi_drive() {
-        use super::*;
-        // 上流の Qi Drive を模した応答。`..` を含むパスは Qi Drive と同じ 400 を返す
-        let upstream = Router::new().route(
-            "/api/v1/files",
-            get(|Query(query): Query<std::collections::HashMap<String, String>>| async move {
-                let path = query.get("path").cloned().unwrap_or_default();
-                if path.split('/').any(|part| part == "..") {
-                    return (
-                        axum::http::StatusCode::BAD_REQUEST,
-                        Json(serde_json::json!({"error": {"code": "invalid_path", "message": "bad"}})),
-                    );
-                }
-                (
-                    axum::http::StatusCode::OK,
-                    Json(serde_json::json!({"path": path, "entries": []})),
-                )
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let upstream_task =
-            tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let state = AppState {
-            database_path: Arc::new(db.clone()),
-            qi_drive_url: Arc::from(format!("http://{address}")),
-            http: Client::new(),
-        };
-
-        // 先頭の `/` は Qi Drive がそのまま扱うので、Mujica は変えずに渡す
-        let response = source_files(
-            State(state.clone()),
-            Query(SourceFilesQuery { path: "/音楽".into() }),
-        )
-        .await
-        .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-
-        // 不正なパスは Mujica で弾かず、Qi Drive の 400（invalid_path）をそのまま返す
-        let response = source_files(
-            State(state),
-            Query(SourceFilesQuery { path: "a/../b".into() }),
-        )
-        .await
-        .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(value["error"]["code"], "invalid_path");
-        upstream_task.abort();
-    }
-
-    // Qi Drive の音声 API を模す。Range は見ず、常に全量を 200 で返す（Qi Drive の実装と同じ）。
-    // `missing.flac` だけは 404 を返す。
-    async fn spawn_content_upstream() -> (String, tokio::task::JoinHandle<()>) {
-        use super::*;
-        use axum::response::IntoResponse;
-        let upstream = Router::new().route(
-            "/api/v1/content",
-            get(|Query(query): Query<std::collections::HashMap<String, String>>| async move {
-                let path = query.get("path").cloned().unwrap_or_default();
-                if path == "missing.flac" {
-                    return (
-                        axum::http::StatusCode::NOT_FOUND,
-                        Json(serde_json::json!({"error": {"code": "not_found", "message": "none"}})),
-                    )
-                        .into_response();
-                }
-                (axum::http::StatusCode::OK, "0123456789").into_response()
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
-        (format!("http://{address}"), task)
-    }
-
-    fn stream_state(qi_drive_url: String, db: &std::path::Path) -> super::AppState {
-        use std::sync::Arc;
+    fn stream_state(music: &std::path::Path, db: &std::path::Path) -> super::AppState {
         super::AppState {
-            database_path: Arc::new(db.to_path_buf()),
-            qi_drive_url: Arc::from(qi_drive_url),
-            http: reqwest::Client::new(),
+            database_path: std::sync::Arc::new(db.to_path_buf()),
+            music: std::sync::Arc::new(crate::music::MusicDir::open(music).unwrap()),
         }
     }
 
-    #[tokio::test]
-    async fn stream_answers_range_even_when_qi_drive_ignores_it() {
-        use super::*;
-        let (url, upstream_task) = spawn_content_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
+    /// 音楽フォルダにファイルを置く（途中のフォルダも作る）
+    fn place(music: &std::path::Path, path: &str, bytes: &[u8]) {
+        let target = music.join(path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, bytes).unwrap();
+    }
 
-        // Range を付けると、上流が全量を返しても Mujica が 2〜5 バイト目だけを 206 で返す
-        let mut headers = HeaderMap::new();
-        headers.insert(header::RANGE, "bytes=2-5".parse().unwrap());
-        let response = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), headers)
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        assert_eq!(&body[..], b"2345");
-        upstream_task.abort();
+    fn register(db: &std::path::Path, sql: &str) {
+        crate::database::open(db).unwrap().execute_batch(sql).unwrap();
+    }
+
+    #[tokio::test]
+    async fn relink_candidates_report_matching_paths_without_changing_tracks() {
+        use super::*;
+        let (_temp, music, db) = workspace();
+        place(&music, "new/song.flac", &[0; 42]);
+        place(&music, "other/song.flac", &[0; 99]);
+        place(&music, "new/song.flac.bak", &[0; 42]); // 名前が違うものは候補にしない
+        place(&music, "new/Song.flac", &[0; 42]); // 大文字・小文字が違う名前も別
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'old/song.flac', 0, 'Flac', 42), ('two', 'other/song.flac', 0, 'Flac', 99)");
+        let state = stream_state(&music, &db);
+        let result = relink_candidates(State(state), AxumPath("one".into())).await.unwrap().0;
+        assert!(!result.truncated);
+        assert_eq!(result.items.len(), 2);
+        assert_eq!(result.items[0].path, "new/song.flac");
+        assert!(result.items[0].size_matches && !result.items[0].already_registered);
+        assert_eq!(result.items[1].path, "other/song.flac");
+        assert!(!result.items[1].size_matches && result.items[1].already_registered);
+        assert_eq!(database::get(&db, "one").unwrap().unwrap().source_path, "old/song.flac");
+    }
+
+    #[tokio::test]
+    async fn source_files_lists_the_music_folder_and_rejects_bad_paths() {
+        use super::*;
+        use axum::response::IntoResponse;
+        let (_temp, music, db) = workspace();
+        place(&music, "音楽/a.flac", &[0; 3]);
+        place(&music, "音楽/.hidden.flac", &[0; 1]);
+        place(&music, "root.mp3", &[0; 2]);
+        let state = stream_state(&music, &db);
+
+        // 先頭の `/` は取り除かれる。`/` だけの指定は、音楽フォルダの直下
+        let Json(listing) = source_files(State(state.clone()), Query(SourceFilesQuery { path: "/音楽".into() })).await.unwrap();
+        assert_eq!(listing.path, "音楽");
+        assert_eq!(listing.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["a.flac"]);
+        let Json(root) = source_files(State(state.clone()), Query(SourceFilesQuery { path: "/".into() })).await.unwrap();
+        assert_eq!(root.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), vec!["音楽", "root.mp3"]);
+
+        // 音楽フォルダの外を指すパスは断り、無いフォルダは 404
+        let bad = source_files(State(state.clone()), Query(SourceFilesQuery { path: "a/../b".into() })).await.err().unwrap();
+        assert_eq!((bad.status(), bad.code()), (StatusCode::BAD_REQUEST, "invalid_source_path"));
+        let missing = source_files(State(state), Query(SourceFilesQuery { path: "none".into() })).await.err().unwrap();
+        assert_eq!(missing.into_response().status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn stream_answers_range_requests_from_the_file() {
+        use super::*;
+        let (_temp, music, db) = workspace();
+        place(&music, "a.flac", b"0123456789");
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)");
+        let state = stream_state(&music, &db);
+        let get = |range: Option<&str>, if_range: Option<&str>| {
+            let state = state.clone();
+            let mut headers = HeaderMap::new();
+            if let Some(range) = range {
+                headers.insert(header::RANGE, range.parse().unwrap());
+            }
+            if let Some(tag) = if_range {
+                headers.insert(header::IF_RANGE, tag.parse().unwrap());
+            }
+            async move { stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), headers).await.unwrap() }
+        };
+        let body = |response: Response| async move { axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap() };
+
+        // 全体：種類・大きさ・Range に応えること・変わったと分かる目印を付けて返す
+        let whole = get(None, None).await;
+        assert_eq!(whole.status(), StatusCode::OK);
+        assert_eq!(whole.headers()[header::CONTENT_TYPE], "audio/flac");
+        assert_eq!(whole.headers()[header::CONTENT_LENGTH], "10");
+        assert_eq!(whole.headers()[header::ACCEPT_RANGES], "bytes");
+        assert_eq!(whole.headers()[QUALITY_HEADER], "original");
+        let etag = whole.headers()[header::ETAG].to_str().unwrap().to_owned();
+        assert_eq!(&body(whole).await[..], b"0123456789");
+
+        // 途中から（2〜5 バイト目、8 バイト目から最後、最後の 3 バイト）
+        for (range, content_range, expected) in [
+            ("bytes=2-5", "bytes 2-5/10", "2345"),
+            ("bytes=8-", "bytes 8-9/10", "89"),
+            ("bytes=-3", "bytes 7-9/10", "789"),
+        ] {
+            let partial = get(Some(range), None).await;
+            assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT, "{range}");
+            assert_eq!(partial.headers()[header::CONTENT_RANGE], content_range, "{range}");
+            assert_eq!(partial.headers()[header::CONTENT_LENGTH], expected.len().to_string().as_str(), "{range}");
+            assert_eq!(&body(partial).await[..], expected.as_bytes(), "{range}");
+        }
+        // 範囲が大きさを超えるときは 416
+        let beyond = get(Some("bytes=10-"), None).await;
+        assert_eq!(beyond.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(beyond.headers()[header::CONTENT_RANGE], "bytes */10");
+
+        // If-Range：今のファイルと合う目印なら Range に応え、合わなければ（ファイルが変わっていたら）全体を返す
+        let same = get(Some("bytes=2-5"), Some(&etag)).await;
+        assert_eq!(same.status(), StatusCode::PARTIAL_CONTENT);
+        let changed = get(Some("bytes=2-5"), Some("\"changed\"")).await;
+        assert_eq!(changed.status(), StatusCode::OK);
+        assert_eq!(&body(changed).await[..], b"0123456789");
+
+        // ファイルが書き換わると、目印も変わる
+        place(&music, "a.flac", b"abcdefghijkl");
+        let rewritten = get(None, None).await;
+        assert_ne!(rewritten.headers()[header::ETAG].to_str().unwrap(), etag);
+        assert_eq!(&body(rewritten).await[..], b"abcdefghijkl");
+    }
+
+    #[tokio::test]
+    async fn audio_type_follows_the_extension() {
+        for (name, mime) in [("a.mp3", "audio/mpeg"), ("a.FLAC", "audio/flac"), ("a.m4a", "audio/mp4"), ("a.wav", "audio/wav"), ("a.opus", "audio/ogg"), ("a.unknown", "application/octet-stream"), ("noext", "application/octet-stream")] {
+            assert_eq!(super::audio_mime(std::path::Path::new(name)), mime, "{name}");
+        }
     }
 
     // 品質を頼まれたら AAC に変換して返す。小さくならない曲・変換できない曲は、元のファイルを返す（F25）
     #[tokio::test]
     async fn stream_returns_converted_audio_only_when_it_helps() {
         use super::*;
-        use axum::response::IntoResponse;
         let ffmpeg = std::process::Command::new("ffmpeg").arg("-version").output();
         if ffmpeg.map(|o| !o.status.success()).unwrap_or(true) {
             eprintln!("ffmpeg が無いので、このテストは飛ばします");
             return;
         }
-        let temp = tempfile::tempdir().unwrap();
-        // 5 秒の 320kbps の MP3 を作り、Qi Drive の代わりに返す
-        let mp3 = temp.path().join("song.mp3");
+        let (temp, music, db) = workspace();
+        // 5 秒の 320kbps の MP3 を作り、音楽フォルダに置く
+        let mp3 = temp.path().join("made.mp3");
         let made = std::process::Command::new("ffmpeg")
             .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-c:a", "libmp3lame", "-b:a", "320k"])
             .arg(&mp3)
@@ -1280,33 +1086,14 @@ mod tests {
         }
         let bytes = std::fs::read(&mp3).unwrap();
         let original_len = bytes.len();
-        let upstream = Router::new().route(
-            "/api/v1/content",
-            get(move |Query(query): Query<std::collections::HashMap<String, String>>| {
-                let bytes = bytes.clone();
-                async move {
-                    if query.get("path").map(String::as_str) == Some("broken.mp3") {
-                        return (StatusCode::OK, "not audio").into_response();
-                    }
-                    (StatusCode::OK, bytes).into_response()
-                }
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute_batch(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('hi', 'song.mp3', 5000, 'Mpeg', 1, 320);
+        place(&music, "song.mp3", &bytes);
+        place(&music, "song-128.mp3", &bytes);
+        place(&music, "broken.mp3", b"not audio");
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('hi', 'song.mp3', 5000, 'Mpeg', 1, 320);
              INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('lo', 'song-128.mp3', 5000, 'Mpeg', 1, 128);
-             INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('bad', 'broken.mp3', 5000, 'Mpeg', 1, 320);",
-        )
-        .unwrap();
-        let url = format!("http://{address}");
+             INSERT INTO tracks(id, source_path, duration_ms, format, file_size, bitrate_kbps) VALUES ('bad', 'broken.mp3', 5000, 'Mpeg', 1, 320);");
         let get_audio = |id: &str, quality: &str| {
-            let state = stream_state(url.clone(), &db);
+            let state = stream_state(&music, &db);
             let id = id.to_owned();
             let quality = Some(quality.to_owned());
             async move { stream_track(State(state), AxumPath(id), Query(AudioQuery { quality }), HeaderMap::new()).await.unwrap() }
@@ -1331,100 +1118,42 @@ mod tests {
         assert_eq!(&axum::body::to_bytes(broken.into_body(), usize::MAX).await.unwrap()[..], b"not audio");
 
         // 知らない品質はエラー
-        let state = stream_state(url.clone(), &db);
+        let state = stream_state(&music, &db);
         let error = stream_track(State(state), AxumPath("hi".into()), Query(AudioQuery { quality: Some("best".into()) }), HeaderMap::new()).await;
         assert!(error.is_err());
-        task.abort();
     }
 
     #[tokio::test]
-    async fn stream_marks_track_missing_when_qi_drive_returns_404() {
+    async fn stream_marks_a_track_missing_when_its_file_is_gone_and_clears_it_when_it_returns() {
         use super::*;
-        let (url, upstream_task) = spawn_content_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
-
-        let result = stream_track(State(state), AxumPath("gone".into()), Query(AudioQuery { quality: None }), HeaderMap::new()).await;
-        let error = result.err().expect("404 は音声を返さない");
         use axum::response::IntoResponse;
+        let (_temp, music, db) = workspace();
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)");
+        let state = stream_state(&music, &db);
+
+        let result = stream_track(State(state.clone()), AxumPath("gone".into()), Query(AudioQuery { quality: None }), HeaderMap::new()).await;
+        let error = result.err().expect("ファイルが無ければ音声を返さない");
         assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
-        // 上流の 404 は参照切れとして記録される
+        // 参照切れとして記録される
         assert!(database::get(&db, "gone").unwrap().unwrap().source_missing);
-        upstream_task.abort();
-    }
 
-    // 常に 500 を返す Qi Drive の代わり（一時的な障害の再現）
-    async fn spawn_failing_upstream() -> (String, tokio::task::JoinHandle<()>) {
-        use axum::http::StatusCode;
-        use axum::routing::get;
-        let app = axum::Router::new().route(
-            "/api/v1/content",
-            get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
-        });
-        (format!("http://{address}"), task)
+        // ファイルが戻れば、聴けて、参照切れも直る
+        place(&music, "missing.flac", b"0123456789");
+        stream_track(State(state), AxumPath("gone".into()), Query(AudioQuery { quality: None }), HeaderMap::new()).await.unwrap();
+        assert!(!database::get(&db, "gone").unwrap().unwrap().source_missing);
     }
 
     #[tokio::test]
-    async fn qi_drive_server_error_is_bad_gateway_and_does_not_mark_track_missing() {
+    async fn stream_refuses_a_folder_and_does_not_mark_it_missing() {
         use super::*;
         use axum::response::IntoResponse;
-        let (url, upstream_task) = spawn_failing_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
-
-        let error = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), HeaderMap::new())
-            .await
-            .err()
-            .expect("上流が 500 なら音声は返さない");
-        // 障害は Qi Drive 側の一時的なものなので、502 で返し、参照切れにはしない
-        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
-        assert!(!database::get(&db, "one").unwrap().unwrap().source_missing);
-        upstream_task.abort();
-    }
-
-    #[tokio::test]
-    async fn unreachable_qi_drive_is_bad_gateway() {
-        use super::*;
-        use axum::response::IntoResponse;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        // 誰も待っていないポート（接続が拒否される）
-        let state = stream_state("http://127.0.0.1:9".to_owned(), &db);
-
-        let error = stream_track(State(state), AxumPath("one".into()), Query(AudioQuery { quality: None }), HeaderMap::new())
-            .await
-            .err()
-            .expect("接続できなければ音声は返さない");
-        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
-        assert!(!database::get(&db, "one").unwrap().unwrap().source_missing);
+        let (_temp, music, db) = workspace();
+        std::fs::create_dir_all(music.join("album")).unwrap();
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('dir', 'album', 0, 'Flac', 10)");
+        let state = stream_state(&music, &db);
+        let error = stream_track(State(state), AxumPath("dir".into()), Query(AudioQuery { quality: None }), HeaderMap::new()).await.err().unwrap();
+        assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
+        assert!(!database::get(&db, "dir").unwrap().unwrap().source_missing);
     }
 
     // 1 秒の無音の WAV（8kHz・8bit・モノラル）。タグ読み取りが通る最小の音声
@@ -1447,144 +1176,85 @@ mod tests {
         bytes
     }
 
-    // どのパスでも、読めるWAVを返す Qi Drive の代わり（移動先を読み直すテスト用）
-    async fn spawn_wav_upstream() -> (String, tokio::task::JoinHandle<()>) {
-        use axum::routing::get;
-        let wav = silent_wav_one_second();
-        let app = axum::Router::new().route(
-            "/api/v1/content",
-            get(move || {
-                let wav = wav.clone();
-                async move { (axum::http::StatusCode::OK, wav) }
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
-        });
-        (format!("http://{address}"), task)
-    }
-
     #[tokio::test]
     async fn relink_moves_the_track_to_the_new_path_and_keeps_its_id() {
         use super::*;
-        let (url, upstream_task) = spawn_wav_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
+        let (_temp, music, db) = workspace();
+        place(&music, "moved/a.wav", &silent_wav_one_second());
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.wav', 0, 'Wav', 10)");
+        let state = stream_state(&music, &db);
 
         // 移動先のパスに付け替える。曲の ID は変わらず、参照先だけが新しいパスになる
-        let Json(track) = relink_track(
-            State(state),
-            AxumPath("one".into()),
-            Json(ImportTrackRequest {
-                path: "moved/a.flac".into(),
-            }),
-        )
-        .await
-        .unwrap();
+        let Json(track) = relink_track(State(state), AxumPath("one".into()), Json(ImportTrackRequest { path: "moved/a.wav".into() }))
+            .await
+            .unwrap();
         assert_eq!(track.id, "one");
-        assert_eq!(track.source_path, "moved/a.flac");
+        assert_eq!(track.source_path, "moved/a.wav");
         let stored = database::get(&db, "one").unwrap().unwrap();
-        assert_eq!(stored.source_path, "moved/a.flac");
+        assert_eq!(stored.source_path, "moved/a.wav");
         assert!(!stored.source_missing);
-        upstream_task.abort();
     }
 
     #[tokio::test]
     async fn relink_to_a_missing_path_keeps_the_old_path() {
         use super::*;
         use axum::response::IntoResponse;
-        let (url, upstream_task) = spawn_content_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
+        let (_temp, music, db) = workspace();
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.flac', 0, 'Flac', 10)");
+        let state = stream_state(&music, &db);
 
         // 移動先に無いファイルを指定したら、404 で返し、今の参照先はそのまま残す
-        let error = relink_track(
-            State(state),
-            AxumPath("one".into()),
-            Json(ImportTrackRequest {
-                path: "missing.flac".into(),
-            }),
-        )
-        .await
-        .err()
-        .expect("移動先が無ければ失敗する");
+        let error = relink_track(State(state), AxumPath("one".into()), Json(ImportTrackRequest { path: "missing.flac".into() }))
+            .await
+            .err()
+            .expect("移動先が無ければ失敗する");
         assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
         let stored = database::get(&db, "one").unwrap().unwrap();
         assert_eq!(stored.source_path, "a.flac");
-        upstream_task.abort();
     }
 
     #[tokio::test]
     async fn rescan_reads_the_file_again_and_keeps_the_id() {
         use super::*;
-        let (url, upstream_task) = spawn_wav_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        // 登録時には長さが 0 のまま（読み直すと、実際の長さが入る）
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.wav', 0, 'Wav', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
+        let (_temp, music, db) = workspace();
+        let wav = silent_wav_one_second();
+        place(&music, "a.wav", &wav);
+        // 登録時には長さが 0 のまま（読み直すと、実際の長さと内容の指紋が入る）
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('one', 'a.wav', 0, 'Wav', 10)");
+        let state = stream_state(&music, &db);
 
-        let Json(track) = rescan_track(State(state), AxumPath("one".into()))
-            .await
-            .unwrap();
+        let Json(track) = rescan_track(State(state), AxumPath("one".into())).await.unwrap();
         assert_eq!(track.id, "one");
         assert_eq!(track.source_path, "a.wav");
         assert!(track.duration_ms > 0, "読み直したので長さが入っている");
         let stored = database::get(&db, "one").unwrap().unwrap();
         assert!(stored.duration_ms > 0);
         assert!(!stored.source_missing);
-        upstream_task.abort();
+        // 内容の指紋（SHA-256）は、ファイルの中身から計算される
+        let expected = {
+            let mut hasher = sha2::Sha256::new();
+            sha2::Digest::update(&mut hasher, &wav);
+            hex_digest(hasher)
+        };
+        assert_eq!(stored.content_hash.as_deref(), Some(expected.as_str()));
     }
 
     #[tokio::test]
-    async fn rescan_marks_the_track_missing_when_qi_drive_no_longer_has_it() {
+    async fn rescan_marks_the_track_missing_when_the_file_is_gone() {
         use super::*;
         use axum::response::IntoResponse;
-        let (url, upstream_task) = spawn_content_upstream().await;
-        let temp = tempfile::tempdir().unwrap();
-        let db = temp.path().join("catalog.sqlite");
-        database::initialize(&db).unwrap();
-        let conn = database::open(&db).unwrap();
-        conn.execute(
-            "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)",
-            [],
-        )
-        .unwrap();
-        let state = stream_state(url, &db);
+        let (_temp, music, db) = workspace();
+        register(&db, "INSERT INTO tracks(id, source_path, duration_ms, format, file_size) VALUES ('gone', 'missing.flac', 0, 'Flac', 10)");
+        let state = stream_state(&music, &db);
 
         let error = rescan_track(State(state), AxumPath("gone".into()))
             .await
             .err()
-            .expect("Qi Drive に無ければ読み直せない");
+            .expect("ファイルが無ければ読み直せない");
         assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
         // 参照切れとして記録し、曲そのものは残す
         let stored = database::get(&db, "gone").unwrap().unwrap();
         assert!(stored.source_missing);
-        upstream_task.abort();
     }
 
     #[tokio::test]
@@ -1627,7 +1297,7 @@ mod tests {
             )
             .unwrap();
         }
-        let state = stream_state("http://127.0.0.1:9".to_owned(), &db);
+        let state = stream_state(temp.path(), &db);
 
         // 0 件の指定は 1 件に直す（続きがあるので next_after も付く）
         let Json(page) = sync_manifest(

@@ -1530,7 +1530,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     await cancelDownloads().catch(() => {});
   }
 
-  // 曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
+  // 曲の端末の保存を消す（ライブラリや音楽フォルダには影響しない）
   async function dropOffline(trackIds: string[]) {
     const targets = trackIds.filter((id) => downloadedIds.get(id)?.length);
     if (offlineLock.current || !targets.length) return;
@@ -1550,7 +1550,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     }
   }
 
-  // 曲のタグを Qi Drive から読み直す
+  // 曲の情報（タグなど）を、音楽フォルダのファイルから読み直す。曲の情報の窓の「ファイルから情報を更新」から使う
   async function rescan(id: string) {
     if (busy) return;
     setBusy(true);
@@ -1595,7 +1595,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     }
   }
 
-  // 曲をライブラリから外す（メニューで二度押しして実行）。Qi Drive のファイルは消えない
+  // 曲をライブラリから外す（メニューで二度押しして実行）。音楽フォルダのファイルは消えない
   async function removeFromLibrary(id: string) {
     if (busy) return;
     setBusy(true);
@@ -1717,7 +1717,6 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
       add({ kind: "item", label: t("lib.saveToDevice"), disabled: !!offlineWork, onSelect: () => void saveOffline([track.id]) });
     }
     if (!demo && !online) return done();
-    add({ kind: "item", label: t("lib.rereadTags"), disabled: busy, onSelect: () => void rescan(track.id) });
     add({
       kind: "item",
       label: t(track.missing ? "lib.findNewLocationMissing" : "lib.findNewLocation"),
@@ -3176,6 +3175,9 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
           track={info}
           where={demo ? "demo" : byId.get(info.id)?.server ? "server" : "device"}
           offline={localPaths.has(info.id)}
+          // サーバーの曲で、つながっているときだけ、ファイルから情報を更新できる（ふだんは、ファイルの変更を自動で見つけて更新する）
+          onRefresh={!demo && byId.get(info.id)?.server && online ? () => { const id = info.id; setInfo(null); void rescan(id); } : undefined}
+          refreshing={busy}
           savedQuality={(() => {
             const meta = (downloadedIds.get(info.id) ?? []).map((id) => offlineMeta.get(id)).find(Boolean);
             return meta ? `${QUALITY_LABELS[meta.quality]}${meta.origin === "smart" ? t("lib.autoSavedSuffix") : ""}` : undefined;

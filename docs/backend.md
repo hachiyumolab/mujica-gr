@@ -4,29 +4,29 @@
 
 ## 1. 実装の範囲
 
-Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共有曲カタログを保存する。音声ファイル自体は Qi Drive に残す。
+Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共有曲カタログを保存する。音声ファイル自体は、サーバー機の音楽フォルダ（`MUJICA_MUSIC_DIR`）に残す。
 
 今の Backend ができること:
 
-- Qi Drive 上の相対パスから音声ファイルを取得し、埋め込みタグと音声特性を読む。
-- 読み取ったタグ、Qi Drive 内の相対パス、音声特性を SQLite に登録・更新する。
+- 音楽フォルダの相対パスから音声ファイルを直接読み、埋め込みタグと音声特性を読む。
+- 読み取ったタグ、音楽フォルダ内の相対パス、音声特性を SQLite に登録・更新する。
 - 登録曲の一覧・検索・ページングと個別情報を返す。
 - 登録済み曲のタグを読み直す。
 - 複数曲をまとめて取り込み、曲ごとの成功・失敗を返す。
 - フォルダを再帰的に取り込むジョブを起動し、進捗と失敗を確認する。
-- Qi Drive の音声を HTTP ストリームでクライアントへ中継する。
-- 再生と再スキャンで Qi Drive の 404 を検出し、参照切れを記録する。
+- 音楽フォルダの音声を HTTP ストリームでクライアントへ返す（`Range` に応える）。
+- 再生と再スキャンでファイルが無いことを検出し、参照切れを記録する。
 - 移動先を指定して曲 ID を保ちながら参照先を更新する。
 - 埋め込みジャケットをカタログに保存し、画像 API で配信する。
-- 曲をライブラリから外す。Qi Drive 上のファイルは削除しない。
+- 曲をライブラリから外す。音楽フォルダのファイルは削除しない。
 - 取り込みのとき、ファイルの内容の SHA-256 を計算して保存する（`content_hash`）。
 - ジャケットの指紋（`cover_hash`）：保存したジャケット画像の SHA-256 の先頭 16 文字。同じ絵の曲は同じ値になり、アルバムにジャケットが何種類あるかを見分けるのに使う。ジャケットが無い曲は `null`。`GET /api/v1/library/tracks/by-hash?hash=` で、同じ内容の曲を探せる（端末とサーバーの同じ曲の突き合わせ用）。
-- 端末の音声を受け取って Qi Drive に保存し、登録する（`PUT /api/v1/library/upload`）。同じ内容（ハッシュ）の曲が既にあれば、保存せずその曲を 200 で返す。
+- 端末の音声を受け取って音楽フォルダに保存し（無いフォルダは作る）、登録する（`PUT /api/v1/library/upload`）。同じ内容（ハッシュ）の曲が既にあれば、保存せずその曲を 200 で返す。
 - 同期の一覧：`GET /api/v1/sync/manifest` で、曲（ID・保存先・内容のハッシュ・タグ・更新日時）とプレイリスト（並び順どおりの曲 ID）をまとめて返す。端末はこれを比べて、同じ曲を見分ける。
   ページ単位で返す（`?after=<曲ID>&limit=<1〜1000、既定 500>`）。応答の `next_after` が無くなるまで続けて読む。プレイリストは最初のページだけに入る。
 - メンテナンス：ハッシュがまだ無い曲を、読み直してハッシュを付ける（`POST /api/v1/library/maintenance/hashes?limit=`、1〜200、既定 50）。応答は処理・更新・失敗の件数。残りがあれば、もう一度呼ぶ。
 
-自動再リンクは未実装。音声 API は手元の Qi Drive が Range を無視する場合にも単一範囲を返せる。
+自動再リンクは未実装。
 
 ## 2. ディレクトリ
 
@@ -34,7 +34,8 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 |---|---|
 | `server/src/main.rs` | 環境設定、DB 初期化、HTTP サーバー起動 |
 | `server/src/config.rs` | 環境変数と既定値 |
-| `server/src/api.rs` | HTTP route、Qi Drive への要求、API エラー変換 |
+| `server/src/watch.rs` | 音楽フォルダのファイルの変更の見張り（大きさと更新日時を見て、変わった曲を読み直す） |
+| `server/src/api.rs` | HTTP route、音楽フォルダのファイルの返却、API エラー変換 |
 | `server/src/database.rs` | SQLite 初期化、曲の取得・Upsert・削除 |
 | `server/src/metadata.rs` | Lofty によるタグと音声特性の抽出 |
 | `server/src/models.rs` | JSON 入力・応答型 |
@@ -47,8 +48,10 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 | 環境変数 | 既定値 | 説明 |
 |---|---|---|
 | `MUJICA_BIND` | `127.0.0.1:3920` | HTTP の待受アドレス |
+| `MUJICA_ANALYZE` | （既定は行う） | `off` で、曲の解析を裏で前もって行うのをやめる（解析は端末が行う） |
+| `MUJICA_WATCH` | （既定は行う） | `off` で、音楽フォルダのファイルの変更を見張って、自動で読み直すのをやめる（手動の再スキャンだけにする） |
 | `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | SQLite カタログの保存先 |
-| `QI_DRIVE_URL` | `http://127.0.0.1:9191` | Backend から到達できる Qi Drive Server のベース URL |
+| `MUJICA_MUSIC_DIR` | `./music` | 音楽が入っているサーバー機のフォルダ（直接読み書きする）。無い・開けないときは、起動時に理由を出して終了する。以前の `QI_DRIVE_URL` は使われない（設定が残っていれば、起動時に知らせる） |
 
 ローカル開発時はリポジトリ直下で起動する。
 
@@ -56,7 +59,7 @@ Backend は Rust + Axum の HTTP API で、Linux 上で動かす。SQLite は共
 cargo run --manifest-path server/Cargo.toml
 ```
 
-別端末から接続する Linux ホストでは `MUJICA_BIND` を Tailscale IP に設定し、`QI_DRIVE_URL` には Backend から到達できる URL を設定する。Docker の build / run 例は [`server/README.md`](../server/README.md) にある。
+別端末から接続する Linux ホストでは `MUJICA_BIND` を Tailscale IP に設定し、`MUJICA_MUSIC_DIR` に音楽が入っているフォルダを設定する。Docker の build / run 例は [`server/README.md`](../server/README.md) にある。
 
 初期実装にユーザー認証はない。tailnet 内だけに公開する前提で、待受・ファイアウォール・Docker の port binding を制限する。
 
@@ -77,7 +80,10 @@ cargo run --manifest-path server/Cargo.toml
 
 ### `GET /api/v1/source/files?path={path}`
 
-Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保存ルート。応答の JSON とステータスは Qi Drive の `GET /api/v1/files` をそのまま中継する。
+音楽フォルダの中のフォルダ一覧を返す。空のパス（または `/`）は音楽フォルダの直下。応答は `{"path":"...","entries":[{"name","kind":"file"|"folder","size","modified"}]}`（`modified` は UNIX 時刻のミリ秒）で、フォルダが先、同じ種類の中は名前順。
+
+- 名前が `.` で始まる項目、音楽フォルダの外を指すシンボリックリンク、リンク切れは出さない。
+- `..` や `\` を含むパスは 400 `invalid_source_path`。無いフォルダは 404 `source_file_unavailable`、ファイルを指すと 400 `not_a_folder`。
 
 ### プレイリスト
 
@@ -104,7 +110,7 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
 
 ### `GET /api/v1/library/tracks?q={text}&limit={n}&offset={n}`
 
-曲一覧を検索・ページングして返す。`q` は省略可。`limit` の既定値は 100、1〜500 の範囲に調整される。`offset` の既定値は 0、上限は 1,000,000。空の検索語は検索なしとして扱う。検索対象は title、artist、album artist、album、Qi Drive 相対パスで部分一致する。SQLite の `lower()` によるため大文字・小文字を畳むのは ASCII 範囲。
+曲一覧を検索・ページングして返す。`q` は省略可。`limit` の既定値は 100、1〜500 の範囲に調整される。`offset` の既定値は 0、上限は 1,000,000。空の検索語は検索なしとして扱う。検索対象は title、artist、album artist、album、音楽フォルダの相対パスで部分一致する。SQLite の `lower()` によるため大文字・小文字を畳むのは ASCII 範囲。
 
 ```json
 {
@@ -147,7 +153,7 @@ Qi Drive のフォルダ一覧を取得する。空のパスは Qi Drive の保�
 
 ### `POST /api/v1/library/tracks`
 
-Qi Drive のルートからの相対パスを受け取り、その音声ファイルを読み、タグをカタログに登録または更新する。
+音楽フォルダからの相対パスを受け取り、その音声ファイルを読み、タグをカタログに登録または更新する。
 
 Request:
 
@@ -163,7 +169,7 @@ Request:
 
 ### `POST /api/v1/library/tracks/import-batch`
 
-最大 100 個の Qi Drive 相対パスを順番に取り込む。各曲は独立して処理し、失敗した曲があっても次の曲を続ける。空配列と 100 個超はリクエスト全体を 400 で拒否する。
+最大 100 個の音楽フォルダの相対パスを順番に取り込む。各曲は独立して処理し、失敗した曲があっても次の曲を続ける。空配列と 100 個超はリクエスト全体を 400 で拒否する。
 
 Request:
 
@@ -179,16 +185,16 @@ Response は `items` の各要素に `path` と、成功時は `track`、失敗�
 
 | API | 操作 |
 |---|---|
-| `POST /api/v1/import-jobs` | `{"path":"Music/Album"}` で開始。空文字または省略で Qi Drive のルート |
+| `POST /api/v1/import-jobs` | `{"path":"Music/Album"}` で開始。空文字または省略で音楽フォルダの直下 |
 | `GET /api/v1/import-jobs` | 最新100件を取得 |
 | `GET /api/v1/import-jobs/{id}` | 進捗と失敗を取得 |
 | `POST /api/v1/import-jobs/{id}/cancel` | 実行中のジョブに停止を要求 |
 | `POST /api/v1/import-jobs/{id}/resume` | 中断・取り消し・失敗したジョブを再開 |
 | `POST /api/v1/import-jobs/{id}/retry-failures` | 記録済みの失敗項目を再試行 |
 
-開始時に 202 とジョブを返す。同時に実行できるジョブは1件で、実行中に別のジョブを作ろうとすると 409 `import_job_active`。Qi Drive の tree API で下位フォルダも一覧し、対応拡張子のファイルを順番に登録する。拡張子で候補を絞り、解析に失敗したファイルは失敗として記録する。既に登録済みのパスはタグを再読み込みする。
+開始時に 202 とジョブを返す。同時に実行できるジョブは1件で、実行中に別のジョブを作ろうとすると 409 `import_job_active`。音楽フォルダの下位フォルダも直接たどって一覧し（シンボリックリンクのフォルダの中へは入らず、`skipped_links` に数える）、対応拡張子のファイルを順番に登録する。拡張子で候補を絞り、解析に失敗したファイルは失敗として記録する。既に登録済みのパスはタグを再読み込みする。
 
-ジョブの `status` は `queued`、`running`、`cancelling`、`cancelled`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。Qi Drive の一覧が上限で切られた場合、一覧が32 MiBを超える場合、または一覧取得に失敗した場合はジョブ自体を `failed` にする。
+ジョブの `status` は `queued`、`running`、`cancelling`、`cancelled`、`completed`、`failed`、`interrupted`。 `total`、`processed`、`imported`、`failed`、`skipped_links` で件数を確認できる。ファイルごとの失敗があっても走査を終えれば `completed` になり、`failures` に最大100件を返す。残りがある場合は `failures_truncated` が真になる。フォルダの中の項目が上限（100 万）を超えた場合、またはフォルダを読めない場合は、ジョブ自体を `failed` にする。
 
 ジョブと対象ファイル一覧、処理結果を SQLite に保存する。取り消し要求後は処理中の1曲を完了し `cancelled` に移る。再開は `interrupted`、`cancelled`、`failed` が対象で、保存済み一覧の未処理項目から続行する。処理済みの失敗は再実行せず、詳細を維持する。一覧取得前に中断した場合や旧バージョンのジョブでは、再開時に一覧を取得し直す。処理結果の保存直前にサーバーが停止した曲は再処理されることがある。再起動時の実行中ジョブは `interrupted`、取り消し処理中のジョブは `cancelled` になる。サーバーは同じ DB を使って1プロセスで起動する。
 
@@ -196,19 +202,19 @@ Response は `items` の各要素に `path` と、成功時は `track`、失敗�
 
 ### `POST /api/v1/library/tracks/{id}/rescan`
 
-登録済み ID の `source_path` を使って Qi Drive から読み直し、タグと音声情報を更新する。曲が登録されていない、または Qi Drive 側にない場合はエラー。
+登録済み ID の `source_path` を使って音楽フォルダのファイルから読み直し、タグと音声情報（内容の指紋 `content_hash` を含む）を更新する。曲が登録されていない、またはファイルが無い場合はエラー。
 
 ### `POST /api/v1/library/tracks/{id}/relink`
 
-`{"path":"Music/移動先.flac"}` のように移動先の Qi Drive 相対パスを指定する。指定先を取得してタグを読み取った後、曲 ID と登録日時を保って参照先・タグ・ジャケットを更新する。別の曲がそのパスを使用している場合は 409 `source_path_in_use`、処理中に元の曲が削除または移動された場合は 409 `track_changed` を返し、カタログを変更しない。指定先の取得や解析が失敗した場合も元の参照を保つ。
+`{"path":"Music/移動先.flac"}` のように移動先の音楽フォルダの相対パスを指定する。指定先のファイルを読んでタグを読み取った後、曲 ID と登録日時を保って参照先・タグ・ジャケットを更新する。別の曲がそのパスを使用している場合は 409 `source_path_in_use`、処理中に元の曲が削除または移動された場合は 409 `track_changed` を返し、カタログを変更しない。指定先の取得や解析が失敗した場合も元の参照を保つ。
 
 ### `GET /api/v1/library/tracks/{id}/relink-candidates`
 
-Qi Drive の保存ルート以下から元の曲と同じファイル名を検索し、異なる場所にある候補を返す。各 `items` 要素は `path`、`size`、登録時のファイルサイズと同じかを示す `size_matches`、他の曲として `already_registered` かを含む。`truncated` が真なら Qi Drive の検索結果は上限に達しており、候補が全部含まれるとは限らない。
+音楽フォルダ以下から元の曲と同じファイル名（大文字・小文字も同じ）を検索し、異なる場所にある候補を返す。各 `items` 要素は `path`、`size`、登録時のファイルサイズと同じかを示す `size_matches`、他の曲として `already_registered` かを含む。`truncated` が真なら検索結果は上限（100 件）に達しており、候補が全部含まれるとは限らない。
 
 ファイル名とサイズだけでは同一の曲と断定できない。候補を選び `relink` API で指定する。ファイル名自体を変更した場合は検索で見つからないため、移動先のパスを指定する。
 
-再生または再スキャンで Qi Drive が 404 を返すと、カタログ行を残して `source_missing` を `true` にする。通信エラーではこの状態を変えない。同じパスの再生、再スキャン、再登録が成功すると `false` に戻る。移行直後の既存行は `false` で始まり、実際の確認は再生や再スキャン時に行う。
+再生または再スキャンで音楽フォルダにファイルが無いと、カタログ行を残して `source_missing` を `true` にする。読み取りの権限エラーなど、ファイルが無いとは限らない失敗では、この状態を変えない。同じパスの再生、再スキャン、再登録が成功すると `false` に戻る。移行直後の既存行は `false` で始まり、実際の確認は再生や再スキャン時に行う。
 
 ### `GET /api/v1/library/tracks/{id}/cover`
 
@@ -224,6 +230,25 @@ Qi Drive の保存ルート以下から元の曲と同じファイル名を検�
 縮小は ffmpeg で行い、カタログの隣の `thumbs/` に置いて使い回す。縮小できないときは元の画像を `no-store` で返す。
 
 曲の一覧などの JSON と、画面の HTML・JavaScript・CSS は、`Accept-Encoding: gzip` を付けて頼まれたら圧縮して返す（音声と画像は圧縮しない）。
+
+### `GET` / `PUT /api/v1/library/tracks/{id}/analysis?v=<番号>`
+
+曲の解析結果（音量・拍・帯域ごとの強さ・盛り上がりの位置）の置き場所。光の演出（ドパガキモードの円形スペクトラムなど）と、曲のつなぎ（AutoMix）・音量補正が使う。
+
+**サーバーが裏で全曲を前もって解析しておく。** 曲をまるごと読んで計算するので、細い回線の端末でやると時間がかかり、途中で切れると光が動かない。サーバーなら曲を手元のディスクから直接読めるので、1 回やれば全部の端末で使い回せる。端末は、小さな結果（4 分の曲で 100 KB 前後）だけを、曲を流すのと同時に受け取る。端末に保存した曲には、解析結果も一緒に端末へ置く（電波が無くても動く）。
+
+- **裏の解析**（`server/src/analysis.rs` の `spawn_worker`。計算は `analyzer.rs`）：サーバーの起動時に始まり、まだ解析していない曲（結果が無い・曲の中身が変わった・解析のやり方の番号が変わった）を ID の順に 1 曲ずつ解析する。1 曲ごとに 0.5 秒休み、全部終わったら 10 分おきに新しい曲を探す。長すぎる曲（15 分より長い）・参照切れの曲・無音の曲は解析しない。解析できなかった曲は、6 時間あけてもう一度試す。
+- ffmpeg で解析用の音（24 kHz・元のチャンネル数）に読み替えて計算する。ffmpeg が無いサーバーでは、裏の解析はせず、端末が解析して置く。`MUJICA_ANALYZE=off` でも止められる。
+- 計算は画面側の `measureAudio`（`audioProfile.ts`・`beat.ts`・`spectrum.ts`）と同じ。同じ結果になることは、画面側で作った正解（`server/src/analyzer_golden.json`。`apps/desktop/scripts/dump-analysis-golden.ts` で作り直せる）との突き合わせで確かめている。**解析のやり方を変えたら、画面側とサーバーの両方を直し、`ANALYSIS_VERSION`（`profileStore.ts` と `analyzer.rs`）を上げ、正解を作り直す。**
+- 解析がまだ追いついていない曲は、端末が曲を読んで解析し、`PUT` で置く（サーバーが置いたものと同じ形式）。電波が悪くて読めなかったときは、間をあけて読み直す。
+
+API：
+
+- サーバーは中身を解釈せず、JSON（4 MiB まで）を曲ごとに 1 つ持つ。JSON でないものは 400、登録されていない曲は 404。
+- `v` は解析のやり方の番号。番号が違う結果は返さない。
+- 曲の中身の指紋（`content_hash`。まだ無ければ曲 ID）が置いたときと変わっていたら、前の結果は返さない（404）。
+- `GET` は `ETag` を付けて `Cache-Control: private, no-cache` で返し、`If-None-Match` が合えば 304。
+- 端末は、元の音質から解析した結果だけを置く（小さくした音声では、音量の測り方が少し変わるため）。通信を節約する再生（`quality=standard|saver`）でも、置いてある結果は読める。
 
 ### `GET /api/v1/library/tracks/{id}/audio`
 
@@ -242,33 +267,27 @@ Qi Drive の保存ルート以下から元の曲と同じファイル名を検�
 - 変換したファイルはカタログの隣の `transcode/` に置き、内容のハッシュとビットレートの名前で使い回す。合計 20 GiB を超えたら、最後に使った時刻が古いものから消す。同時に変換するのは 2 曲まで。
 - どの応答にも、実際に返した品質を `X-Mujica-Quality`（`original`・`standard`・`saver`）で付ける。変換したファイルには `Range` を使わず、全体を `Content-Length` 付きで返す。
 
-`quality` が無いときは、Qi Drive の `GET /api/v1/content?path=...` を呼び、本文を全量バッファせずにクライアントへ中継する。次の上流ヘッダーがあれば応答へコピーする。
+`quality` が無いときは、音楽フォルダのファイルを、そのまま返す（全量をメモリに載せず、少しずつ流す）。
 
-- `Content-Type`
-- `Content-Encoding`
-- `Content-Length`
-- `Content-Range`
-- `Accept-Ranges`
-- `ETag`
-- `Last-Modified`
-
-クライアントの `Range` と `If-Range` は Qi Drive へ転送する。上流の 206 と 416 はそのまま返す。上流が長さの分かる非圧縮の 200 を返し、リクエストに `If-Range` がない場合、Muj¡c@ は単一バイト範囲を切り出して 206 を返す。有効な範囲指定がファイルの外なら 416 を返す。この方式では指定位置まで上流から読み飛ばすため、後方へシークするほど転送量が増える。複数範囲と条件付きリクエストの代替処理は上流に委ねる。
+- `Content-Type` は拡張子から決める（`mp3`・`flac`・`m4a`・`aac`・`wav`・`aiff`・`ogg`／`opus`・`ape`・`mpc`・`wv`。分からなければ `application/octet-stream`）。
+- `Content-Length`、`Accept-Ranges: bytes`、`ETag`（ファイルの大きさと更新日時から作る。ファイルが書き換わると変わる）を付ける。
+- `Range`（単一の範囲）には 206 と `Content-Range` で応える。有効な範囲指定がファイルの外なら 416。複数範囲は、全体を 200 で返す。
+- `If-Range` が今の `ETag` と合わないとき（ファイルが書き換わっていたとき）は、`Range` を無視して全体を 200 で返す。
+- ファイルが無ければ 404 `source_file_unavailable`（参照切れとして記録する）。フォルダを指していれば 400 `not_a_file`。
 
 ### `DELETE /api/v1/library/tracks/{id}`
 
-SQLite のカタログ行だけを削除し、成功時 204 No Content を返す。Qi Drive の削除 API は呼び出さない。存在しない ID は 404。
+SQLite のカタログ行だけを削除し、成功時 204 No Content を返す。音楽フォルダのファイルは削除しない。存在しない ID は 404。
 
 ## 5. 登録時の処理
 
 `POST` と `rescan` は次の順で動く。
 
-1. Qi Drive の `GET /api/v1/content` から音声を少しずつ読み込む。
-2. OS の一時ディレクトリに一時ファイルとして保存する。
-3. `spawn_blocking` 上で Lofty にファイル形式・タグ・音声特性を解析させる。
-4. SQLite transaction 内で曲を Insert / Upsert する。
-5. handler 終了時、一時ファイルを削除する。
+1. 音楽フォルダのファイルを開く（フォルダの外へ出るパスは断る）。
+2. `spawn_blocking` 上で、ファイルを読みながら SHA-256（内容の指紋）を計算し、Lofty にファイル形式・タグ・音声特性を解析させる。
+3. SQLite transaction 内で曲を Insert / Upsert し、内容の指紋を保存する。
 
-したがって、音声は Muj¡c@ の永続データには入りません。ただし現在のタグ解析はファイル全体を一時領域へ転送するため、登録中は音声ファイル相当の空き容量と転送時間が必要です。
+音声は一時ファイルへコピーせず、音楽フォルダのファイルを直接読む。Muj¡c@ の永続データには入らない。
 
 ## 6. 読み取るタグ・音声情報
 
@@ -289,13 +308,13 @@ SQLite のカタログ行だけを削除し、成功時 204 No Content を返す
 | `bitrate_kbps` | overall bitrate |
 | `sample_rate_hz` | sample rate |
 | `channels` | channel count |
-| `file_size` | 解析用一時ファイルの byte size |
+| `file_size` | 音声ファイルの byte size |
 
 Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、Speex、WAV、WavPack 等を扱う。形式ごとに扱えるタグは異なる。コメントと歌詞は保存対象外。
 
 ## 7. SQLite スキーマと動作
 
-`tracks` テーブルのスキーマは `server/src/database.rs` にある。`source_path` は unique で、現在は Qi Drive Server 1 台を `QI_DRIVE_URL` で指定する設計。
+`tracks` テーブルのスキーマは `server/src/database.rs` にある。`source_path` は unique で、音楽フォルダからの相対パス。音楽フォルダの場所（`MUJICA_MUSIC_DIR`）を変えても、中の構成が同じならカタログはそのまま使える。
 
 起動時に WAL と foreign key enforcement を有効にし、`PRAGMA user_version` を確認する。
 
@@ -310,7 +329,11 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 8: プレイリストの古い版を残す `playlist_versions` を追加して version 9 にする。
 - version 9: `playlists.sort_order`（プレイリストの並び順。今までの並びは作った順の番号で引き継ぐ）を追加して version 10 にする。
 - version 10: `tracks.cover_hash`（ジャケットの指紋）を追加し、保存済みのジャケット画像から計算して埋めて version 11 にする（列を足すだけで、データは消さない。取り込み直しは要らない）。
-- version 11: そのまま起動する。
+- version 11: 作曲者の列（`composer`）を足して version 12 にする。
+- version 12・13: 読み直し用の列などを足して version 14 にする（列を足すだけで、データは消さない）。
+- version 14: 曲の解析結果の表（`track_analysis`）を足して version 15 にする。
+- version 15: `tracks.source_modified_ms`（音楽フォルダのファイルの更新日時。変更の見張りに使う）を足して version 16 にする。列を足すだけで、データは消さない。
+- version 16: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
@@ -321,7 +344,7 @@ SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めな�
 {
   "error": {
     "code": "invalid_source_path",
-    "message": "Qi Drive の相対パスを指定してください"
+    "message": "音楽フォルダの相対パスを指定してください"
   }
 }
 ```
@@ -334,22 +357,38 @@ SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めな�
 | 400 | `empty_import_batch` / `import_batch_too_large` | 一括取り込みの paths が空または 100 個超 |
 | 404 | `not_found` | 曲 ID がカタログにない |
 | 404 | `not_found` | ジャケットが保存されていない |
-| 404 | `qi_drive_file_unavailable` | Qi Drive が対象ファイルを 404 で返した |
-| 404 | `qi_drive_stream_failed` | 再生時に Qi Drive が 404 を返した |
-| 416 | — | 音声のバイト範囲がファイルの外。上流の 416 も中継する |
+| 404 | `source_file_unavailable` | 音楽フォルダに対象のファイル・フォルダが無い |
+| 416 | — | 音声のバイト範囲がファイルの外 |
 | 422 | `unsupported_audio` | Lofty が形式を判定できない |
 | 422 | `invalid_audio` | 音声ファイルを解析できない |
-| 502 | `qi_drive_unreachable` | Qi Drive に接続できない |
-| 502 | `qi_drive_read_failed` | import 中の上流読み込みに失敗 |
-| 502 | `qi_drive_file_unavailable` / `qi_drive_stream_failed` | Qi Drive が他のエラーを返した |
+| 400 | `not_a_folder` / `not_a_file` | フォルダを指すべき所でファイルを、ファイルを指すべき所でフォルダを指した |
+| 403 | `source_not_writable` | 音楽フォルダに書き込めない（アップロード。権限・読み取り専用） |
+| 409 | `source_name_taken` | 同じ名前が多すぎて、番号を付けても保存名を決められない |
 | 500 | `internal_error` | DB、一時ファイル、内部処理のエラー |
 
 ## 9. 依存関係
 
 - Axum: HTTP routes と JSON API。
 - Tokio: async runtime と blocking 処理の分離。
-- Reqwest: Qi Drive API への HTTP client と stream。
 - Rusqlite: SQLite カタログ。
 - Lofty: audio tags と audio properties の読み取り。
 - Tempfile: タグ解析時だけ存在する一時ファイル。
 - UUID: Muj¡c@ の曲 ID。
+
+## 10. ファイルの変更の見張り
+
+サーバーは、起動すると、5 分おきに、音楽フォルダのファイルの変更を見張る（`server/src/watch.rs`。`MUJICA_WATCH=off` で止められる）。中身を読むのではなく、**ファイルの大きさと更新日時だけ**を見るので、曲が 1 万件あっても軽い。変わった曲だけを、再スキャン（`POST .../rescan` と同じ処理）と同じやり方で読み直す。
+
+| ファイルの状態 | 動き |
+|---|---|
+| 登録時と、大きさも更新日時も同じ | 何もしない |
+| 大きさか更新日時が違う | 読み直す。曲の ID は変わらず、タグ・音声特性・内容の指紋・ジャケットが更新される。指紋が変わるので、曲の解析も、あとで自動でやり直される |
+| 無くなった | 参照切れ（`source_missing`）として記録する。曲の行は残す |
+| 無くなっていたファイルが戻った | 読み直して、参照切れを直す |
+| 更新日時が 10 秒以内（コピーの途中かもしれない） | 次の回に回す |
+| 読み直しに失敗した（音声として読めないなど） | 前の情報のまま残し、ファイルが変わるまで、同じ失敗を繰り返さない |
+
+- 更新日時は、`tracks.source_modified_ms`（DB の版 16 で足した列）に、登録・読み直しのときに、**ファイルを読む前に測った値**を入れる。読んでいる間に書き換わっても、次の回で気づける。
+- 版 15 以前の DB から移行した曲は、更新日時が空。最初の回に、**大きさが合っていれば、今のファイルを基準として記録するだけ**（読み直さない）。大きさが違えば、読み直す。
+- **見つけられないもの：** 大きさも更新日時も変わらずに、中身だけが変わった場合。そのときは、手動の再スキャン（曲の情報の窓の「ファイルから情報を更新」）を使う。
+- 音楽フォルダに**新しく足されたファイル**は、自動では登録しない（取り込みジョブか、アップロードで登録する）。

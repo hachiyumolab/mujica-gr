@@ -78,6 +78,20 @@ class MujicaApiTest {
     }
 
     @Test
+    fun offlineCatalogKeepsMobileLibraryMetadata() {
+        // 保存済み一覧を読み直しても、同名アルバムの区別と履歴の同一曲判定に使う情報が残る。
+        val original = MujicaApi.parseTrackPage(
+            """{"items":[{"id":"a1","album":"夜","album_artist":"A","genre":"Jazz","content_hash":"hash","added_at":"2026-12-01 00:00:00"}]}""",
+        ).items.single()
+
+        assertEquals("A", original.albumArtist)
+        assertEquals("Jazz", original.genre)
+        assertEquals("hash", original.contentHash)
+        assertEquals("2026-12-01 00:00:00", original.addedAt)
+        assertEquals(original, MujicaApi.parseTrackPage(MujicaApi.tracksToJsonText(listOf(original))).items.single())
+    }
+
+    @Test
     fun missingTagsBecomeNullNotTheWordNull() {
         // タグが無い項目は null のまま（文字列の "null" にはしない）
         val page = MujicaApi.parseTrackPage(
