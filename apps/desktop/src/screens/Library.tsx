@@ -116,6 +116,7 @@ import {
 } from "./gridView";
 import { DownloadPanel } from "./DownloadPanel";
 import { cancelRest, finishItem, newBatch, progressItem, startItem, type DownloadBatch } from "./downloadBatch";
+import { GAME_HOME, type GamePage } from "../game/gamePage";
 import { Game, type GameTrack } from "./Game";
 import { Reflection, type ReflectionTab } from "./Reflection";
 import { discoveryTracks, homeDiscovery, mixDiscovery, outsidePlaylist, playCounts, trackKey, type TrackMemory } from "../listening/listeningData";
@@ -177,7 +178,7 @@ type Props = {
   active: boolean; // いま表示されているか（隠れているあいだは、キー操作を受け取らない）
   baseUrl: string; // Mujica API の接続先（設定画面で保存したもの。変わったら読み直す）
   view: View; // 見ている一覧（サイドバーで選ぶ）
-  detail: { album: string | null; artist: string | null; artistAlbumOnly?: true; genre: string | null; reflectionTab?: ReflectionTab };
+  detail: { album: string | null; artist: string | null; artistAlbumOnly?: true; genre: string | null; reflectionTab?: ReflectionTab; game?: GamePage };
   onView: (view: View, options?: ViewOptions) => void; // 一覧や詳細を移る（アルバムを開く・プレイリストを消したときなど）
   searchSlot: HTMLElement | null; // 検索欄を置く場所（上部のバーの右）
   searchInHead?: boolean; // 検索欄を、上部のバーではなく一覧の見出し（ページ名の下）に置く（スマホ）
@@ -541,7 +542,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   const gameTracks = useMemo<GameTrack[]>(() => source !== "game" ? [] : toQueue(tracks).map((q) => ({
     id: q.id, title: q.title, artist: q.artist, artists: artistNames(q.artist), album: q.album, genre: q.listening?.track.genre ?? "",
     durationSec: q.durationSec, art: q.art, src: q.src,
-  })), [source, toQueue, tracks]);
+    heardAt: q.listening ? lastHeard.get(trackKey(q.listening.track)) : undefined, // アーティスト検定の「最近聴いた順」に使う
+  })), [source, toQueue, tracks, lastHeard]);
 
   const resumeChecked = useRef(false);
   useEffect(() => {
@@ -1770,7 +1772,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   }
 
   if (source === "game") {
-    return <Game tracks={gameTracks} scope={listeningScope} headSlot={active ? headSlot : null} loading={loading} />;
+    return <Game tracks={gameTracks} scope={listeningScope} headSlot={active ? headSlot : null} loading={loading}
+      page={detail.game ?? GAME_HOME} onPage={(page, up) => onView("game", { detail: { game: page }, up })} />;
   }
 
   if (source === "reflection") {

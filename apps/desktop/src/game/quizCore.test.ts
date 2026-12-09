@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
-  normalizeTitle, pickClipStart, summarize, type Answer, type Question, type QuizTrack, type Rng,
+  normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
 // 決まった順に値を返す乱数（テストを毎回同じにする）
@@ -169,7 +169,19 @@ test("曲当て：全問正解でクリア、ミスで終わったら到達し�
   assert.equal(result.cleared, false);
   assert.equal(result.failedAt, "z");
   assert.equal(result.answered, 2);
-  assert.equal(result.understanding, 50);
+  assert.equal(result.understanding, 10); // 出題 10 問のうち 1 問。「答えた 2 問のうち 1 問」の 50% ではない
+});
+
+test("曲当て：16 問正解して 17 問目で間違えたら、「16 / 20」で、正答率は 80%", () => {
+  const answers: Answer[] = [
+    ...Array.from({ length: 16 }, () => judge(question, "a", 3, 15)),
+    judge({ ...question, track: song("z", "Z"), answerId: "z" }, "a", 4, 15),
+  ];
+  const result = summarize("guess", "easy", 20, answers);
+  assert.equal(result.correct, 16);
+  assert.equal(result.answered, 17);
+  assert.equal(questionsOf(result), 20);
+  assert.equal(result.understanding, 80);
 });
 
 test("得点：正解数が最優先。同じ正解数なら、最後まで答え切った回、速い回の順", () => {
@@ -202,7 +214,7 @@ test("ランク：全問正解が S、ほかは正解の割合で A〜D", () => 
   assert.equal(g(0, 0, 10, false), "D");
 });
 
-test("答えが 0 件のとき：理解度 0・平均 0", () => {
+test("答えが 0 件のとき：正答率 0・平均 0", () => {
   const result = summarize("intro", "easy", 10, []);
   assert.equal(result.understanding, 0);
   assert.equal(result.averageSec, 0);

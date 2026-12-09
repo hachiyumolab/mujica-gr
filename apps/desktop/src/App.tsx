@@ -24,6 +24,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useZoom } from "./useZoom";
 import { useUpdateWatch } from "./library/useUpdateWatch";
 import { canGoBack, canGoForward, currentOf, goBack, goForward, historyActionOf, newHistory, pushPage, removePages, replacePage } from "./navHistory";
+import { runBackGuard, sameGamePage, type GamePage } from "./game/gamePage";
 import { useAndroidBack } from "./useAndroidBack";
 import { BackIcon, GearIcon } from "./icons";
 import { MobileTabs, type MobileTab } from "./MobileTabs";
@@ -69,6 +70,7 @@ type Place = {
   artistAlbumOnly?: true; // アルバム名義から開いた詳細か
   genre: string | null;
   reflectionTab?: ReflectionTab;
+  game?: GamePage; // ゲームの中のページ（無ければゲームのホーム）
 };
 const START: Place = { screen: "home", tab: "general", album: null, artist: null, genre: null }; // 最初はホーム
 
@@ -81,14 +83,16 @@ function samePlace(a: Place, b: Place): boolean {
     a.album === b.album &&
     a.artist === b.artist &&
     a.artistAlbumOnly === b.artistAlbumOnly &&
-    a.genre === b.genre
+    a.genre === b.genre &&
+    (a.screen !== "game" || sameGamePage(a.game, b.game))
   );
 }
 
 // ライブラリの中で一覧や詳細を移るときの指定（ライブラリ画面から渡される）
 export type ViewOptions = {
-  detail?: Partial<Pick<Place, "album" | "artist" | "artistAlbumOnly" | "genre" | "reflectionTab">>; // 移った先で開く詳細
+  detail?: Partial<Pick<Place, "album" | "artist" | "artistAlbumOnly" | "genre" | "reflectionTab" | "game">>; // 移った先で開く詳細
   replace?: boolean; // 履歴を増やさず、今のページを置き換える（自動的な切り替え）
+  up?: boolean; // 1 つ上のページへ移る。直前のページがそれなら、履歴を戻る（戻るボタンと同じ動きにして、履歴に行き来を積まない）
 };
 
 const NOTICE_MS = 5000; // 全体の通知を出しておく時間
@@ -315,6 +319,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
       noteDopaNav(1);
       setNav((h) => {
         const next: Place = { screen: v, tab: currentOf(h).tab, album: null, artist: null, genre: null, ...options?.detail };
+        if (options?.up && h.index > 0 && samePlace(h.stack[h.index - 1], next)) return goBack(h);
         return options?.replace ? replacePage(h, next) : pushPage(h, next, samePlace);
       });
     },
@@ -367,6 +372,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   // 戻る・進む（ボタン・キー・マウスのボタンから）
   const navigate = useCallback(
     (dir: "back" | "forward") => {
+      // ゲームを遊んでいる最中・結果の画面では、ゲームが先に受け取る（「やめますか？」を出す・結果を閉じる）
+      if (dir === "back" && !nowOpen && runBackGuard()) return;
       rememberScroll();
       noteDopaNav(dir === "back" ? -1 : 1); // ドパガキモード：移る向き
       setNav((h) => (dir === "back" ? goBack(h) : goForward(h)));
@@ -374,7 +381,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
       setNowOpen(false);
       setReveal(null);
     },
-    [rememberScroll],
+    [rememberScroll, nowOpen],
   );
   // プレイリストが消えたら（このアプリで消した・ほかの端末で消した）、そのページを戻る・進むの履歴から外す。
   // 読み込み中は一覧がそろっていないので比べない。前の一覧にあって、今の一覧に無いものだけを消えたとみなす
@@ -394,7 +401,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   const backEnabled = canGoBack(nav);
   useAndroidBack(nowOpen || backEnabled, () => {
     if (nowOpen) setNowOpen(false);
-    else setNav((h) => goBack(h));
+    else if (!runBackGuard()) setNav((h) => goBack(h));
   });
   const forwardEnabled = canGoForward(nav);
 

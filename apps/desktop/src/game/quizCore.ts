@@ -178,6 +178,14 @@ export function chargedSeconds(rule: Rule, answer: Answer, limitSec: number): nu
   return rule === "intro" ? limitSec + MISS_PENALTY_SECONDS : answer.timeSec;
 }
 
+/**
+ * 「正解 / ○」の ○ にする、出題した問題の数。
+ * 曲当ては、間違えた時点で終わるので、答えた数（間違えた 1 問を含む）ではなく、出題した数を使う（16 問正解して 17 問目で間違えたら 16 / 20 になる）
+ */
+export function questionsOf(r: { planned: number; answered: number }): number {
+  return Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : r.answered;
+}
+
 export type RunResult = {
   rule: Rule;
   difficulty: Difficulty;
@@ -186,7 +194,7 @@ export type RunResult = {
   planned: number; // 出題した問題の数
   totalSec: number; // 合計時間（ペナルティを含む）
   averageSec: number; // 正解した問題の平均の速さ（正解が無ければ 0）
-  understanding: number; // 理解度（正答率、0〜100 の整数）
+  understanding: number; // 正答率（正解 ÷ 出題した問題の数。0〜100 の整数）
   cleared: boolean; // 全問に答え終え、曲当てなら全問正解
   failedAt: string | null; // 曲当てで、ミスした曲の ID
 };
@@ -205,7 +213,7 @@ export function summarize(rule: Rule, difficulty: Difficulty, planned: number, a
     planned,
     totalSec,
     averageSec: correct.length ? correct.reduce((sum, a) => sum + a.timeSec, 0) / correct.length : 0,
-    understanding: answers.length ? Math.round((correct.length / answers.length) * 100) : 0,
+    understanding: questionsOf({ planned, answered: answers.length }) > 0 ? Math.round((correct.length / questionsOf({ planned, answered: answers.length })) * 100) : 0,
     cleared: answers.length === planned && (rule === "intro" || !miss),
     failedAt: rule === "guess" && miss ? miss.trackId : null,
   };
@@ -244,7 +252,7 @@ export type Grade = "S" | "A" | "B" | "C" | "D";
 /** 結果のランク。全問正解が S。それ以外は、正解の割合で A（90% 以上）・B（70%）・C（40%）・D */
 export function gradeOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "cleared">): Grade {
   if (r.cleared && r.correct === r.answered) return "S";
-  const total = Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : r.answered;
+  const total = questionsOf(r);
   const rate = total > 0 ? r.correct / total : 0;
   return rate >= 0.9 ? "A" : rate >= 0.7 ? "B" : rate >= 0.4 ? "C" : "D";
 }
