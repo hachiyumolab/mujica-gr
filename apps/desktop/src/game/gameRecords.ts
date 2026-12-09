@@ -45,8 +45,8 @@ export function loadRecords(): GameRecords {
 export function saveIfBest(key: string, result: RunResult, now = Date.now()): boolean {
   if (result.rule === "intro" && !result.cleared) return false;
   if (result.answered === 0) return false;
-  // 曲当てクイズは、1 問も当てられなかった回は記録にしない（0 問の「ベスト」には意味がない）
-  if (result.rule === "guess" && result.correct === 0) return false;
+  // 1 問も当てられなかった回は、記録にしない（0 問の「ベスト」には意味がない。イントロクイズは時間だけで順位が決まるため、全問はずしても早く終われば 1 位になってしまう）
+  if (result.correct === 0) return false;
   const records = loadRecords();
   const before = records[key];
   const asResult = (r: GameRecord): RunResult => ({ ...result, ...r, averageSec: 0, understanding: 0, failedAt: null });
@@ -118,13 +118,13 @@ export function loadBoard(key: string): GameRecord[] {
 
 /**
  * 今回の結果を一覧に入れて、入った順位（1 から数える）を返す。10 位に入れなかった回・記録にならない回は null。
- * 記録にする条件は、自己ベストと同じ（イントロクイズは全問に答え終えた回だけ、曲当てクイズは 1 問以上当てた回だけ）。
+ * 記録にする条件は、自己ベストと同じ（イントロクイズは全問に答え終えた回だけ。どちらも 1 問以上当てた回だけ）。
  * 今回の結果を `saveIfBest` で自己ベストに保存する前に呼ぶこと（先に保存すると、今回の記録が旧い自己ベストとして土台に入り、二重になる）
  */
 export function addToBoard(key: string, result: RunResult, now = Date.now()): number | null {
   if (result.rule === "intro" && !result.cleared) return null;
   if (result.answered === 0) return null;
-  if (result.rule === "guess" && result.correct === 0) return null;
+  if (result.correct === 0) return null;
   const entry: GameRecord = { correct: result.correct, answered: result.answered, planned: result.planned, totalSec: result.totalSec, cleared: result.cleared, at: now };
   const all = loadBoardAll();
   const list = loadBoard(key).slice(); // 一覧が無くて旧い自己ベストだけがあるときは、それを土台にする

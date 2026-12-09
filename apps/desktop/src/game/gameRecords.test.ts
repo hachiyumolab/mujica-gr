@@ -120,3 +120,10 @@ test("スコアボード：壊れた保存は捨て、読めた分だけ使う",
   store.set(BOARD_KEY, "壊れている");
   assert.deepEqual(loadBoard(key), []);
 });
+
+test("1 問も当てていないイントロクイズは、自己ベストにもスコアボードにも入らない", () => {
+  const key = recordKey("zero-intro", "intro", "easy", null);
+  assert.equal(saveIfBest(key, result({ correct: 0, totalSec: 10 }), 1), false);
+  assert.equal(addToBoard(key, result({ correct: 0, totalSec: 10 }), 1), null);
+  assert.deepEqual(loadBoard(key), []);
+});

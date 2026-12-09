@@ -113,7 +113,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
     );
   } else {
     body = (
-      <Section title={t("game.homeTitle")}>
+      <Section>
         <div className="game-cards">
           <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "setup", rule: lastRule, artist: null })} />
           <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
@@ -142,19 +142,19 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
 
 // ---- 共通の部品 ----
 
-function Section({ title, sub, onBack, children }: { title: string; sub?: string; onBack?: () => void; children: ReactNode }) {
+function Section({ title, sub, onBack, children }: { title?: string; sub?: string; onBack?: () => void; children: ReactNode }) {
   const { t } = useI18n();
   return (
     <section className="game-section">
-      <div className="game-section-head">
+      {(title || onBack) && <div className="game-section-head">
         {onBack && (
           <button type="button" className="game-back" onClick={onBack} aria-label={t("game.back")}>
             <BackIcon />
           </button>
         )}
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         {sub && <span className="game-sub">{sub}</span>}
-      </div>
+      </div>}
       {children}
     </section>
   );
@@ -275,7 +275,7 @@ function LevelButton({ rule, difficulty, record, onClick }: { rule: Rule; diffic
       <span className="game-level-name">{difficulty.toUpperCase()}</span>
       <span className="game-level-meta">{t("game.level.count", { count: Number.isFinite(count) ? String(count) : t("game.level.all") })}</span>
       <span className="game-level-meta">{t("game.level.time", { sec: limitSecOf(rule, difficulty) })}</span>
-      <span className="game-level-best">{bestText(rule, record, t)}</span>
+      <span className="game-level-best" data-empty={record ? undefined : ""}>{bestText(rule, record, t)}</span>
     </button>
   );
 }
@@ -616,7 +616,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
       <p className="game-result-banner" data-cleared={rule === "guess" && result.cleared ? "" : undefined}>
         {rule === "guess" ? (result.cleared ? t("game.result.cleared") : t("game.result.reached", { count: result.correct })) : result.cleared ? t("game.result.finished") : t("game.result.over")}
         {record && <span className="game-record">{t("game.result.record")}</span>}
-        {stage.rank !== null && <span className="game-rank">{t("game.result.rank", { n: stage.rank })}</span>}
+        {stage.rank !== null && !record && <span className="game-rank">{t("game.result.rank", { n: stage.rank })}</span>}
       </p>
       <div className="game-stats">
         <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>
@@ -637,6 +637,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
           <ul>
             {missed.map((track) => (
               <li key={track.id}>
+                <span className="game-missed-art" aria-hidden="true">{track.art ? <img src={track.art} alt="" loading="lazy" /> : <NoteIcon />}</span>
                 <span className="game-missed-text"><strong>{track.title}</strong><span>{formatArtists(track.artist)}</span></span>
                 <button type="button" className="btn" onClick={() => listen(track)} aria-label={listening === track.id ? t("game.result.stop") : t("game.result.listen")}>
                   {listening === track.id ? <PauseIcon /> : <PlayIcon />}

@@ -138,7 +138,7 @@ export const ja = {
   "game.lane.name": "3D レーン",
   "game.lane.desc": "奥から流れてくるノーツを、タイミングよく叩きます。",
   "game.circle.name": "サークルタップ",
-  "game.circle.desc": "リズムに合わせて、現れる円をタップします。",
+  "game.circle.desc": "リズムに合わせて、円をタップします。",
   "game.soon": "近日公開",
   "game.quiz.name": "クイズ",
   "game.quiz.desc": "曲を聴いて曲名を当てるクイズです。",
