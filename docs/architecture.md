@@ -203,7 +203,7 @@ SQLite の `user_version` を使う。バージョン 1 で曲テーブル、2 �
 
 Muj¡c@ API は `MUJICA_BIND` で指定したアドレスに bind する。既定値は `127.0.0.1:3920`。別端末から使う場合は Linux ホストの Tailscale IP に bind する。初期実装は個人用 tailnet 内に限定し、アプリ独自のユーザー認証を持たない。
 
-Desktop の接続設定は Muj¡c@ API の URL 一つ。Qi Drive の閲覧と音声の取得先は、Muj¡c@ サーバーで環境変数 `QI_DRIVE_URL` に指定する。
+Desktop の接続設定は Muj¡c@ API の URL 一つ。音楽の置き場所（サーバー機のフォルダ）は、Muj¡c@ サーバーで環境変数 `MUJICA_MUSIC_DIR` に指定する。
 - Even G2 / R1 の操作は、接続中の Android / iOS アプリから受け取り、再生・停止・曲送りなどを実行する。SDK の利用条件と必要な操作 API は各ネイティブ実装時に確認する。
 - iOS のバックグラウンド再生・ロック画面操作と Android のバックグラウンド再生は、それぞれの OS のネイティブ再生機能で実装・実機検証する。
 

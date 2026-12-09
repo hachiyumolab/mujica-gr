@@ -21,7 +21,6 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use tokio::io::AsyncWriteExt;
 
 use crate::analyzer::{self, ANALYSIS_VERSION, MAX_SECONDS, SAMPLE_RATE};
 use crate::{api::AppState, database, error::ApiError, transcode};
@@ -158,8 +157,6 @@ const PAUSE: Duration = Duration::from_millis(500);
 const IDLE: Duration = Duration::from_secs(10 * 60);
 /// 解析できなかった曲を、もう一度試すまでの間
 const RETRY_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
-/// 曲を Qi Drive から取ってくるのを待つ上限
-const FETCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// 解析する曲
 struct Target {
@@ -249,22 +246,14 @@ fn next_target(path: &Path, after: &str, version: u32) -> Result<Option<Target>,
 }
 
 /// 1 曲を解析して置く。無音の曲など、解析しない曲は置かずに Ok を返す（端末も同じ曲を解析しない）。
+/// 曲は、音楽フォルダのファイルを直接読む（コピーしない）。
 async fn analyze_track(state: &AppState, target: &Target) -> Result<(), String> {
-    let dir = state
-        .database_path
-        .parent()
-        .map(|dir| dir.join("transcode"))
-        .unwrap_or_else(|| "transcode".into());
-    tokio::fs::create_dir_all(&dir).await.map_err(|e| format!("一時ファイルの置き場所を作れません: {e}"))?;
-    // 元の音声は、変換と同じ置き場所の一時ファイルに取ってくる（終われば消える。止まって残っても、変換側が古いものを片付ける）
-    let source = tempfile::Builder::new()
-        .prefix(".source-analysis-")
-        .tempfile_in(&dir)
-        .map_err(|e| format!("一時ファイルを作れません: {e}"))?;
-    tokio::time::timeout(FETCH_TIMEOUT, fetch_source(state, &target.source_path, source.path()))
+    let music = state.music.clone();
+    let source_path = target.source_path.clone();
+    let input = tokio::task::spawn_blocking(move || music.file_path(&source_path))
         .await
-        .map_err(|_| "Qi Drive からの取得が時間切れになりました".to_owned())??;
-    let input = source.path().to_path_buf();
+        .map_err(|e| format!("ファイルの確認が中断されました: {e}"))?
+        .map_err(|e| format!("音楽フォルダのファイルを開けません: {e:?}"))?;
     let json = tokio::task::spawn_blocking(move || analyze_file(&input))
         .await
         .map_err(|e| format!("解析が中断されました: {e}"))??;
@@ -283,26 +272,6 @@ async fn analyze_track(state: &AppState, target: &Target) -> Result<(), String> 
     })
     .await
     .map_err(|e| format!("解析結果の保存が中断されました: {e}"))?
-}
-
-async fn fetch_source(state: &AppState, source_path: &str, to: &Path) -> Result<(), String> {
-    let url = format!("{}/api/v1/content", state.qi_drive_url.trim_end_matches('/'));
-    let mut upstream = state
-        .http
-        .get(url)
-        .header(header::ACCEPT_ENCODING, "identity")
-        .query(&[("path", source_path)])
-        .send()
-        .await
-        .map_err(|e| format!("Qi Drive に接続できません: {e}"))?;
-    if !upstream.status().is_success() {
-        return Err(format!("Qi Drive から音声を取得できません（HTTP {}）", upstream.status()));
-    }
-    let mut file = tokio::fs::File::create(to).await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
-    while let Some(chunk) = upstream.chunk().await.map_err(|e| format!("音声の受信に失敗しました: {e}"))? {
-        file.write_all(&chunk).await.map_err(|e| format!("一時ファイルに書けません: {e}"))?;
-    }
-    file.flush().await.map_err(|e| format!("一時ファイルに書けません: {e}"))
 }
 
 /// 音声ファイルを解析して、画面側が読める JSON の文字列にする。解析しない曲（長すぎる・無音）は None

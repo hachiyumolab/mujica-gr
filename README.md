@@ -40,11 +40,11 @@ Tauri の開発前提ツールは公式の [Prerequisites](https://tauri.app/sta
 
 ```bash
 MUJICA_BIND=100.x.y.z:3920 \
-QI_DRIVE_URL=http://100.x.y.z:9191 \
+MUJICA_MUSIC_DIR=/path/to/music \
 cargo run --manifest-path server/Cargo.toml
 ```
 
-`MUJICA_BIND` には Linux ホストの Tailscale IP を指定します。設定項目は [server/README.md](server/README.md) を参照してください。
+`MUJICA_BIND` には Linux ホストの Tailscale IP を、`MUJICA_MUSIC_DIR` には音楽が入っているフォルダを指定します。設定項目は [server/README.md](server/README.md) を参照してください。
 
 ## ドキュメント
 

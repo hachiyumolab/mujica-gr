@@ -5,7 +5,6 @@
 //! - 変換したファイルは、カタログの隣の `transcode/` に置いて使い回す（2 台目の端末は待たずに受け取れる）。合計が上限を超えたら、古く使ったものから消す。
 //! - 同時に変換するのは 2 曲まで（サーバーの CPU を使い切らないように）。
 
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
@@ -112,18 +111,13 @@ pub fn ffmpeg_command() -> String {
     std::env::var("MUJICA_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_owned())
 }
 
-/// 変換したファイルを返す。置き場所にあればそれを使い、無ければ `fetch` で元のファイルを取ってきて変換する。
-/// `fetch(保存先)` は、元の音声を保存先のファイルに書く。
-pub async fn transcoded<F, Fut>(
+/// 変換したファイルを返す。置き場所にあればそれを使い、無ければ `source`（元の音声のファイル）から変換する。
+pub async fn transcoded(
     cache_dir: &Path,
     name: &str,
     kbps: u32,
-    fetch: F,
-) -> Result<PathBuf, TranscodeError>
-where
-    F: FnOnce(PathBuf) -> Fut,
-    Fut: Future<Output = Result<(), String>>,
-{
+    source: &Path,
+) -> Result<PathBuf, TranscodeError> {
     let path = cache_dir.join(name);
     if touch(&path) {
         return Ok(path);
@@ -139,21 +133,12 @@ where
     std::fs::create_dir_all(cache_dir)
         .map_err(|e| TranscodeError::Failed(format!("変換の置き場所を作れません: {e}")))?;
 
-    // 元のファイルは一時ファイルに取ってくる（変換が終わったら消える）
-    let source = tempfile::Builder::new()
-        .prefix(".source-")
-        .tempfile_in(cache_dir)
-        .map_err(|e| TranscodeError::Failed(format!("一時ファイルを作れません: {e}")))?;
-    fetch(source.path().to_path_buf())
-        .await
-        .map_err(TranscodeError::Failed)?;
-
     // 書きかけは .part に書き、できあがってから名前を変える（途中で止まっても、壊れたファイルを返さない）。
     // 書きかけの名前は変換ごとに変える。2 台の端末が同じ曲を同時に頼んでも、同じファイルに書き合って壊れないように
     let part = cache_dir.join(format!("{name}.{}.part", uuid::Uuid::new_v4()));
-    let first = run_ffmpeg(source.path(), &part, kbps, true).await;
+    let first = run_ffmpeg(source, &part, kbps, true).await;
     let result = match first {
-        Err(TranscodeError::Failed(_)) => run_ffmpeg(source.path(), &part, kbps, false).await, // ジャケットを付けられない形式なら、音だけで
+        Err(TranscodeError::Failed(_)) => run_ffmpeg(source, &part, kbps, false).await, // ジャケットを付けられない形式なら、音だけで
         other => other,
     };
     if let Err(e) = result {
@@ -305,27 +290,15 @@ mod tests {
         }
         let original = std::fs::metadata(&source).unwrap().len();
         let cache = dir.path().join("transcode");
-        let fetches = std::sync::atomic::AtomicUsize::new(0);
-        let fetch = |to: PathBuf| {
-            fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let from = source.clone();
-            async move { std::fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string()) }
-        };
-        let path = transcoded(&cache, "song-96k.m4a", 96, fetch).await.unwrap();
+        let path = transcoded(&cache, "song-96k.m4a", 96, &source).await.unwrap();
         let size = std::fs::metadata(&path).unwrap().len();
         assert!(size < original / 2, "96kbps は元の半分より小さい: {size} / {original}");
         let leftovers: Vec<_> = std::fs::read_dir(&cache).unwrap().flatten()
             .filter(|e| e.file_name().to_string_lossy().ends_with(".part")).collect();
         assert!(leftovers.is_empty(), "書きかけは残らない");
-        // 2 回目は変換し直さず、置いてあるものを使う
-        let again = transcoded(&cache, "song-96k.m4a", 96, |to: PathBuf| {
-            fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            async move { Err::<(), String>(format!("呼ばれないはず: {}", to.display())) }
-        })
-        .await
-        .unwrap();
+        // 2 回目は変換し直さず、置いてあるものを使う（元のファイルが無くなっていても、返せる）
+        let again = transcoded(&cache, "song-96k.m4a", 96, &dir.path().join("missing.mp3")).await.unwrap();
         assert_eq!(again, path);
-        assert_eq!(fetches.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     // 同じ曲を同時に 2 つ変換しても（2 台の端末が同時に頼んだなど）、壊れたファイルや書きかけが残らない
@@ -346,11 +319,7 @@ mod tests {
             return;
         }
         let cache = dir.path().join("transcode");
-        let fetch = |to: PathBuf| {
-            let from = source.clone();
-            async move { std::fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string()) }
-        };
-        let (a, b) = tokio::join!(transcoded(&cache, "same-96k.m4a", 96, fetch), transcoded(&cache, "same-96k.m4a", 96, fetch));
+        let (a, b) = tokio::join!(transcoded(&cache, "same-96k.m4a", 96, &source), transcoded(&cache, "same-96k.m4a", 96, &source));
         let path = a.unwrap();
         assert_eq!(path, b.unwrap());
         let names: Vec<String> = std::fs::read_dir(&cache).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();

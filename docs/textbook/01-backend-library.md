@@ -17,7 +17,7 @@ Muj¡c@ DB: 相対パス + title / artist / album などのタグ + duration / c
 
 1. Desktop が Qi Drive の一覧 API を使い、ユーザーにファイルを選ばせる。
 2. Desktop が `POST /api/v1/library/tracks` に Qi Drive 内の相対パスを送る。
-3. Muj¡c@ backend が `QI_DRIVE_URL` で指定された Qi Drive の `GET /api/v1/content` からファイルを読み取る。
+3. Muj¡c@ backend が `MUJICA_MUSIC_DIR` で指定された音楽フォルダから、ファイルを直接読み取る。
 4. 音声は OS の一時領域に書き、Lofty でタグを解析する。
 5. title や artist などのタグと相対パスを SQLite に登録する。
 6. 解析用一時ファイルを破棄する。音声は Muj¡c@ の永続領域に残らない。
@@ -77,7 +77,7 @@ DB の版は SQLite の `user_version` で管理します。現在はバージ�
 |---|---|---|
 | `MUJICA_BIND` | `127.0.0.1:3920` | API の待受アドレス |
 | `MUJICA_DATABASE_PATH` | `./data/mujica.sqlite3` | カタログ DB の保存先 |
-| `QI_DRIVE_URL` | `http://127.0.0.1:9191` | backend から見た Qi Drive の URL |
+| `MUJICA_MUSIC_DIR` | `./music` | backend が直接読み書きする、音楽が入っているフォルダ |
 
 別端末から使うときは Linux ホストの Tailscale IP に bind し、tailnet 内に限定します。独自ユーザー認証はまだありません。Docker 利用時は DB 用 `/data` volume を永続化し、ホスト側のポート公開先を Tailscale IP に限定してください。
 
