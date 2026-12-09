@@ -1,7 +1,7 @@
 // ゲームの自己ベストの保存を確かめる
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadRecords, parseRecords, recordKey, saveIfBest, RECORDS_KEY } from "./gameRecords";
+import { addToBoard, BOARD_KEY, BOARD_SIZE, loadBoard, loadRecords, parseRecords, recordKey, saveIfBest, RECORDS_KEY } from "./gameRecords";
 import type { RunResult } from "./quizCore";
 
 // テスト用の、メモリの中だけの localStorage（Node には無い）
@@ -64,4 +64,59 @@ test("曲当てクイズ：1 問も当てられなかった回は、記録にし
   const key = recordKey("test-guess-zero", "guess", "easy", null);
   assert.equal(saveIfBest(key, result({ rule: "guess", answered: 1, correct: 0, cleared: false }), 1), false);
   assert.equal(loadRecords()[key], undefined);
+});
+
+test("スコアボード：イントロクイズは、合計時間が短い順に並び、10 件まで残る", () => {
+  const key = recordKey("board-intro", "intro", "easy", null);
+  assert.equal(addToBoard(key, result({ totalSec: 60 }), 1), 1);
+  assert.equal(addToBoard(key, result({ totalSec: 50 }), 2), 1);
+  assert.equal(addToBoard(key, result({ totalSec: 55 }), 3), 2);
+  assert.deepEqual(loadBoard(key).map((row) => row.totalSec), [50, 55, 60]);
+  for (let i = 0; i < 12; i += 1) addToBoard(key, result({ totalSec: 40 + i }), 10 + i);
+  const board = loadBoard(key);
+  assert.equal(board.length, BOARD_SIZE);
+  assert.equal(board[0].totalSec, 40);
+  assert.equal(addToBoard(key, result({ totalSec: 999 }), 99), null); // 10 位に入れなかった回は、入らない
+  assert.equal(loadBoard(key).length, BOARD_SIZE);
+});
+
+test("スコアボード：合計時間が同じなら、正解が多い順。同じ成績なら、先に出した記録が上", () => {
+  const key = recordKey("board-tie", "intro", "easy", null);
+  addToBoard(key, result({ totalSec: 60, correct: 5 }), 1);
+  assert.equal(addToBoard(key, result({ totalSec: 60, correct: 8 }), 2), 1);
+  assert.equal(addToBoard(key, result({ totalSec: 60, correct: 8 }), 3), 2);
+  assert.deepEqual(loadBoard(key).map((row) => row.at), [2, 3, 1]);
+});
+
+test("スコアボード：曲当てクイズは、到達数が多い順（同じなら合計時間が短い順）。1 問も当てなければ入らない", () => {
+  const key = recordKey("board-guess", "guess", "easy", null);
+  const guess = (over: Partial<RunResult>) => result({ rule: "guess", cleared: false, ...over });
+  assert.equal(addToBoard(key, guess({ correct: 3, totalSec: 30 }), 1), 1);
+  assert.equal(addToBoard(key, guess({ correct: 5, totalSec: 90 }), 2), 1);
+  assert.equal(addToBoard(key, guess({ correct: 5, totalSec: 60 }), 3), 1);
+  assert.deepEqual(loadBoard(key).map((row) => row.at), [3, 2, 1]);
+  assert.equal(addToBoard(key, guess({ correct: 0 }), 4), null);
+});
+
+test("スコアボード：全問に答え終えていないイントロクイズは入らない", () => {
+  const key = recordKey("board-incomplete", "intro", "easy", null);
+  assert.equal(addToBoard(key, result({ cleared: false }), 1), null);
+  assert.deepEqual(loadBoard(key), []);
+});
+
+test("スコアボード：一覧が無いときは、旧い自己ベストを 1 位として見せ、それを土台に順位をつける", () => {
+  const key = recordKey("board-legacy", "intro", "easy", null);
+  saveIfBest(key, result({ totalSec: 60 }), 1);
+  assert.deepEqual(loadBoard(key).map((row) => row.totalSec), [60]);
+  assert.equal(addToBoard(key, result({ totalSec: 70 }), 2), 2);
+  assert.deepEqual(loadBoard(key).map((row) => row.totalSec), [60, 70]);
+});
+
+test("スコアボード：壊れた保存は捨て、読めた分だけ使う", () => {
+  const key = recordKey("board-broken", "intro", "easy", null);
+  const good = { correct: 3, answered: 4, planned: 10, totalSec: 12.5, cleared: true, at: 1 };
+  store.set(BOARD_KEY, JSON.stringify({ [key]: [good, { correct: "x" }, null] }));
+  assert.deepEqual(loadBoard(key), [good]);
+  store.set(BOARD_KEY, "壊れている");
+  assert.deepEqual(loadBoard(key), []);
 });

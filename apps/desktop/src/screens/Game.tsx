@@ -8,7 +8,7 @@ import { burstDopaGlitter } from "../dopagakiBus";
 import { useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
 import { prepareClip, type Clip } from "../game/gameClip";
-import { loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
+import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
   buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, introStart, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, summarize,
   type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
@@ -27,7 +27,7 @@ type Stage =
   | { name: "artists" }
   | { name: "setup"; rule: Rule; artist: string | null }
   | { name: "play"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; round: number }
-  | { name: "result"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; answers: Answer[]; result: RunResult; record: boolean };
+  | { name: "result"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; answers: Answer[]; result: RunResult; record: boolean; rank: number | null };
 
 /** 秒を「1:23.4」の形にする */
 export function formatSeconds(sec: number): string {
@@ -48,6 +48,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const { t } = useI18n();
   const [stage, setStage] = useState<Stage>({ name: "home" });
   const [lastRule, setLastRule] = useState<Rule>(loadRule); // 前回選んだ形式（次に設定を開いたときも、そのまま）
+  const [lastLevel, setLastLevel] = useState<Difficulty>("easy"); // 前回遊んだ難易度（スコアボードの最初の表示に使う）
   const [notice, setNotice] = useState<string | null>(null);
   const [records, setRecords] = useState(loadRecords);
   const byId = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
@@ -61,6 +62,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
       return;
     }
     setNotice(null);
+    setLastLevel(difficulty);
     setStage({ name: "play", rule, difficulty, artist, questions: built.questions, round: Date.now() });
   }, [t, tracks]);
 
@@ -71,10 +73,13 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
       return;
     }
     const result = summarize(rule, difficulty, planned, answers);
-    const record = saveIfBest(recordKey(scope, rule, difficulty, artist), result);
+    const key = recordKey(scope, rule, difficulty, artist);
+    // 先にスコアボードへ入れる（自己ベストを先に保存すると、一覧が無い初回は、今回の記録が「旧い自己ベスト」として土台に入り、二重になる）
+    const rank = addToBoard(key, result); // 入った順位（入らなければ null）
+    const record = saveIfBest(key, result);
     setRecords(loadRecords());
     setNotice(null);
-    setStage({ name: "result", rule, difficulty, artist, questions, answers, result, record });
+    setStage({ name: "result", rule, difficulty, artist, questions, answers, result, record, rank });
   }, [scope, t]);
 
   const head = (
@@ -101,7 +106,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
     body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "setup", rule: lastRule, artist })} />;
   } else if (stage.name === "setup") {
     body = (
-      <Setup rule={stage.rule} artist={stage.artist} scope={scope} records={records}
+      <Setup rule={stage.rule} artist={stage.artist} scope={scope} records={records} lastLevel={lastLevel}
         onRule={(rule) => { saveRule(rule); setLastRule(rule); setStage({ name: "setup", rule, artist: stage.artist }); }}
         onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "artists" })}
         onStart={(difficulty) => begin(stage.rule, difficulty, stage.artist)} />
@@ -109,12 +114,17 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   } else {
     body = (
       <Section title={t("game.homeTitle")}>
-        <div className="game-cards game-home">
+        <div className="game-cards">
           <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "setup", rule: lastRule, artist: null })} />
           <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
-          <Card name={t("game.runner.name")} desc={t("game.runner.desc")} soon={t("game.soon")} />
-          <Card name={t("game.lane.name")} desc={t("game.lane.desc")} soon={t("game.soon")} />
-          <Card name={t("game.circle.name")} desc={t("game.circle.desc")} soon={t("game.soon")} />
+        </div>
+        <div className="game-soon-block">
+          <h3 className="game-setup-label">{t("game.soon")}</h3>
+          <div className="game-cards soon-list">
+            <Card name={t("game.runner.name")} desc={t("game.runner.desc")} soon={t("game.soon")} />
+            <Card name={t("game.lane.name")} desc={t("game.lane.desc")} soon={t("game.soon")} />
+            <Card name={t("game.circle.name")} desc={t("game.circle.desc")} soon={t("game.soon")} />
+          </div>
         </div>
       </Section>
     );
@@ -122,7 +132,8 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
 
   return (
     <div className="game">
-      {headSlot ? createPortal(head, headSlot) : head}
+      {/* ページ名「ゲーム」は、ホームだけに出す（下の画面は、戻るボタンと見出しがあるので、二重に出さない） */}
+      {stage.name === "home" ? (headSlot ? createPortal(head, headSlot) : head) : null}
       {notice && <p className="game-notice" role="status">{notice}</p>}
       {tracks.length === 0 && stage.name === "home" ? <p className="game-notice" role="status">{loading ? t("game.loading") : t("game.empty")}</p> : body}
     </div>
@@ -151,11 +162,10 @@ function Section({ title, sub, onBack, children }: { title: string; sub?: string
 
 function Card({ name, desc, onClick, soon }: { name: string; desc: string; onClick?: () => void; soon?: string }) {
   return (
-    <button type="button" className={soon ? "game-card soon" : "game-card"} onClick={onClick} aria-disabled={soon ? true : undefined} disabled={!!soon && !onClick}>
+    <button type="button" className={soon ? "game-card soon" : "game-card"} onClick={onClick} aria-disabled={soon ? true : undefined} disabled={!!soon && !onClick} aria-label={soon ? `${name}（${soon}）` : undefined}>
       <span className="game-card-icon" aria-hidden="true"><GameIcon /></span>
       <span className="game-card-name">{name}</span>
       <span className="game-card-desc">{desc}</span>
-      {soon && <span className="game-card-badge">{soon}</span>}
     </button>
   );
 }
@@ -192,12 +202,13 @@ type SetupProps = {
   artist: string | null;
   scope: string;
   records: Record<string, GameRecord>;
+  lastLevel: Difficulty;
   onRule: (rule: Rule) => void;
   onBack: () => void;
   onStart: (difficulty: Difficulty) => void;
 };
 
-function Setup({ rule, artist, scope, records, onRule, onBack, onStart }: SetupProps) {
+function Setup({ rule, artist, scope, records, lastLevel, onRule, onBack, onStart }: SetupProps) {
   const { t } = useI18n();
   return (
     <Section title={t(artist === null ? "game.quiz.name" : "game.artist.name")} sub={artist ?? undefined} onBack={onBack}>
@@ -218,7 +229,41 @@ function Setup({ rule, artist, scope, records, onRule, onBack, onStart }: SetupP
             onClick={() => onStart(difficulty)} />
         ))}
       </div>
+      <Board rule={rule} scope={scope} artist={artist} initialLevel={lastLevel} />
     </Section>
+  );
+}
+
+// ---- スコアボード：選んだ形式・難易度の、上位 10 件 ----
+
+function Board({ rule, scope, artist, initialLevel }: { rule: Rule; scope: string; artist: string | null; initialLevel: Difficulty }) {
+  const { t } = useI18n();
+  const [level, setLevel] = useState<Difficulty>(initialLevel);
+  const rows = loadBoard(recordKey(scope, rule, level, artist));
+  const date = (at: number) => new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "numeric", day: "numeric" });
+  return (
+    <div className="game-board">
+      <div className="game-setup-label">{t("game.board.title")}</div>
+      <div className="game-rules game-board-levels" role="radiogroup" aria-label={t("game.pickLevel")}>
+        {DIFFICULTIES.map((value) => (
+          <button key={value} type="button" role="radio" aria-checked={value === level} className="game-rule" data-on={value === level ? "" : undefined} onClick={() => setLevel(value)}>
+            {value.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {rows.length === 0 ? <p className="game-rule-desc">{t("game.board.empty")}</p> : (
+        <ol className="game-board-list">
+          {rows.map((row, i) => (
+            <li key={row.at} data-top={i < 3 ? "" : undefined}>
+              <span className="game-board-rank">{i + 1}</span>
+              <strong className="game-board-main">{rule === "intro" ? formatSeconds(row.totalSec) : t("game.bestGuess", { count: row.correct })}</strong>
+              <span className="game-board-sub">{rule === "intro" ? `${row.correct} / ${row.planned}` : formatSeconds(row.totalSec)}</span>
+              <span className="game-board-date">{date(row.at)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -571,6 +616,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
       <p className="game-result-banner" data-cleared={rule === "guess" && result.cleared ? "" : undefined}>
         {rule === "guess" ? (result.cleared ? t("game.result.cleared") : t("game.result.reached", { count: result.correct })) : result.cleared ? t("game.result.finished") : t("game.result.over")}
         {record && <span className="game-record">{t("game.result.record")}</span>}
+        {stage.rank !== null && <span className="game-rank">{t("game.result.rank", { n: stage.rank })}</span>}
       </p>
       <div className="game-stats">
         <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>
