@@ -1,7 +1,7 @@
 // ゲーム（クイズ）の画面。仕様は docs/game-spec.md。
 // 流れ：ホーム（4 枚のカード）→（アーティスト検定なら）アーティスト → 遊び方 → 難易度 → 問題 → 結果。
 // 問題の間は、曲名・アーティスト・ジャケットを一切見せない（下のプレーヤーも隠し、OS の再生情報も、ゲームの名前に差し替える）。
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
 import { useI18n } from "../i18n";
@@ -380,11 +380,36 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   if (!question) return null;
   const revealTrack = byId.get(question.track.id);
   const missPenalty = rule === "intro" && lastAnswer && !lastAnswer.correct;
+  const revealed = phase === "reveal" && lastAnswer !== null;
   return (
     <section className="game-play" aria-live="polite">
       <div className="game-play-top">
         <span className="game-count">{index + 1} / {questions.length}</span>
         <button type="button" className="btn" onClick={() => setConfirming(true)}>{t("game.quit")}</button>
+      </div>
+      {/* ジャケットと曲名の場所。出題中は伏せておき、答えたら同じ場所に大きく出す（下の部品が動かないようにする） */}
+      <div className="game-stage" data-result={revealed ? (lastAnswer.correct ? "right" : "wrong") : undefined} data-playing={phase === "asking" ? "" : undefined}>
+        {/* 残りの高さを受け持つ枠。ジャケットは、この枠に入るいちばん大きな正方形になる */}
+        <div className="game-art-slot">
+          <div className="game-art" aria-hidden="true">
+            {/* 絵は、出題中から隠して読み込んでおく（答えた瞬間に出せるように） */}
+            {revealTrack?.art ? <img src={revealTrack.art} alt="" hidden={!revealed} /> : null}
+            {!revealed ? <ListeningDisc /> : !revealTrack?.art ? <NoteIcon /> : null}
+          </div>
+        </div>
+        <div className="game-answer">
+          {revealed && revealTrack ? (
+            <>
+              <strong className="game-verdict">{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
+              <span className="game-answer-title">{revealTrack.title}</span>
+              <span className="game-answer-artist">{revealTrack.artist}</span>
+              {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
+              {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
+            </>
+          ) : (
+            <SoundWave />
+          )}
+        </div>
       </div>
       <div className="game-timer" role="timer" aria-label={t("game.timeLeft")}>
         <div className="game-timer-bar" style={{ transform: `scaleX(${Math.max(0, remaining / limit)})` }} data-low={remaining < 3 ? "" : undefined} />
@@ -404,24 +429,57 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
           );
         })}
       </div>
-      {phase === "reveal" && lastAnswer && revealTrack && (
-        <div className="game-reveal" data-correct={lastAnswer.correct ? "" : undefined}>
-          <div className="game-reveal-art" aria-hidden="true">{revealTrack.art ? <img src={revealTrack.art} alt="" /> : <NoteIcon />}</div>
-          <div className="game-reveal-text">
-            <strong>{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
-            <span className="game-reveal-title">{revealTrack.title}</span>
-            <span>{revealTrack.artist}</span>
-            {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
-            {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
-          </div>
-          <button type="button" className="btn primary" onClick={next}>{t("game.next")}</button>
-        </div>
-      )}
+      {/* 「次へ」の場所は、いつも空けておく */}
+      <div className="game-next">
+        {revealed && <button type="button" className="btn primary game-next-btn" onClick={next}>{t("game.next")}</button>}
+      </div>
       {confirming && (
         <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")}
           onConfirm={onQuit} onCancel={() => setConfirming(false)} />
       )}
     </section>
+  );
+}
+
+// ---- 出題中の見た目 ----
+
+// 出題中のジャケットの代わり：細い線のレコード盤。音が鳴っている間は回り、音の輪が広がる
+function ListeningDisc() {
+  return (
+    <svg className="game-disc" viewBox="0 0 200 200" aria-hidden="true">
+      {/* 広がる音の輪 */}
+      <g className="game-disc-ripples">
+        <circle cx="100" cy="100" r="96" />
+        <circle cx="100" cy="100" r="96" />
+        <circle cx="100" cy="100" r="96" />
+      </g>
+      {/* 盤の溝 */}
+      <g className="game-disc-grooves">
+        {[92, 82, 73, 65, 58, 52].map((r) => <circle key={r} cx="100" cy="100" r={r} />)}
+      </g>
+      {/* 回る光の弧 */}
+      <g className="game-disc-shine">
+        <path d="M100 13 A87 87 0 0 1 175 56" />
+        <path d="M100 187 A87 87 0 0 1 25 144" />
+        <path d="M31 100 A69 69 0 0 1 55 48" />
+        <path d="M169 100 A69 69 0 0 1 145 152" />
+      </g>
+      {/* 中央のラベルと、8 分音符 */}
+      <circle className="game-disc-label" cx="100" cy="100" r="34" />
+      <path className="game-disc-note" d="M94 113a6 5 -20 1 1 -0.1 0 M99.6 111 L99.6 84 C101 92 113 92 111 105" />
+    </svg>
+  );
+}
+
+// 出題中の曲名の代わり：音の波
+function SoundWave() {
+  return (
+    <span className="game-wave" aria-hidden="true">
+      {Array.from({ length: 21 }, (_, i) => (
+        // 高さと速さを少しずつずらして、同じ動きに見えないようにする
+        <i key={i} style={{ "--peak": 0.35 + 0.65 * Math.abs(Math.sin(i * 1.7)), "--delay": `${-((i * 137) % 900)}ms` } as CSSProperties} />
+      ))}
+    </span>
   );
 }
 
@@ -470,7 +528,8 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
         <div><span>{t("game.result.time")}</span><strong>{formatSeconds(result.totalSec)}</strong></div>
         <div><span>{t("game.result.average")}</span><strong>{result.correct ? `${result.averageSec.toFixed(1)}s` : "—"}</strong></div>
       </div>
-      {weak.length > 0 && (
+      {/* アーティスト検定は出題が 1 人の曲だけなので、「苦手なアーティスト」は出さない */}
+      {stage.artist === null && weak.length > 0 && (
         <div className="game-weak">
           <h3>{t("game.result.weak")}</h3>
           <ul>{weak.map(([artist, count]) => <li key={artist}><span>{artist}</span><span>{count}</span></li>)}</ul>

@@ -19,6 +19,14 @@
   color: var(--text-muted);
 }
 
+/* 中身は、画面の中央に寄せる */
+.game-section,
+.game-play,
+.game-result {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+}
 .game-section {
   display: flex;
   flex-direction: column;
@@ -27,6 +35,7 @@
 .game-section-head {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-3);
   min-width: 0;
 }
@@ -62,9 +71,13 @@
 
 /* ホームの 4 枚のカード */
 .game-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-4);
+}
+.game-cards > .game-card {
+  width: 220px;
 }
 .game-card {
   position: relative;
@@ -129,9 +142,13 @@
 
 /* 難易度 */
 .game-levels {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-4);
+}
+.game-levels > .game-level {
+  width: 200px;
 }
 .game-level {
   display: flex;
@@ -170,7 +187,9 @@
 
 /* アーティストの選択 */
 .game-search {
+  width: 100%;
   max-width: 420px;
+  align-self: center;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -217,12 +236,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 問題 */
+/* 問題：上から、ジャケット → 曲名 → 制限時間 → 4 択。
+   出題中はスクロールさせない。本文の高さをちょうど使い、ジャケットが残りの高さに合わせて伸び縮みする */
+.content:has(.game-play) {
+  overflow: hidden;
+  padding-bottom: var(--space-3);
+}
+.content:has(.game-play) > .screen-keep:not([hidden]),
+.content:has(.game-play) .game {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .game-play {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: var(--space-5);
-  max-width: 760px;
+  min-height: 0;
+  gap: var(--space-3);
 }
 .game-play-top {
   display: flex;
@@ -233,9 +265,101 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+.game-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  text-align: center;
+}
+.game-art-slot {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+  container-type: size; /* 中で、この枠の幅と高さ（cqw・cqh）を使えるようにする */
+}
+.game-art {
+  display: grid;
+  place-items: center;
+  width: min(100cqw, 100cqh, 420px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+.game-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.game-art img[hidden] {
+  display: none;
+}
+.game-art svg {
+  width: 35%;
+  height: 35%;
+}
+.game-stage[data-result="right"] .game-art {
+  border: 2px solid var(--success);
+  animation: game-pop 0.45s ease-out;
+}
+.game-stage[data-result="wrong"] .game-art {
+  border: 2px solid var(--danger);
+}
+@keyframes game-pop {
+  0% { transform: scale(0.88); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-stage[data-result="right"] .game-art {
+    animation: none;
+  }
+}
+/* 曲名の欄は高さを決めておき、答えが出ても下がずれないようにする */
+.game-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 88px;
+  min-width: 0;
+}
+.game-verdict {
+  font-size: var(--text-sm);
+}
+.game-stage[data-result="right"] .game-verdict {
+  color: var(--success);
+}
+.game-stage[data-result="wrong"] .game-verdict,
+.game-penalty {
+  color: var(--danger);
+}
+.game-answer-title {
+  font-size: var(--text-xl, 1.4rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.game-answer-artist {
+  color: var(--text-muted);
+}
+.game-penalty {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
 .game-timer {
   position: relative;
-  height: 40px;
+  flex: none;
+  height: 32px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -263,27 +387,30 @@
 }
 .game-choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
 }
 @media (max-width: 640px) {
   .game-choices {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .game-choice {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 92px;
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
   color: var(--text);
   font: inherit;
   font-weight: 600;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 .game-choice:disabled {
@@ -305,14 +432,15 @@
   font-size: var(--text-sm);
 }
 .game-choice span {
-  min-width: 0;
-  flex: 1;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .game-choice-mark {
-  flex: none;
-  width: 22px;
-  height: 22px;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 20px;
+  height: 20px;
 }
 .game-choice[data-state="right"] {
   border-color: var(--success);
@@ -325,61 +453,30 @@
 .game-choice[data-state="dim"] {
   opacity: 0.5;
 }
-
-/* 答え合わせ */
-.game-reveal {
+/* 「次へ」は、上下に余裕を持たせた、大きめのボタン */
+.game-next {
   display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-}
-.game-reveal[data-correct] {
-  border-color: var(--success);
-}
-.game-reveal-art {
-  display: grid;
-  place-items: center;
   flex: none;
-  width: 72px;
-  height: 72px;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--field);
-  color: var(--text-muted);
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
 }
-.game-reveal-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.game-reveal-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: 2px;
-}
-.game-reveal-title {
+.game-next-btn {
+  min-width: 220px;
+  min-height: 46px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-base);
   font-weight: 700;
 }
-.game-reveal[data-correct] .game-reveal-text > strong {
-  color: var(--success);
-}
-.game-reveal:not([data-correct]) .game-reveal-text > strong,
-.game-penalty {
-  color: var(--danger);
-}
-.game-penalty {
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
+
+/* 遊んでいる間は、ページの見出しをしまって、ジャケットに場所を使う */
+:root[data-game-play] .game-head {
+  display: none;
 }
 
-/* 遊んでいる間は、下のプレーヤーを隠す（曲名・ジャケットを見せない）。場所は空けたまま、ちらつかないようにする */
-:root[data-game-play] .player {
-  visibility: hidden;
+/* 遊んでいる間は、下のプレーヤーを隠す（曲名・ジャケットを見せない）。場所も詰めて、出題画面を広く使う */
+:root[data-game-play] .app > .player {
+  display: none;
 }
 
 /* 結果 */
@@ -392,6 +489,7 @@
 .game-result-banner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-3);
   margin: 0;
   font-size: var(--text-xl, 1.4rem);
@@ -474,4 +572,135 @@
   .game-timer-bar {
     transition: transform 0.06s linear;
   }
+}
+
+/* 結果も、ページ全体はスクロールさせない。曲が多いときは「ミスした曲」の一覧の中だけが動く */
+.content:has(.game-result) {
+  overflow: hidden;
+}
+.content:has(.game-result) > .screen-keep:not([hidden]),
+.content:has(.game-result) .game,
+.content:has(.game-result) .game-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.game-result > * {
+  flex: none;
+}
+.game-result > .game-missed {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 96px;
+}
+.game-missed ul {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ===== 出題中の見た目：箱を置かず、線のレコード盤と音の波だけにする ===== */
+.game-stage:not([data-result]) .game-art {
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+.game-disc {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* .game-art svg の大きさ（ジャケットが無いときの音符用）より、盤を優先する */
+.game-art svg.game-disc {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.game-disc-grooves circle {
+  stroke: var(--text);
+  stroke-width: 0.5;
+  opacity: 0.16;
+}
+.game-disc-shine {
+  stroke: var(--dopa-2, var(--accent));
+  stroke-width: 1.2;
+  opacity: 0.8;
+  transform-origin: 100px 100px;
+}
+.game-disc-label {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.game-disc-note {
+  stroke: var(--text);
+  stroke-width: 1.6;
+  opacity: 0.75;
+}
+.game-disc-ripples circle {
+  stroke: var(--dopa-1, var(--accent));
+  stroke-width: 0.7;
+  opacity: 0;
+  transform-origin: 100px 100px;
+}
+.game-stage[data-playing] .game-disc-shine {
+  animation: game-spin 3.2s linear infinite;
+}
+.game-stage[data-playing] .game-disc-ripples circle {
+  animation: game-ripple 2.7s ease-out infinite;
+}
+.game-stage[data-playing] .game-disc-ripples circle:nth-child(2) {
+  animation-delay: 0.9s;
+}
+.game-stage[data-playing] .game-disc-ripples circle:nth-child(3) {
+  animation-delay: 1.8s;
+}
+@keyframes game-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes game-ripple {
+  0% { transform: scale(0.96); opacity: 0.55; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+.game-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+}
+.game-wave i {
+  width: 3px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--dopa-2, var(--accent));
+  opacity: 0.65;
+  transform: scaleY(0.1);
+}
+.game-stage[data-playing] .game-wave i {
+  animation: game-wave 0.9s ease-in-out var(--delay) infinite alternate;
+}
+@keyframes game-wave {
+  from { transform: scaleY(0.12); }
+  to { transform: scaleY(var(--peak)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-stage[data-playing] :is(.game-disc-shine, .game-disc-ripples circle, .game-wave i) {
+    animation: none;
+  }
+  .game-stage[data-playing] .game-wave i {
+    transform: scaleY(var(--peak));
+  }
+}
+
+/* D.P.G.K. モード：面を半透明にして、後ろの演出を隠さない（文字・ジャケットの絵には触れない） */
+.app[data-dpgk="on"] :is(.game-card, .game-level, .game-artists button, .game-choice, .game-stats > div, .game-notice, .game-back, .game-search, .game-result-actions .btn:not(.primary), .game-missed .btn) {
+  background-color: color-mix(in srgb, var(--surface) 48%, transparent);
+}
+.app[data-dpgk="on"] :is(.game-stage[data-result] .game-art, .game-timer) {
+  background-color: color-mix(in srgb, var(--surface) 30%, transparent);
+}
+.app[data-dpgk="on"] :is(.game-card:not(.soon), .game-level, .game-artists button, .game-choice:not(:disabled)):hover {
+  background-color: color-mix(in srgb, var(--field) 70%, transparent);
 }
