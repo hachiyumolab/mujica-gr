@@ -981,3 +981,21 @@
 .game-level-best[data-empty] {
   color: var(--text-muted);
 }
+
+/* D.P.G.K.：正解したジャケットの縁が、一瞬光る。連続正解の数を、判定の下に出す */
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-dpgk="on"] .game-stage[data-result="right"] .game-art {
+    animation: game-glow 0.9s ease-out;
+  }
+}
+@keyframes game-glow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 70%, transparent); }
+  35% { box-shadow: 0 0 36px 8px color-mix(in srgb, var(--success) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.game-combo {
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

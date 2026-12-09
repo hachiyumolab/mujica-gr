@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
+import { useDopagakiActive } from "../Dopagaki";
 import { useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
 import { prepareClip, type Clip } from "../game/gameClip";
@@ -417,6 +418,13 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     setLastAnswer(judged);
     setPhase("reveal");
     if (judged.correct && from) burstDopaGlitter({ kind: "press", press: "play", row: from });
+    if (judged.correct) {
+      // 正解の演出：ジャケットの中心から広がる。連続正解の数で、派手さが増す
+      let streak = 0;
+      for (let i = answers.current.length - 1; i >= 0 && answers.current[i].correct; i -= 1) streak += 1;
+      const art = document.querySelector(".game-art")?.getBoundingClientRect();
+      if (art) burstDopaGlitter({ kind: "correct", x: art.left + art.width / 2, y: art.top + art.height / 2, count: streak });
+    }
   }, [index, limit, question]);
 
   const next = useCallback(() => {
@@ -472,6 +480,9 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   const revealTrack = byId.get(question.track.id);
   const missPenalty = rule === "intro" && lastAnswer && !lastAnswer.correct;
   const revealed = phase === "reveal" && lastAnswer !== null;
+  const dpgk = useDopagakiActive(); // D.P.G.K. がオン（かつ「視差効果を減らす」がオフ）のときだけ、連続正解を見せる
+  let streak = 0;
+  if (revealed && lastAnswer.correct) for (let i = answers.current.length - 1; i >= 0 && answers.current[i].correct; i -= 1) streak += 1;
   return (
     <section className="game-play" aria-live="polite">
       <div className="game-play-top">
@@ -494,6 +505,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
               <strong className="game-verdict">{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
               <span className="game-answer-title">{revealTrack.title}</span>
               <span className="game-answer-artist">{formatArtists(revealTrack.artist)}</span>
+              {dpgk && streak >= 2 && <span className="game-combo">{t("game.combo", { n: streak })}</span>}
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
               {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
