@@ -25,6 +25,7 @@ export type GameTrack = QuizTrack & { artists: string[]; album: string; art: str
 type Stage =
   | { name: "home" }
   | { name: "artists" }
+  | { name: "form"; artist: string | null }
   | { name: "setup"; rule: Rule; artist: string | null }
   | { name: "play"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; round: number }
   | { name: "result"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; answers: Answer[]; result: RunResult; record: boolean; rank: number | null };
@@ -47,7 +48,6 @@ type Props = {
 export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const { t } = useI18n();
   const [stage, setStage] = useState<Stage>({ name: "home" });
-  const [lastRule, setLastRule] = useState<Rule>(loadRule); // 前回選んだ形式（次に設定を開いたときも、そのまま）
   const [lastLevel, setLastLevel] = useState<Difficulty>("easy"); // 前回遊んだ難易度（スコアボードの最初の表示に使う）
   const [notice, setNotice] = useState<string | null>(null);
   const [records, setRecords] = useState(loadRecords);
@@ -103,19 +103,31 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
         onHome={() => setStage({ name: "home" })} />
     );
   } else if (stage.name === "artists") {
-    body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "setup", rule: lastRule, artist })} />;
+    body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "form", artist })} />;
+  } else if (stage.name === "form") {
+    // 形式を選ぶ（イントロクイズ／曲当てクイズ）。選ぶと、下の階層の難易度に進む
+    body = (
+      <Section title={t(stage.artist === null ? "game.quiz.name" : "game.artist.name")} sub={stage.artist ?? undefined}
+        onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "artists" })}>
+        <div className="game-cards">
+          {RULES.map((value) => (
+            <Card key={value} name={t(value === "intro" ? "game.intro.name" : "game.guess.name")} desc={t(value === "intro" ? "game.intro.desc" : "game.guess.desc")}
+              onClick={() => setStage({ name: "setup", rule: value, artist: stage.artist })} />
+          ))}
+        </div>
+      </Section>
+    );
   } else if (stage.name === "setup") {
     body = (
       <Setup rule={stage.rule} artist={stage.artist} scope={scope} records={records} lastLevel={lastLevel}
-        onRule={(rule) => { saveRule(rule); setLastRule(rule); setStage({ name: "setup", rule, artist: stage.artist }); }}
-        onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "artists" })}
+        onBack={() => setStage({ name: "form", artist: stage.artist })}
         onStart={(difficulty) => begin(stage.rule, difficulty, stage.artist)} />
     );
   } else {
     body = (
       <Section>
         <div className="game-cards">
-          <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "setup", rule: lastRule, artist: null })} />
+          <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "form", artist: null })} />
           <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
         </div>
         <div className="game-soon-block">
@@ -193,24 +205,7 @@ function bestText(rule: Rule, record: GameRecord | undefined, t: ReturnType<type
 
 // ---- 設定：形式（イントロ｜曲当て）と難易度。クイズと検定で共通。難易度を押すと、そのまま始まる ----
 
-const RULE_KEY = "mujica.game.rule";
 const RULES: Rule[] = ["intro", "guess"];
-
-/** 前回選んだ形式。保存できない環境や、知らない値のときは、イントロクイズ */
-function loadRule(): Rule {
-  try {
-    return window.localStorage.getItem(RULE_KEY) === "guess" ? "guess" : "intro";
-  } catch {
-    return "intro";
-  }
-}
-function saveRule(rule: Rule): void {
-  try {
-    window.localStorage.setItem(RULE_KEY, rule);
-  } catch {
-    // 保存できなくても、遊ぶのには困らない
-  }
-}
 
 type SetupProps = {
   rule: Rule;
@@ -218,23 +213,14 @@ type SetupProps = {
   scope: string;
   records: Record<string, GameRecord>;
   lastLevel: Difficulty;
-  onRule: (rule: Rule) => void;
   onBack: () => void;
   onStart: (difficulty: Difficulty) => void;
 };
 
-function Setup({ rule, artist, scope, records, lastLevel, onRule, onBack, onStart }: SetupProps) {
+function Setup({ rule, artist, scope, records, lastLevel, onBack, onStart }: SetupProps) {
   const { t } = useI18n();
   return (
-    <Section title={t(artist === null ? "game.quiz.name" : "game.artist.name")} sub={artist ?? undefined} onBack={onBack}>
-      {/* 「形式」の見出しは出さない（直下の切り替えを見れば分かる）。読み上げには、名前を残す */}
-      <div className="game-rules" role="radiogroup" aria-label={t("game.form")}>
-        {RULES.map((value) => (
-          <button key={value} type="button" role="radio" aria-checked={value === rule} className="game-rule" data-on={value === rule ? "" : undefined} onClick={() => onRule(value)}>
-            {t(value === "intro" ? "game.intro.name" : "game.guess.name")}
-          </button>
-        ))}
-      </div>
+    <Section title={t(rule === "intro" ? "game.intro.name" : "game.guess.name")} sub={artist ?? undefined} onBack={onBack}>
       <p className="game-rule-desc">{t(rule === "intro" ? "game.intro.desc" : "game.guess.desc")}</p>
       <div className="game-setup-label">{t("game.pickLevel")}</div>
       <div className="game-levels">
