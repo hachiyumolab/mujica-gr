@@ -227,8 +227,8 @@ function Setup({ rule, artist, scope, records, lastLevel, onRule, onBack, onStar
   const { t } = useI18n();
   return (
     <Section title={t(artist === null ? "game.quiz.name" : "game.artist.name")} sub={artist ?? undefined} onBack={onBack}>
-      <div className="game-setup-label" id="game-form-label">{t("game.form")}</div>
-      <div className="game-rules" role="radiogroup" aria-labelledby="game-form-label">
+      {/* 「形式」の見出しは出さない（直下の切り替えを見れば分かる）。読み上げには、名前を残す */}
+      <div className="game-rules" role="radiogroup" aria-label={t("game.form")}>
         {RULES.map((value) => (
           <button key={value} type="button" role="radio" aria-checked={value === rule} className="game-rule" data-on={value === rule ? "" : undefined} onClick={() => onRule(value)}>
             {t(value === "intro" ? "game.intro.name" : "game.guess.name")}
