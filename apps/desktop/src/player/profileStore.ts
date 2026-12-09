@@ -131,6 +131,40 @@ export async function readStoredProfile(server: ServerAudio, signal: AbortSignal
   return text ? decodeProfile(text) : null;
 }
 
+// ===== 端末に保存した曲と一緒に置く解析結果 =====
+// 保存した曲は、電波が無くても聴ける。解析結果も端末に置いておけば、そのときも光の演出とつなぎが動く。
+
+// 端末に保存した曲のファイル（…/offline/<曲ID>.<拡張子>）から、曲 ID を取り出す
+const LOCAL_AUDIO = /^(?:asset:\/\/localhost|https?:\/\/asset\.localhost)\/([^?#]+)$/;
+
+export function localTrackIdOf(src: string): string | null {
+  const match = LOCAL_AUDIO.exec(src);
+  if (!match) return null;
+  try {
+    const name = decodeURIComponent(match[1]).split(/[\\/]/).pop() ?? "";
+    const id = name.split(".")[0];
+    return /^[A-Za-z0-9_-]+$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 端末に置いた解析結果を読む（デスクトップ版だけ）。無い・形が合わないときは null */
+export async function readKeptProfile(src: string): Promise<AudioProfile | null> {
+  const id = localTrackIdOf(src);
+  if (!id || !isTauri()) return null;
+  const text = await invoke<string | null>("mujica_kept_analysis", { id, version: ANALYSIS_VERSION });
+  return text ? decodeProfile(text) : null;
+}
+
+/** 曲を端末に保存したあとに呼ぶ。サーバーにある解析結果を、保存した曲と一緒に端末に置く。サーバーにまだ無ければ何もしない */
+export async function keepStoredProfile(baseUrl: string, id: string): Promise<void> {
+  if (!isTauri()) return;
+  const text = await invoke<string | null>("mujica_stored_analysis", { baseUrl, id, version: ANALYSIS_VERSION });
+  // 読めない形のものは置かない（読む側で捨てることになるので）
+  if (text && decodeProfile(text)) await invoke("mujica_keep_analysis", { id, version: ANALYSIS_VERSION, body: text });
+}
+
 /** 解析結果をサーバーに置く。置けなくても再生には関係ないので、失敗は呼んだ側で無視してよい */
 export async function storeProfile(server: ServerAudio, profile: AudioProfile): Promise<void> {
   const body = encodeProfile(profile);

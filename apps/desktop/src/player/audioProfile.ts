@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { BEAT_HOP_SECONDS, estimateBeat, onsetEnvelope, type Beat } from "./beat";
 import { spectrumCollector, type Spectrum } from "./spectrum";
 import { isSavingStream } from "../library/savingStream";
-import { readStoredProfile, serverAudioOf, storeProfile } from "./profileStore";
+import { readKeptProfile, readStoredProfile, serverAudioOf, storeProfile } from "./profileStore";
 
 const BLOCK_SECONDS = 0.125;
 const SILENCE_DB = -62;
@@ -431,10 +431,18 @@ export function setAnalyzer(next: Analyzer): void {
 // 最大 48MB を最後まで読んでは捨てて、また最初から読み直していた。相乗りなら 1 回で済む
 const inflight = new Map<string, { promise: Promise<AudioProfile | null>; waiters: Set<AbortSignal> }>();
 
+// 小さな解析結果（サーバーに前もって置いてあるもの・端末に保存した曲と一緒に置いたもの）を読む。
+// 曲をまるごと読む解析とは別の、すぐ終わる読み込みなので、重い解析の順番待ちには並ばせない。
+// 通信の失敗は例外（読めなかったので、曲から解析する）。まだ無いときは null
+async function readReadyProfile(src: string, signal: AbortSignal): Promise<AudioProfile | null> {
+  const kept = await readKeptProfile(src).catch(() => null);
+  if (kept) return kept;
+  const server = serverAudioOf(src);
+  return server ? readStoredProfile(server, signal) : null;
+}
+
 export function loadAudioProfile(src: string, duration: number, signal: AbortSignal): Promise<AudioProfile | null> {
-  if (!src || duration > MAX_SECONDS || typeof OfflineAudioContext === "undefined") return Promise.resolve(null);
-  // 通信を節約する再生では、計測のために同じ曲をもう一度取らない（次の曲の先読みも、計測のあとなので始まらない）
-  if (isSavingStream(src)) return Promise.resolve(null);
+  if (!src || duration > MAX_SECONDS) return Promise.resolve(null);
   if (profiles.has(src)) return Promise.resolve(cachedProfile(src));
   // 解析できない曲と分かっている、または読み直しの待ち時間の途中なら、読みにいかない
   if (profileRetryAt(src) > Date.now()) return Promise.resolve(null);
@@ -446,66 +454,81 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
   }
   const waiters = new Set([signal]);
   const abandoned = () => [...waiters].every((s) => s.aborted); // 頼んだ全員が取り消したか
-  // 先読みと選曲が重なっても、大きな音源を同時に何曲もデコードしない。
-  const job = pending.then(async () => {
-    if (abandoned()) return null;
-    if (profiles.has(src)) return cachedProfile(src);
+  const job = (async (): Promise<AudioProfile | null> => {
+    // まず、前もって置いてある解析結果を探す（曲をまるごと読むより、ずっと小さく早い。通信を節約する再生でも読める）
+    let ready: AudioProfile | null = null;
+    let readFailed = false;
     try {
-      // サーバーの曲なら、まず置いてある解析結果を探す（曲をまるごと読むより、ずっと小さく早い）
-      const server = serverAudioOf(src);
-      if (server) {
-        const stored = await readStoredProfile(server, signal).catch(() => null); // 読めなければ、ここで解析する
-        if (abandoned()) return null;
-        if (stored) {
-          retries.delete(src);
-          remember(src, stored);
-          return stored;
-        }
-      }
-      let data: ArrayBuffer | null;
-      try {
-        data = await readAudioForAnalysis(src, signal);
-      } catch {
-        // 通信の失敗。頼んだ人が取り消したのでなければ、時間をおいて読み直す（その曲を諦めない）
-        if (!abandoned() && !signal.aborted) noteFailure(src);
-        return null;
-      }
-      if (abandoned()) return null;
-      if (!data || data.byteLength > MAX_BYTES) {
-        unusable.add(src);
-        return null;
-      }
-      let audio: AudioBuffer;
-      try {
-        audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
-      } catch {
-        // 壊れた音源・未対応の形式は、読み直しても変わらない。元のプレーヤーでは通常どおり再生を試す
-        unusable.add(src);
-        return null;
-      }
-      if (abandoned()) return null;
-      if (audio.duration > MAX_SECONDS) {
-        unusable.add(src);
-        return null;
-      }
-      const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
-      const profile = await analyzer(channels, audio.sampleRate);
-      retries.delete(src);
-      if (!profile) unusable.add(src); // 無音の曲など。読み直しても結果は変わらない
-      remember(src, profile);
-      // 元の音質から測った結果だけをサーバーに置く（小さくした音声では、音量の測り方が少し変わるため）。
-      // 置けなくても、この端末では使えるので気にしない
-      if (profile && server?.original) void storeProfile(server, profile).catch(() => {});
-      return profile;
+      ready = await readReadyProfile(src, signal);
     } catch {
-      // 想定していない失敗も、元のプレーヤーでは通常どおり再生を試す。時間をおいて読み直す
-      if (!abandoned()) noteFailure(src);
-      return null;
-    } finally {
-      inflight.delete(src);
+      readFailed = true; // 読めなければ、曲から解析する
     }
+    if (abandoned()) return null;
+    if (ready) {
+      retries.delete(src);
+      remember(src, ready);
+      return ready;
+    }
+    // 曲から解析する。通信を節約する再生では、計測のために同じ曲をもう一度取らない。ブラウザーに解析の仕組みが無いときもできない
+    if (isSavingStream(src) || typeof OfflineAudioContext === "undefined") {
+      if (readFailed && !signal.aborted) noteFailure(src); // 結果を読めなかっただけなら、時間をおいて読み直す
+      return null;
+    }
+    // 先読みと選曲が重なっても、大きな音源を同時に何曲もデコードしない。
+    const heavy = pending.then(() => analyzeFromAudio(src, signal, abandoned));
+    pending = heavy;
+    return heavy;
+  })().finally(() => {
+    inflight.delete(src);
   });
-  pending = job;
   inflight.set(src, { promise: job, waiters });
   return job.then(mine);
+}
+
+// 曲をまるごと読んで解析する（重いので、1 曲ずつ順番に行う）
+async function analyzeFromAudio(src: string, signal: AbortSignal, abandoned: () => boolean): Promise<AudioProfile | null> {
+  if (abandoned()) return null;
+  if (profiles.has(src)) return cachedProfile(src);
+  try {
+    let data: ArrayBuffer | null;
+    try {
+      data = await readAudioForAnalysis(src, signal);
+    } catch {
+      // 通信の失敗。頼んだ人が取り消したのでなければ、時間をおいて読み直す（その曲を諦めない）
+      if (!abandoned() && !signal.aborted) noteFailure(src);
+      return null;
+    }
+    if (abandoned()) return null;
+    if (!data || data.byteLength > MAX_BYTES) {
+      unusable.add(src);
+      return null;
+    }
+    let audio: AudioBuffer;
+    try {
+      audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
+    } catch {
+      // 壊れた音源・未対応の形式は、読み直しても変わらない。元のプレーヤーでは通常どおり再生を試す
+      unusable.add(src);
+      return null;
+    }
+    if (abandoned()) return null;
+    if (audio.duration > MAX_SECONDS) {
+      unusable.add(src);
+      return null;
+    }
+    const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
+    const profile = await analyzer(channels, audio.sampleRate);
+    retries.delete(src);
+    if (!profile) unusable.add(src); // 無音の曲など。読み直しても結果は変わらない
+    remember(src, profile);
+    // 元の音質から測った結果だけをサーバーに置く（小さくした音声では、音量の測り方が少し変わるため）。
+    // 置けなくても、この端末では使えるので気にしない
+    const server = serverAudioOf(src);
+    if (profile && server?.original) void storeProfile(server, profile).catch(() => {});
+    return profile;
+  } catch {
+    // 想定していない失敗も、元のプレーヤーでは通常どおり再生を試す。時間をおいて読み直す
+    if (!abandoned()) noteFailure(src);
+    return null;
+  }
 }

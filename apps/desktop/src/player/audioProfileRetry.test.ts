@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadAudioProfile, measureAudio, onProfileRetry, profileRetryAt, profileSettled, retryProfilesNow, setAnalyzer, type AudioProfile } from "./audioProfile.ts";
-import { decodeProfile, encodeProfile } from "./profileStore.ts";
+import { decodeProfile, encodeProfile, localTrackIdOf } from "./profileStore.ts";
 
 // fetch と OfflineAudioContext を差し替えて、テストのあとで元に戻す。
 // 数えるのは音声の読み込みだけ。解析結果の置き場所（…/analysis）は、stored が答え、置いた中身は stores に残る
-type Analysis = { stored?: () => Promise<Response>; stores?: string[] };
+type Analysis = { stored?: () => Promise<Response>; storedFor?: (url: string) => Response | null; stores?: string[] };
 async function withAudio(
   respond: () => Promise<Response>,
   decode: () => Promise<AudioBuffer>,
@@ -20,6 +20,8 @@ async function withAudio(
         analysis.stores?.push(String(init.body));
         return new Response(null, { status: 204 });
       }
+      const own = analysis.storedFor?.(String(input));
+      if (own) return own;
       return analysis.stored ? analysis.stored() : new Response(null, { status: 404 });
     }
     requests += 1;
@@ -161,4 +163,50 @@ test("サーバーに無い曲は解析し、元の音質から測った結果�
   } finally {
     setAnalyzer(async (channels, sampleRate) => measureAudio(channels, sampleRate));
   }
+});
+
+test("通信を節約する再生でも、サーバーに置いてある解析結果は使える（曲は読まない）", async () => {
+  const src = "http://h:1/api/v1/library/tracks/saving/audio?quality=saver";
+  await withAudio(() => Promise.reject(new Error("読まないはず")), noDecode, async (requests) => {
+    assert.deepEqual(await loadAudioProfile(src, 100, signal), sample());
+    assert.equal(requests(), 0);
+  }, { stored: async () => new Response(encodeProfile(sample())) });
+});
+
+test("通信を節約する再生で、解析結果がまだ無い曲は、曲を読んで解析しない", async () => {
+  const src = "http://h:1/api/v1/library/tracks/saving-none/audio?quality=standard";
+  await withAudio(() => Promise.reject(new Error("読まないはず")), noDecode, async (requests) => {
+    assert.equal(await loadAudioProfile(src, 100, signal), null);
+    assert.equal(requests(), 0);
+  });
+});
+
+test("解析結果の読み込みは、曲をまるごと読む重い解析の順番待ちに並ばない", async () => {
+  let release: (response: Response) => void = () => {};
+  const slow = new Promise<Response>((resolve) => (release = resolve));
+  const heavy = "http://h:1/api/v1/library/tracks/heavy/audio"; // 解析結果が無いので、曲を読みに行く（ここで止まる）
+  const quick = "http://h:1/api/v1/library/tracks/quick/audio"; // 解析結果が置いてある
+  await withAudio(
+    () => slow,
+    noDecode,
+    async (requests) => {
+      const first = loadAudioProfile(heavy, 100, signal);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(requests(), 1, "重い解析が曲を読んでいる最中");
+      // 止まっている間でも、置いてある解析結果はすぐ受け取れる
+      assert.deepEqual(await loadAudioProfile(quick, 100, signal), sample());
+      release(new Response(new Uint8Array([1])));
+      await first;
+    },
+    { stored: undefined, storedFor: (url) => (url.includes("/quick/") ? new Response(encodeProfile(sample())) : null) },
+  );
+});
+
+test("端末に保存した曲のファイルから、曲 ID を取り出す", () => {
+  assert.equal(localTrackIdOf("asset://localhost/%2Fdata%2Foffline%2Fabc-12_3.flac"), "abc-12_3");
+  assert.equal(localTrackIdOf("http://asset.localhost/C%3A%5Cdata%5Coffline%5Cx9.m4a"), "x9");
+  // 曲のファイルではないもの・変な名前は取り出さない
+  assert.equal(localTrackIdOf("http://h:1/api/v1/library/tracks/a/audio"), null);
+  assert.equal(localTrackIdOf("asset://localhost/%2Fdata%2Foffline%2Fa%20b.mp3"), null);
+  assert.equal(localTrackIdOf("asset://localhost/%2Fdata%2Foffline%2F.mp3"), null);
 });

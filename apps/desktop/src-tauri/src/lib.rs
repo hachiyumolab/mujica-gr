@@ -43,6 +43,20 @@ async fn mujica_store_analysis(base_url: String, id: String, version: u32, body:
     mujica::store_analysis(&base_url, &id, version, body).await
 }
 
+// 保存した曲と一緒に、解析結果を端末に置く（電波が無くても、光の演出とつなぎを始められるように）
+#[tauri::command]
+fn mujica_keep_analysis(app: tauri::AppHandle, id: String, version: u32, body: String) -> Result<(), String> {
+    let dir = offline_dir(&app)?;
+    mujica::keep_analysis(&dir, &id, version, &body)
+}
+
+// 端末に置いた解析結果を読む（無ければ None）
+#[tauri::command]
+fn mujica_kept_analysis(app: tauri::AppHandle, id: String, version: u32) -> Result<Option<String>, String> {
+    let dir = offline_dir(&app)?;
+    mujica::kept_analysis(&dir, &id, version)
+}
+
 // D.P.G.K.モードの演出の色を測るため、ジャケット画像の中身を渡す（画面からは CORS で画素を読めないため）
 #[tauri::command]
 async fn mujica_cover_for_palette(base_url: String, id: String) -> Result<tauri::ipc::Response, String> {
@@ -328,6 +342,7 @@ fn mujica_delete_offline(app: tauri::AppHandle, id: String) -> Result<(), String
     mujica::checked_id(&id)?;
     let dir = offline_dir(&app)?;
     mujica::remove_offline_files(&dir, &id)?;
+    mujica::forget_analysis(&dir, &id)?;
     mujica::forget_offline(&dir, &id)
 }
 
@@ -577,6 +592,8 @@ pub fn run() {
             mujica_audio_for_analysis,
             mujica_stored_analysis,
             mujica_store_analysis,
+            mujica_keep_analysis,
+            mujica_kept_analysis,
             mujica_cover_for_palette,
             local_audio_for_analysis,
             mujica_cancel_downloads,
