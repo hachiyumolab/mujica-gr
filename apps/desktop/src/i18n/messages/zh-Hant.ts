@@ -153,7 +153,7 @@ export const zhHant: Messages = {
   "game.quitTitle": "要退出遊戲嗎？",
   "game.quitBody": "目前的成績不會被記錄。",
   "game.correct": "答對了！",
-  "game.combo": "連續答對 {n} 題",
+  "game.combo": "COMBO!!",
   "game.wrong": "答錯了",
   "game.timeUp": "時間到",
   "game.next": "下一題",

@@ -982,7 +982,7 @@
   color: var(--text-muted);
 }
 
-/* D.P.G.K.：正解したジャケットの縁が、一瞬光る。連続正解の数を、判定の下に出す */
+/* D.P.G.K.：正解したジャケットの縁が、一瞬光る */
 @media (prefers-reduced-motion: no-preference) {
   .app[data-dpgk="on"] .game-stage[data-result="right"] .game-art {
     animation: game-glow 0.9s ease-out;
@@ -993,9 +993,72 @@
   35% { box-shadow: 0 0 36px 8px color-mix(in srgb, var(--success) 55%, transparent); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+
+/* COMBO!：失敗しても続く形式で、連続して当てたとき。場所・傾き・大きさは、出すたびに変わる（レイアウトには影響しない） */
+.game-art-slot {
+  position: relative;
+}
 .game-combo {
+  --art: min(100cqw, 100cqh, 340px);
+  position: absolute;
+  top: calc(50% + var(--dy) * var(--art));
+  left: calc(50% + var(--dx) * var(--art));
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc));
   color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: 700;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px var(--surface);
+}
+.game-combo b {
+  font-size: 2.2rem;
   font-variant-numeric: tabular-nums;
+}
+.game-combo span {
+  font-size: 1.15rem;
+}
+.game-combo[data-big] {
+  --sc-big: 1.35;
+  scale: var(--sc-big);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-combo {
+    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+  }
+}
+@keyframes combo-pop {
+  0% { opacity: 0; transform: translate(-50%, -30%) rotate(calc(var(--rot) * 2.2)) scale(calc(var(--sc) * 0.3)); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
+}
+/* D.P.G.K.：グラデーションの光る文字。ひとまわり大きく、細かく震える */
+.app[data-dpgk="on"] .game-combo {
+  background: linear-gradient(100deg, var(--dopa-1), var(--dopa-2) 50%, var(--dopa-3));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--dopa-2) 75%, transparent)) drop-shadow(0 2px 0 color-mix(in srgb, var(--surface) 80%, transparent));
+}
+.app[data-dpgk="on"] .game-combo b {
+  font-size: 2.9rem;
+}
+.app[data-dpgk="on"] .game-combo span {
+  font-size: 1.4rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-dpgk="on"] .game-combo {
+    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both, combo-shake 0.12s 0.55s 6 alternate ease-in-out;
+  }
+}
+@keyframes combo-shake {
+  from { translate: -2px 1px; }
+  to { translate: 2px -2px; }
 }
