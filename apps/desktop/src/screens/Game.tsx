@@ -513,7 +513,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
         {question.choices.map((choice, i) => {
           const state = phase !== "reveal" ? undefined : choice.id === question.answerId ? "right" : choice.id === chosen ? "wrong" : "dim";
           return (
-            <button key={choice.id} type="button" className="game-choice" data-choice={choice.id} data-state={state}
+            <button key={choice.id} type="button" className="game-choice" data-choice={choice.id} data-state={state} title={choice.label}
               disabled={phase !== "asking"} onClick={(event) => answer(choice.id, event.currentTarget)}>
               <kbd>{i + 1}</kbd>
               <span>{choice.label}</span>
