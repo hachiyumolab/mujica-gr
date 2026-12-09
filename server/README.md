@@ -63,6 +63,8 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 
 ## Docker
 
+配り方と設定の方針（ネイティブ配布を主、Docker を補助とする形、設定ファイルでの設定、更新とバックアップ）は [サーバーの配り方と設定の方針](../docs/server-distribution.md) にまとめてある（目指す形の案）。以下は、現在の置き方。
+
 Linux ホストに常設する場合は、Muj¡c@ 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`MUJICA_MUSIC_DIR` に音楽が入っているサーバー機のフォルダを指定する。
 
 ```bash
