@@ -388,6 +388,10 @@ export function DopagakiTrail() {
         press(request);
         return;
       }
+      if (request.kind === "correct") {
+        celebrate(request);
+        return;
+      }
       const to = anchorOf(request.row) ?? { x: request.x ?? window.innerWidth / 2, y: request.y ?? window.innerHeight / 2 };
       const from = { x: request.x ?? to.x, y: request.y ?? to.y };
       const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -435,6 +439,36 @@ export function DopagakiTrail() {
         const { x, y } = pointAt(t);
         glitter.push(bit(x, y, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, time + ms * Math.sqrt(t) * 0.95, level.glitterLife * 0.8, level.glitterSize * (0.5 + Math.random() * 0.6)));
       }
+      if (!frame) frame = window.requestAnimationFrame(draw);
+    }
+
+    // ゲームの正解：答えが出た場所（ジャケット）の中心から、全方向へグリッターが広がり、光の輪が走る。
+    // 連続正解（count）が増えるほど、粒が増え、勢いが増し、輪が重なる（3 連続で 2 重、5 連続で 3 重）。不正解では何も起きない（落ち込ませない）
+    function celebrate(request: DopaBurst) {
+      const time = performance.now();
+      const level = dopaLevels(strength.current);
+      const at = { x: request.x ?? window.innerWidth / 2, y: request.y ?? window.innerHeight / 2 };
+      const streak = Math.max(1, request.count ?? 1);
+      const grand = Math.min(2, 0.8 + (streak - 1) * 0.15);
+      const count = Math.round(level.burstCount * grand * 0.9);
+      for (let i = 0; i < count; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = level.burstSpeed * grand * (0.3 + Math.random() ** 0.7 * 0.9);
+        glitter.push(bit(
+          at.x + Math.cos(angle) * 20,
+          at.y + Math.sin(angle) * 20,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed - 40, // 少し上向きに偏らせる
+          time + Math.random() * 140,
+          level.burstLife * (0.5 + Math.random() * 0.7),
+          level.glitterSize * (0.6 + Math.random() ** 2 * 1.6),
+        ));
+      }
+      const reach = (90 + 110 * grand) * (level.burstSpeed / 620 * 0.6 + 0.4);
+      rings.push({ x: at.x, y: at.y, born: time, reach, color: 0, strength: level.sphere });
+      if (streak >= 3) rings.push({ x: at.x, y: at.y, born: time + 120, reach: reach * 1.5, color: 2, strength: level.sphere * 0.8 });
+      if (streak >= 5) rings.push({ x: at.x, y: at.y, born: time + 240, reach: reach * 2.1, color: 1, strength: level.sphere * 0.6 });
+      if (glitter.length > MAX_GLITTER) glitter.splice(0, glitter.length - MAX_GLITTER);
       if (!frame) frame = window.requestAnimationFrame(draw);
     }
 

@@ -15,6 +15,7 @@ import { canUseFxSource, prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 import { OverlayScrollbar } from "../OverlayScrollbar";
+import { isGamePlaying } from "../game/gamePlaying";
 import { coverAt } from "../screens/libraryData";
 import { preloadImage } from "./artworkPreload";
 
@@ -53,6 +54,7 @@ type Player = {
   restoreQueue: (items: QueueItem[], index: number, position: number, shuffled: boolean, picked?: number[]) => void;
   setIdleQueue: (items: QueueItem[]) => void; // 何も流れていないとき、再生ボタンで流す並び
   toggle: () => void;
+  pause: () => void; // 止めるだけ（何度呼んでも、再生が始まることはない）
   next: () => void;
   prev: () => void;
   previousTrack: () => void;
@@ -351,6 +353,11 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
 
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
   // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
+  const pause = useCallback(() => {
+    resetMix(); // 曲のつなぎの途中なら、取りやめてから止める
+    audioRef.current?.pause();
+  }, [resetMix]);
+
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -590,6 +597,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     window.addEventListener("keydown", onTab, true);
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (isGamePlaying()) return; // クイズの出題中は、キーでメインのプレーヤーを動かさない
       if (e.repeat && (e.code === "Space" || e.metaKey || e.ctrlKey)) return; // 曲送りは、押し続けても 1 曲だけ
       if (e.altKey) return; // Alt＋← → は、ページの戻る・進むに使う
       const el = e.target as HTMLElement | null;
@@ -666,6 +674,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       restoreQueue,
       setIdleQueue,
       toggle,
+      pause,
       next,
       prev,
       previousTrack,
@@ -686,7 +695,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, clearUpcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, pause, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, clearUpcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

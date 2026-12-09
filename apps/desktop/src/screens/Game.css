@@ -1,0 +1,1064 @@
+/* ゲームの画面。色はデザイントークン（CSS 変数）経由で指定する。
+   幅に応じた組み替えは、ウィンドウ全体ではなく、このゲームの領域の幅（コンテナクエリ）で決める
+   （サイドバーが出ている・隠れているで、使える幅が変わるため） */
+.game {
+  container: game / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.game-head {
+  padding: var(--content-pad-top) var(--content-pad-x) 0;
+}
+.game-head .page-title {
+  margin: 0;
+}
+.game-notice {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+/* 中身は、画面の中央に寄せる */
+.game-section,
+.game-play,
+.game-result {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+}
+.game-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.game-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.game-section-head h2 {
+  margin: 0;
+  font-size: var(--text-lg, 1.1rem);
+}
+.game-sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-back {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.game-back:hover {
+  background: var(--hover);
+}
+.game-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ホームのカード：遊べるゲームは大きく、準備中のゲームは小さく別の枠に並べる */
+.game-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+}
+.game-soon-block {
+  width: 100%;
+  margin-top: var(--space-5);
+}
+.game-soon-block .game-setup-label {
+  margin-top: 0;
+  text-align: left;
+}
+.game-cards.soon-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+/* 遊べるゲームは、広ければ横に 2 枚、狭ければ縦に 1 列 */
+.game-cards:not(.soon-list) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container game (max-width: 640px) {
+  .game-cards,
+  .game-cards.soon-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.game-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.game-card:hover:not(.soon) {
+  border-color: var(--accent);
+}
+.game-card:focus-visible,
+.game-choice:focus-visible,
+.game-level:focus-visible,
+.game-artists button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.game-card.soon {
+  opacity: 0.72;
+  cursor: default;
+}
+.game-card-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--accent);
+}
+.game-card-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.game-card-name {
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+.game-card-desc {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+/* 準備中のカードは、小さく 1 行にまとめる（アイコン・名前・説明） */
+.soon-list .game-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  padding: var(--space-3) var(--space-4);
+}
+.soon-list .game-card-icon {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+}
+.soon-list .game-card-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.soon-list .game-card-name {
+  font-size: var(--text-sm);
+}
+.soon-list .game-card-desc {
+  font-size: var(--text-xs, 0.75rem);
+}
+.game-cards:not(.soon-list) .game-card-name {
+  font-size: var(--text-lg, 1.1rem);
+}
+
+/* 難易度 */
+.game-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+@container game (max-width: 720px) {
+  .game-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.game-level {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.game-level:hover {
+  border-color: var(--accent);
+}
+.game-level-name {
+  font-size: var(--text-lg, 1.1rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.game-level[data-level="extreme"] .game-level-name {
+  color: var(--danger);
+}
+.game-level-meta,
+.game-level-best {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.game-level-best {
+  margin-top: var(--space-1);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* アーティストの選択 */
+.game-search::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.game-search {
+  width: 100%;
+  max-width: 420px;
+  align-self: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+.game-artists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.game-artists button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.game-artists button:hover {
+  border-color: var(--accent);
+}
+.game-artist-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.game-artist-count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 問題：上から、ジャケット → 曲名 → 制限時間 → 4 択。
+   出題中はスクロールさせない。本文の高さをちょうど使い、ジャケットが残りの高さに合わせて伸び縮みする */
+.content:has(.game-play) {
+  overflow: hidden;
+  padding-bottom: var(--space-3);
+}
+.content:has(.game-play) > .screen-keep:not([hidden]),
+.content:has(.game-play) .game {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.game-play {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space-3);
+}
+.game-play-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.game-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.game-stage {
+  display: flex;
+  flex: 0 1 auto;
+  margin-top: auto; /* 余った高さは、まとまりの上下に均等に振る（部品の間を空けない） */
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  text-align: center;
+}
+.game-art-slot {
+  display: grid;
+  flex: 0 1 auto;
+  place-items: center;
+  width: 100%;
+  height: clamp(112px, 36vh, 340px); /* 画面の高さに合わせた大きさ。余白を埋めるために伸ばさない */
+  min-height: 112px;
+  container-type: size; /* 中で、この枠の幅と高さ（cqw・cqh）を使えるようにする */
+}
+.game-art {
+  display: grid;
+  place-items: center;
+  width: min(100cqw, 100cqh, 340px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+.game-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.game-art img[hidden] {
+  display: none;
+}
+.game-art svg {
+  width: 35%;
+  height: 35%;
+}
+.game-art {
+  transition: transform 0.5s cubic-bezier(0.2, 1.5, 0.35, 1), border-color 0.2s;
+}
+.game-stage:not([data-result]) .game-art {
+  transform: scale(0.72);
+  border-color: transparent;
+  background: transparent;
+}
+.game-stage[data-result="right"] .game-art {
+  border: 2px solid var(--success);
+}
+.game-stage[data-result="wrong"] .game-art {
+  border: 2px solid var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-art {
+    transition: none;
+  }
+}
+/* 曲名の欄は高さを決めておき、答えが出ても下がずれないようにする */
+.game-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 132px; /* 答えが出ても、下の部品が動かないよう、いちばん高い場合に合わせて固定する */
+  justify-content: flex-start;
+  padding-top: var(--space-2);
+  overflow: hidden;
+  min-width: 0;
+}
+.game-verdict {
+  font-size: var(--text-lg, 1.1rem);
+  font-weight: 800;
+}
+.game-stage[data-result="right"] .game-verdict {
+  color: var(--success);
+}
+.game-stage[data-result="wrong"] .game-verdict,
+.game-penalty {
+  color: var(--danger);
+}
+.game-answer-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* 長い曲名は 2 行で切る（欄の高さを変えない） */
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-xl, 1.4rem);
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.game-answer-artist {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-answer-artist {
+  color: var(--text-muted);
+}
+.game-penalty {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.game-timer {
+  position: relative;
+  flex: none;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--field);
+}
+.game-timer-bar {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: var(--accent);
+  opacity: 0.35;
+}
+.game-timer-bar[data-low] {
+  background: var(--danger);
+  opacity: 0.45;
+}
+.game-timer-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--text-lg, 1.1rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.game-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@container game (max-width: 1100px) {
+  .game-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(64px, auto);
+  }
+}
+@container game (max-width: 620px) {
+  .game-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 64px;
+  }
+  .game-choice {
+    font-size: var(--text-lg, 1.1rem);
+  }
+}
+.game-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 76px;
+  padding: var(--space-2) 40px; /* 左右は、番号（左）と○×の印（右）の分を空ける */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base, 1rem);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+.game-choice:disabled {
+  cursor: default;
+}
+.game-choice:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.game-choice kbd {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+/* 選択肢の文字：長い曲名は 2 行で切り、枠からはみ出さない（番号と印は角に置くので、文字は左右の余白の内側に収める） */
+.game-choice span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.game-choice-mark {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+}
+.game-choice[data-state="right"] {
+  border-color: var(--success);
+  color: var(--success);
+}
+.game-choice[data-state="wrong"] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.game-choice[data-state="dim"] {
+  opacity: 0.5;
+}
+/* 「次へ」は、上下に余裕を持たせた、大きめのボタン */
+.game-next {
+  display: flex;
+  flex: none;
+  margin-bottom: auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+}
+.game-next-btn {
+  min-width: 220px;
+  min-height: 46px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+/* 遊んでいる間は、ページの見出しをしまって、ジャケットに場所を使う */
+:root[data-game-play] .game-head {
+  display: none;
+}
+
+/* 遊んでいる間は、下のプレーヤーを隠す（曲名・ジャケットを見せない）。場所も詰めて、出題画面を広く使う */
+:root[data-game-play] .app > .player {
+  display: none;
+}
+
+/* 結果 */
+.game-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 760px;
+}
+.game-result-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-xl, 1.4rem);
+  font-weight: 800;
+}
+.game-result-banner[data-cleared] {
+  color: var(--success);
+}
+.game-record {
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--text-on-accent-button);
+  font-size: var(--text-sm);
+}
+.game-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@container game (max-width: 620px) {
+  .game-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.game-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+.game-stats span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.game-stats strong {
+  font-size: var(--text-xl, 1.4rem);
+  font-variant-numeric: tabular-nums;
+}
+.game-weak h3,
+.game-missed h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+.game-weak ul,
+.game-missed ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.game-weak li,
+.game-missed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.game-missed-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.game-missed-text span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.game-missed .btn svg {
+  width: 16px;
+  height: 16px;
+}
+.game-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .game-timer-bar {
+    transition: transform 0.06s linear;
+  }
+}
+
+/* 結果も、ページ全体はスクロールさせない。曲が多いときは「ミスした曲」の一覧の中だけが動く */
+.content:has(.game-result) {
+  overflow: hidden;
+}
+.content:has(.game-result) > .screen-keep:not([hidden]),
+.content:has(.game-result) .game,
+.content:has(.game-result) .game-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.game-result > * {
+  flex: none;
+}
+.game-result > .game-missed {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 96px;
+}
+.game-missed ul {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ===== 出題中の見た目：箱を置かず、線のレコード盤と音の波だけにする ===== */
+.game-stage:not([data-result]) .game-art {
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+.game-disc {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* .game-art svg の大きさ（ジャケットが無いときの音符用）より、盤を優先する */
+.game-art svg.game-disc {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.game-disc-grooves circle {
+  stroke: var(--text);
+  stroke-width: 0.5;
+  opacity: 0.16;
+}
+.game-disc-shine {
+  stroke: var(--dopa-2, var(--accent));
+  stroke-width: 1.2;
+  opacity: 0.8;
+  transform-origin: 100px 100px;
+}
+.game-disc-label {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.game-disc-note {
+  stroke: var(--text);
+  stroke-width: 1.6;
+  opacity: 0.75;
+}
+.game-disc-ripples circle {
+  stroke: var(--dopa-1, var(--accent));
+  stroke-width: 0.7;
+  opacity: 0;
+  transform-origin: 100px 100px;
+}
+.game-stage[data-playing] .game-disc-shine {
+  animation: game-spin 3.2s linear infinite;
+}
+.game-stage[data-playing] .game-disc-ripples circle {
+  animation: game-ripple 2.7s ease-out infinite;
+}
+.game-stage[data-playing] .game-disc-ripples circle:nth-child(2) {
+  animation-delay: 0.9s;
+}
+.game-stage[data-playing] .game-disc-ripples circle:nth-child(3) {
+  animation-delay: 1.8s;
+}
+@keyframes game-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes game-ripple {
+  0% { transform: scale(0.96); opacity: 0.55; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+.game-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+}
+.game-wave i {
+  width: 3px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--dopa-2, var(--accent));
+  opacity: 0.65;
+  transform: scaleY(0.1);
+}
+.game-stage[data-playing] .game-wave i {
+  animation: game-wave 0.9s ease-in-out var(--delay) infinite alternate;
+}
+@keyframes game-wave {
+  from { transform: scaleY(0.12); }
+  to { transform: scaleY(var(--peak)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-stage[data-playing] :is(.game-disc-shine, .game-disc-ripples circle, .game-wave i) {
+    animation: none;
+  }
+  .game-stage[data-playing] .game-wave i {
+    transform: scaleY(var(--peak));
+  }
+}
+
+/* D.P.G.K. モード：面を半透明にして、後ろの演出を隠さない（文字・ジャケットの絵には触れない） */
+.app[data-dpgk="on"] :is(.game-card, .game-level, .game-rule:not([data-on]), .game-artists button, .game-choice, .game-stats > div, .game-notice, .game-back, .game-search, .game-result-actions .btn:not(.primary), .game-missed .btn) {
+  background-color: color-mix(in srgb, var(--surface) 48%, transparent);
+}
+.app[data-dpgk="on"] :is(.game-stage[data-result] .game-art, .game-timer) {
+  background-color: color-mix(in srgb, var(--surface) 30%, transparent);
+}
+.app[data-dpgk="on"] :is(.game-card:not(.soon), .game-level, .game-artists button, .game-choice:not(:disabled)):hover {
+  background-color: color-mix(in srgb, var(--field) 70%, transparent);
+}
+
+/* スマホ幅の出題画面：使える高さが少ないので、部品を詰める。
+   盤の枠には最低限の高さを持たせ、それでも足りない小さい画面では、重ならずにスクロールできるようにする */
+@media (max-width: 640px) {
+  .content:has(.game-play) {
+    overflow-y: auto;
+  }
+  .content:has(.game-play) > .screen-keep:not([hidden]),
+  .content:has(.game-play) .game {
+    min-height: min-content;
+  }
+}
+@container game (max-width: 620px) {
+  .game-play {
+    min-height: min-content;
+    gap: var(--space-2);
+  }
+  .game-stage {
+    gap: var(--space-2);
+  }
+  .game-art-slot {
+    min-height: 104px;
+  }
+  .game-answer {
+    height: 124px;
+  }
+  .game-choice {
+    min-height: 64px;
+    padding: var(--space-1) 40px;
+  }
+  .game-next {
+    min-height: 56px;
+  }
+}
+
+/* ---- 設定の画面：形式の切り替え（イントロ｜曲当て）と難易度 ---- */
+.game-setup-label {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+.game-rules {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.game-rule {
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.game-rule:hover {
+  border-color: var(--accent);
+}
+.game-rule[data-on] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.game-rule-desc {
+  max-width: 460px;
+  margin: var(--space-3) auto var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+@container game (max-width: 620px) {
+  .game-rule {
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
+/* 出題中の一言（何をするかを伝える）。答えが出たら、曲名に入れ替わる */
+.game-prompt {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+/* ---- スコアボード（設定の画面の下）と、結果の順位 ---- */
+.game-board {
+  width: 100%;
+  max-width: 880px;
+  margin: var(--space-5) auto 0;
+}
+.game-board-levels .game-rule {
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+.game-board-list {
+  margin: var(--space-3) auto 0;
+  padding: 0;
+  max-width: 640px;
+  list-style: none;
+}
+.game-board-list li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.game-board-rank {
+  color: var(--text-muted);
+  font-weight: 700;
+  text-align: center;
+}
+.game-board-list li[data-top] .game-board-rank {
+  color: var(--accent);
+}
+.game-board-sub,
+.game-board-date {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.game-rank {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+@container game (max-width: 480px) {
+  .game-board-list li {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+  .game-board-date {
+    display: none;
+  }
+}
+
+/* 日本語の折り返し：語の途中（「ま／す」）や、1 文字だけの行（「シ」）を作らない */
+.game-card-desc,
+.game-rule-desc,
+.game-missed-text span {
+  line-break: strict;
+  word-break: auto-phrase;
+  text-wrap: pretty;
+}
+.game-choice span,
+.game-answer-title,
+.game-card-name {
+  line-break: strict;
+  word-break: auto-phrase;
+  text-wrap: pretty;
+}
+/* 結果：間違えた曲のジャケット */
+.game-missed-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text-muted);
+}
+.game-missed-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.game-missed-art svg {
+  width: 55%;
+  height: 55%;
+}
+.game-missed-text {
+  flex: 1;
+}
+.game-level-best[data-empty] {
+  color: var(--text-muted);
+}
+
+/* D.P.G.K.：正解したジャケットの縁が、一瞬光る */
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-dpgk="on"] .game-stage[data-result="right"] .game-art {
+    animation: game-glow 0.9s ease-out;
+  }
+}
+@keyframes game-glow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 70%, transparent); }
+  35% { box-shadow: 0 0 36px 8px color-mix(in srgb, var(--success) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+/* COMBO!：失敗しても続く形式で、連続して当てたとき。場所・傾き・大きさは、出すたびに変わる（レイアウトには影響しない） */
+.game-art-slot {
+  position: relative;
+}
+.game-combo {
+  --art: min(100cqw, 100cqh, 340px);
+  position: absolute;
+  top: calc(50% + var(--dy) * var(--art));
+  left: calc(50% + var(--dx) * var(--art));
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc));
+  color: var(--accent);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px var(--surface);
+}
+.game-combo b {
+  font-size: 2.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.game-combo span {
+  font-size: 1.15rem;
+}
+.game-combo[data-big] {
+  --sc-big: 1.35;
+  scale: var(--sc-big);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-combo {
+    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+  }
+}
+@keyframes combo-pop {
+  0% { opacity: 0; transform: translate(-50%, -30%) rotate(calc(var(--rot) * 2.2)) scale(calc(var(--sc) * 0.3)); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
+}
+/* D.P.G.K.：グラデーションの光る文字。ひとまわり大きく、細かく震える */
+.app[data-dpgk="on"] .game-combo {
+  background: linear-gradient(100deg, var(--dopa-1), var(--dopa-2) 50%, var(--dopa-3));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--dopa-2) 75%, transparent)) drop-shadow(0 2px 0 color-mix(in srgb, var(--surface) 80%, transparent));
+}
+.app[data-dpgk="on"] .game-combo b {
+  font-size: 2.9rem;
+}
+.app[data-dpgk="on"] .game-combo span {
+  font-size: 1.4rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-dpgk="on"] .game-combo {
+    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both, combo-shake 0.12s 0.55s 6 alternate ease-in-out;
+  }
+}
+@keyframes combo-shake {
+  from { translate: -2px 1px; }
+  to { translate: 2px -2px; }
+}
