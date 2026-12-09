@@ -1,5 +1,5 @@
 // ゲーム（クイズ）の画面。仕様は docs/game-spec.md。
-// 流れ：ホーム（クイズ・アーティスト検定・リズムゲームの 3 枚）→（検定なら）アーティスト → 設定（形式と難易度）→ 問題 → 結果。
+// 流れ：ホーム（クイズ・アーティスト検定・ランナー・3D レーン・サークルタップ。後ろの 3 つは準備中）→（検定なら）アーティスト → 設定（形式と難易度）→ 問題 → 結果。
 // クイズと検定は、同じ設定の画面を使う（検定は、出題の範囲がそのアーティストの曲に固定される）。
 // 問題の間は、曲名・アーティスト・ジャケットを一切見せない（下のプレーヤーも隠し、OS の再生情報も、ゲームの名前に差し替える）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
@@ -110,7 +110,9 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
         <div className="game-cards game-home">
           <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "setup", rule: lastRule, artist: null })} />
           <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
-          <Card name={t("game.rhythm.name")} desc={t("game.rhythm.desc")} soon={t("game.soon")} />
+          <Card name={t("game.runner.name")} desc={t("game.runner.desc")} soon={t("game.soon")} />
+          <Card name={t("game.lane.name")} desc={t("game.lane.desc")} soon={t("game.soon")} />
+          <Card name={t("game.circle.name")} desc={t("game.circle.desc")} soon={t("game.soon")} />
         </div>
       </Section>
     );
