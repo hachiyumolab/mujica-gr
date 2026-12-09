@@ -326,16 +326,17 @@
 }
 .game-art-slot {
   display: grid;
-  flex: 1;
+  flex: 1 1 0;
   place-items: center;
   width: 100%;
-  min-height: 0;
+  min-height: 112px;
+  max-height: 340px;
   container-type: size; /* 中で、この枠の幅と高さ（cqw・cqh）を使えるようにする */
 }
 .game-art {
   display: grid;
   place-items: center;
-  width: min(100cqw, 100cqh, 420px);
+  width: min(100cqw, 100cqh, 340px);
   aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -355,21 +356,23 @@
   width: 35%;
   height: 35%;
 }
+.game-art {
+  transition: transform 0.5s cubic-bezier(0.2, 1.5, 0.35, 1), border-color 0.2s;
+}
+.game-stage:not([data-result]) .game-art {
+  transform: scale(0.64);
+  border-color: transparent;
+  background: transparent;
+}
 .game-stage[data-result="right"] .game-art {
   border: 2px solid var(--success);
-  animation: game-pop 0.45s ease-out;
 }
 .game-stage[data-result="wrong"] .game-art {
   border: 2px solid var(--danger);
 }
-@keyframes game-pop {
-  0% { transform: scale(0.88); }
-  60% { transform: scale(1.04); }
-  100% { transform: scale(1); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .game-stage[data-result="right"] .game-art {
-    animation: none;
+  .game-art {
+    transition: none;
   }
 }
 /* 曲名の欄は高さを決めておき、答えが出ても下がずれないようにする */
@@ -380,7 +383,8 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  min-height: 88px;
+  height: 132px; /* 答えが出ても、下の部品が動かないよう、いちばん高い場合に合わせて固定する */
+  overflow: hidden;
   min-width: 0;
 }
 .game-verdict {
@@ -395,9 +399,21 @@
   color: var(--danger);
 }
 .game-answer-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* 長い曲名は 2 行で切る（欄の高さを変えない） */
+  max-width: 100%;
+  overflow: hidden;
   font-size: var(--text-xl, 1.4rem);
   font-weight: 800;
+  line-height: 1.25;
   overflow-wrap: anywhere;
+}
+.game-answer-artist {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .game-answer-artist {
   color: var(--text-muted);
@@ -443,6 +459,10 @@
 @container game (max-width: 620px) {
   .game-choices {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 64px;
+  }
+  .game-choice {
+    font-size: var(--text-lg, 1.1rem);
   }
 }
 .game-choice {
@@ -451,9 +471,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  min-height: 92px;
-  padding: var(--space-3);
+  gap: var(--space-1);
+  min-height: 76px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
@@ -559,8 +579,13 @@
 }
 .game-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
+}
+@container game (max-width: 620px) {
+  .game-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .game-stats > div {
   display: flex;
@@ -780,11 +805,11 @@
     min-height: 104px;
   }
   .game-answer {
-    min-height: 92px;
+    height: 124px;
   }
   .game-choice {
-    min-height: 72px;
-    padding: var(--space-2);
+    min-height: 64px;
+    padding: var(--space-1) var(--space-2);
   }
   .game-next {
     min-height: 56px;
