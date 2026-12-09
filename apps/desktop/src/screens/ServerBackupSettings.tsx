@@ -4,11 +4,33 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { downloadServerBackup, restoreServerBackup, type ServerRestoreReport } from "../qiDrive/client";
 import { useLibrary } from "../library/LibraryContext";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { t } from "../i18n";
+import { currentLocale, t } from "../i18n";
 
 // 読み込めるバックアップの大きさの上限（サーバーの受け付ける上限と同じ）
 const LIMIT_BYTES = 128 * 1024 * 1024;
 const FORMAT = "mujica-server";
+
+// このパソコンで、最後に書き出した日時（接続先ごと）。バックアップは、書き出して保管してこそ備えになるので、知らせるのに使う
+const EXPORTED_KEY = "mujica.serverBackupExportedAt";
+const STALE_DAYS = 30;
+
+function readExportedAt(baseUrl: string): number | null {
+  try {
+    const value = Number(JSON.parse(localStorage.getItem(EXPORTED_KEY) ?? "{}")[baseUrl]);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberExportedAt(baseUrl: string, at: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(EXPORTED_KEY) ?? "{}");
+    localStorage.setItem(EXPORTED_KEY, JSON.stringify({ ...all, [baseUrl]: at }));
+  } catch {
+    // 覚えられなくても、書き出し自体は成功している
+  }
+}
 
 type Preview = { name: string; json: string; playlists: number; history: number; records: number; report: ServerRestoreReport };
 
@@ -73,7 +95,9 @@ export function ServerBackupSettings() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<ServerRestoreReport | null>(null);
+  const [exportedAt, setExportedAt] = useState<number | null>(() => readExportedAt(baseUrl));
   if (!baseUrl) return null;
+  const staleDays = exportedAt === null ? null : Math.floor((Date.now() - exportedAt) / 86_400_000);
 
   let host = "";
   try {
@@ -88,7 +112,11 @@ export function ServerBackupSettings() {
     try {
       const json = await downloadServerBackup(baseUrl);
       const name = `mujica-backup-server-${new Date().toISOString().slice(0, 10)}.json`;
-      if (await saveFile(json, name)) setMessage(t("bk.exported"));
+      if (await saveFile(json, name)) {
+        setMessage(t("bk.exported"));
+        rememberExportedAt(baseUrl, Date.now());
+        setExportedAt(Date.now());
+      }
     } catch (error) {
       setMessage(t("bk.exportFailed", { error: error instanceof Error ? error.message : String(error) }));
     } finally {
@@ -105,7 +133,7 @@ export function ServerBackupSettings() {
     setMessage(null);
     setBusy(true);
     try {
-      if (file.size > LIMIT_BYTES) throw new Error(t("backup.tooBigLoad"));
+      if (file.size > LIMIT_BYTES) throw new Error(t("sbk.tooBig"));
       const json = await file.text();
       const counts = summarize(json);
       if (!counts) {
@@ -140,6 +168,14 @@ export function ServerBackupSettings() {
       <h2>{t("sbk.title")}</h2>
       <p className="set-note">{t("sbk.note")}</p>
       <p className="set-note">{t("sbk.note2")}</p>
+      {exportedAt === null ? (
+        <p className="set-msg ng">{t("sbk.neverExported")}</p>
+      ) : (
+        <p className={staleDays !== null && staleDays >= STALE_DAYS ? "set-msg ng" : "set-note"}>
+          {t("sbk.lastExport", { date: new Date(exportedAt).toLocaleDateString(currentLocale()) })}
+          {staleDays !== null && staleDays >= STALE_DAYS ? ` ${t("sbk.staleExport", { days: staleDays })}` : ""}
+        </p>
+      )}
       <div className="set-row">
         <button type="button" className="btn" disabled={busy} onClick={() => void exportFile()}>{t("bk.export")}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>{t("bk.choose")}</button>
@@ -167,6 +203,8 @@ export function ServerBackupSettings() {
           <p className="set-note">
             {t("sbk.result", { created: result.playlists_created, skipped: result.playlists_skipped, history: result.history_added })}
           </p>
+          {result.playlists_completed > 0 && <p className="set-note">{t("sbk.resultCompleted", { count: result.playlists_completed })}</p>}
+          {result.safety_copy && <p className="set-note">{t("sbk.safetyCopy", { name: result.safety_copy })}</p>}
           {result.unmatched_total > 0 && (
             <p className="set-note">{t("sbk.unmatched", { count: result.unmatched_total, names: sampleNames(result) })}</p>
           )}

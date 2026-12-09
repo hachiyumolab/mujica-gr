@@ -40,6 +40,10 @@ const DURATION_TOLERANCE_MS: i64 = 1000;
 /// 自動バックアップを確かめる間隔
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const FILE_PREFIX: &str = "mujica-backup-";
+/// 復元の前の控えの名前の目印（`mujica-backup-before-restore-<日時>.json`）
+const BEFORE_RESTORE: &str = "before-restore-";
+/// 復元の前の控えを残す数
+const KEEP_BEFORE_RESTORE: usize = 3;
 
 fn failed(e: rusqlite::Error) -> ApiError {
     ApiError::internal(format!("バックアップのために DB を読み書きできません: {e}"))
@@ -71,7 +75,8 @@ pub struct BackupVersion {
     pub name: String,
     #[serde(default)]
     pub saved_at: String,
-    pub tracks: Vec<TrackRef>,
+    /// 曲の番号（`Backup::tracks` の何番目か）
+    pub tracks: Vec<usize>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -81,7 +86,8 @@ pub struct BackupPlaylist {
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
-    pub tracks: Vec<TrackRef>,
+    /// 曲の番号（`Backup::tracks` の何番目か）。曲順のとおり
+    pub tracks: Vec<usize>,
     /// 上書きする前の古い版（古いものから並ぶ）
     #[serde(default)]
     pub versions: Vec<BackupVersion>,
@@ -89,7 +95,8 @@ pub struct BackupPlaylist {
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct BackupHistory {
-    pub track: TrackRef,
+    /// 曲の番号（`Backup::tracks` の何番目か）
+    pub track: usize,
     #[serde(default)]
     pub played_at: String,
 }
@@ -100,6 +107,10 @@ pub struct Backup {
     pub version: u32,
     /// 書き出した時刻（UNIX 時刻のミリ秒）
     pub created_at_ms: i64,
+    /// 曲の参照の表。プレイリストと履歴は、ここの番号で曲を指す（同じ曲の情報を、何度も書かないため）。
+    /// 使われている曲だけが入る
+    #[serde(default)]
+    pub tracks: Vec<TrackRef>,
     /// プレイリスト（上から順に並べた順番）
     pub playlists: Vec<BackupPlaylist>,
     #[serde(default)]
@@ -113,6 +124,15 @@ pub struct Backup {
 impl Backup {
     fn is_empty(&self) -> bool {
         self.playlists.is_empty() && self.history.is_empty() && self.listening.is_empty()
+    }
+
+    /// 曲の番号が、すべて表の中を指しているか
+    fn indices_valid(&self) -> bool {
+        let limit = self.tracks.len();
+        self.playlists
+            .iter()
+            .all(|p| p.tracks.iter().all(|&i| i < limit) && p.versions.iter().all(|v| v.tracks.iter().all(|&i| i < limit)))
+            && self.history.iter().all(|h| h.track < limit)
     }
 }
 
@@ -144,14 +164,37 @@ fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+/// 書き出す曲の表。曲の ID から、表の番号を付ける（同じ曲には、同じ番号）
+struct TrackTable<'a> {
+    all: &'a HashMap<String, TrackRef>,
+    index: HashMap<String, usize>,
+    used: Vec<TrackRef>,
+}
+
+impl TrackTable<'_> {
+    fn number(&mut self, id: &str) -> Option<usize> {
+        if let Some(&number) = self.index.get(id) {
+            return Some(number);
+        }
+        let track = self.all.get(id)?;
+        self.used.push(track.clone());
+        self.index.insert(id.to_owned(), self.used.len() - 1);
+        Some(self.used.len() - 1)
+    }
+
+    fn numbers(&mut self, ids: &[String]) -> Vec<usize> {
+        ids.iter().filter_map(|id| self.number(id)).collect()
+    }
+}
+
 pub fn export(connection: &Connection) -> Result<Backup, ApiError> {
     // 読んでいる間に、プレイリストなどが書き換えられても、つじつまの合った 1 つの時点を書き出す
     // （1 つの読み取りトランザクションの中で、すべての表を読む）
     let snapshot = connection.unchecked_transaction().map_err(failed)?;
     let connection: &Connection = &snapshot;
     let tracks = all_track_refs(connection)?;
-    // 曲を消してあとに残った ID（外部キーで、ふつうは起きない）は、飛ばす
-    let refs = |ids: &[String]| ids.iter().filter_map(|id| tracks.get(id).cloned()).collect::<Vec<_>>();
+    // 使われている曲だけを、表に入れる。曲を消してあとに残った ID（外部キーで、ふつうは起きない）は、飛ばす
+    let mut table = TrackTable { all: &tracks, index: HashMap::new(), used: Vec::new() };
 
     let mut playlists = Vec::new();
     let mut statement = connection
@@ -177,10 +220,10 @@ pub fn export(connection: &Connection) -> Result<Backup, ApiError> {
             .into_iter()
             .map(|(name, raw, saved_at)| {
                 let ids: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
-                BackupVersion { name, saved_at, tracks: refs(&ids) }
+                BackupVersion { name, saved_at, tracks: table.numbers(&ids) }
             })
             .collect();
-        playlists.push(BackupPlaylist { name, created_at, updated_at, tracks: refs(&ids), versions });
+        playlists.push(BackupPlaylist { name, created_at, updated_at, tracks: table.numbers(&ids), versions });
     }
 
     let history = connection
@@ -188,13 +231,14 @@ pub fn export(connection: &Connection) -> Result<Backup, ApiError> {
         .and_then(|mut s| s.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>())
         .map_err(failed)?
         .into_iter()
-        .filter_map(|(id, played_at)| tracks.get(&id).map(|track| BackupHistory { track: track.clone(), played_at }))
+        .filter_map(|(id, played_at)| table.number(&id).map(|track| BackupHistory { track, played_at }))
         .collect();
 
     Ok(Backup {
         format: FORMAT.to_owned(),
         version: VERSION,
         created_at_ms: now_ms(),
+        tracks: table.used,
         playlists,
         history,
         listening: listening_sync::all_records(connection)?,
@@ -351,6 +395,8 @@ pub struct Report {
     pub playlists_skipped: usize,
     /// 同じ名前で内容が違うものが既にあったので、別の名前で作った数
     pub playlists_renamed: usize,
+    /// 前回の復元で、見つからなかった曲があったプレイリストに、あとから見つかった曲を補った数
+    pub playlists_completed: usize,
     /// プレイリストの中で、見つからなかった曲の数（延べ）
     pub playlist_tracks_missing: usize,
     pub history_added: usize,
@@ -361,6 +407,8 @@ pub struct Report {
     pub matched_by_info: usize,
     pub unmatched_total: usize,
     pub unmatched: Vec<UnmatchedTrack>,
+    /// 復元の前に残した、今の状態の控え（ファイル名）。残すものが無ければ、無し
+    pub safety_copy: Option<String>,
 }
 
 fn parse(bytes: &[u8]) -> Result<Backup, ApiError> {
@@ -372,23 +420,46 @@ fn parse(bytes: &[u8]) -> Result<Backup, ApiError> {
     if backup.version != VERSION {
         return Err(ApiError::bad_request("unsupported_backup_version", "このバージョンでは読み込めない形式のバックアップです"));
     }
+    if !backup.indices_valid() {
+        return Err(ApiError::bad_request("invalid_backup", "バックアップの曲の番号が正しくありません"));
+    }
     Ok(backup)
 }
 
-fn existing_playlists(connection: &Connection) -> Result<Vec<(String, Vec<String>)>, ApiError> {
+/// 今あるプレイリスト
+struct Existing {
+    id: String,
+    name: String,
+    created_at: String,
+    updated_at: String,
+    ids: Vec<String>,
+}
+
+fn existing_playlists(connection: &Connection) -> Result<Vec<Existing>, ApiError> {
     let rows = connection
-        .prepare("SELECT id, name FROM playlists")
-        .and_then(|mut s| s.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>())
+        .prepare("SELECT id, name, created_at, updated_at FROM playlists")
+        .and_then(|mut s| {
+            s.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
         .map_err(failed)?;
     let mut result = Vec::new();
-    for (id, name) in rows {
+    for (id, name, created_at, updated_at) in rows {
         let ids = connection
             .prepare("SELECT track_id FROM playlist_entries WHERE playlist_id = ?1 ORDER BY position")
             .and_then(|mut s| s.query_map([&id], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>())
             .map_err(failed)?;
-        result.push((name, ids));
+        result.push(Existing { id, name, created_at, updated_at, ids });
     }
     Ok(result)
+}
+
+/// small が、big の中に、順番を保ったまま含まれているか（間に、別の曲が入っていてもよい）
+fn is_subsequence(small: &[String], big: &[String]) -> bool {
+    let mut rest = big.iter();
+    small.iter().all(|wanted| rest.any(|candidate| candidate == wanted))
 }
 
 /// 既にある名前とぶつからない名前にする（「名前（復元）」「名前（復元 2）」…）
@@ -424,13 +495,13 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
 
     let mut existing = existing_playlists(&transaction)?;
-    let mut names: HashSet<String> = existing.iter().map(|(name, _)| name.clone()).collect();
+    let mut names: HashSet<String> = existing.iter().map(|e| e.name.clone()).collect();
     for playlist in &backup.playlists {
         let ids: Vec<String> = playlist
             .tracks
             .iter()
-            .filter_map(|track| {
-                let found = resolver.resolve(track);
+            .filter_map(|&number| {
+                let found = resolver.resolve(&backup.tracks[number]);
                 if found.is_none() {
                     report.playlist_tracks_missing += 1;
                 }
@@ -438,9 +509,36 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
             })
             .collect();
         let wanted = if playlist.name.trim().is_empty() { "復元したプレイリスト".to_owned() } else { playlist.name.clone() };
-        // 前に戻した分（「名前（復元）」）と同じ内容でも、作り直さない
         let restored_prefix = format!("{wanted}（復元");
-        if existing.iter().any(|(name, current)| (*name == wanted || name.starts_with(&restored_prefix)) && *current == ids) {
+        let named_so = |e: &Existing| e.name == wanted || e.name.starts_with(&restored_prefix);
+        // 前に戻した（または、元からある）プレイリストか。名前と、作成・更新の日時が、バックアップと同じで、
+        // その後、だれも変えていないもの。見つからない曲があって、一部だけ戻したときの、続きに使う
+        let same_origin = |e: &Existing| {
+            !playlist.created_at.is_empty() && named_so(e) && e.created_at == playlist.created_at && e.updated_at == playlist.updated_at
+        };
+        if let Some(position) = existing.iter().position(|e| same_origin(e)) {
+            if existing[position].ids == ids {
+                report.playlists_skipped += 1;
+                continue;
+            }
+            if is_subsequence(&existing[position].ids, &ids) {
+                // あとから曲を取り込んだので、前回は見つからなかった曲を、補う（更新日時は変えない）
+                let id = existing[position].id.clone();
+                if !dry_run {
+                    transaction.execute("DELETE FROM playlist_entries WHERE playlist_id = ?1", [&id]).map_err(failed)?;
+                    for (position, track_id) in ids.iter().enumerate() {
+                        transaction
+                            .execute("INSERT INTO playlist_entries(playlist_id, position, track_id) VALUES (?1, ?2, ?3)", params![id, position as i64, track_id])
+                            .map_err(failed)?;
+                    }
+                }
+                existing[position].ids = ids;
+                report.playlists_completed += 1;
+                continue;
+            }
+        }
+        // 名前も内容も同じものが、既にあれば、作り直さない（前に戻した分「名前（復元）」を含む）
+        if existing.iter().any(|e| named_so(e) && e.ids == ids) {
             report.playlists_skipped += 1;
             continue;
         }
@@ -468,8 +566,11 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
         // 古い版は、新しいほうから 10 件だけ戻す。見つからない曲は、報告に数えず、黙って飛ばす
         let skip = playlist.versions.len().saturating_sub(KEEP_VERSIONS);
         for version in playlist.versions.iter().skip(skip) {
-            let version_ids: Vec<String> =
-                version.tracks.iter().filter_map(|track| resolver.catalog.lookup(track).map(|(id, _)| id)).collect();
+            let version_ids: Vec<String> = version
+                .tracks
+                .iter()
+                .filter_map(|&number| resolver.catalog.lookup(&backup.tracks[number]).map(|(id, _)| id))
+                .collect();
             transaction
                 .execute(
                     "INSERT INTO playlist_versions(playlist_id, name, track_ids, saved_at)
@@ -478,26 +579,35 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
                 )
                 .map_err(failed)?;
         }
-        existing.push((name, ids));
+        existing.push(Existing { id, name, created_at: playlist.created_at.clone(), updated_at: playlist.updated_at.clone(), ids });
         report.playlists_created += 1;
     }
 
+    // （曲の ID, 時刻）ごとの、（復元を始める前からある件数, バックアップで数えた件数）
+    let mut seen: HashMap<(String, String), (usize, usize)> = HashMap::new();
     for entry in &backup.history {
-        let Some(track_id) = resolver.resolve(&entry.track) else {
+        let Some(track_id) = resolver.resolve(&backup.tracks[entry.track]) else {
             report.history_unmatched += 1;
             continue;
         };
-        let duplicate: bool = !entry.played_at.is_empty()
-            && transaction
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM playback_history WHERE track_id = ?1 AND played_at = ?2)",
-                    params![track_id, entry.played_at],
-                    |row| row.get(0),
-                )
-                .map_err(failed)?;
-        if duplicate {
-            report.history_skipped += 1;
-            continue;
+        // 同じ曲・同じ時刻の記録は、件数で数える。既にある件数まで（前に戻した分や、元からある分）は足さず、
+        // それより多い分だけを足す。同じ時刻に複数の記録があっても、件数どおりに戻り、何度戻しても増えない
+        if !entry.played_at.is_empty() {
+            let counts = seen.entry((track_id.clone(), entry.played_at.clone())).or_insert((0, 0));
+            if counts.1 == 0 {
+                counts.0 = transaction
+                    .query_row(
+                        "SELECT COUNT(*) FROM playback_history WHERE track_id = ?1 AND played_at = ?2",
+                        params![track_id, entry.played_at],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .map_err(failed)? as usize;
+            }
+            counts.1 += 1;
+            if counts.1 <= counts.0 {
+                report.history_skipped += 1;
+                continue;
+            }
         }
         transaction
             .execute(
@@ -560,8 +670,8 @@ fn stamp(connection: &Connection) -> Result<String, ApiError> {
 
 /// 今日（UTC）のバックアップがまだなら、書き出して、古いものを消す。書き出したときだけファイル名を返す。
 /// 中身が空のバックアップは作らない（DB が空になったときに、良い控えが押し出されるのを防ぐ）。
-pub fn write_daily(database_path: &Path, dir: &Path, keep: usize) -> Result<Option<String>, ApiError> {
-    let connection = database::open(database_path)?;
+pub fn write_daily(database_path: &Path, dir: &Path, keep: usize) -> Result<Option<Written>, ApiError> {
+    let mut connection = database::open(database_path)?;
     let stamp = stamp(&connection)?;
     let today = format!("{FILE_PREFIX}{}-", &stamp[..8]);
     if list_files(dir).iter().any(|file| file.name.starts_with(&today)) {
@@ -571,8 +681,68 @@ pub fn write_daily(database_path: &Path, dir: &Path, keep: usize) -> Result<Opti
     if backup.is_empty() {
         return Ok(None);
     }
-    std::fs::create_dir_all(dir).map_err(|e| ApiError::internal(format!("バックアップのフォルダを作れません: {e}")))?;
     let name = format!("{FILE_PREFIX}{stamp}.json");
+    store(dir, &name, &backup)?;
+    prune(dir, keep);
+    // 書いたバックアップを、今のカタログに戻したらどうなるかを、実際に試す（復元の訓練）。何も書き込まない
+    let warning = drill(&mut connection, &backup);
+    Ok(Some(Written { name, warning }))
+}
+
+/// 自動バックアップを書き出したときの結果
+#[derive(Debug, PartialEq)]
+pub struct Written {
+    pub name: String,
+    /// 復元の訓練で、気になる点があったときの説明（無ければ、None）
+    pub warning: Option<String>,
+}
+
+/// 書いたバックアップを、今のカタログに戻したと仮定して（ドライラン）、問題がないか確かめる。
+/// 今のカタログの曲だけから作ったバックアップなので、ふつうは、すべての曲が見つかり、プレイリストは同じ内容になる
+fn drill(connection: &mut Connection, backup: &Backup) -> Option<String> {
+    match restore(connection, backup, true) {
+        Err(e) => Some(format!("バックアップを戻せるか、確かめられませんでした：{}", e.message())),
+        Ok(report) if report.unmatched_total > 0 => {
+            Some(format!("バックアップの {} 曲が、今のカタログで見つかりません。このバックアップでは、戻せない曲があります", report.unmatched_total))
+        }
+        Ok(report) if report.playlists_created + report.playlists_renamed + report.playlists_completed > 0 => Some(format!(
+            "{} 件のプレイリストが、バックアップから戻すと、今と同じ内容になりません（同じ内容の曲が複数あるときの選び方の違いなど）",
+            report.playlists_created + report.playlists_renamed + report.playlists_completed
+        )),
+        Ok(_) => None,
+    }
+}
+
+/// 復元の前に、今の状態を控えとして残す（復元で、同期の記録が新しい値に書き換わるため）。残すものが無ければ、何もしない
+pub fn write_before_restore(database_path: &Path, dir: &Path) -> Result<Option<String>, ApiError> {
+    let connection = database::open(database_path)?;
+    let backup = export(&connection)?;
+    if backup.is_empty() {
+        return Ok(None);
+    }
+    let name = format!("{FILE_PREFIX}{BEFORE_RESTORE}{}.json", stamp(&connection)?);
+    store(dir, &name, &backup)?;
+    prune(dir, usize::MAX);
+    Ok(Some(name))
+}
+
+/// 毎日のバックアップか（名前の `mujica-backup-` のあとが、日付の数字）。復元の前の控えは、数えない
+fn is_daily(name: &str) -> bool {
+    name.strip_prefix(FILE_PREFIX).and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_ascii_digit())
+}
+
+/// 古い控えを消す。毎日のものは keep 世代、復元の前のものは 3 件を残す。バックアップの形の名前のファイルだけが対象
+fn prune(dir: &Path, keep_daily: usize) {
+    let files = list_files(dir);
+    let (daily, safety): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| is_daily(&file.name));
+    for old in daily.into_iter().skip(keep_daily.max(1)).chain(safety.into_iter().skip(KEEP_BEFORE_RESTORE)) {
+        let _ = std::fs::remove_file(dir.join(old.name));
+    }
+}
+
+/// バックアップを、ディスクまで書き切り、読み戻して確かめてから、名前を付けて置く
+fn store(dir: &Path, name: &str, backup: &Backup) -> Result<(), ApiError> {
+    std::fs::create_dir_all(dir).map_err(|e| ApiError::internal(format!("バックアップのフォルダを作れません: {e}")))?;
     let temporary = dir.join(format!(".{name}.tmp"));
     let body = serde_json::to_vec(&backup).map_err(|e| ApiError::internal(format!("バックアップを作れません: {e}")))?;
     // 書き終わってから名前を付けて、書きかけのファイルが控えとして残らないようにする。
@@ -585,15 +755,12 @@ pub fn write_daily(database_path: &Path, dir: &Path, keep: usize) -> Result<Opti
         let _ = std::fs::remove_file(&temporary);
         return Err(e);
     }
-    std::fs::rename(&temporary, dir.join(&name)).map_err(|e| ApiError::internal(format!("バックアップを書き込めません: {e}")))?;
+    std::fs::rename(&temporary, dir.join(name)).map_err(|e| ApiError::internal(format!("バックアップを書き込めません: {e}")))?;
     // 名前の付け替えも、ディスクに残す（電源が落ちても、控えが消えないように）。できなくても、控えそのものは有効
     if let Ok(directory) = std::fs::File::open(dir) {
         let _ = directory.sync_all();
     }
-    for old in list_files(dir).into_iter().skip(keep.max(1)) {
-        let _ = std::fs::remove_file(dir.join(old.name));
-    }
-    Ok(Some(name))
+    Ok(())
 }
 
 /// ファイルに書いて、ディスクまで書き切る
@@ -612,7 +779,12 @@ pub fn spawn_worker(state: AppState, keep: usize) {
             let path = state.database_path.clone();
             let target = dir.clone();
             match tokio::task::spawn_blocking(move || write_daily(&path, &target, keep)).await {
-                Ok(Ok(Some(name))) => eprintln!("バックアップを作りました：{name}"),
+                Ok(Ok(Some(written))) => {
+                    eprintln!("バックアップを作りました：{}", written.name);
+                    if let Some(warning) = written.warning {
+                        eprintln!("バックアップの確認：{warning}");
+                    }
+                }
                 Ok(Ok(None)) => {}
                 Ok(Err(e)) => eprintln!("バックアップを作れませんでした：{}", e.message()),
                 Err(e) => eprintln!("バックアップが中断されました：{e}"),
@@ -678,8 +850,12 @@ async fn upload(
     let path = state.database_path.clone();
     let report = tokio::task::spawn_blocking(move || {
         let backup = parse(&body)?;
+        // 書き込む復元の前には、今の状態を控えとして残す（残せなければ、復元しない）
+        let safety_copy = if query.dry_run { None } else { write_before_restore(&path, &backups_dir(&path))? };
         let mut connection = database::open(&path)?;
-        restore(&mut connection, &backup, query.dry_run)
+        let mut report = restore(&mut connection, &backup, query.dry_run)?;
+        report.safety_copy = safety_copy;
+        Ok::<_, ApiError>(report)
     })
     .await
     .map_err(|e| ApiError::internal(format!("復元が中断されました: {e}")))??;
@@ -929,7 +1105,9 @@ mod tests {
         assert_eq!(write_daily(&empty.path, &empty._dir.path().join("backups"), 7).unwrap(), None);
         assert!(list_files(&empty._dir.path().join("backups")).is_empty());
 
-        let name = write_daily(&s.path, &dir, 7).unwrap().expect("書き出す");
+        let written = write_daily(&s.path, &dir, 7).unwrap().expect("書き出す");
+        assert_eq!(written.warning, None, "いまのカタログに戻したときに、問題がないこと");
+        let name = written.name;
         assert!(valid_file_name(&name));
         assert_eq!(write_daily(&s.path, &dir, 7).unwrap(), None, "同じ日には、もう作らない");
         assert!(!std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
@@ -941,7 +1119,7 @@ mod tests {
         }
         std::fs::write(dir.join("memo.txt"), "関係ないファイル").unwrap();
         std::fs::remove_file(dir.join(&name)).unwrap();
-        let again = write_daily(&s.path, &dir, 2).unwrap().expect("今日の分を書き出す");
+        let again = write_daily(&s.path, &dir, 2).unwrap().expect("今日の分を書き出す").name;
         let names: Vec<String> = list_files(&dir).into_iter().map(|f| f.name).collect();
         assert_eq!(names, vec![again, "mujica-backup-20200102-000000.json".to_owned()]);
         assert!(dir.join("memo.txt").exists(), "バックアップではないファイルは消さない");
@@ -1005,6 +1183,127 @@ mod tests {
         assert_eq!(client.get(format!("http://{address}/api/v1/backup")).send().await.unwrap().status(), StatusCode::OK);
         assert_eq!(client.get(format!("http://{address}/api/v1/backup/files/..%2Fx.json")).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
         server.abort();
+    }
+
+    #[test]
+    fn 曲の情報は_表に_1_度だけ書き_履歴が増えても大きくならない() {
+        let s = original();
+        for _ in 0..1000 {
+            s.connection.execute("INSERT INTO playback_history(track_id, played_at) VALUES ('a', '2026-02-01 00:00:00')", []).unwrap();
+        }
+        let backup = export(&s.connection).unwrap();
+        assert_eq!(backup.tracks.len(), 3, "使われている曲だけが、1 度ずつ入る");
+        assert_eq!(backup.history.len(), 1002);
+        // 履歴 1 件あたりは、曲の情報を持たず、番号だけ（曲の情報を毎回書いていた形の、数分の 1）
+        let per_entry = serde_json::to_vec(&backup.history).unwrap().len() / backup.history.len();
+        assert!(per_entry < 80, "{per_entry} バイト");
+        parse(&serde_json::to_vec(&backup).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn 表の範囲の外を指す曲の番号は断る() {
+        let mut value: serde_json::Value = serde_json::from_slice(&exported(&original())).unwrap();
+        value["history"][0]["track"] = json!(99);
+        assert_eq!(parse(&serde_json::to_vec(&value).unwrap()).unwrap_err().code(), "invalid_backup");
+        let mut value: serde_json::Value = serde_json::from_slice(&exported(&original())).unwrap();
+        value["playlists"][0]["tracks"][0] = json!(99);
+        assert_eq!(parse(&serde_json::to_vec(&value).unwrap()).unwrap_err().code(), "invalid_backup");
+    }
+
+    #[test]
+    fn 見つからなかった曲があとから取り込まれたら_次の復元で補い_途中で変えたものは別の名前にする() {
+        let bytes = exported(&original());
+        let mut target = setup();
+        track(&target.connection, "n1", "01.flac", Some("ha"), "Intro", 180_000); // 最初は 1 曲だけ
+        let first = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((first.playlists_created, first.playlists_completed), (2, 0));
+        assert_eq!(entries(&target.connection, "ドライブ"), vec!["n1", "n1"]);
+        assert_eq!(entries(&target.connection, "作業用"), Vec::<String>::new());
+
+        // 残りの曲を取り込んでから、もう一度戻す。別の名前は増えず、足りなかった分が補われる
+        track(&target.connection, "n2", "02.flac", Some("hb"), "Verse", 200_000);
+        track(&target.connection, "n3", "03.flac", Some("hc"), "Coda", 240_000);
+        let dry = restore(&mut target.connection, &parse(&bytes).unwrap(), true).unwrap();
+        assert_eq!(dry.playlists_completed, 2, "確認だけでも、補えることが分かる");
+        assert_eq!(entries(&target.connection, "ドライブ"), vec!["n1", "n1"], "確認だけでは書き込まない");
+        let second = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((second.playlists_created, second.playlists_completed, second.playlists_renamed), (0, 2, 0));
+        assert_eq!(entries(&target.connection, "ドライブ"), vec!["n2", "n1", "n3", "n1"]);
+        assert_eq!(entries(&target.connection, "作業用"), vec!["n3"]);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 2);
+        let third = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((third.playlists_created, third.playlists_completed, third.playlists_skipped), (0, 0, 2));
+
+        // 戻したあとに、利用者が曲順を変えたプレイリストは、書き換えない（変えたものを、元に戻さない）
+        target.connection.execute("DELETE FROM playlist_entries WHERE playlist_id IN (SELECT id FROM playlists WHERE name = '作業用')", []).unwrap();
+        target.connection.execute("UPDATE playlists SET updated_at = '2030-01-01 00:00:00' WHERE name = '作業用'", []).unwrap();
+        let fourth = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((fourth.playlists_completed, fourth.playlists_renamed), (0, 1));
+        assert_eq!(entries(&target.connection, "作業用"), Vec::<String>::new());
+        assert_eq!(entries(&target.connection, "作業用（復元）"), vec!["n3"]);
+    }
+
+    #[test]
+    fn 復元の前の控えは_毎日のバックアップの世代を押し出さない() {
+        let s = original();
+        let dir = s._dir.path().join("backups");
+        // 空の DB では、残すものが無い
+        let empty = setup();
+        assert_eq!(write_before_restore(&empty.path, &empty._dir.path().join("b")).unwrap(), None);
+
+        for day in ["20200101", "20200102"] {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("mujica-backup-{day}-000000.json")), "{}").unwrap();
+        }
+        let name = write_before_restore(&s.path, &dir).unwrap().expect("残す");
+        assert!(name.starts_with("mujica-backup-before-restore-") && valid_file_name(&name), "{name}");
+        parse(&std::fs::read(dir.join(&name)).unwrap()).unwrap();
+        assert!(!is_daily(&name));
+        for number in 1..=5 {
+            std::fs::write(dir.join(format!("mujica-backup-before-restore-2020010{number}-000000.json")), "{}").unwrap();
+        }
+        prune(&dir, 2);
+        let names: Vec<String> = list_files(&dir).into_iter().map(|f| f.name).collect();
+        assert_eq!(names.iter().filter(|n| is_daily(n)).count(), 2, "毎日のものは、そのまま残る");
+        assert_eq!(names.iter().filter(|n| !is_daily(n)).count(), KEEP_BEFORE_RESTORE);
+        // 復元の前の控えがあっても、今日の毎日のバックアップは、ふつうに作られる
+        assert!(write_daily(&s.path, &dir, 7).unwrap().is_some());
+    }
+
+    #[test]
+    fn 復元の訓練は_戻せない曲があれば知らせる() {
+        let mut s = original();
+        let mut backup = export(&s.connection).unwrap();
+        assert_eq!(drill(&mut s.connection, &backup), None);
+        backup.tracks.push(TrackRef { content_hash: Some("ghost".into()), path: "gone.flac".into(), title: Some("Gone".into()), artist: None, album: None, duration_ms: None });
+        backup.history.push(BackupHistory { track: backup.tracks.len() - 1, played_at: "2026-03-01 00:00:00".into() });
+        let warning = drill(&mut s.connection, &backup).expect("知らせる");
+        assert!(warning.contains("1 曲"), "{warning}");
+        // 訓練は、何も書き込まない
+        assert_eq!(count(&s.connection, "SELECT COUNT(*) FROM playback_history"), 2);
+    }
+
+    #[test]
+    fn 同じ曲を同じ時刻に複数回聴いた記録は_件数どおりに戻り_何度戻しても増えない() {
+        let s = setup();
+        track(&s.connection, "a", "a.flac", Some("ha"), "Intro", 1000);
+        for _ in 0..3 {
+            s.connection.execute("INSERT INTO playback_history(track_id, played_at) VALUES ('a', '2026-01-01 10:00:00')", []).unwrap();
+        }
+        let bytes = exported(&s);
+        let mut target = setup();
+        track(&target.connection, "n", "n.flac", Some("ha"), "Intro", 1000);
+        let first = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((first.history_added, first.history_skipped), (3, 0));
+        let second = restore(&mut target.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((second.history_added, second.history_skipped), (0, 3));
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playback_history"), 3);
+        // 元から 1 件ある場所に、バックアップの 3 件を戻すと、足りない 2 件だけ足される
+        let mut partial = setup();
+        track(&partial.connection, "n", "n.flac", Some("ha"), "Intro", 1000);
+        partial.connection.execute("INSERT INTO playback_history(track_id, played_at) VALUES ('n', '2026-01-01 10:00:00')", []).unwrap();
+        let report = restore(&mut partial.connection, &parse(&bytes).unwrap(), false).unwrap();
+        assert_eq!((report.history_added, report.history_skipped), (2, 1));
     }
 
     #[test]

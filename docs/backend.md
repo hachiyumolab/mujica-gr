@@ -115,7 +115,7 @@ cargo run --manifest-path server/Cargo.toml
 | `GET /api/v1/backup/files` | サーバー機に、毎日自動で残してあるバックアップの一覧（`name`、`size_bytes`。新しいものから） |
 | `GET /api/v1/backup/files/{name}` | そのバックアップを返す。名前は `mujica-backup-…json` の形のものだけ受け付ける（それ以外は 400 `invalid_backup_name`、無ければ 404） |
 
-**形式**（`format` は `mujica-server`、`version` は 1）：`created_at_ms`、`playlists`（上から順に並べた順番。各項目は `name`・`created_at`・`updated_at`・`tracks`・`versions`）、`history`（`track`・`played_at`）、`listening`（同期の記録をそのまま）。
+**形式**（`format` は `mujica-server`、`version` は 1）：`created_at_ms`、`tracks`（曲の参照の表。**使われている曲だけが、1 度ずつ**入る）、`playlists`（上から順に並べた順番。各項目は `name`・`created_at`・`updated_at`・`tracks`・`versions`。`tracks` は、表の番号を曲順に並べたもの）、`history`（`track` は表の番号・`played_at`）、`listening`（同期の記録をそのまま）。曲の情報を、履歴の 1 件ごとに書かないので、履歴が増えても、ファイルは大きくなりにくい（履歴 1 件が数十バイト）。範囲外の番号は 400 `invalid_backup`。
 
 **曲の参照**：曲は、サーバーが付けた ID ではなく、`content_hash`（ファイル全体の SHA-256）・`path`（音楽フォルダからの相対パス）・`title`・`artist`・`album`・`duration_ms` で書く。曲の ID は、取り込みのたびに付くので、DB を作り直すと変わる。
 
@@ -128,12 +128,16 @@ cargo run --manifest-path server/Cargo.toml
 **復元のしかた**：足し合わせる。今あるデータは消さない。
 
 - プレイリスト：同じ名前で同じ曲順のものが既にあれば、作らない。名前が同じで内容が違えば、「名前（復元）」「名前（復元 2）」… の名前で作る。見つからない曲は、飛ばして作る。古い版は、新しい 10 件を戻す。並び順は、バックアップの順。
-- 再生履歴：同じ曲・同じ時刻のものは、足さない。
+- **前回の続き**：名前と、作成・更新の日時がバックアップと同じで、その後だれも変えていないプレイリスト（前回の復元で作ったもの）が、今回、見つかった曲を加えた曲順の「一部」になっているときは、別の名前で作らず、足りなかった曲を補う（`playlists_completed`）。見つからない曲があるまま戻し、あとから曲を取り込んで、もう一度戻す使い方のため。利用者が戻したあとに変えたもの（更新日時が違うもの）は、書き換えず、別の名前で作る。
+- 再生履歴：同じ曲・同じ時刻の記録は、**件数で数える**。既にある件数（前に戻した分や、元からある分）までは足さず、それより多い分だけを足す。何度戻しても増えず、同じ時刻の記録が複数あっても、件数どおりに戻る。
 - 同期の記録：ふだんの同期と同じ「新しい操作が勝つ」やり方で足し合わせる（キーは端末が決めたもので、内容の指紋を使う）。
 - **何度戻しても、結果は変わらない**（同じプレイリストが重ならない）。
-- 結果（`Report`）：`playlists_created`・`playlists_skipped`・`playlists_renamed`・`playlist_tracks_missing`・`history_added`・`history_skipped`・`history_unmatched`・`listening_records`・`matched_by_hash`・`matched_by_info`・`unmatched_total`・`unmatched`。
+- **復元の前の控え**：書き込む復元（`dry_run` でないもの）の前に、今の状態を `backups/mujica-backup-before-restore-<日時>.json` に残す（結果の `safety_copy` に、ファイル名が入る）。復元は、同期の記録を、新しい値で書き換えることがあるため。残すものが何も無い（空の）サーバーでは、残さない。残せなければ、復元しない。**3 件まで**残し、毎日のバックアップの世代には数えない。
+- 結果（`Report`）：`playlists_created`・`playlists_skipped`・`playlists_renamed`・`playlists_completed`・`safety_copy`・`playlist_tracks_missing`・`history_added`・`history_skipped`・`history_unmatched`・`listening_records`・`matched_by_hash`・`matched_by_info`・`unmatched_total`・`unmatched`。
 
 **自動バックアップ**：サーバーは、起動したときと 1 時間ごとに確かめ、**その日（UTC）のバックアップがまだなければ**、DB と同じ場所の `backups/mujica-backup-<日付>-<時刻>.json` に書き出す。書き終わってから名前を付けるので、書きかけのファイルは残らない。名前を付ける前に、ディスクまで書き切り（fsync）、読み戻して戻せる中身か確かめる（確かめられなければ、控えとして残さずに、エラーにする）。書き出しは、1 つの読み取りトランザクションの中で行うので、途中でプレイリストなどが書き換えられても、つじつまの合った 1 つの時点が書き出される。残すのは `MUJICA_BACKUP_KEEP` 世代（既定 7）で、古いものから消す（`mujica-backup-…json` の形のファイルだけ。ほかのファイルには触れない）。**中身が空のバックアップは作らない**（DB が空になったときに、良い控えが押し出されるのを防ぐ）。
+
+**復元の訓練**：毎日のバックアップを書いたあとに、それを今のカタログに戻したらどうなるかを、ドライランで試す（何も書き込まない）。今のカタログの曲だけから作ったものなので、ふつうは、すべての曲が見つかり、プレイリストは同じ内容になる。**見つからない曲や、同じ内容にならないプレイリストがあれば、サーバーのログに「バックアップの確認：…」と出す**（書き出し自体は、残す）。
 
 注意：この「自動バックアップ」は、サーバー機のディスクにあるので、**ディスクごと壊れたら、一緒に失われる**。`GET /api/v1/backup` で、パソコンなどに書き出したファイルが、本当の備えになる。
 

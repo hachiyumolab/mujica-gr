@@ -523,8 +523,8 @@ async fn mujica_register_track(base_url: String, path: String) -> Result<serde_j
 async fn save_desktop_backup(app: tauri::AppHandle, json: String, name: String) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
 
-    if json.len() > 64 * 1024 * 1024 {
-        return Err("保存できるバックアップの大きさは 64 MiB までです。".into());
+    if json.len() > 128 * 1024 * 1024 {
+        return Err("保存できるバックアップの大きさは 128 MiB までです。".into());
     }
     let name = if name.starts_with("mujica-backup-")
         && name.ends_with(".json")

@@ -410,6 +410,7 @@ export type ServerRestoreReport = {
   playlists_created: number;
   playlists_skipped: number;
   playlists_renamed: number;
+  playlists_completed: number;
   playlist_tracks_missing: number;
   history_added: number;
   history_skipped: number;
@@ -419,6 +420,8 @@ export type ServerRestoreReport = {
   matched_by_info: number;
   unmatched_total: number;
   unmatched: { title: string; artist: string; album: string; path: string }[];
+  // 復元の前に、サーバー機へ残した、今の状態の控え（残すものが無ければ null）
+  safety_copy: string | null;
 };
 
 // サーバーのエラーの本文（{ error: { message } }）から、画面に出す文を取る
