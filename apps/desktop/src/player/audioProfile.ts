@@ -329,7 +329,10 @@ async function readAudioForAnalysis(src: string, signal: AbortSignal): Promise<A
     if (remote) return invoke<ArrayBuffer>("mujica_audio_for_analysis", { baseUrl: remote[1], id: decodeURIComponent(remote[2]) });
   }
   const response = await fetch(src, { signal });
-  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES) return null;
+  // サーバーの不調や通信の途中切れは、読み直せば通ることがあるので、失敗（例外）として返す
+  if (!response.ok || !response.body) throw new Error(`analysis read failed: ${response.status}`);
+  // 大きすぎる曲は、読み直しても変わらない（null を返す）
+  if (Number(response.headers.get("content-length")) > MAX_BYTES) return null;
   const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let total = 0;
@@ -355,6 +358,56 @@ export function cachedProfile(src: string): AudioProfile | null {
   return profiles.get(src) ?? null;
 }
 
+// ===== 読み込みに失敗した曲の読み直し =====
+// 電波が悪くて読み込みが途中で切れても、その曲を「解析できない曲」としては覚えない。
+// 間をあけて（10 秒、20 秒、40 秒…最大 2 分）読み直し、通信が戻ったときはすぐに読み直す。
+// 読み直しても結果が変わらない曲（長すぎる・大きすぎる・読めない形式）だけは、二度と読みにいかない
+const RETRY_FIRST_MS = 10_000;
+const RETRY_MAX_MS = 120_000;
+const retries = new Map<string, { failures: number; at: number }>();
+const unusable = new Set<string>();
+const retryListeners = new Set<() => void>();
+
+function notifyRetry(): void {
+  retryListeners.forEach((listener) => listener());
+}
+
+function noteFailure(src: string): void {
+  const failures = (retries.get(src)?.failures ?? 0) + 1;
+  const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (failures - 1));
+  retries.set(src, { failures, at: Date.now() + delay });
+  const timer = setTimeout(notifyRetry, delay);
+  // テスト（Node）では、このタイマーのために終了を待たせない
+  (timer as unknown as { unref?: () => void }).unref?.();
+}
+
+/** 待ち時間を待たずに、読み直しを待っている曲をすぐ読み直させる（通信が戻ったとき） */
+export function retryProfilesNow(): void {
+  for (const entry of retries.values()) entry.at = 0;
+  notifyRetry();
+}
+
+if (typeof window !== "undefined") window.addEventListener("online", retryProfilesNow);
+
+/** この曲の解析を、次に試してよい時刻（Date.now() の値）。今すぐ試してよいなら 0、二度と試さないなら Infinity */
+export function profileRetryAt(src: string): number {
+  if (unusable.has(src)) return Infinity;
+  return retries.get(src)?.at ?? 0;
+}
+
+/** この曲の解析が終わっているか（結果が出た、または解析できない曲と分かった）。読み直しを待っている間は false */
+export function profileSettled(src: string): boolean {
+  return profiles.has(src) || unusable.has(src);
+}
+
+/** 読み直してよい時が来たら（待ち時間が過ぎた・通信が戻った）呼ぶ。戻り値で取り消す */
+export function onProfileRetry(listener: () => void): () => void {
+  retryListeners.add(listener);
+  return () => {
+    retryListeners.delete(listener);
+  };
+}
+
 // 分析の計算をする係。はじめは画面側で計算し、アプリの起動時に裏の作業員（analysisClient.ts）へ差し替える
 export type Analyzer = (channels: Float32Array[], sampleRate: number) => Promise<AudioProfile | null>;
 let analyzer: Analyzer = async (channels, sampleRate) => measureAudio(channels, sampleRate);
@@ -372,6 +425,8 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
   // 通信を節約する再生では、計測のために同じ曲をもう一度取らない（次の曲の先読みも、計測のあとなので始まらない）
   if (isSavingStream(src)) return Promise.resolve(null);
   if (profiles.has(src)) return Promise.resolve(cachedProfile(src));
+  // 解析できない曲と分かっている、または読み直しの待ち時間の途中なら、読みにいかない
+  if (profileRetryAt(src) > Date.now()) return Promise.resolve(null);
   const mine = (profile: AudioProfile | null) => (signal.aborted ? null : profile); // 頼んだ人が取り消していたら、結果は渡さない
   const running = inflight.get(src);
   if (running) {
@@ -385,12 +440,36 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
     if (abandoned()) return null;
     if (profiles.has(src)) return cachedProfile(src);
     try {
-      const data = await readAudioForAnalysis(src, signal);
-      if (abandoned() || !data || data.byteLength > MAX_BYTES) return null;
-      const audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
-      if (abandoned() || audio.duration > MAX_SECONDS) return null;
+      let data: ArrayBuffer | null;
+      try {
+        data = await readAudioForAnalysis(src, signal);
+      } catch {
+        // 通信の失敗。頼んだ人が取り消したのでなければ、時間をおいて読み直す（その曲を諦めない）
+        if (!abandoned() && !signal.aborted) noteFailure(src);
+        return null;
+      }
+      if (abandoned()) return null;
+      if (!data || data.byteLength > MAX_BYTES) {
+        unusable.add(src);
+        return null;
+      }
+      let audio: AudioBuffer;
+      try {
+        audio = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(data);
+      } catch {
+        // 壊れた音源・未対応の形式は、読み直しても変わらない。元のプレーヤーでは通常どおり再生を試す
+        unusable.add(src);
+        return null;
+      }
+      if (abandoned()) return null;
+      if (audio.duration > MAX_SECONDS) {
+        unusable.add(src);
+        return null;
+      }
       const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
       const profile = await analyzer(channels, audio.sampleRate);
+      retries.delete(src);
+      if (!profile) unusable.add(src); // 無音の曲など。読み直しても結果は変わらない
       if (!src.startsWith("blob:")) {
         if (profiles.size >= MAX_PROFILES) {
           const oldest = profiles.keys().next().value;
@@ -400,7 +479,8 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
       }
       return profile;
     } catch {
-      // 壊れた音源・未対応の形式・切断時も、元のプレーヤーでは通常どおり再生を試す。
+      // 想定していない失敗も、元のプレーヤーでは通常どおり再生を試す。時間をおいて読み直す
+      if (!abandoned()) noteFailure(src);
       return null;
     } finally {
       inflight.delete(src);

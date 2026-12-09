@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
-import { cachedProfile, loadAudioProfile, type AudioProfile } from "./player/audioProfile";
+import { cachedProfile, loadAudioProfile, profileRetryAt, profileSettled, type AudioProfile } from "./player/audioProfile";
 import { usePlayer } from "./player/PlayerContext";
 import { addSpectrumAt } from "./player/spectrum";
 import { publishDopaFrame, silentFrame } from "./dopagakiBus";
@@ -325,10 +325,12 @@ export function DopagakiEffects({ page, nowOpen }: { page: object; nowOpen: bool
           const index = Math.floor(deck.currentTime / stepSeconds);
           energy += (level[index] ?? 0) * deckLevel(deck);
           bass += (low[index] ?? 0) * deckLevel(deck);
-        } else if (!recent.has(src) && !analyzing && Number.isFinite(deck.duration)) {
+        } else if (!recent.has(src) && !analyzing && Number.isFinite(deck.duration) && profileRetryAt(source) <= Date.now()) {
           analyzing = true;
           void loadAudioProfile(source, deck.duration, controller.signal).then((result) => {
             if (controller.signal.aborted) return;
+            // 通信の失敗で読めなかったときは覚えない（待ち時間が過ぎたら、この描画ループがもう一度読みにいく）
+            if (result === null && !profileSettled(source)) return;
             if (recent.size >= 6) {
               const oldest = recent.keys().next().value;
               if (oldest !== undefined) recent.delete(oldest);
