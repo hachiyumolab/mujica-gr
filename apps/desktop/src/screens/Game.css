@@ -35,12 +35,22 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+/* 見出し：戻るボタンは左端に置き、タイトルは中央にそろえる（ボタンと重ならないよう、左右に同じ余白を空ける） */
 .game-section-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
   min-width: 0;
+  min-height: 32px;
+  padding-inline: 44px;
+}
+.game-section-head .game-back {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
 }
 .game-section-head h2 {
   margin: 0;
