@@ -13,6 +13,7 @@ export type ArtistEntry = {
   name: string;
   count: number; // 出題できる曲の数
   art: string | null; // 代表のジャケット（いちばん曲の多いアルバムのもの）
+  arts: string[]; // 重ねて見せるジャケット（違うアルバムのもの。曲が多い順に最大 3 枚。先頭が代表）
   heardAt: number | null; // そのアーティストの曲を最後に聴いた時刻
 };
 
@@ -52,16 +53,13 @@ export function artistEntries(
   const entries: ArtistEntry[] = [];
   for (const [name, group] of groups) {
     if (needle && !name.normalize("NFKC").toLocaleLowerCase().includes(needle)) continue;
-    // 代表のジャケット：ジャケットのあるアルバムのうち、このアーティストの曲がいちばん多いもの
-    let art: string | null = null;
-    let best = 0;
-    for (const album of group.albums.values()) {
-      if (album.art && album.count > best) {
-        art = album.art;
-        best = album.count;
-      }
-    }
-    entries.push({ name, count: group.count, art, heardAt: group.heardAt });
+    // ジャケット：ジャケットのあるアルバムのうち、このアーティストの曲が多い順に最大 3 枚（同じ数なら、先に出てきた順）
+    const arts = [...group.albums.values()]
+      .filter((album) => album.art)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3)
+      .map((album) => album.art as string);
+    entries.push({ name, count: group.count, art: arts[0] ?? null, arts, heardAt: group.heardAt });
   }
   const byCount = (a: ArtistEntry, b: ArtistEntry) => b.count - a.count || compareName(a.name, b.name);
   if (sort === "name") return entries.sort((a, b) => compareName(a.name, b.name));

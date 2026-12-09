@@ -357,6 +357,13 @@ function loadArtistSort(): ArtistSort {
   }
 }
 
+// 名前から決まる傾き（−4.5〜+4.5 度）。ジャケットを、きっちり並べず少し崩して置く。同じ名前なら、いつも同じ傾き
+function tiltOf(name: string): number {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)!) % 9973;
+  return ((hash % 7) - 3) * 1.5;
+}
+
 function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack: () => void; onPick: (artist: string) => void }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -385,8 +392,10 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
           {entries.map((entry) => (
             <li key={entry.name}>
               <button type="button" onClick={() => onPick(entry.name)}>
-                <span className="game-artist-art" aria-hidden="true">
-                  {entry.art ? <img src={entry.art} alt="" loading="lazy" decoding="async" /> : <span>{Array.from(entry.name)[0] ?? ""}</span>}
+                <span className="game-artist-art" aria-hidden="true" style={{ "--tilt": `${tiltOf(entry.name)}deg` } as CSSProperties}>
+                  {entry.arts.length > 0
+                    ? entry.arts.map((src, i) => <img key={src} data-i={i} src={src} alt="" loading="lazy" decoding="async" />)
+                    : <span className="game-artist-initial">{Array.from(entry.name)[0] ?? ""}</span>}
                 </span>
                 <span className="game-artist-text">
                   <span className="game-artist-name">{entry.name}</span>

@@ -266,34 +266,16 @@
   color: var(--text);
   font: inherit;
 }
-/* 検索欄と並び順を、一覧の上に 1 段でまとめる（狭いときは 2 段） */
+/* 検索欄は中央に置き、並び順はその下で中央にそろえる */
 .game-artist-tools {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-3);
-}
-.game-artist-tools .game-search {
-  flex: 1 1 260px;
-  max-width: 420px;
-  align-self: auto;
 }
 .game-artist-sorts .game-rule {
   padding: var(--space-1) var(--space-4);
   font-size: var(--text-sm);
-}
-@container game (max-width: 620px) {
-  .game-artist-tools .game-search {
-    max-width: none;
-  }
-  .game-artist-sorts {
-    width: 100%;
-  }
-  .game-artist-sorts .game-rule {
-    flex: 1;
-    padding: var(--space-1) var(--space-2);
-  }
 }
 
 /* アーティストの一覧：ジャケットを大きく置いた、太めの行 */
@@ -330,24 +312,61 @@
 .game-artists button:active {
   transform: scale(0.99);
 }
+/* ジャケットは、写真のプリントを重ねて置いたように、少し傾けて崩す。違うアルバムのジャケットが、うしろから覗く */
 .game-artist-art {
+  position: relative;
   flex: none;
-  display: grid;
-  place-items: center;
   width: 72px;
   height: 72px;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken, var(--field));
   color: var(--text-muted);
-  font-size: 1.75rem;
-  font-weight: 700;
-  box-shadow: var(--shadow-sm, none);
 }
-.game-artist-art img {
-  width: 100%;
-  height: 100%;
+.game-artist-art img,
+.game-artist-initial {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  border: 2px solid var(--surface-raised);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
   object-fit: cover;
+  transition: rotate 0.25s ease, translate 0.25s ease;
+}
+.game-artist-art img[data-i="0"],
+.game-artist-initial {
+  z-index: 3;
+  rotate: var(--tilt);
+}
+.game-artist-art img[data-i="1"] {
+  z-index: 2;
+  rotate: calc(var(--tilt) * -1 - 7deg);
+  translate: 6px -2px;
+}
+.game-artist-art img[data-i="2"] {
+  z-index: 1;
+  rotate: calc(var(--tilt) + 11deg);
+  translate: -5px -3px;
+}
+.game-artist-initial {
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+/* 触れたら、前のジャケットがまっすぐになり、うしろのジャケットが少し開く */
+.game-artists button:hover .game-artist-art img[data-i="0"],
+.game-artists button:hover .game-artist-initial {
+  rotate: 0deg;
+}
+.game-artists button:hover .game-artist-art img[data-i="1"] {
+  translate: 9px -3px;
+}
+.game-artists button:hover .game-artist-art img[data-i="2"] {
+  translate: -8px -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-artist-art img { transition: none; }
 }
 .game-artist-text {
   display: flex;
@@ -375,8 +394,8 @@
     grid-template-columns: 1fr;
   }
   .game-artist-art {
-    width: 60px;
-    height: 60px;
+    width: 64px;
+    height: 64px;
   }
 }
 
