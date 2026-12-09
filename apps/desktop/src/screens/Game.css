@@ -98,6 +98,7 @@
 }
 @container game (max-width: 640px) {
   .game-cards,
+  .game-cards:not(.soon-list),
   .game-cards.soon-list {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1001,8 +1002,10 @@
 .game-combo {
   --art: min(100cqw, 100cqh, 340px);
   position: absolute;
+  --fit: 1;
+  --half: calc(5.2rem * var(--sc) * var(--fit)); /* 文字の幅の半分のめやす。画面の端で切れないよう、中心をこの内側に収める */
   top: calc(50% + var(--dy) * var(--art));
-  left: calc(50% + var(--dx) * var(--art));
+  left: clamp(var(--half), calc(50% + var(--dx) * var(--art)), calc(100% - var(--half)));
   z-index: 2;
   display: flex;
   align-items: baseline;
@@ -1026,8 +1029,8 @@
   font-size: 1.15rem;
 }
 .game-combo[data-big] {
-  --sc-big: 1.35;
-  scale: var(--sc-big);
+  --fit: 1.35;
+  scale: var(--fit);
 }
 @media (prefers-reduced-motion: no-preference) {
   .game-combo {
@@ -1061,4 +1064,34 @@
 @keyframes combo-shake {
   from { translate: -2px 1px; }
   to { translate: 2px -2px; }
+}
+
+/* スマホ（PWA）の出題中：上のタブの見出し（マークと「おすすめ｜振り返り｜ゲーム」）を隠し、4 択まで 1 画面に収める。
+   途中でやめるときは、「やめる」から確認を通る */
+.app.mobile:has(.game-play) .tab-head {
+  display: none;
+}
+@container game (max-width: 620px) {
+  .game-art-slot {
+    height: clamp(104px, 22vh, 220px);
+  }
+}
+
+/* 狭い幅（スマホ）：COMBO!! の文字を小さくして、画面からはみ出さないようにする */
+@container game (max-width: 620px) {
+  .game-combo b {
+    font-size: 1.7rem;
+  }
+  .game-combo span {
+    font-size: 0.9rem;
+  }
+  .app[data-dpgk="on"] .game-combo b {
+    font-size: 2.1rem;
+  }
+  .app[data-dpgk="on"] .game-combo span {
+    font-size: 1.05rem;
+  }
+  .game-combo {
+    --half: calc(4rem * var(--sc) * var(--fit));
+  }
 }
