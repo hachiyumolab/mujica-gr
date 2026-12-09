@@ -378,14 +378,14 @@ async fn mujica_sync_listening(base_url: String, body: serde_json::Value) -> Res
 
 // サーバーのバックアップを書き出す（Mujica API 経由）。JSON の本文を返し、保存は画面が行う
 #[tauri::command]
-async fn mujica_backup_download(base_url: String) -> Result<String, String> {
-    mujica::backup_download(&base_url).await
+async fn mujica_backup_download(base_url: String, passphrase: Option<String>) -> Result<String, String> {
+    mujica::backup_download(&base_url, passphrase.as_deref()).await
 }
 
 // サーバーのバックアップを戻す（Mujica API 経由）。dry_run なら、何も書き込まず、結果だけを返す
 #[tauri::command]
-async fn mujica_backup_restore(base_url: String, json: String, dry_run: bool) -> Result<serde_json::Value, String> {
-    mujica::backup_restore(&base_url, json, dry_run).await
+async fn mujica_backup_restore(base_url: String, json: String, dry_run: bool, passphrase: Option<String>) -> Result<serde_json::Value, String> {
+    mujica::backup_restore(&base_url, json, dry_run, passphrase.as_deref()).await
 }
 
 // プレイリストの一覧（Mujica API 経由）

@@ -23,6 +23,7 @@ use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 use crate::api::AppState;
+use crate::backup_crypto;
 use crate::database;
 use crate::error::ApiError;
 use crate::listening_sync::{self, Record};
@@ -808,16 +809,63 @@ fn attachment(name: &str) -> [(header::HeaderName, String); 1] {
     [(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))]
 }
 
-// 今のサーバーのバックアップを、ファイルとして返す（アプリが、端末に保存する）
-async fn download(State(state): State<AppState>) -> Result<Response, ApiError> {
+/// パスフレーズを渡すヘッダー。値は、パスフレーズ（UTF-8）を base64 にしたもの。
+/// URL に載せるとアクセスの記録に残るので、ヘッダーで渡す。独自のヘッダーなので、ほかのサイトからは、事前確認（プリフライト）なしでは送れない
+pub const PASSPHRASE_HEADER: &str = "x-mujica-passphrase";
+
+fn passphrase(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let Some(value) = headers.get(PASSPHRASE_HEADER) else { return Ok(None) };
+    let invalid = || ApiError::bad_request("invalid_passphrase", "パスフレーズを読み取れません");
+    let bytes = STANDARD.decode(value.as_bytes()).map_err(|_| invalid())?;
+    let text = String::from_utf8(bytes).map_err(|_| invalid())?;
+    // ヘッダーがあるのに空なら、「暗号化しない」ではなく、短すぎるパスフレーズとして断る（暗号化するつもりが、平文で保存される事故を防ぐ）
+    if text.chars().count() > 1024 {
+        return Err(invalid());
+    }
+    Ok(Some(text))
+}
+
+fn crypto_error(error: backup_crypto::CryptoError) -> ApiError {
+    use backup_crypto::CryptoError::*;
+    match error {
+        Weak => ApiError::bad_request(
+            "passphrase_too_short",
+            format!("パスフレーズは {} 文字以上にしてください", backup_crypto::MIN_PASSPHRASE_CHARS),
+        ),
+        WrongOrDamaged => ApiError::bad_request("wrong_passphrase", "パスフレーズが違うか、バックアップのファイルが壊れています"),
+        Unsupported(message) => ApiError::bad_request("unsupported_backup", message),
+        Failed(message) => ApiError::internal(message),
+    }
+}
+
+// 今のサーバーのバックアップを、ファイルとして返す（アプリが、端末に保存する）。
+// パスフレーズのヘッダーがあれば、暗号化して返す（書き出した直後に、復号して元に戻ることを確かめてから返す）
+async fn download(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let passphrase = passphrase(&headers)?;
     let path = state.database_path.clone();
-    let (backup, stamp) = tokio::task::spawn_blocking(move || {
+    let (name, bytes) = tokio::task::spawn_blocking(move || {
         let connection = database::open(&path)?;
-        Ok::<_, ApiError>((export(&connection)?, stamp(&connection)?))
+        let backup = export(&connection)?;
+        let stamp = stamp(&connection)?;
+        let plain = serde_json::to_vec(&backup).map_err(|e| ApiError::internal(format!("バックアップを書き出せません: {e}")))?;
+        Ok::<_, ApiError>(match passphrase {
+            None => (format!("{FILE_PREFIX}{stamp}.json"), plain),
+            Some(passphrase) => {
+                let encrypted = backup_crypto::encrypt(&plain, &passphrase, backup_crypto::KdfParams::STANDARD).map_err(crypto_error)?;
+                let back = backup_crypto::decrypt(&encrypted, &passphrase).map_err(crypto_error)?;
+                if back != plain {
+                    return Err(ApiError::internal("暗号化したバックアップを、元に戻せませんでした"));
+                }
+                (format!("{FILE_PREFIX}{stamp}.encrypted.json"), encrypted)
+            }
+        })
     })
     .await
     .map_err(|e| ApiError::internal(format!("バックアップが中断されました: {e}")))??;
-    Ok((attachment(&format!("{FILE_PREFIX}{stamp}.json")), Json(backup)).into_response())
+    let mut response = (attachment(&name), bytes).into_response();
+    response.headers_mut().insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+    Ok(response)
 }
 
 #[derive(Deserialize)]
@@ -847,9 +895,18 @@ async fn upload(
             "バックアップは、Content-Type: application/json で送ってください",
         ));
     }
+    let passphrase = passphrase(&headers)?;
     let path = state.database_path.clone();
     let report = tokio::task::spawn_blocking(move || {
-        let backup = parse(&body)?;
+        // 暗号化されたバックアップは、パスフレーズで復号してから読む。パスフレーズが違えば、何も書き込まずに断る
+        let backup = if backup_crypto::is_encrypted(&body) {
+            let Some(passphrase) = passphrase else {
+                return Err(ApiError::bad_request("passphrase_required", "暗号化されたバックアップです。パスフレーズを入力してください"));
+            };
+            parse(&backup_crypto::decrypt(&body, &passphrase).map_err(crypto_error)?)?
+        } else {
+            parse(&body)?
+        };
         // 書き込む復元の前には、今の状態を控えとして残す（残せなければ、復元しない）
         let safety_copy = if query.dry_run { None } else { write_before_restore(&path, &backups_dir(&path))? };
         let mut connection = database::open(&path)?;
@@ -1183,6 +1240,84 @@ mod tests {
         assert_eq!(client.get(format!("http://{address}/api/v1/backup")).send().await.unwrap().status(), StatusCode::OK);
         assert_eq!(client.get(format!("http://{address}/api/v1/backup/files/..%2Fx.json")).send().await.unwrap().status(), StatusCode::BAD_REQUEST);
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn 暗号化して書き出し_パスフレーズで戻せる_違えば何も書き込まれない() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let source = original();
+        let target = setup();
+        track(&target.connection, "n1", "01.flac", Some("ha"), "Intro", 180_000);
+        track(&target.connection, "n2", "02.flac", Some("hb"), "Verse", 200_000);
+        track(&target.connection, "n3", "03.flac", Some("hc"), "Coda", 240_000);
+        let serve = |path: PathBuf| async move {
+            let state = AppState {
+                database_path: std::sync::Arc::new(path),
+                music: std::sync::Arc::new(crate::music::MusicDir::open(&std::env::temp_dir()).unwrap()),
+            };
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            (address, tokio::spawn(async move { axum::serve(listener, crate::api::router(state)).await.unwrap() }))
+        };
+        let (from, server_a) = serve(source.path.clone()).await;
+        let (to, server_b) = serve(target.path.clone()).await;
+        let client = reqwest::Client::new();
+        let pass = |text: &str| STANDARD.encode(text.as_bytes());
+
+        // 暗号化して書き出す。中身（曲名・プレイリスト名）は、ファイルの中に見えない
+        let response = client.get(format!("http://{from}/api/v1/backup")).header(PASSPHRASE_HEADER, pass("ながいぱすふれーず")).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let disposition = response.headers()[header::CONTENT_DISPOSITION].to_str().unwrap().to_owned();
+        assert!(disposition.contains(".encrypted.json"), "{disposition}");
+        let encrypted = response.bytes().await.unwrap();
+        assert!(backup_crypto::is_encrypted(&encrypted));
+        let shown = String::from_utf8_lossy(&encrypted);
+        assert!(!shown.contains("ドライブ") && !shown.contains("Intro"));
+
+        // 短い・空のパスフレーズでは、平文にせず、断る
+        for bad in ["short", ""] {
+            let refused = client.get(format!("http://{from}/api/v1/backup")).header(PASSPHRASE_HEADER, pass(bad)).send().await.unwrap();
+            assert_eq!(refused.status(), StatusCode::BAD_REQUEST, "{bad:?}");
+        }
+        // 読み取れないヘッダーも断る
+        let broken = client.get(format!("http://{from}/api/v1/backup")).header(PASSPHRASE_HEADER, "***").send().await.unwrap();
+        assert_eq!(broken.status(), StatusCode::BAD_REQUEST);
+
+        let restore = |query: &'static str, pass_header: Option<String>| {
+            let client = client.clone();
+            let body = encrypted.clone();
+            async move {
+                let mut request = client.post(format!("http://{to}/api/v1/backup/restore{query}")).header("content-type", "application/json").body(body);
+                if let Some(value) = pass_header {
+                    request = request.header(PASSPHRASE_HEADER, value);
+                }
+                request.send().await.unwrap()
+            }
+        };
+        // パスフレーズが無い・違うときは、何も書き込まれない（復元前の控えも作らない）
+        let none = restore("", None).await;
+        assert_eq!(none.status(), StatusCode::BAD_REQUEST);
+        assert!(none.text().await.unwrap().contains("passphrase_required"));
+        let wrong = restore("", Some(pass("ちがうぱすふれーず"))).await;
+        assert_eq!(wrong.status(), StatusCode::BAD_REQUEST);
+        assert!(wrong.text().await.unwrap().contains("wrong_passphrase"));
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 0);
+        assert!(list_files(&backups_dir(&target.path)).is_empty(), "断った復元は、控えも作らない");
+
+        // 正しいパスフレーズなら、確認も、復元もできる
+        let dry = restore("?dry_run=true", Some(pass("ながいぱすふれーず"))).await;
+        assert_eq!(dry.status(), StatusCode::OK);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 0);
+        let real = restore("", Some(pass("ながいぱすふれーず"))).await;
+        assert_eq!(real.status(), StatusCode::OK);
+        assert_eq!(count(&target.connection, "SELECT COUNT(*) FROM playlists"), 2);
+        assert_eq!(entries(&target.connection, "ドライブ"), ["n2", "n1", "n3", "n1"]);
+
+        // 暗号化していないバックアップは、パスフレーズ無しで、今までどおり戻せる
+        let plain = client.get(format!("http://{from}/api/v1/backup")).send().await.unwrap();
+        assert!(!backup_crypto::is_encrypted(&plain.bytes().await.unwrap()));
+        server_a.abort();
+        server_b.abort();
     }
 
     #[test]

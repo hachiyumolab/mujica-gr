@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { downloadServerBackup, restoreServerBackup, type ServerRestoreReport } from "../qiDrive/client";
+import { isEncryptedBackup, passphraseProblem } from "../deviceBackup/serverBackupCrypto";
 import { readAutoState, readExportedAt, rememberExportedAt, runAutoServerBackup, type AutoState } from "../deviceBackup/serverBackupAuto";
 import { useLibrary } from "../library/LibraryContext";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -13,10 +14,14 @@ const FORMAT = "mujica-server";
 
 const STALE_DAYS = 30;
 
-type Preview = { name: string; json: string; playlists: number; history: number; records: number; report: ServerRestoreReport };
+type Counts = { playlists: number; history: number; records: number };
+// 読み込んだバックアップ。counts は、暗号化されているときは、復号するまで分からない。passphrase は、この画面の中だけに持つ（保存しない）
+type Preview = { name: string; json: string; counts: Counts | null; passphrase?: string; report: ServerRestoreReport };
+// 暗号化されたファイルを選んだあと、パスフレーズの入力を待っている状態
+type Locked = { name: string; json: string };
 
 // ファイルの本文を、サーバーのバックアップとして読めるか確かめ、含まれる件数を数える
-function summarize(json: string): { playlists: number; history: number; records: number } | null {
+function summarize(json: string): Counts | null {
   try {
     const data: unknown = JSON.parse(json);
     if (!data || typeof data !== "object" || (data as { format?: unknown }).format !== FORMAT) return null;
@@ -75,6 +80,11 @@ export function ServerBackupSettings() {
   const [message, setMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [encrypt, setEncrypt] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [locked, setLocked] = useState<Locked | null>(null);
+  const [unlock, setUnlock] = useState("");
   const [result, setResult] = useState<ServerRestoreReport | null>(null);
   const [exportedAt, setExportedAt] = useState<number | null>(() => readExportedAt(baseUrl));
   const desktop = isTauri();
@@ -96,13 +106,24 @@ export function ServerBackupSettings() {
   }
 
   async function exportFile() {
+    if (encrypt) {
+      const problem = passphraseProblem(passphrase, confirmation);
+      if (problem) {
+        setMessage(t(problem === "short" ? "sbk.passphraseShort" : "sbk.passphraseMismatch"));
+        return;
+      }
+    }
     setBusy(true);
     setMessage(null);
     try {
-      const json = await downloadServerBackup(baseUrl);
-      const name = `mujica-backup-server-${new Date().toISOString().slice(0, 10)}.json`;
+      const json = await downloadServerBackup(baseUrl, encrypt ? passphrase : undefined);
+      const name = `mujica-backup-server-${new Date().toISOString().slice(0, 10)}${encrypt ? ".encrypted" : ""}.json`;
       if (await saveFile(json, name)) {
-        setMessage(t("bk.exported"));
+        setMessage(t(encrypt ? "sbk.exportedEncrypted" : "bk.exported"));
+        if (encrypt) {
+          setPassphrase("");
+          setConfirmation("");
+        }
         rememberExportedAt(baseUrl, Date.now());
         setExportedAt(Date.now());
       }
@@ -151,17 +172,41 @@ export function ServerBackupSettings() {
     setPreview(null);
     setResult(null);
     setMessage(null);
+    setLocked(null);
+    setUnlock("");
     setBusy(true);
     try {
       if (file.size > LIMIT_BYTES) throw new Error(t("sbk.tooBig"));
       const json = await file.text();
+      // 暗号化されたファイルは、パスフレーズを入力してもらってから、確認に進む
+      if (isEncryptedBackup(json)) {
+        setLocked({ name: file.name, json });
+        return;
+      }
       const counts = summarize(json);
       if (!counts) {
         setMessage(t("sbk.notBackup"));
         return;
       }
       // 戻したらどうなるかを、何も書き込まずに、サーバーに確かめる
-      setPreview({ name: file.name, json, ...counts, report: await restoreServerBackup(baseUrl, json, true) });
+      setPreview({ name: file.name, json, counts, report: await restoreServerBackup(baseUrl, json, true) });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 暗号化されたバックアップを、パスフレーズで開く（違っていれば、サーバーが断り、何も書き込まれない）
+  async function openLocked() {
+    if (!locked) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const report = await restoreServerBackup(baseUrl, locked.json, true, unlock);
+      setPreview({ name: locked.name, json: locked.json, counts: null, passphrase: unlock, report });
+      setLocked(null);
+      setUnlock("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -174,7 +219,7 @@ export function ServerBackupSettings() {
     setBusy(true);
     setMessage(null);
     try {
-      setResult(await restoreServerBackup(baseUrl, prepared.json, false));
+      setResult(await restoreServerBackup(baseUrl, prepared.json, false, prepared.passphrase));
       setPreview(null);
     } catch (error) {
       setMessage(t("bk.restoreFailed", { error: error instanceof Error ? error.message : String(error) }));
@@ -201,12 +246,88 @@ export function ServerBackupSettings() {
         <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>{t("bk.choose")}</button>
         <input ref={input} type="file" accept=".json,application/json" onChange={(event) => void loadFile(event)} hidden />
       </div>
+      <div className="set-pref-list">
+        <label className="set-pref-row set-switch">
+          <span className="set-switch-copy">
+            <span className="set-label" id="sbk-encrypt">{t("sbk.encrypt")}</span>
+            <span className="set-switch-description" id="sbk-encrypt-description">{t("sbk.encryptNote")}</span>
+          </span>
+          <span className="set-switch-control">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={encrypt}
+              disabled={busy}
+              aria-labelledby="sbk-encrypt"
+              aria-describedby="sbk-encrypt-description"
+              onChange={(event) => setEncrypt(event.currentTarget.checked)}
+            />
+            <span aria-hidden="true" className="set-switch-track" />
+          </span>
+        </label>
+      </div>
+      {encrypt && (
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <div className="set-switch-copy">
+              <input
+                type="password"
+                className="set-input"
+                autoComplete="new-password"
+                placeholder={t("sbk.passphrase")}
+                aria-label={t("sbk.passphrase")}
+                value={passphrase}
+                disabled={busy}
+                onChange={(event) => setPassphrase(event.currentTarget.value)}
+              />
+              <input
+                type="password"
+                className="set-input"
+                autoComplete="new-password"
+                placeholder={t("sbk.passphraseConfirm")}
+                aria-label={t("sbk.passphraseConfirm")}
+                value={confirmation}
+                disabled={busy}
+                onChange={(event) => setConfirmation(event.currentTarget.value)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+      {locked && (
+        <div className="set-pref-list">
+          <div className="set-pref-row">
+            <div className="set-switch-copy">
+              <span className="set-label">{locked.name}</span>
+              <span className="set-note">{t("sbk.locked")}</span>
+              <input
+                type="password"
+                className="set-input"
+                autoComplete="off"
+                placeholder={t("sbk.passphraseEnter")}
+                aria-label={t("sbk.passphraseEnter")}
+                value={unlock}
+                disabled={busy}
+                onChange={(event) => setUnlock(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && unlock) void openLocked();
+                }}
+              />
+            </div>
+          </div>
+          <div className="set-pref-row">
+            <button type="button" className="btn primary" disabled={busy || !unlock} onClick={() => void openLocked()}>{t("sbk.open")}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => { setLocked(null); setUnlock(""); }}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
       {desktop && (
         <div className="set-pref-list">
           <div className="set-pref-row">
             <div className="set-switch-copy">
               <span className="set-label">{t("sbk.autoLabel")}</span>
               <span className="set-note">{t("sbk.autoNote")}</span>
+              <span className="set-note">{t("sbk.autoPlain")}</span>
               <span className="set-note">{folder ? t("sbk.autoFolder", { folder }) : t("sbk.autoNone")}</span>
               {folder && auto.error && auto.failedAt !== undefined && auto.failedAt > (auto.savedAt ?? 0) && (
                 <span className="set-msg ng">{t("sbk.autoFailed", { error: auto.error })}</span>
@@ -225,7 +346,9 @@ export function ServerBackupSettings() {
             <div className="set-switch-copy">
               <span className="set-label">{preview.name}</span>
               {host && <span className="set-note">{t("bk.target", { server: host })}</span>}
-              <span className="set-note">{t("sbk.preview", { playlists: preview.playlists, history: preview.history, records: preview.records })}</span>
+              {preview.counts && (
+                <span className="set-note">{t("sbk.preview", { playlists: preview.counts.playlists, history: preview.counts.history, records: preview.counts.records })}</span>
+              )}
               <Matched report={preview.report} />
             </div>
           </div>

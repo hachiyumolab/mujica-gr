@@ -4,7 +4,10 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+argon2 = "0.6.0"
 axum = "0.8"
+base64 = "0.23.1"
+chacha20poly1305 = "0.11.0"
 futures-util = "0.3"
 lofty = "0.25"
 rusqlite = { version = "0.32", features = ["bundled"] }
@@ -20,3 +23,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # テストが、起動したサーバーを HTTP で呼ぶのに使う（サーバー本体は、もう外へ HTTP で呼ばない）
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 tower = { version = "0.5", features = ["util"] }
+
+# 鍵づくり（Argon2id）は、わざと重い計算なので、デバッグビルドでも最適化する（テストが遅くなりすぎないように）
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

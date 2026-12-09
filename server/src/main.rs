@@ -2,6 +2,7 @@ mod analysis;
 mod analyzer;
 mod api;
 mod backup;
+mod backup_crypto;
 mod compress;
 mod config;
 mod covers;

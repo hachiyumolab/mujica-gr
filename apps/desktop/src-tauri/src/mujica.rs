@@ -85,10 +85,19 @@ pub async fn sync_listening(base: &str, body: &Value) -> Result<Value, String> {
     read_json(response).await
 }
 
-/// サーバーのバックアップの書き出し（`GET /api/v1/backup`）。JSON の本文を、そのまま文字列で返す。保存は画面が行う。
-pub async fn backup_download(base: &str) -> Result<String, String> {
+/// パスフレーズを渡すヘッダー（サーバーと同じ名前）。値は、画面が base64 にしたものを、そのまま転送する。
+/// URL に載せるとアクセスの記録に残るので、ヘッダーで渡す。
+const PASSPHRASE_HEADER: &str = "x-mujica-passphrase";
+
+/// サーバーのバックアップの書き出し（`GET /api/v1/backup`）。本文を、そのまま文字列で返す。保存は画面が行う。
+/// パスフレーズ（base64）があれば、サーバーが暗号化して返す。
+pub async fn backup_download(base: &str, passphrase: Option<&str>) -> Result<String, String> {
     let url = build_url(base, "/api/v1/backup", &[])?;
-    let response = client(BACKUP_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    let mut request = client(BACKUP_TIMEOUT)?.get(url);
+    if let Some(passphrase) = passphrase {
+        request = request.header(PASSPHRASE_HEADER, passphrase);
+    }
+    let response = request.send().await.map_err(transport_error)?;
     let status = response.status();
     if !status.is_success() {
         let body: Value = response.json().await.unwrap_or(Value::Null);
@@ -98,15 +107,14 @@ pub async fn backup_download(base: &str) -> Result<String, String> {
 }
 
 /// バックアップの復元（`POST /api/v1/backup/restore`）。`dry_run` が true なら、何も書き込まず、結果だけを返す。
-pub async fn backup_restore(base: &str, json: String, dry_run: bool) -> Result<Value, String> {
+/// 暗号化されたバックアップには、パスフレーズ（base64）を付ける。
+pub async fn backup_restore(base: &str, json: String, dry_run: bool, passphrase: Option<&str>) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/backup/restore", &[("dry_run", if dry_run { "true" } else { "false" })])?;
-    let response = client(BACKUP_TIMEOUT)?
-        .post(url)
-        .header("content-type", "application/json")
-        .body(json)
-        .send()
-        .await
-        .map_err(transport_error)?;
+    let mut request = client(BACKUP_TIMEOUT)?.post(url).header("content-type", "application/json").body(json);
+    if let Some(passphrase) = passphrase {
+        request = request.header(PASSPHRASE_HEADER, passphrase);
+    }
+    let response = request.send().await.map_err(transport_error)?;
     read_json(response).await
 }
 

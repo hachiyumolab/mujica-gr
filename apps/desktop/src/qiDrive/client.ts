@@ -5,6 +5,7 @@ import { IS_PWA } from "../pwa";
 import type { SyncRecord } from "../listening/syncData";
 import { t } from "../i18n";
 import { keepStoredProfile } from "../player/profileStore";
+import { encodePassphrase } from "../deviceBackup/serverBackupCrypto";
 
 async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
@@ -432,23 +433,30 @@ async function serverMessage(response: Response): Promise<string> {
   return typeof message === "string" ? message : t("err.noServer");
 }
 
-// サーバーのバックアップを書き出す。JSON の本文を、そのまま文字列で返す（保存は呼び出し側が行う）
-export async function downloadServerBackup(baseUrl: string): Promise<string> {
-  if (!IS_PWA) return invoke<string>("mujica_backup_download", { baseUrl });
-  const response = await fetch("/api/v1/backup", { mode: "same-origin", cache: "no-store" })
+// パスフレーズを渡すヘッダー（サーバーと同じ名前）。URL に載せるとアクセスの記録に残るので、ヘッダーで渡す
+const PASSPHRASE_HEADER = "x-mujica-passphrase";
+
+// サーバーのバックアップを書き出す。本文を、そのまま文字列で返す（保存は呼び出し側が行う）。
+// パスフレーズを渡すと、サーバーが暗号化して返す
+export async function downloadServerBackup(baseUrl: string, passphrase?: string): Promise<string> {
+  const encoded = passphrase ? encodePassphrase(passphrase) : null;
+  if (!IS_PWA) return invoke<string>("mujica_backup_download", { baseUrl, passphrase: encoded });
+  const response = await fetch("/api/v1/backup", { mode: "same-origin", cache: "no-store", headers: encoded ? { [PASSPHRASE_HEADER]: encoded } : {} })
     .catch(() => { throw new Error(t("err.noServer")); });
   if (!response.ok) throw new Error(await serverMessage(response));
   return response.text();
 }
 
 // サーバーのバックアップを戻す。dryRun なら、何も書き込まず、結果だけを返す
-export async function restoreServerBackup(baseUrl: string, json: string, dryRun: boolean): Promise<ServerRestoreReport> {
-  if (!IS_PWA) return invoke<ServerRestoreReport>("mujica_backup_restore", { baseUrl, json, dryRun });
+// 暗号化されたバックアップには、パスフレーズを渡す
+export async function restoreServerBackup(baseUrl: string, json: string, dryRun: boolean, passphrase?: string): Promise<ServerRestoreReport> {
+  const encoded = passphrase ? encodePassphrase(passphrase) : null;
+  if (!IS_PWA) return invoke<ServerRestoreReport>("mujica_backup_restore", { baseUrl, json, dryRun, passphrase: encoded });
   const response = await fetch(`/api/v1/backup/restore?dry_run=${dryRun}`, {
     method: "POST",
     mode: "same-origin",
     cache: "no-store",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(encoded ? { [PASSPHRASE_HEADER]: encoded } : {}) },
     body: json,
   }).catch(() => { throw new Error(t("err.noServer")); });
   if (!response.ok) throw new Error(await serverMessage(response));

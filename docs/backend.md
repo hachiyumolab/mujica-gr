@@ -110,8 +110,8 @@ cargo run --manifest-path server/Cargo.toml
 
 | API | 操作 |
 |---|---|
-| `GET /api/v1/backup` | 今のサーバーのバックアップを、ファイルとして返す（`Content-Disposition: attachment`）。アプリが、端末（パソコンなど）に保存する |
-| `POST /api/v1/backup/restore?dry_run=true\|false` | 本文に、書き出したファイルをそのまま送る。`dry_run=true` なら、何も書き込まず、戻したときの結果だけを返す。本文は 128 MiB まで。**`Content-Type: application/json` が必須**（それ以外は 415 `unsupported_media_type`。理由は教科書 14 章）。形式が違うと 400 `invalid_backup`、知らない版は 400 `unsupported_backup_version`、同期の記録の形が正しくないと 400 `invalid_record`（**書き込みを始める前に、すべて検査する**） |
+| `GET /api/v1/backup` | 今のサーバーのバックアップを、ファイルとして返す（`Content-Disposition: attachment`）。アプリが、端末（パソコンなど）に保存する。**ヘッダー `x-mujica-passphrase`**（パスフレーズを UTF-8 の base64 にしたもの）があれば、**暗号化して**返す（Argon2id + XChaCha20-Poly1305。ファイル名は `….encrypted.json`。返す前に、復号して元に戻ることを確かめる）。パスフレーズが 8 文字未満、または空なら 400 `passphrase_too_short`（平文では返さない）。URL に載せない理由は、教科書 14 章 |
+| `POST /api/v1/backup/restore?dry_run=true\|false` | 本文に、書き出したファイルをそのまま送る。`dry_run=true` なら、何も書き込まず、戻したときの結果だけを返す。本文は 128 MiB まで。**`Content-Type: application/json` が必須**（それ以外は 415 `unsupported_media_type`。理由は教科書 14 章）。形式が違うと 400 `invalid_backup`、知らない版は 400 `unsupported_backup_version`、同期の記録の形が正しくないと 400 `invalid_record`（**書き込みを始める前に、すべて検査する**）。**暗号化されたバックアップ**（先頭が `{"format":"mujica-server-encrypted"`）には、同じヘッダー `x-mujica-passphrase` が要る。無ければ 400 `passphrase_required`、違う（またはファイルが壊れている）と 400 `wrong_passphrase`（この 2 つは、区別できない作り）。どちらも、何も書き込まず、復元前の控えも作らない |
 | `GET /api/v1/backup/files` | サーバー機に、毎日自動で残してあるバックアップの一覧（`name`、`size_bytes`。新しいものから） |
 | `GET /api/v1/backup/files/{name}` | そのバックアップを返す。名前は `mujica-backup-…json` の形のものだけ受け付ける（それ以外は 400 `invalid_backup_name`、無ければ 404） |
 
