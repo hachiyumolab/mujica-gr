@@ -1,6 +1,6 @@
 // スマホのホーム・ライブラリのタブのいちばん上に置く見出し。
 // 1 段目：ホームは Muj¡c@ のマークと名前、ライブラリはタブの名前。右に設定のボタン。
-// 2 段目：タブの中の切り替え（ホームは おすすめ｜振り返り｜ゲーム、ライブラリは プレイリスト｜アーティスト…）。
+// 2 段目：タブの中の切り替え（ホームは おすすめ｜振り返り、ライブラリは プレイリスト｜アーティスト…）。
 // 切り替えは横に並べ、入りきらないときは横に払って送る（項目が増えても、タブの数は増やさない）。
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "./i18n";
@@ -14,7 +14,6 @@ export const TAB_SECTIONS: Record<TabHeadKind, { view: View; label: MessageKey }
   home: [
     { view: "home", label: "nav.recommend" },
     { view: "reflection", label: "nav.reflection" },
-    { view: "game", label: "nav.game" },
   ],
   library: [
     { view: "playlists", label: "nav.playlists" },
