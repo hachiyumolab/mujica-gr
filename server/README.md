@@ -61,6 +61,8 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 
 ## Docker
 
+配り方と設定の方針（イメージを倉庫から受け取る形、`.env` での設定、更新とバックアップ）は [サーバーの配り方と設定の方針](../docs/server-distribution.md) にまとめてある（目指す形の案）。以下は、いまの置き方。
+
 Linux ホストに常設する場合は、Muj¡c@ 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`QI_DRIVE_URL` にコンテナから到達できる Qi Drive の URL を指定する。
 
 ```bash
