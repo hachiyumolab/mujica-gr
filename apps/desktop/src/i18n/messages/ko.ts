@@ -153,7 +153,7 @@ export const ko: Messages = {
   "game.quitTitle": "게임을 그만둘까요?",
   "game.quitBody": "지금까지의 결과는 기록되지 않아요.",
   "game.correct": "정답!",
-  "game.combo": "{n}연속 정답",
+  "game.combo": "COMBO!!",
   "game.wrong": "오답",
   "game.timeUp": "시간 초과",
   "game.next": "다음",

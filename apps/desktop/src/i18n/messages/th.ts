@@ -153,7 +153,7 @@ export const th: Messages = {
   "game.quitTitle": "ออกจากเกมหรือไม่?",
   "game.quitBody": "ผลที่ผ่านมาจะไม่ถูกบันทึก",
   "game.correct": "ถูกต้อง!",
-  "game.combo": "ถูกติดกัน {n} ข้อ",
+  "game.combo": "COMBO!!",
   "game.wrong": "ผิด",
   "game.timeUp": "หมดเวลา",
   "game.next": "ถัดไป",

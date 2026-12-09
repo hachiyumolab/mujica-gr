@@ -163,7 +163,7 @@ export const ja = {
   "game.quitTitle": "ゲームをやめますか？",
   "game.quitBody": "ここまでの結果は記録されません。",
   "game.correct": "正解！",
-  "game.combo": "{n} 連続正解",
+  "game.combo": "COMBO!!",
   "game.wrong": "不正解",
   "game.timeUp": "時間切れ",
   "game.next": "次へ",

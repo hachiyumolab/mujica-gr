@@ -153,7 +153,7 @@ export const fr: Messages = {
   "game.quitTitle": "Quitter le jeu ?",
   "game.quitBody": "Le résultat actuel ne sera pas enregistré.",
   "game.correct": "Bravo !",
-  "game.combo": "{n} d'affilée",
+  "game.combo": "COMBO!!",
   "game.wrong": "Raté",
   "game.timeUp": "Temps écoulé",
   "game.next": "Suivant",

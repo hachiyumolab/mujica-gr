@@ -153,7 +153,7 @@ export const ptBR: Messages = {
   "game.quitTitle": "Sair do jogo?",
   "game.quitBody": "O resultado até agora não será salvo.",
   "game.correct": "Acertou!",
-  "game.combo": "{n} seguidas",
+  "game.combo": "COMBO!!",
   "game.wrong": "Errou",
   "game.timeUp": "Tempo esgotado",
   "game.next": "Próxima",

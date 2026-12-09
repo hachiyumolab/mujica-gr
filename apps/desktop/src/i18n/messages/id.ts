@@ -153,7 +153,7 @@ export const id: Messages = {
   "game.quitTitle": "Keluar dari permainan?",
   "game.quitBody": "Hasil sejauh ini tidak akan disimpan.",
   "game.correct": "Benar!",
-  "game.combo": "{n} berturut-turut",
+  "game.combo": "COMBO!!",
   "game.wrong": "Salah",
   "game.timeUp": "Waktu habis",
   "game.next": "Berikutnya",

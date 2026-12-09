@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
-import { useDopagakiActive } from "../Dopagaki";
 import { useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
 import { prepareClip, type Clip } from "../game/gameClip";
@@ -142,6 +141,21 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
 }
 
 // ---- 共通の部品 ----
+
+/** 「COMBO!」の出し方。ジャケットの大きさを 1 とした、中心からのずれ（dx・dy）、傾き、大きさ */
+type ComboLook = { n: number; dx: number; dy: number; rot: number; scale: number; big: boolean };
+function makeComboLook(n: number): ComboLook {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const sign = Math.random() < 0.5 ? -1 : 1;
+  return {
+    n,
+    dx: side * (0.7 + Math.random() * 0.25),
+    dy: -0.4 + Math.random() * 0.7,
+    rot: sign * (6 + Math.random() * 10),
+    scale: 1 + Math.min(n, 10) * 0.06 + Math.random() * 0.15,
+    big: n % 5 === 0, // 5 の倍数は、ひときわ大きく
+  };
+}
 
 function Section({ title, sub, onBack, children }: { title?: string; sub?: string; onBack?: () => void; children: ReactNode }) {
   const { t } = useI18n();
@@ -332,6 +346,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   const [remaining, setRemaining] = useState(limit);
   const [confirming, setConfirming] = useState(false);
   const [lastAnswer, setLastAnswer] = useState<Answer | null>(null);
+  const [combo, setCombo] = useState<ComboLook | null>(null); // 連続正解の「COMBO!」の出し方（失敗しても続くイントロクイズだけ）
   const answers = useRef<Answer[]>([]);
   const skipped = useRef(0); // 読み込めずに出さなかった問題
   const clips = useRef(new Map<number, Clip>());
@@ -424,13 +439,24 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
       for (let i = answers.current.length - 1; i >= 0 && answers.current[i].correct; i -= 1) streak += 1;
       const art = document.querySelector(".game-art")?.getBoundingClientRect();
       if (art) burstDopaGlitter({ kind: "correct", x: art.left + art.width / 2, y: art.top + art.height / 2, count: streak });
+      // 失敗しても続く形式では、2 連続から「COMBO!」。毎回、場所・傾き・大きさを変える（規則正しく出さない）
+      if (rule === "intro" && streak >= 2) {
+        const look = makeComboLook(streak);
+        setCombo(look);
+        const slot = document.querySelector(".game-art-slot")?.getBoundingClientRect();
+        if (slot) {
+          const size = Math.min(slot.width, slot.height, 340);
+          burstDopaGlitter({ kind: "correct", x: slot.left + slot.width / 2 + look.dx * size, y: slot.top + slot.height / 2 + look.dy * size, count: streak + 1 });
+        }
+      }
     }
-  }, [index, limit, question]);
+  }, [index, limit, question, rule]);
 
   const next = useCallback(() => {
     const last = answers.current[answers.current.length - 1];
     clips.current.get(index)?.dispose();
     clips.current.delete(index);
+    setCombo(null);
     if ((last && endsRun(rule, last)) || index + 1 >= questions.length) finishRun();
     else setIndex(index + 1);
   }, [finishRun, index, questions.length, rule]);
@@ -480,9 +506,6 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   const revealTrack = byId.get(question.track.id);
   const missPenalty = rule === "intro" && lastAnswer && !lastAnswer.correct;
   const revealed = phase === "reveal" && lastAnswer !== null;
-  const dpgk = useDopagakiActive(); // D.P.G.K. がオン（かつ「視差効果を減らす」がオフ）のときだけ、連続正解を見せる
-  let streak = 0;
-  if (revealed && lastAnswer.correct) for (let i = answers.current.length - 1; i >= 0 && answers.current[i].correct; i -= 1) streak += 1;
   return (
     <section className="game-play" aria-live="polite">
       <div className="game-play-top">
@@ -498,6 +521,12 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
             {revealTrack?.art ? <img src={revealTrack.art} alt="" hidden={!revealed} /> : null}
             {!revealed ? <ListeningDisc /> : !revealTrack?.art ? <NoteIcon /> : null}
           </div>
+          {revealed && combo && (
+            <div className="game-combo" data-big={combo.big ? "" : undefined} aria-live="polite"
+              style={{ "--dx": combo.dx, "--dy": combo.dy, "--rot": `${combo.rot}deg`, "--sc": combo.scale } as CSSProperties}>
+              <b>{combo.n}</b><span>{t("game.combo")}</span>
+            </div>
+          )}
         </div>
         <div className="game-answer">
           {revealed && revealTrack ? (
@@ -505,7 +534,6 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
               <strong className="game-verdict">{lastAnswer.correct ? t("game.correct") : lastAnswer.timedOut ? t("game.timeUp") : t("game.wrong")}</strong>
               <span className="game-answer-title">{revealTrack.title}</span>
               <span className="game-answer-artist">{formatArtists(revealTrack.artist)}</span>
-              {dpgk && streak >= 2 && <span className="game-combo">{t("game.combo", { n: streak })}</span>}
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
               {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
