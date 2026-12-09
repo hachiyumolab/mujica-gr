@@ -10,7 +10,7 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, introStart, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, summarize,
+  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scoreOf, summarize,
   type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
 } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
@@ -257,8 +257,8 @@ function Board({ rule, scope, artist, initialLevel }: { rule: Rule; scope: strin
           {rows.map((row, i) => (
             <li key={row.at} data-top={i < 3 ? "" : undefined}>
               <span className="game-board-rank">{i + 1}</span>
-              <strong className="game-board-main">{rule === "intro" ? formatSeconds(row.totalSec) : t("game.bestGuess", { count: row.correct })}</strong>
-              <span className="game-board-sub">{rule === "intro" ? `${row.correct} / ${row.planned}` : formatSeconds(row.totalSec)}</span>
+              <strong className="game-board-main">{t("game.points", { n: scoreOf(row).toLocaleString() })}</strong>
+              <span className="game-board-sub">{`${row.correct} / ${row.answered}・${formatSeconds(row.totalSec)}`}</span>
               <span className="game-board-date">{date(row.at)}</span>
             </li>
           ))}
@@ -605,11 +605,46 @@ function SoundWave() {
 
 // ---- 結果 ----
 
+/** 0 から目標の数まで、数え上がらせる（「視差効果を減らす」がオンなら、すぐに最終の数を出す） */
+function useCountUp(target: number, ms = 1100): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / ms);
+      setValue(Math.round(target * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, ms]);
+  return value;
+}
+
 function Result({ stage, byId, onAgain, onLevels, onHome }: {
   stage: Extract<Stage, { name: "result" }>; byId: Map<string, GameTrack>; onAgain: () => void; onLevels: () => void; onHome: () => void;
 }) {
   const { t } = useI18n();
   const { result, answers, rule, record } = stage;
+  const grade = gradeOf(result);
+  const perfect = grade === "S";
+  const score = scoreOf(result);
+  const shownScore = useCountUp(score);
+  const gradeRef = useRef<HTMLDivElement>(null);
+  // D.P.G.K. がオンなら、ランクのまわりに粒と光の輪を飛ばす（S は派手に、A は控えめに。オフのときは何も出ない）
+  useEffect(() => {
+    if (grade !== "S" && grade !== "A") return;
+    const timer = window.setTimeout(() => {
+      const box = gradeRef.current?.getBoundingClientRect();
+      if (box) burstDopaGlitter({ kind: "correct", x: box.left + box.width / 2, y: box.top + box.height / 2, count: grade === "S" ? 8 : 3 });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [grade]);
   const [listening, setListening] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => audio.current?.pause(), []);
@@ -638,12 +673,25 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
 
   return (
     <section className="game-result">
-      {/* クリアは、曲当てを全問正解したときだけ。イントロクイズは、最後まで進めたことだけを伝える（正解が少なくても「クリア」とは言わない） */}
-      <p className="game-result-banner" data-cleared={rule === "guess" && result.cleared ? "" : undefined}>
-        {rule === "guess" ? (result.cleared ? t("game.result.cleared") : t("game.result.reached", { count: result.correct })) : result.cleared ? t("game.result.finished") : t("game.result.over")}
-        {record && <span className="game-record">{t("game.result.record")}</span>}
-        {stage.rank !== null && !record && <span className="game-rank">{t("game.result.rank", { n: stage.rank })}</span>}
-      </p>
+      {/* 結果の見せ場：ランク（S〜D）と、数え上がるスコア。「全問正解！」は、全問に正解したときだけ（正解が少ないのに、祝わない） */}
+      <div className="game-hero" data-grade={grade} data-perfect={perfect ? "" : undefined}>
+        <div className="game-grade" ref={gradeRef} role="img" aria-label={`${t("game.result.grade")} ${grade}`}>{grade}</div>
+        <p className="game-result-banner" data-cleared={perfect ? "" : undefined}>
+          {perfect ? t("game.result.cleared") : rule === "guess" ? t("game.result.reached", { count: result.correct }) : result.cleared ? t("game.result.finished") : t("game.result.over")}
+        </p>
+        <p className="game-score"><span>{t("game.result.score")}</span><strong>{shownScore.toLocaleString()}</strong></p>
+        {(record || stage.rank !== null) && (
+          <p className="game-badges">
+            {record && <span className="game-record">{t("game.result.record")}</span>}
+            {stage.rank !== null && !record && <span className="game-rank">{t("game.result.rank", { n: stage.rank })}</span>}
+          </p>
+        )}
+      </div>
+      <div className="game-result-actions">
+        <button type="button" className="btn primary" onClick={onAgain}>{t("game.result.again")}</button>
+        <button type="button" className="btn" onClick={onLevels}>{t("game.result.levels")}</button>
+        <button type="button" className="btn" onClick={onHome}>{t("game.result.home")}</button>
+      </div>
       <div className="game-stats">
         <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>
         <div><span>{t("game.result.correct")}</span><strong>{result.correct} / {result.answered}</strong></div>
@@ -673,11 +721,6 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
           </ul>
         </div>
       )}
-      <div className="game-result-actions">
-        <button type="button" className="btn primary" onClick={onAgain}>{t("game.result.again")}</button>
-        <button type="button" className="btn" onClick={onLevels}>{t("game.result.levels")}</button>
-        <button type="button" className="btn" onClick={onHome}>{t("game.result.home")}</button>
-      </div>
     </section>
   );
 }

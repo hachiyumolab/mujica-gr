@@ -596,6 +596,48 @@
   gap: var(--space-5);
   max-width: 760px;
 }
+/* 結果の見せ場：ランク（S〜D）・見出し・スコア・バッジを、中央に縦に並べる */
+.game-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-1);
+}
+.game-grade {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: 3.4rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.game-hero[data-grade="A"] .game-grade,
+.game-hero[data-grade="B"] .game-grade {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  color: var(--accent);
+}
+.game-hero[data-grade="C"] .game-grade {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+/* S は、全問正解。ほかより大きく、塗りつぶして光らせる */
+.game-hero[data-grade="S"] .game-grade {
+  width: 120px;
+  height: 120px;
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--success));
+  color: var(--text-on-accent-button);
+  font-size: 4.4rem;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--success) 22%, transparent), 0 8px 32px color-mix(in srgb, var(--accent) 45%, transparent);
+}
 .game-result-banner {
   display: flex;
   align-items: center;
@@ -604,6 +646,53 @@
   margin: 0;
   font-size: var(--text-xl, 1.4rem);
   font-weight: 800;
+}
+.game-hero[data-perfect] .game-result-banner {
+  font-size: 1.9rem;
+}
+.game-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+.game-score span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.game-score strong {
+  font-size: 2.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.game-badges {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-grade {
+    animation: game-grade-pop 0.7s cubic-bezier(0.2, 1.6, 0.35, 1) both;
+  }
+  .game-result-banner,
+  .game-badges {
+    animation: game-rise 0.5s ease-out 0.35s both;
+  }
+  @keyframes game-grade-pop {
+    0% { transform: scale(0.2) rotate(-25deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+  }
+  @keyframes game-rise {
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+}
+/* 画面の高さが少ないとき（スマホを横にしたときなど）は、ランクを小さくして、下の内容に場所を残す */
+@media (max-height: 640px) {
+  .game-grade { width: 64px; height: 64px; font-size: 2.3rem; }
+  .game-hero[data-grade="S"] .game-grade { width: 76px; height: 76px; font-size: 2.8rem; }
+  .game-score strong { font-size: 2rem; }
 }
 .game-result-banner[data-cleared] {
   color: var(--success);
@@ -680,6 +769,7 @@
 .game-result-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
 }
 
@@ -689,30 +779,16 @@
   }
 }
 
-/* 結果も、ページ全体はスクロールさせない。曲が多いときは「ミスした曲」の一覧の中だけが動く */
+/* 結果は、ページ全体をスクロールさせる（ランクとスコアで高さを使うので、スマホでは全部は収まらない）。
+   いちばん大事な操作（もう一度遊ぶ・難易度を変える・ゲームに戻る）は、ランクのすぐ下に置いて、スクロールしなくても押せるようにする */
 .content:has(.game-result) {
-  overflow: hidden;
-}
-.content:has(.game-result) > .screen-keep:not([hidden]),
-.content:has(.game-result) .game,
-.content:has(.game-result) .game-result {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
+  overflow-y: auto;
 }
 .game-result > * {
   flex: none;
 }
-.game-result > .game-missed {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 96px;
-}
 .game-missed ul {
-  min-height: 0;
-  overflow-y: auto;
+  overflow: visible;
 }
 
 /* ===== 出題中の見た目：箱を置かず、線のレコード盤と音の波だけにする ===== */
@@ -1113,5 +1189,16 @@
   }
   .game-combo {
     --half: calc(4rem * var(--sc) * var(--fit));
+  }
+}
+
+/* 狭い幅：「もう一度遊ぶ」を横いっぱいに、その下に残りの 2 つを同じ幅で並べる（2 個＋1 個に割れないように） */
+@container game (max-width: 620px) {
+  .game-result-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .game-result-actions .primary {
+    grid-column: 1 / -1;
   }
 }
