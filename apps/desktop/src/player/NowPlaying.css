@@ -101,6 +101,10 @@
   flex: none;
   border-radius: var(--radius-lg);
   background: var(--field);
+  /* 大きい版が届くまで、小さい版を下に敷いておく */
+  background-image: var(--now-art-low, none);
+  background-size: cover;
+  background-position: center;
   color: var(--text-faint);
   display: flex;
   align-items: center;
