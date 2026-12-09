@@ -368,9 +368,11 @@ pub(crate) async fn import_source_path(
         Err(error) => return Err(error.into()),
     };
 
-    // 内容のハッシュ（SHA-256。同じ曲の突き合わせに使う）を読みながら計算し、タグを読む
-    let (content_hash, metadata) = tokio::task::spawn_blocking(move || {
+    // 内容のハッシュ（SHA-256。同じ曲の突き合わせに使う）を読みながら計算し、タグを読む。
+    // ファイルの更新日時は、読む前に測って残す（読んでいる間に書き換わっても、次の見張りで気づける）
+    let (content_hash, metadata, modified_ms) = tokio::task::spawn_blocking(move || {
         use std::io::Read;
+        let modified_ms = crate::watch::modified_ms(&real);
         let mut file = std::fs::File::open(&real).map_err(|e| ApiError::from(SourceError::from(e)))?;
         let mut hasher = sha2::Sha256::new();
         let mut buffer = vec![0u8; 1024 * 1024];
@@ -382,7 +384,7 @@ pub(crate) async fn import_source_path(
             sha2::Digest::update(&mut hasher, &buffer[..read]);
         }
         let metadata = metadata::read(&real)?;
-        Ok::<_, ApiError>((hex_digest(hasher), metadata))
+        Ok::<_, ApiError>((hex_digest(hasher), metadata, modified_ms))
     })
     .await
     .map_err(|e| ApiError::internal(format!("タグ解析が中断されました: {e}")))??;
@@ -398,6 +400,9 @@ pub(crate) async fn import_source_path(
                 .map(|(id, path)| (id.as_str(), path.as_str())),
         )?;
         database::set_content_hash(&db_path, &track.id, &content_hash)?;
+        if let Some(modified_ms) = modified_ms {
+            database::set_source_modified(&db_path, &track.id, modified_ms)?;
+        }
         track.content_hash = Some(content_hash);
         Ok::<Track, ApiError>(track)
     })

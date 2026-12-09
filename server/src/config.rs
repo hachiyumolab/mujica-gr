@@ -9,6 +9,8 @@ pub struct Config {
     pub pwa_dir: Option<PathBuf>,
     /// 曲の解析を、サーバーが裏で前もって行うか（`MUJICA_ANALYZE=off` で止められる。既定は行う）
     pub analyze_in_background: bool,
+    /// 音楽フォルダのファイルの変更を見張って、変わった曲を自動で読み直すか（`MUJICA_WATCH=off` で止められる。既定は行う）
+    pub watch_files: bool,
 }
 
 impl Config {
@@ -29,6 +31,10 @@ impl Config {
                 .map(PathBuf::from),
             analyze_in_background: !matches!(
                 std::env::var("MUJICA_ANALYZE").ok().as_deref().map(str::to_ascii_lowercase).as_deref(),
+                Some("off" | "0" | "false" | "no")
+            ),
+            watch_files: !matches!(
+                std::env::var("MUJICA_WATCH").ok().as_deref().map(str::to_ascii_lowercase).as_deref(),
                 Some("off" | "0" | "false" | "no")
             ),
         }

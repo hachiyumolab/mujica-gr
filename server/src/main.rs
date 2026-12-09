@@ -16,6 +16,7 @@ mod playlists;
 mod pwa;
 mod transcode;
 mod uploads;
+mod watch;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -43,6 +44,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if config.analyze_in_background {
         analysis::spawn_worker(state.clone());
+    }
+    if config.watch_files {
+        watch::spawn_worker(state.clone());
     }
 
     let address: SocketAddr = config.bind_address.parse()?;
