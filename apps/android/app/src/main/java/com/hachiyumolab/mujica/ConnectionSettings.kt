@@ -18,4 +18,10 @@ object ConnectionSettings {
             .putString(KEY_BASE_URL, baseUrl.trim())
             .apply()
     }
+    fun deviceMode(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("device_mode", false)
+
+    fun useDeviceMode(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("device_mode", true).apply()
+    }
 }
