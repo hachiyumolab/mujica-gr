@@ -9,7 +9,7 @@ import { OverlayScrollbar } from "../OverlayScrollbar";
 
 type Props = {
   track: Track;
-  where: "server" | "device" | "demo"; // サーバー（Qi Drive）の曲か、この端末の曲か、デモの曲か
+  where: "server" | "device" | "demo"; // サーバーの曲か、この端末の曲か、デモの曲か
   offline: boolean; // 端末に保存済みか（サーバーの曲のとき）
   savedQuality?: string; // 端末に保存した品質（「標準（AAC 160kbps）・自動で保存」など。保存していなければ無い）
   onClose: () => void;

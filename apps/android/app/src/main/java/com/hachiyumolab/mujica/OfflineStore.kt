@@ -42,7 +42,7 @@ object OfflineStore {
         }
     }
 
-    // 端末の保存を消す（Mujica の曲や Qi Drive のファイルには影響しない）
+    // 端末の保存を消す（Mujica の曲や音楽フォルダのファイルには影響しない）
     suspend fun remove(context: Context, trackId: String) = withContext(Dispatchers.IO) {
         audioFile(context, trackId).delete()
         writeIndex(context, readIndex(context).filter { it.id != trackId })

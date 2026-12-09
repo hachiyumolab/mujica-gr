@@ -1521,7 +1521,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     await cancelDownloads().catch(() => {});
   }
 
-  // 曲の端末の保存を消す（ライブラリや Qi Drive には影響しない）
+  // 曲の端末の保存を消す（ライブラリや音楽フォルダには影響しない）
   async function dropOffline(trackIds: string[]) {
     const targets = trackIds.filter((id) => downloadedIds.get(id)?.length);
     if (offlineLock.current || !targets.length) return;
@@ -1541,7 +1541,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     }
   }
 
-  // 曲のタグを Qi Drive から読み直す
+  // 曲のタグを音楽フォルダのファイルから読み直す
   async function rescan(id: string) {
     if (busy) return;
     setBusy(true);
@@ -1586,7 +1586,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     }
   }
 
-  // 曲をライブラリから外す（メニューで二度押しして実行）。Qi Drive のファイルは消えない
+  // 曲をライブラリから外す（メニューで二度押しして実行）。音楽フォルダのファイルは消えない
   async function removeFromLibrary(id: string) {
     if (busy) return;
     setBusy(true);

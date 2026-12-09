@@ -20,7 +20,7 @@ Desktop のアーティスト一覧は、曲の「アーティスト（`ARTIST`�
 
 一括でタグを点検するときは、空欄や区切り、かっこの表記を確認し、対象ファイルの相対パス・現在の値・修正案・理由を控えます。記号が名前に含まれるか判断できないものは、元のクレジットを確認します。
 
-Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再スキャンすると表示に反映されます。フォルダ名やファイル名も変えた場合は、曲 ID を引き継ぐために改名後のパスへ再リンクできます。 [再スキャンと再リンクの仕様](backend.md#post-apiv1librarytracksidrescan)
+音楽フォルダの既存曲のタグを編集したら、Muj¡c@ でタグを再スキャンすると表示に反映されます。フォルダ名やファイル名も変えた場合は、曲 ID を引き継ぐために改名後のパスへ再リンクできます。 [再スキャンと再リンクの仕様](backend.md#post-apiv1librarytracksidrescan)
 
 ## 仕様書と設計書
 
@@ -35,7 +35,7 @@ Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再ス
 - [モバイル PWA](pwa.md) — 起動、非公開 HTTPS での配信、スマホでの確認手順。
 - [再生の振り返りと発見の仕様](listening-spec.md) — 再生履歴、時期ごとのプレイリスト、おすすめ再生の画面と保存。
 - [Desktop の端末バックアップ](desktop-backup-spec.md) — 保存範囲、復元時の照合、サーバー側で次に扱う項目。
-- [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / Qi Drive の役割、DB、API。
+- [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / 音楽フォルダの役割、DB、API。
 - [Backend 実装リファレンス](backend.md) — 実装済み API、DB、タグ読み取り、エラー、設定。
 - [デザインシステム](design.md) — Desktop UI の見た目とデザイントークン。
 - [仕様・オートミックスと音量ノーマライズ](playback-spec.md) — 波形から決めるつなぎ方、ノーマライズの数字、本物の曲での検証の結果と道具。
@@ -53,4 +53,4 @@ Qi Drive 上の既存曲のタグを編集したら、Muj¡c@ でタグを再ス
 - `apps/ios/` — Swift アプリの予定地。
 - `server/` — Rust API と SQLite カタログ。Linux で動かす。
 
-Desktop には接続設定、曲の登録・一覧・再生とデモモードがあります。Android / iOS は配置先と README のみです。backend は Windows のローカル Qi Drive で基本の結合確認を実施済みです。API の現状は [アーキテクチャ設計](architecture.md#初期カタログ-api) と [backend README](../server/README.md) を参照してください。
+Desktop には接続設定、曲の登録・一覧・再生とデモモードがあります。Android / iOS は配置先と README のみです。backend は、サーバー機の音楽フォルダを直接読む形で、基本の結合確認を実施済みです。API の現状は [アーキテクチャ設計](architecture.md#初期カタログ-api) と [backend README](../server/README.md) を参照してください。

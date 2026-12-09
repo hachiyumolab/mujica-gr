@@ -169,7 +169,7 @@ export const demoApi: LibraryApi = {
     return { ...found };
   },
   async relinkCandidates() {
-    // デモには Qi Drive のファイルが無いので、移動先の候補も無い
+    // デモには音楽フォルダのファイルが無いので、移動先の候補も無い
     return { items: [], truncated: false };
   },
   async relinkTrack() {

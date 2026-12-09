@@ -7,7 +7,7 @@ use std::time::Duration;
 
 /// 一覧や確認の通信の上限。
 const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
-/// タグの読み取りを含む登録の上限（Qi Drive からファイルを読むため長めにする）。
+/// タグの読み取りを含む登録の上限（大きなファイルを読むため長めにする）。
 const REGISTER_TIMEOUT: Duration = Duration::from_secs(300);
 /// 大きな中身を読むときの、つながるまでの上限と、届かないまま止まっている時間の上限。
 /// 全体の時間では切らない（細い回線で大きな曲を読むと、届き続けていても時間切れになるため）
@@ -90,8 +90,8 @@ pub async fn health(base: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
-/// Qi Drive のフォルダ一覧（`GET /api/v1/source/files?path=`）。
-/// 応答は Qi Drive の `{path, entries}` をそのまま返す。
+/// 音楽フォルダの中のフォルダ一覧（`GET /api/v1/source/files?path=`）。
+/// 応答は サーバーの `{path, entries}` をそのまま返す。
 pub async fn list_folder(base: &str, path: &str) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/source/files", &[("path", path)])?;
     let response = client(SHORT_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
@@ -234,7 +234,7 @@ pub async fn reorder_playlists(base: &str, ids: &[String]) -> Result<Value, Stri
     read_json(response).await
 }
 
-/// 曲をライブラリから外す（`DELETE /api/v1/library/tracks/{id}`）。Qi Drive の実ファイルは消えない。
+/// 曲をライブラリから外す（`DELETE /api/v1/library/tracks/{id}`）。音楽フォルダの実ファイルは消えない。
 /// 成功時の本文は無い（204）。
 pub async fn remove_track(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/library/tracks/{}", checked_id(id)?);
@@ -243,7 +243,7 @@ pub async fn remove_track(base: &str, id: &str) -> Result<Value, String> {
     read_json(response).await
 }
 
-/// 曲のタグと音声特性を、Qi Drive から読み直す（`POST /api/v1/library/tracks/{id}/rescan`）。
+/// 曲のタグと音声特性を、音楽フォルダのファイルから読み直す（`POST /api/v1/library/tracks/{id}/rescan`）。
 pub async fn rescan_track(base: &str, id: &str) -> Result<Value, String> {
     let route = format!("/api/v1/library/tracks/{}/rescan", checked_id(id)?);
     let url = build_url(base, &route, &[])?;
@@ -781,7 +781,7 @@ fn remove_offline_files_except(dir: &std::path::Path, id: &str, keep: &std::path
     Ok(())
 }
 
-/// 端末の音声を Mujica に送り、Qi Drive の `folder` に保存して登録する（`PUT /api/v1/library/upload`）。
+/// 端末の音声を Mujica に送り、音楽フォルダの `folder` に保存して登録する（`PUT /api/v1/library/upload`）。
 /// 応答は登録された曲。送るのは本文のバイト列で、同じ名前があれば保存名が変わる（サーバーが付ける）。
 pub async fn upload_file(base: &str, folder: &str, name: &str, bytes: Vec<u8>) -> Result<Value, String> {
     let url = build_url(base, "/api/v1/library/upload", &[("folder", folder), ("name", name)])?;

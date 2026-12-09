@@ -1,4 +1,4 @@
-// Qi Drive のパス関数のテスト。実行: npm test
+// 音楽フォルダのパス関数のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { joinPath, parentPath, breadcrumbs, formatSize, isAudioFile } from "./paths.ts";
