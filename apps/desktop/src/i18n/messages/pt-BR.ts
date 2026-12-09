@@ -166,7 +166,6 @@ export const ptBR: Messages = {
   "game.result.record": "Novo recorde",
   "game.result.score": "Pontuação",
   "game.result.grade": "Nota",
-  "game.points": "{n} pts",
   "game.result.rank": "Desta vez: {n}º lugar",
   "game.board.title": "Top 10",
   "game.board.empty": "Ainda não há registros.",

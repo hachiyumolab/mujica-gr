@@ -249,7 +249,19 @@ export function gradeOf(r: Pick<RunResult, "correct" | "answered" | "planned" | 
   return rate >= 0.9 ? "A" : rate >= 0.7 ? "B" : rate >= 0.4 ? "C" : "D";
 }
 
-/** 記録として、a が b より良いか。得点（正解数 → 最後まで答え切ったか → 速さ）が高いほうが良い */
+/**
+ * 得点の百分率（0〜100）。全問を、制限時間ぎりぎりではなく一瞬で当てたときが 100%。
+ * 満点は「問題数 × 正解 1 問の得点 ＋ 答え切りの上乗せ ＋ 速さの上限」。問題数が同じなら、並び順は得点と同じ（正解数が最優先）
+ */
+export function scorePercentOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "totalSec" | "cleared">): number {
+  const questions = Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : Math.max(r.answered, 1);
+  const full = questions * POINTS_PER_CORRECT + FINISH_BONUS + SPEED_BONUS_MAX;
+  return Math.round((scoreOf(r) / full) * 1000) / 10; // 小数 1 けた
+}
+
+/** 記録として、a が b より良いか。得点の百分率が高いほう。同じなら、得点（正解数）が多いほう */
 export function isBetter(_rule: Rule, a: RunResult, b: RunResult): boolean {
-  return scoreOf(a) > scoreOf(b);
+  const pa = scorePercentOf(a);
+  const pb = scorePercentOf(b);
+  return pa > pb || (pa === pb && scoreOf(a) > scoreOf(b));
 }

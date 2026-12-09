@@ -166,7 +166,6 @@ export const en: Messages = {
   "game.result.record": "New best",
   "game.result.score": "Score",
   "game.result.grade": "Rank",
-  "game.points": "{n} pts",
   "game.result.rank": "This run: #{n}",
   "game.board.title": "Top 10",
   "game.board.empty": "No records yet.",

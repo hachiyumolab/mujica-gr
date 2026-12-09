@@ -166,7 +166,6 @@ export const ko: Messages = {
   "game.result.record": "최고 기록 갱신",
   "game.result.score": "점수",
   "game.result.grade": "등급",
-  "game.points": "{n}점",
   "game.result.rank": "이번 기록: {n}위",
   "game.board.title": "베스트 10",
   "game.board.empty": "아직 기록이 없습니다.",

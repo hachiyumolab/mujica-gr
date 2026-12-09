@@ -56,6 +56,18 @@
   --gold-strong: #865707; /* 明るい地に置く金色の文字や記号 */
   --gold-soft: rgba(255, 194, 75, 0.14);
 
+  /* --- ゲームのランクのメダル（金・銀・銅）。金属の色なので、明るい・暗い色合いで変えない。1 が光の当たる面、3 が影 --- */
+  --medal-gold-1: #fff3c4;
+  --medal-gold-2: #ffc24b;
+  --medal-gold-3: #b7791f;
+  --medal-silver-1: #ffffff;
+  --medal-silver-2: #c9d2de;
+  --medal-silver-3: #7c8797;
+  --medal-bronze-1: #ffd8b0;
+  --medal-bronze-2: #d48a4f;
+  --medal-bronze-3: #8a4b1d;
+  --medal-ink: #2a2005; /* メダルの上の文字（金・銀・銅のどれの上でも読める濃い色） */
+
   /* --- お金（純増減のみ） --- */
   --pos: #07a96e;
   --neg: #d83a3f;

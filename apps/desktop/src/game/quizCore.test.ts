@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, isQuizzable, judge, limitSecOf, scoreOf,
+  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
   normalizeTitle, pickClipStart, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
@@ -216,4 +216,13 @@ test("最大コンボ：最後の問題の正解まで数える", () => {
   assert.equal(maxStreakOf(a(true)), 1);
   assert.equal(maxStreakOf(a(false, false)), 0);
   assert.equal(maxStreakOf([]), 0);
+});
+
+test("得点の百分率：全問を一瞬で当てると 100%、0 問なら 0%。問題数が違っても比べられる", () => {
+  const all = (n: number, sec: number) => summarize("intro", "easy", n, Array.from({ length: n }, () => judge(question, "a", sec, 15)));
+  assert.equal(scorePercentOf(all(10, 0)), 100);
+  assert.ok(scorePercentOf(all(10, 9)) > 98 && scorePercentOf(all(10, 9)) < 100); // 遅くても、全問正解なら 98% 以上
+  assert.equal(scorePercentOf(summarize("intro", "easy", 10, Array.from({ length: 10 }, () => judge(question, "b", 1, 15)))), 0);
+  const nine = summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, i) => judge(question, i < 9 ? "a" : "b", 0, 15)));
+  assert.ok(scorePercentOf(all(10, 14)) > scorePercentOf(nine)); // 1 問間違えた一瞬の回より、全問正解の遅い回が上
 });

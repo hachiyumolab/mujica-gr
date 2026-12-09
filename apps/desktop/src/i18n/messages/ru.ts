@@ -166,7 +166,6 @@ export const ru: Messages = {
   "game.result.record": "Новый рекорд",
   "game.result.score": "Счёт",
   "game.result.grade": "Ранг",
-  "game.points": "{n} очк.",
   "game.result.rank": "В этот раз: {n}-е место",
   "game.board.title": "Лучшие 10",
   "game.board.empty": "Записей пока нет.",

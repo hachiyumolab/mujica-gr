@@ -166,7 +166,6 @@ export const th: Messages = {
   "game.result.record": "สถิติใหม่",
   "game.result.score": "คะแนน",
   "game.result.grade": "แรงก์",
-  "game.points": "{n} คะแนน",
   "game.result.rank": "ครั้งนี้: อันดับ {n}",
   "game.board.title": "10 อันดับที่ดีที่สุด",
   "game.board.empty": "ยังไม่มีบันทึก",

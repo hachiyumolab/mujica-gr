@@ -166,7 +166,6 @@ export const vi: Messages = {
   "game.result.record": "Kỷ lục mới",
   "game.result.score": "Điểm",
   "game.result.grade": "Hạng",
-  "game.points": "{n} điểm",
   "game.result.rank": "Lần này: hạng {n}",
   "game.board.title": "Top 10",
   "game.board.empty": "Chưa có bản ghi nào.",

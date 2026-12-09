@@ -166,7 +166,6 @@ export const id: Messages = {
   "game.result.record": "Rekor baru",
   "game.result.score": "Skor",
   "game.result.grade": "Peringkat",
-  "game.points": "{n} poin",
   "game.result.rank": "Kali ini: peringkat {n}",
   "game.board.title": "10 Terbaik",
   "game.board.empty": "Belum ada catatan.",

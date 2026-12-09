@@ -10,8 +10,8 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scoreOf, summarize,
-  type Answer, type Difficulty, type Question, type QuizTrack, type Rule, type RunResult,
+  buildQuiz, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
+  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult,
 } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
 import { formatArtists } from "./libraryData";
@@ -154,19 +154,53 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
 
 // ---- 共通の部品 ----
 
-/** 「COMBO!」の出し方。ジャケットの大きさを 1 とした、中心からのずれ（dx・dy）、傾き、大きさ */
-type ComboLook = { n: number; dx: number; dy: number; rot: number; scale: number; big: boolean };
-function makeComboLook(n: number): ComboLook {
-  const side = Math.random() < 0.5 ? -1 : 1;
+/** 「COMBO!!」の出し方。毎回、出方・消え方・字の見た目・並び・位置・傾き・大きさを組み合わせて変える（規則正しく出さない） */
+const COMBO_ENTERS = ["pop", "drop", "spin", "slide", "stamp", "letters", "wave"] as const;
+const COMBO_EXITS = ["rise", "shrink", "blur"] as const;
+const COMBO_STYLES = ["solid", "warm", "fresh", "outline", "retro"] as const;
+type ComboLook = {
+  n: number;
+  dx: number; // ジャケットの大きさを 1 とした、中心からの横のずれ
+  dy: number; // 同じく、縦のずれ
+  rot: number; // 傾き（度）
+  scale: number;
+  big: boolean; // 5 の倍数は、ひときわ大きく
+  side: 1 | -1; // ジャケットの左右どちらに出すか（横から滑り込むときの向きにも使う）
+  enter: (typeof COMBO_ENTERS)[number];
+  exit: (typeof COMBO_EXITS)[number];
+  style: (typeof COMBO_STYLES)[number];
+  stack: boolean; // 数字を上に大きく、その下に「COMBO!!」
+  angle: number; // D.P.G.K. のグラデーションの向き（度）
+};
+/** 候補から 1 つ選ぶ。直前と同じものは避ける */
+function pickOne<T>(list: readonly T[], avoid?: T): T {
+  const pool = list.length > 1 ? list.filter((item) => item !== avoid) : list;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function makeComboLook(n: number, previous: ComboLook | null): ComboLook {
+  // 前回と反対の側に出やすくする（同じ側に続けて出ると、単調に見える）
+  const side: 1 | -1 = previous && Math.random() < 0.7 ? (previous.side === 1 ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
   const sign = Math.random() < 0.5 ? -1 : 1;
+  const big = n % 5 === 0;
   return {
     n,
-    dx: side * (0.7 + Math.random() * 0.25),
-    dy: -0.4 + Math.random() * 0.7,
-    rot: sign * (6 + Math.random() * 10),
+    dx: side * (0.62 + Math.random() * 0.3),
+    dy: -0.45 + Math.random() * 0.8,
+    rot: sign * (4 + Math.random() * 14),
     scale: 1 + Math.min(n, 10) * 0.06 + Math.random() * 0.15,
-    big: n % 5 === 0, // 5 の倍数は、ひときわ大きく
+    big,
+    side,
+    // 5 の倍数は、叩きつけるか回転して、ひときわ強く出す
+    enter: big ? pickOne(["stamp", "spin"] as const, previous?.enter as "stamp" | "spin" | undefined) : pickOne(COMBO_ENTERS, previous?.enter),
+    exit: pickOne(COMBO_EXITS, previous?.exit),
+    style: pickOne(COMBO_STYLES, previous?.style),
+    stack: Math.random() < 0.35,
+    angle: Math.round(60 + Math.random() * 120),
   };
+}
+/** 文字を 1 文字ずつに分ける（1 文字ずつ出す・波打つ動きのため）。start は、前の部分の文字数 */
+function comboChars(text: string, start: number): ReactNode {
+  return [...text].map((char, i) => <i key={i} style={{ "--i": start + i } as CSSProperties}>{char}</i>);
 }
 
 function Section({ title, sub, onBack, children }: { title?: string; sub?: string; onBack?: () => void; children: ReactNode }) {
@@ -257,7 +291,7 @@ function Board({ rule, scope, artist, initialLevel }: { rule: Rule; scope: strin
           {rows.map((row, i) => (
             <li key={row.at} data-top={i < 3 ? "" : undefined}>
               <span className="game-board-rank">{i + 1}</span>
-              <strong className="game-board-main">{t("game.points", { n: scoreOf(row).toLocaleString() })}</strong>
+              <strong className="game-board-main">{scorePercentOf(row).toFixed(1)}%</strong>
               <span className="game-board-sub">{`${row.correct} / ${row.answered}・${formatSeconds(row.totalSec)}`}</span>
               <span className="game-board-date">{date(row.at)}</span>
             </li>
@@ -332,7 +366,8 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   const [remaining, setRemaining] = useState(limit);
   const [confirming, setConfirming] = useState(false);
   const [lastAnswer, setLastAnswer] = useState<Answer | null>(null);
-  const [combo, setCombo] = useState<ComboLook | null>(null); // 連続正解の「COMBO!」の出し方（失敗しても続くイントロクイズだけ）
+  const [combo, setCombo] = useState<ComboLook | null>(null); // 連続正解の「COMBO!!」の出し方（失敗しても続くイントロクイズだけ）
+  const lastCombo = useRef<ComboLook | null>(null); // 前回の出し方（同じ出し方を続けないため）
   const answers = useRef<Answer[]>([]);
   const skipped = useRef(0); // 読み込めずに出さなかった問題
   const clips = useRef(new Map<number, Clip>());
@@ -427,7 +462,8 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
       if (art) burstDopaGlitter({ kind: "correct", x: art.left + art.width / 2, y: art.top + art.height / 2, count: streak });
       // 失敗しても続く形式では、2 連続から「COMBO!」。毎回、場所・傾き・大きさを変える（規則正しく出さない）
       if (rule === "intro" && streak >= 2) {
-        const look = makeComboLook(streak);
+        const look = makeComboLook(streak, lastCombo.current);
+        lastCombo.current = look;
         setCombo(look);
         const slot = document.querySelector(".game-art-slot")?.getBoundingClientRect();
         if (slot) {
@@ -508,9 +544,10 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
             {!revealed ? <ListeningDisc /> : !revealTrack?.art ? <NoteIcon /> : null}
           </div>
           {revealed && combo && (
-            <div className="game-combo" data-big={combo.big ? "" : undefined} aria-live="polite"
-              style={{ "--dx": combo.dx, "--dy": combo.dy, "--rot": `${combo.rot}deg`, "--sc": combo.scale } as CSSProperties}>
-              <b>{combo.n}</b><span>{t("game.combo")}</span>
+            <div className="game-combo" role="status" aria-label={`${combo.n} ${t("game.combo")}`}
+              data-big={combo.big ? "" : undefined} data-enter={combo.enter} data-exit={combo.exit} data-style={combo.style} data-stack={combo.stack ? "" : undefined}
+              style={{ "--dx": combo.dx, "--dy": combo.dy, "--rot": `${combo.rot}deg`, "--sc": combo.scale, "--side": combo.side, "--ang": `${combo.angle}deg` } as CSSProperties}>
+              <b aria-hidden="true">{comboChars(String(combo.n), 0)}</b><span aria-hidden="true">{comboChars(t("game.combo"), String(combo.n).length)}</span>
             </div>
           )}
         </div>
@@ -605,6 +642,43 @@ function SoundWave() {
 
 // ---- 結果 ----
 
+/** ランクの飾り（S は王冠、A はトロフィー、B はメダル、C は星。D は出さない）。色は、ランクごとの金属の色（CSS） */
+function GradeEmblem({ grade }: { grade: Grade }) {
+  if (grade === "D") return null;
+  return (
+    <span className="game-grade-emblem" aria-hidden="true">
+      {grade === "S" && (
+        <svg viewBox="0 0 64 48">
+          <path className="em-body" d="M8 40 5 12l15 12L32 4l12 20 15-12-3 28Z" />
+          <rect className="em-body" x="8" y="41" width="48" height="6" rx="2" />
+          <circle className="em-gem" cx="5" cy="11" r="4" /><circle className="em-gem" cx="32" cy="4" r="4" /><circle className="em-gem" cx="59" cy="11" r="4" />
+          <circle className="em-gem" cx="32" cy="30" r="4.5" />
+        </svg>
+      )}
+      {grade === "A" && (
+        <svg viewBox="0 0 64 64">
+          <path className="em-line" d="M17 12H8a9 9 0 0 0 11 13M47 12h9a9 9 0 0 1-11 13" />
+          <path className="em-body" d="M16 5h32v14a16 16 0 0 1-32 0Z" />
+          <path className="em-body" d="M28 35h8v10h-8zM20 45h24v6H20zM15 53h34v7H15z" />
+          <path className="em-gem" d="m32 11 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8Z" />
+        </svg>
+      )}
+      {grade === "B" && (
+        <svg viewBox="0 0 64 64">
+          <path className="em-ribbon" d="M16 2h12l10 22-10 5ZM48 2H36L26 24l10 5Z" />
+          <circle className="em-body" cx="32" cy="42" r="19" />
+          <circle className="em-line" cx="32" cy="42" r="13" />
+        </svg>
+      )}
+      {grade === "C" && (
+        <svg viewBox="0 0 64 64">
+          <path className="em-body" d="m32 4 8.2 17 18.6 2.6-13.5 13 3.3 18.5L32 46.3 15.4 55.1l3.3-18.5-13.5-13L23.8 21Z" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 /** 0 から目標の数まで、数え上がらせる（「視差効果を減らす」がオンなら、すぐに最終の数を出す） */
 function useCountUp(target: number, ms = 1100): number {
   const [value, setValue] = useState(0);
@@ -633,8 +707,8 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
   const { result, answers, rule, record } = stage;
   const grade = gradeOf(result);
   const perfect = grade === "S";
-  const score = scoreOf(result);
-  const shownScore = useCountUp(score);
+  const score = scorePercentOf(result);
+  const shownScore = useCountUp(Math.round(score * 10)) / 10; // 小数 1 けたまで数え上げる
   const gradeRef = useRef<HTMLDivElement>(null);
   // D.P.G.K. がオンなら、ランクのまわりに粒と光の輪を飛ばす（S は派手に、A は控えめに。オフのときは何も出ない）
   useEffect(() => {
@@ -675,11 +749,20 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
     <section className="game-result">
       {/* 結果の見せ場：ランク（S〜D）と、数え上がるスコア。「全問正解！」は、全問に正解したときだけ（正解が少ないのに、祝わない） */}
       <div className="game-hero" data-grade={grade} data-perfect={perfect ? "" : undefined}>
-        <div className="game-grade" ref={gradeRef} role="img" aria-label={`${t("game.result.grade")} ${grade}`}>{grade}</div>
+        <div className="game-grade-wrap">
+          {(grade === "S" || grade === "A") && <span className="game-grade-rays" aria-hidden="true" />}
+          <GradeEmblem grade={grade} />
+          <div className="game-grade" ref={gradeRef} role="img" aria-label={`${t("game.result.grade")} ${grade}`}><span>{grade}</span></div>
+          {grade !== "D" && (
+            <span className="game-grade-sparkles" aria-hidden="true">
+              {Array.from({ length: grade === "S" ? 8 : grade === "A" ? 6 : 4 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}
+            </span>
+          )}
+        </div>
         <p className="game-result-banner" data-cleared={perfect ? "" : undefined}>
           {perfect ? t("game.result.cleared") : rule === "guess" ? t("game.result.reached", { count: result.correct }) : result.cleared ? t("game.result.finished") : t("game.result.over")}
         </p>
-        <p className="game-score"><span>{t("game.result.score")}</span><strong>{shownScore.toLocaleString()}</strong></p>
+        <p className="game-score"><span>{t("game.result.score")}</span><strong>{shownScore.toFixed(1)}<small>%</small></strong></p>
         {(record || stage.rank !== null) && (
           <p className="game-badges">
             {record && <span className="game-record">{t("game.result.record")}</span>}

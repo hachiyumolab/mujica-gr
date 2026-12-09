@@ -166,7 +166,6 @@ export const de: Messages = {
   "game.result.record": "Neue Bestleistung",
   "game.result.score": "Punktzahl",
   "game.result.grade": "Rang",
-  "game.points": "{n} Pkt.",
   "game.result.rank": "Dieses Mal: Platz {n}",
   "game.board.title": "Top 10",
   "game.board.empty": "Noch keine Ergebnisse.",

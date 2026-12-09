@@ -604,39 +604,196 @@
   gap: var(--space-2);
   padding: var(--space-2) 0 var(--space-1);
 }
-.game-grade {
+.game-grade-wrap {
+  --medal: 104px;
+  --m1: var(--accent);
+  --m2: var(--accent);
+  --m3: var(--accent);
+  --m-ink: var(--text-on-accent-button);
+  position: relative;
   display: grid;
   place-items: center;
-  width: 96px;
-  height: 96px;
+  width: calc(var(--medal) * 2);
+  height: calc(var(--medal) * 1.55);
+  margin-bottom: calc(var(--medal) * -0.18);
+}
+/* ランクごとの金属：S と A は金、B は銀、C は銅、D は地味な灰色 */
+.game-hero[data-grade="S"] .game-grade-wrap { --medal: 132px; --m1: var(--medal-gold-1); --m2: var(--medal-gold-2); --m3: var(--medal-gold-3); --m-ink: var(--medal-ink); }
+.game-hero[data-grade="A"] .game-grade-wrap { --medal: 116px; --m1: var(--medal-gold-1); --m2: var(--medal-gold-2); --m3: var(--medal-gold-3); --m-ink: var(--medal-ink); }
+.game-hero[data-grade="B"] .game-grade-wrap { --m1: var(--medal-silver-1); --m2: var(--medal-silver-2); --m3: var(--medal-silver-3); --m-ink: var(--medal-ink); }
+.game-hero[data-grade="C"] .game-grade-wrap { --medal: 96px; --m1: var(--medal-bronze-1); --m2: var(--medal-bronze-2); --m3: var(--medal-bronze-3); --m-ink: var(--medal-ink); }
+.game-hero[data-grade="D"] .game-grade-wrap { --medal: 84px; --m1: var(--surface-raised); --m2: var(--surface-raised); --m3: var(--border); --m-ink: var(--text-muted); height: calc(var(--medal) * 1.2); margin-bottom: 0; }
+
+/* B〜D は、飾りをメダルの右下に置くので、上に王冠の分の空きを取らない */
+.game-hero:is([data-grade="B"], [data-grade="C"]) .game-grade-wrap {
+  height: calc(var(--medal) * 1.25);
+  margin-bottom: 0;
+}
+
+/* メダル本体：光の当たる面から影へのグラデーションに、内側の縁を重ねて、金属の厚みを出す */
+.game-grade {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--medal);
+  height: var(--medal);
+  overflow: hidden;
   border-radius: 50%;
-  border: 3px solid var(--border);
-  background: var(--surface-raised);
-  color: var(--text-muted);
-  font-size: 3.4rem;
+  background:
+    radial-gradient(circle at 32% 26%, var(--m1) 0 18%, transparent 46%),
+    linear-gradient(150deg, var(--m1), var(--m2) 42%, var(--m3) 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--medal) * 0.06) color-mix(in srgb, var(--m3) 55%, transparent),
+    inset 0 0 0 calc(var(--medal) * 0.085) color-mix(in srgb, var(--m1) 70%, transparent),
+    0 calc(var(--medal) * 0.08) calc(var(--medal) * 0.22) color-mix(in srgb, var(--m3) 45%, transparent);
+  color: var(--m-ink);
+  font-size: calc(var(--medal) * 0.56);
   font-weight: 900;
+  font-style: italic;
   line-height: 1;
 }
-.game-hero[data-grade="A"] .game-grade,
-.game-hero[data-grade="B"] .game-grade {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
-  color: var(--accent);
+.game-grade span {
+  /* 文字を、金属に彫ったように見せる（上に光、下に影） */
+  text-shadow: 0 2px 0 color-mix(in srgb, var(--m1) 80%, transparent), 0 -1px 0 color-mix(in srgb, var(--m3) 70%, transparent);
+  translate: -3% 0;
 }
-.game-hero[data-grade="C"] .game-grade {
-  border-color: var(--warning);
-  background: var(--warning-soft);
-  color: var(--warning);
+/* 光の筋が、メダルの表面を斜めに走る */
+.game-grade::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(115deg, transparent 38%, color-mix(in srgb, var(--m1) 85%, transparent) 50%, transparent 62%);
+  translate: -120% 0;
 }
-/* S は、全問正解。ほかより大きく、塗りつぶして光らせる */
-.game-hero[data-grade="S"] .game-grade {
-  width: 120px;
-  height: 120px;
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--accent), var(--success));
-  color: var(--text-on-accent-button);
-  font-size: 4.4rem;
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--success) 22%, transparent), 0 8px 32px color-mix(in srgb, var(--accent) 45%, transparent);
+.game-hero[data-grade="D"] .game-grade::after {
+  display: none;
+}
+
+/* 飾り（王冠・トロフィー・メダル・星）：メダルの上に、少し傾けて乗せる */
+.game-grade-emblem {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--medal) * -0.02);
+  left: 50%;
+  width: calc(var(--medal) * 0.62);
+  translate: -50% 0;
+  rotate: -8deg;
+  filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--m3) 60%, transparent));
+}
+.game-hero[data-grade="S"] .game-grade-emblem { width: calc(var(--medal) * 0.74); top: calc(var(--medal) * -0.06); rotate: -10deg; }
+/* トロフィーは背が高いので、メダルの上に持ち上げて、文字に重ねない */
+.game-hero[data-grade="A"] .game-grade-emblem { width: calc(var(--medal) * 0.5); top: calc(var(--medal) * -0.14); rotate: 8deg; }
+/* A のトロフィーは縦に長いので、小さめにして、文字にかからない高さに置く */
+.game-hero[data-grade="A"] .game-grade-emblem { width: calc(var(--medal) * 0.5); top: calc(var(--medal) * -0.06); rotate: 8deg; }
+.game-hero[data-grade="B"] .game-grade-emblem,
+.game-hero[data-grade="C"] .game-grade-emblem { top: auto; bottom: calc(var(--medal) * 0.2); left: auto; right: calc(var(--medal) * 0.32); width: calc(var(--medal) * 0.42); translate: none; rotate: 14deg; }
+.game-grade-emblem svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.game-grade-emblem .em-body { fill: var(--m2); stroke: var(--m3); stroke-width: 2; stroke-linejoin: round; }
+.game-grade-emblem .em-line { fill: none; stroke: var(--m3); stroke-width: 4; stroke-linecap: round; }
+.game-grade-emblem .em-gem { fill: var(--m1); stroke: var(--m3); stroke-width: 1.5; }
+.game-grade-emblem .em-ribbon { fill: var(--accent); stroke: color-mix(in srgb, var(--accent) 60%, var(--text)); stroke-width: 1.5; stroke-linejoin: round; }
+/* S と A のトロフィー・王冠は金、B のメダルは銀、C の星は銅（メダル本体と同じ金属） */
+
+/* 後ろの光の放射（S と A）：ゆっくり回る */
+.game-grade-rays {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(var(--medal) * 2.3);
+  height: calc(var(--medal) * 2.3);
+  translate: -50% -46%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--m2) 55%, transparent) 0deg 7deg, transparent 7deg 22.5deg);
+  -webkit-mask-image: radial-gradient(circle, black 22%, transparent 68%);
+  mask-image: radial-gradient(circle, black 22%, transparent 68%);
+  opacity: 0.85;
+}
+.game-hero[data-grade="A"] .game-grade-rays {
+  width: calc(var(--medal) * 1.9);
+  height: calc(var(--medal) * 1.9);
+  opacity: 0.55;
+}
+
+/* まわりで瞬く、4 本の光の星 */
+.game-grade-sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.game-grade-sparkles i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--m1);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 4px var(--m2));
+  /* 8 か所に、角度をずらして散らす */
+  left: calc(50% + cos(calc(var(--i) * 47deg + 20deg)) * var(--medal) * 0.78 - 7px);
+  top: calc(46% + sin(calc(var(--i) * 47deg + 20deg)) * var(--medal) * 0.62 - 7px);
+  scale: calc(0.6 + mod(var(--i), 3) * 0.3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .game-grade {
+    animation: game-grade-pop 0.75s cubic-bezier(0.2, 1.6, 0.35, 1) both;
+  }
+  .game-grade::after {
+    animation: game-shine 0.9s ease-in-out 0.75s both;
+  }
+  .game-hero[data-grade="S"] .game-grade::after {
+    animation: game-shine 0.9s ease-in-out 0.75s both, game-shine 0.9s ease-in-out 3.2s infinite;
+  }
+  .game-grade-emblem {
+    animation: game-emblem-drop 0.6s cubic-bezier(0.3, 1.5, 0.45, 1) 0.45s both;
+  }
+  .game-grade-rays {
+    animation: game-rays-in 0.6s ease-out 0.3s both, game-rays-spin 22s linear infinite;
+  }
+  .game-grade-sparkles i {
+    animation: game-twinkle 1.6s ease-in-out calc(0.6s + var(--i) * 0.23s) infinite both;
+  }
+  .game-result-banner,
+  .game-score,
+  .game-badges {
+    animation: game-rise 0.5s ease-out 0.35s both;
+  }
+  @keyframes game-grade-pop {
+    0% { transform: scale(0.2) rotate(-30deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+  }
+  @keyframes game-shine {
+    from { translate: -120% 0; }
+    to { translate: 120% 0; }
+  }
+  @keyframes game-emblem-drop {
+    0% { opacity: 0; transform: translateY(-90%) scale(1.5); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes game-rays-in {
+    from { opacity: 0; scale: 0.4; }
+  }
+  @keyframes game-rays-spin {
+    to { rotate: 360deg; }
+  }
+  @keyframes game-twinkle {
+    0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+    45% { opacity: 1; transform: scale(1) rotate(45deg); }
+  }
+  @keyframes game-rise {
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+}
+/* 画面の高さが少ないとき（スマホを横にしたときなど）は、メダルを小さくして、下の内容に場所を残す */
+@media (max-height: 640px) {
+  .game-grade-wrap { --medal: 72px !important; }
+  .game-score strong { font-size: 2rem; }
 }
 .game-result-banner {
   display: flex;
@@ -666,33 +823,15 @@
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
+.game-score small {
+  margin-left: 2px;
+  font-size: 0.5em;
+  font-weight: 700;
+}
 .game-badges {
   display: flex;
   gap: var(--space-2);
   margin: 0;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .game-grade {
-    animation: game-grade-pop 0.7s cubic-bezier(0.2, 1.6, 0.35, 1) both;
-  }
-  .game-result-banner,
-  .game-badges {
-    animation: game-rise 0.5s ease-out 0.35s both;
-  }
-  @keyframes game-grade-pop {
-    0% { transform: scale(0.2) rotate(-25deg); opacity: 0; }
-    100% { transform: scale(1) rotate(0); opacity: 1; }
-  }
-  @keyframes game-rise {
-    0% { transform: translateY(10px); opacity: 0; }
-    100% { transform: translateY(0); opacity: 1; }
-  }
-}
-/* 画面の高さが少ないとき（スマホを横にしたときなど）は、ランクを小さくして、下の内容に場所を残す */
-@media (max-height: 640px) {
-  .game-grade { width: 64px; height: 64px; font-size: 2.3rem; }
-  .game-hero[data-grade="S"] .game-grade { width: 76px; height: 76px; font-size: 2.8rem; }
-  .game-score strong { font-size: 2rem; }
 }
 .game-result-banner[data-cleared] {
   color: var(--success);
@@ -1128,23 +1267,134 @@
   --fit: 1.35;
   scale: var(--fit);
 }
+/* 1 文字ずつの部品（1 文字ずつ出す・波打つ動きに使う） */
+.game-combo i {
+  display: inline-block;
+  font-style: inherit;
+}
+/* 並び：数字を上に大きく、その下に「COMBO!!」 */
+.game-combo[data-stack] {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+.game-combo[data-stack] b {
+  font-size: 3rem;
+}
+.game-combo[data-stack] span {
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+}
+
+/* 字の見た目（D.P.G.K. オフ）：色違い 3 種・縁取りだけ・影付き */
+.game-combo[data-style="warm"] {
+  color: var(--warning);
+}
+.game-combo[data-style="fresh"] {
+  color: var(--success);
+}
+.game-combo[data-style="outline"] {
+  color: var(--surface);
+  -webkit-text-stroke: 2.5px var(--accent);
+}
+.game-combo[data-style="retro"] {
+  color: var(--accent);
+  -webkit-text-stroke: 0;
+  text-shadow: 3px 3px 0 var(--warning), 5px 5px 0 var(--surface);
+}
+
+/* 出方 7 種・消え方 3 種。消え方は、答え合わせ（2.4 秒）の終わりごろに始める */
 @media (prefers-reduced-motion: no-preference) {
-  .game-combo {
-    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both;
-  }
+  .game-combo[data-enter="pop"] { animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both, var(--combo-exit); }
+  .game-combo[data-enter="drop"] { animation: combo-drop 0.7s cubic-bezier(0.3, 0.9, 0.4, 1) both, var(--combo-exit); }
+  .game-combo[data-enter="spin"] { animation: combo-spin 0.75s cubic-bezier(0.15, 0.9, 0.3, 1.05) both, var(--combo-exit); }
+  .game-combo[data-enter="slide"] { animation: combo-slide 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both, var(--combo-exit); }
+  .game-combo[data-enter="stamp"] { animation: combo-stamp 0.45s cubic-bezier(0.5, 0, 0.75, 0) both, var(--combo-exit); }
+  .game-combo[data-enter="letters"],
+  .game-combo[data-enter="wave"] { animation: combo-appear 0.01s both, var(--combo-exit); }
+  .game-combo[data-enter="letters"] i { animation: combo-letter 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) calc(var(--i) * 55ms) both; }
+  .game-combo[data-enter="wave"] i { animation: combo-letter 0.35s ease-out calc(var(--i) * 40ms) both, combo-wave 0.45s ease-in-out calc(0.35s + var(--i) * 70ms) 4 alternate; }
+  .game-combo[data-exit="rise"] { --combo-exit: combo-rise 0.45s ease-in 1.6s forwards; }
+  .game-combo[data-exit="shrink"] { --combo-exit: combo-shrink 0.4s ease-in 1.6s forwards; }
+  .game-combo[data-exit="blur"] { --combo-exit: combo-blur 0.45s ease-out 1.6s forwards; }
+}
+@keyframes combo-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes combo-pop {
   0% { opacity: 0; transform: translate(-50%, -30%) rotate(calc(var(--rot) * 2.2)) scale(calc(var(--sc) * 0.3)); }
   100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
 }
-/* D.P.G.K.：グラデーションの光る文字。ひとまわり大きく、細かく震える */
+/* 上から落ちて、つぶれて、跳ねる */
+@keyframes combo-drop {
+  0% { opacity: 0; transform: translate(-50%, -320%) rotate(var(--rot)) scale(var(--sc)); }
+  55% { opacity: 1; transform: translate(-50%, -42%) rotate(var(--rot)) scale(calc(var(--sc) * 1.12), calc(var(--sc) * 0.82)); }
+  75% { transform: translate(-50%, -62%) rotate(var(--rot)) scale(calc(var(--sc) * 0.96), calc(var(--sc) * 1.05)); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
+}
+/* 回転しながら、奥から飛び出す */
+@keyframes combo-spin {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(calc(var(--rot) - 540deg)) scale(0.1); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
+}
+/* 外側から、斜めに傾いて滑り込み、少し行き過ぎて戻る */
+@keyframes combo-slide {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--side) * 260%), -50%) rotate(var(--rot)) skewX(calc(var(--side) * 28deg)) scale(var(--sc)); }
+  70% { opacity: 1; transform: translate(calc(-50% - var(--side) * 6%), -50%) rotate(var(--rot)) skewX(calc(var(--side) * -8deg)) scale(var(--sc)); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) skewX(0deg) scale(var(--sc)); }
+}
+/* 大きく手前から、叩きつける */
+@keyframes combo-stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(calc(var(--rot) * 0.3)) scale(calc(var(--sc) * 3.2)); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(var(--sc)); }
+}
+/* 1 文字ずつ、上から大きく降ってくる */
+@keyframes combo-letter {
+  0% { opacity: 0; transform: translateY(-80%) scale(1.9); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes combo-wave {
+  from { transform: translateY(0); }
+  to { transform: translateY(-18%); }
+}
+@keyframes combo-rise {
+  to { opacity: 0; transform: translate(-50%, -190%) rotate(var(--rot)) scale(calc(var(--sc) * 0.9)); }
+}
+@keyframes combo-shrink {
+  to { opacity: 0; transform: translate(-50%, -50%) rotate(calc(var(--rot) * -3)) scale(0); }
+}
+@keyframes combo-blur {
+  to { opacity: 0; filter: blur(10px); transform: translate(-50%, -50%) rotate(var(--rot)) scale(calc(var(--sc) * 1.5)); }
+}
+
+/* D.P.G.K.：グラデーションの光る文字。向きと色の順を毎回変え、ひとまわり大きく、細かく震える。
+   動く 1 文字ずつに、それぞれグラデーションを塗る（親でまとめて塗ると、動く文字に色が乗らないため） */
 .app[data-dpgk="on"] .game-combo {
-  background: linear-gradient(100deg, var(--dopa-1), var(--dopa-2) 50%, var(--dopa-3));
+  --g1: var(--dopa-1);
+  --g2: var(--dopa-2);
+  --g3: var(--dopa-3);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--g2) 75%, transparent)) drop-shadow(0 2px 0 color-mix(in srgb, var(--surface) 80%, transparent));
+}
+.app[data-dpgk="on"] .game-combo[data-style="warm"] { --g1: var(--dopa-3); --g2: var(--dopa-1); --g3: var(--dopa-2); }
+.app[data-dpgk="on"] .game-combo[data-style="fresh"] { --g1: var(--dopa-2); --g2: var(--dopa-3); --g3: var(--dopa-1); }
+.app[data-dpgk="on"] .game-combo i {
+  background: linear-gradient(var(--ang, 100deg), var(--g1), var(--g2) 50%, var(--g3));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 0;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--dopa-2) 75%, transparent)) drop-shadow(0 2px 0 color-mix(in srgb, var(--surface) 80%, transparent));
+}
+/* 縁取りだけ：中を抜いて、光る線にする */
+.app[data-dpgk="on"] .game-combo[data-style="outline"] i {
+  background: none;
+  color: transparent;
+  -webkit-text-stroke: 2px var(--g2);
+}
+/* 影付き：ずらした色の影を重ねる */
+.app[data-dpgk="on"] .game-combo[data-style="retro"] {
+  filter: drop-shadow(4px 4px 0 var(--g3)) drop-shadow(0 0 12px color-mix(in srgb, var(--g1) 70%, transparent));
 }
 .app[data-dpgk="on"] .game-combo b {
   font-size: 2.9rem;
@@ -1152,9 +1402,14 @@
 .app[data-dpgk="on"] .game-combo span {
   font-size: 1.4rem;
 }
+.app[data-dpgk="on"] .game-combo[data-stack] b {
+  font-size: 3.8rem;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .app[data-dpgk="on"] .game-combo {
-    animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both, combo-shake 0.12s 0.55s 6 alternate ease-in-out;
+  /* 出たあとに、細かく震える（出方の動きと重ならないよう、translate だけを動かす） */
+  .app[data-dpgk="on"] .game-combo b,
+  .app[data-dpgk="on"] .game-combo span {
+    animation: combo-shake 0.1s 0.7s 7 alternate ease-in-out;
   }
 }
 @keyframes combo-shake {

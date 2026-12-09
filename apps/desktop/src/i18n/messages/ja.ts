@@ -176,7 +176,6 @@ export const ja = {
   "game.result.record": "ベスト更新",
   "game.result.score": "スコア",
   "game.result.grade": "ランク",
-  "game.points": "{n} 点",
   "game.result.rank": "{n} 位にランクイン",
   "game.board.title": "ベスト 10",
   "game.board.empty": "まだ記録がありません。",

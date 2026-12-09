@@ -166,7 +166,6 @@ export const zhHant: Messages = {
   "game.result.record": "刷新最佳",
   "game.result.score": "得分",
   "game.result.grade": "評級",
-  "game.points": "{n} 分",
   "game.result.rank": "本次：第 {n} 名",
   "game.board.title": "前 10 名",
   "game.board.empty": "還沒有紀錄。",
