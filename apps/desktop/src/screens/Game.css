@@ -316,7 +316,8 @@
 }
 .game-stage {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
+  margin-top: auto; /* 余った高さは、まとまりの上下に均等に振る（部品の間を空けない） */
   min-height: 0;
   flex-direction: column;
   align-items: center;
@@ -326,11 +327,11 @@
 }
 .game-art-slot {
   display: grid;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   place-items: center;
   width: 100%;
+  height: clamp(112px, 36vh, 340px); /* 画面の高さに合わせた大きさ。余白を埋めるために伸ばさない */
   min-height: 112px;
-  max-height: 340px;
   container-type: size; /* 中で、この枠の幅と高さ（cqw・cqh）を使えるようにする */
 }
 .game-art {
@@ -360,7 +361,7 @@
   transition: transform 0.5s cubic-bezier(0.2, 1.5, 0.35, 1), border-color 0.2s;
 }
 .game-stage:not([data-result]) .game-art {
-  transform: scale(0.64);
+  transform: scale(0.72);
   border-color: transparent;
   background: transparent;
 }
@@ -380,10 +381,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 2px;
   width: 100%;
   height: 132px; /* 答えが出ても、下の部品が動かないよう、いちばん高い場合に合わせて固定する */
+  justify-content: flex-start;
+  padding-top: var(--space-2);
   overflow: hidden;
   min-width: 0;
 }
@@ -529,6 +531,7 @@
 .game-next {
   display: flex;
   flex: none;
+  margin-bottom: auto;
   align-items: center;
   justify-content: center;
   min-height: 76px;
