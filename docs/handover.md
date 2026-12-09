@@ -17,7 +17,7 @@
 
 - 仕様は `docs/game-spec.md`（確定済み）。画面の名前は「ゲーム」、コード上は `game`。
 - 中身（画面なし）：`src/game/quizCore.ts`（出題・4 択の選択肢づくり・切り出し位置・採点・集計）、`gameRecords.ts`（自己ベスト。`localStorage` の `mujica.game.records`）、`gameClip.ts`（1 問分の音。メインのプレーヤーとは別の `<audio>`。再生履歴・キューに出さない）。いずれもテストあり（`src/game/*.test.ts`）。
-- 画面：`src/screens/Game.tsx`・`Game.css`。ホーム（4 枚のカード）→（検定は）アーティスト → 遊び方 → 難易度 → 問題 → 結果。サイドバーの「ゲーム」（`Sidebar.tsx`）、`LibraryContext.tsx` の `View` に `"game"`、`Library.tsx` の `source === "game"` の枝から `Game` を出す（振り返りと同じ、一覧の操作を止める枝 `isShell`）。
+- 画面：`src/screens/Game.tsx`・`Game.css`。ホーム（クイズ・アーティスト検定・リズム［準備中］の 3 枚）→（検定は）アーティスト → 設定（形式と難易度。クイズと検定で共通の `Setup`）→ 問題 → 結果。前回選んだ形式は `localStorage`（`mujica.game.rule`）に覚える。サイドバーの「ゲーム」（`Sidebar.tsx`）、`LibraryContext.tsx` の `View` に `"game"`、`Library.tsx` の `source === "game"` の枝から `Game` を出す（振り返りと同じ、一覧の操作を止める枝 `isShell`）。
 - 遊んでいる間：メインのプレーヤーを止める・`<html data-game-play>` で下のバーを隠す・OS の再生情報（MediaSession）をゲームの名前に差し替え、抜けるときに今の曲へ戻す。
 - 文言は `game.*`・`nav.game`（14 言語すべて）。
 - 2026-12-09：バージョン 0.3.5 の `main` を取り込んだ。出題中は、再生のキー操作・文字キー・メディアキーを止める（`game/gamePlaying.ts`）。裏の曲が止まらない不具合と、描き直しで「準備中…」から進まなくなる不具合を直した。

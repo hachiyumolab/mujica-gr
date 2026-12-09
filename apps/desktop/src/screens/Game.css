@@ -69,7 +69,7 @@
   height: 18px;
 }
 
-/* ホームの 4 枚のカード */
+/* ホームのカード（クイズ・アーティスト検定・リズムゲーム） */
 .game-cards {
   display: flex;
   flex-wrap: wrap;
@@ -695,7 +695,7 @@
 }
 
 /* D.P.G.K. モード：面を半透明にして、後ろの演出を隠さない（文字・ジャケットの絵には触れない） */
-.app[data-dpgk="on"] :is(.game-card, .game-level, .game-artists button, .game-choice, .game-stats > div, .game-notice, .game-back, .game-search, .game-result-actions .btn:not(.primary), .game-missed .btn) {
+.app[data-dpgk="on"] :is(.game-card, .game-level, .game-rule:not([data-on]), .game-artists button, .game-choice, .game-stats > div, .game-notice, .game-back, .game-search, .game-result-actions .btn:not(.primary), .game-missed .btn) {
   background-color: color-mix(in srgb, var(--surface) 48%, transparent);
 }
 .app[data-dpgk="on"] :is(.game-stage[data-result] .game-art, .game-timer) {
@@ -734,5 +734,49 @@
   }
   .game-next {
     min-height: 56px;
+  }
+}
+
+/* ---- 設定の画面：形式の切り替え（イントロ｜曲当て）と難易度 ---- */
+.game-setup-label {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+.game-rules {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.game-rule {
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.game-rule:hover {
+  border-color: var(--accent);
+}
+.game-rule[data-on] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.game-rule-desc {
+  max-width: 460px;
+  margin: var(--space-3) auto var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .game-rule {
+    padding: var(--space-2) var(--space-4);
   }
 }

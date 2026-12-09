@@ -1,5 +1,6 @@
 // ゲーム（クイズ）の画面。仕様は docs/game-spec.md。
-// 流れ：ホーム（4 枚のカード）→（アーティスト検定なら）アーティスト → 遊び方 → 難易度 → 問題 → 結果。
+// 流れ：ホーム（クイズ・アーティスト検定・リズムゲームの 3 枚）→（検定なら）アーティスト → 設定（形式と難易度）→ 問題 → 結果。
+// クイズと検定は、同じ設定の画面を使う（検定は、出題の範囲がそのアーティストの曲に固定される）。
 // 問題の間は、曲名・アーティスト・ジャケットを一切見せない（下のプレーヤーも隠し、OS の再生情報も、ゲームの名前に差し替える）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -22,8 +23,7 @@ export type GameTrack = QuizTrack & { album: string; art: string | null; src: ()
 type Stage =
   | { name: "home" }
   | { name: "artists" }
-  | { name: "rule"; artist: string }
-  | { name: "level"; rule: Rule; artist: string | null }
+  | { name: "setup"; rule: Rule; artist: string | null }
   | { name: "play"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; round: number }
   | { name: "result"; rule: Rule; difficulty: Difficulty; artist: string | null; questions: Question[]; answers: Answer[]; result: RunResult; record: boolean };
 
@@ -45,6 +45,7 @@ type Props = {
 export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const { t } = useI18n();
   const [stage, setStage] = useState<Stage>({ name: "home" });
+  const [lastRule, setLastRule] = useState<Rule>(loadRule); // 前回選んだ形式（次に設定を開いたときも、そのまま）
   const [notice, setNotice] = useState<string | null>(null);
   const [records, setRecords] = useState(loadRecords);
   const byId = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
@@ -64,7 +65,7 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
   const finish = useCallback((rule: Rule, difficulty: Difficulty, artist: string | null, questions: Question[], answers: Answer[], planned: number) => {
     if (answers.length === 0) {
       setNotice(t("game.err.loadFailed"));
-      setStage({ name: "level", rule, artist });
+      setStage({ name: "setup", rule, artist });
       return;
     }
     const result = summarize(rule, difficulty, planned, answers);
@@ -85,45 +86,29 @@ export function Game({ tracks, scope, headSlot, loading = false }: Props) {
     body = (
       <Play key={stage.round} rule={stage.rule} difficulty={stage.difficulty} questions={stage.questions} byId={byId} volume={live.volume}
         onDone={(answers, planned) => finish(stage.rule, stage.difficulty, stage.artist, stage.questions, answers, planned)}
-        onQuit={() => setStage(stage.artist === null ? { name: "home" } : { name: "level", rule: stage.rule, artist: stage.artist })} />
+        onQuit={() => setStage({ name: "setup", rule: stage.rule, artist: stage.artist })} />
     );
   } else if (stage.name === "result") {
     body = (
       <Result stage={stage} byId={byId}
         onAgain={() => begin(stage.rule, stage.difficulty, stage.artist)}
-        onLevels={() => setStage({ name: "level", rule: stage.rule, artist: stage.artist })}
+        onLevels={() => setStage({ name: "setup", rule: stage.rule, artist: stage.artist })}
         onHome={() => setStage({ name: "home" })} />
     );
   } else if (stage.name === "artists") {
-    body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "rule", artist })} />;
-  } else if (stage.name === "rule") {
+    body = <ArtistPicker tracks={tracks} onBack={() => setStage({ name: "home" })} onPick={(artist) => setStage({ name: "setup", rule: lastRule, artist })} />;
+  } else if (stage.name === "setup") {
     body = (
-      <Section title={t("game.pickRule")} onBack={() => setStage({ name: "artists" })} sub={stage.artist}>
-        <div className="game-cards">
-          <Card name={t("game.intro.name")} desc={t("game.intro.desc")} onClick={() => setStage({ name: "level", rule: "intro", artist: stage.artist })} />
-          <Card name={t("game.guess.name")} desc={t("game.guess.desc")} onClick={() => setStage({ name: "level", rule: "guess", artist: stage.artist })} />
-        </div>
-      </Section>
-    );
-  } else if (stage.name === "level") {
-    body = (
-      <Section title={t("game.pickLevel")} sub={stage.artist ?? undefined}
-        onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "rule", artist: stage.artist })}>
-        <div className="game-levels">
-          {DIFFICULTIES.map((difficulty) => (
-            <LevelButton key={difficulty} rule={stage.rule} difficulty={difficulty}
-              record={records[recordKey(scope, stage.rule, difficulty, stage.artist)]}
-              onClick={() => begin(stage.rule, difficulty, stage.artist)} />
-          ))}
-        </div>
-      </Section>
+      <Setup rule={stage.rule} artist={stage.artist} scope={scope} records={records}
+        onRule={(rule) => { saveRule(rule); setLastRule(rule); setStage({ name: "setup", rule, artist: stage.artist }); }}
+        onBack={() => setStage(stage.artist === null ? { name: "home" } : { name: "artists" })}
+        onStart={(difficulty) => begin(stage.rule, difficulty, stage.artist)} />
     );
   } else {
     body = (
       <Section title={t("game.homeTitle")}>
         <div className="game-cards game-home">
-          <Card name={t("game.intro.name")} desc={t("game.intro.desc")} onClick={() => setStage({ name: "level", rule: "intro", artist: null })} />
-          <Card name={t("game.guess.name")} desc={t("game.guess.desc")} onClick={() => setStage({ name: "level", rule: "guess", artist: null })} />
+          <Card name={t("game.quiz.name")} desc={t("game.quiz.desc")} onClick={() => setStage({ name: "setup", rule: lastRule, artist: null })} />
           <Card name={t("game.artist.name")} desc={t("game.artist.desc")} onClick={() => setStage({ name: "artists" })} />
           <Card name={t("game.rhythm.name")} desc={t("game.rhythm.desc")} soon={t("game.soon")} />
         </div>
@@ -175,6 +160,62 @@ function bestText(rule: Rule, record: GameRecord | undefined, t: ReturnType<type
   if (!record) return t("game.noBest");
   const value = rule === "intro" ? formatSeconds(record.totalSec) : t("game.bestGuess", { count: record.correct });
   return t("game.best", { value });
+}
+
+// ---- 設定：形式（イントロ｜曲当て）と難易度。クイズと検定で共通。難易度を押すと、そのまま始まる ----
+
+const RULE_KEY = "mujica.game.rule";
+const RULES: Rule[] = ["intro", "guess"];
+
+/** 前回選んだ形式。保存できない環境や、知らない値のときは、イントロクイズ */
+function loadRule(): Rule {
+  try {
+    return window.localStorage.getItem(RULE_KEY) === "guess" ? "guess" : "intro";
+  } catch {
+    return "intro";
+  }
+}
+function saveRule(rule: Rule): void {
+  try {
+    window.localStorage.setItem(RULE_KEY, rule);
+  } catch {
+    // 保存できなくても、遊ぶのには困らない
+  }
+}
+
+type SetupProps = {
+  rule: Rule;
+  artist: string | null;
+  scope: string;
+  records: Record<string, GameRecord>;
+  onRule: (rule: Rule) => void;
+  onBack: () => void;
+  onStart: (difficulty: Difficulty) => void;
+};
+
+function Setup({ rule, artist, scope, records, onRule, onBack, onStart }: SetupProps) {
+  const { t } = useI18n();
+  return (
+    <Section title={t(artist === null ? "game.quiz.name" : "game.artist.name")} sub={artist ?? undefined} onBack={onBack}>
+      <div className="game-setup-label" id="game-form-label">{t("game.form")}</div>
+      <div className="game-rules" role="radiogroup" aria-labelledby="game-form-label">
+        {RULES.map((value) => (
+          <button key={value} type="button" role="radio" aria-checked={value === rule} className="game-rule" data-on={value === rule ? "" : undefined} onClick={() => onRule(value)}>
+            {t(value === "intro" ? "game.intro.name" : "game.guess.name")}
+          </button>
+        ))}
+      </div>
+      <p className="game-rule-desc">{t(rule === "intro" ? "game.intro.desc" : "game.guess.desc")}</p>
+      <div className="game-setup-label">{t("game.pickLevel")}</div>
+      <div className="game-levels">
+        {DIFFICULTIES.map((difficulty) => (
+          <LevelButton key={difficulty} rule={rule} difficulty={difficulty}
+            record={records[recordKey(scope, rule, difficulty, artist)]}
+            onClick={() => onStart(difficulty)} />
+        ))}
+      </div>
+    </Section>
+  );
 }
 
 function LevelButton({ rule, difficulty, record, onClick }: { rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; onClick: () => void }) {
