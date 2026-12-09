@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, introStart, isBetter, isQuizzable, judge, limitSecOf,
+  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
   normalizeTitle, pickClipStart, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
@@ -172,14 +172,34 @@ test("曲当て：全問正解でクリア、ミスで終わったら到達し�
   assert.equal(result.understanding, 50);
 });
 
-test("記録の比べ方：イントロは合計時間が短いほう、曲当ては到達数が多いほう（同じなら時間）", () => {
+test("得点：正解数が最優先。同じ正解数なら、最後まで答え切った回、速い回の順", () => {
   const r = (correct: number, totalSec: number) => summarize("guess", "easy", 10, Array.from({ length: correct }, () => judge(question, "a", totalSec / correct, 15)));
-  assert.equal(isBetter("guess", r(5, 20), r(4, 5)), true);
-  assert.equal(isBetter("guess", r(5, 20), r(5, 30)), true);
+  assert.equal(isBetter("guess", r(5, 20), r(4, 5)), true); // 正解が多いほうが、遅くても上
+  assert.equal(isBetter("guess", r(5, 20), r(5, 30)), true); // 同じ正解数なら、速いほう
   assert.equal(isBetter("guess", r(5, 30), r(5, 20)), false);
-  const i = (sec: number) => summarize("intro", "easy", 1, [judge(question, "a", sec, 15)]);
-  assert.equal(isBetter("intro", i(3), i(5)), true);
-  assert.equal(isBetter("intro", i(5), i(3)), false);
+  const i = (correct: number, sec: number) => summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, n) => judge(question, n < correct ? "a" : "b", sec, 15)));
+  assert.equal(isBetter("intro", i(10, 9), i(9, 1)), true); // イントロクイズも、1 問間違えた速い回より、全問正解の遅い回が上
+  assert.equal(isBetter("intro", i(9, 1), i(10, 9)), false);
+});
+
+test("得点：全問正解は、速くても 1 問ミスして終わった回より必ず上", () => {
+  const miss = { ...question, track: song("z", "Z"), answerId: "z" };
+  const cleared = summarize("guess", "easy", 16, Array.from({ length: 16 }, () => judge(question, "a", 9, 15)));
+  const ended = summarize("guess", "easy", 20, [...Array.from({ length: 16 }, () => judge(question, "a", 1, 15)), judge(miss, "a", 1, 15)]);
+  assert.equal(cleared.correct, ended.correct);
+  assert.equal(isBetter("guess", cleared, ended), true);
+  assert.ok(scoreOf(cleared) > scoreOf(ended));
+});
+
+test("ランク：全問正解が S、ほかは正解の割合で A〜D", () => {
+  const g = (correct: number, answered: number, planned: number, cleared: boolean) => gradeOf({ correct, answered, planned, cleared });
+  assert.equal(g(10, 10, 10, true), "S");
+  assert.equal(g(9, 10, 10, true), "A");
+  assert.equal(g(7, 10, 10, true), "B");
+  assert.equal(g(4, 10, 10, true), "C");
+  assert.equal(g(3, 10, 10, true), "D");
+  assert.equal(g(6, 7, 10, false), "C"); // 曲当てで 7 問目に間違えて終了（10 問のうち 6 問）
+  assert.equal(g(0, 0, 10, false), "D");
 });
 
 test("答えが 0 件のとき：理解度 0・平均 0", () => {
@@ -187,4 +207,22 @@ test("答えが 0 件のとき：理解度 0・平均 0", () => {
   assert.equal(result.understanding, 0);
   assert.equal(result.averageSec, 0);
   assert.equal(result.cleared, false);
+});
+
+test("最大コンボ：最後の問題の正解まで数える", () => {
+  const a = (...flags: boolean[]) => flags.map((correct) => ({ correct }));
+  assert.equal(maxStreakOf(a(false, true, true, true)), 3); // 最後の 3 問を連続で当てた
+  assert.equal(maxStreakOf(a(true, true, false, true)), 2);
+  assert.equal(maxStreakOf(a(true)), 1);
+  assert.equal(maxStreakOf(a(false, false)), 0);
+  assert.equal(maxStreakOf([]), 0);
+});
+
+test("得点の百分率：全問を一瞬で当てると 100%、0 問なら 0%。問題数が違っても比べられる", () => {
+  const all = (n: number, sec: number) => summarize("intro", "easy", n, Array.from({ length: n }, () => judge(question, "a", sec, 15)));
+  assert.equal(scorePercentOf(all(10, 0)), 100);
+  assert.ok(scorePercentOf(all(10, 9)) > 98 && scorePercentOf(all(10, 9)) < 100); // 遅くても、全問正解なら 98% 以上
+  assert.equal(scorePercentOf(summarize("intro", "easy", 10, Array.from({ length: 10 }, () => judge(question, "b", 1, 15)))), 0);
+  const nine = summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, i) => judge(question, i < 9 ? "a" : "b", 0, 15)));
+  assert.ok(scorePercentOf(all(10, 14)) > scorePercentOf(nine)); // 1 問間違えた一瞬の回より、全問正解の遅い回が上
 });

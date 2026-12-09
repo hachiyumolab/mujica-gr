@@ -211,12 +211,57 @@ export function summarize(rule: Rule, difficulty: Difficulty, planned: number, a
   };
 }
 
+/** 正解 1 問の得点。正解数が、いちばん大きく効く */
+export const POINTS_PER_CORRECT = 1000;
+/** 最後まで答え切ったときの上乗せ。「全問正解」が、途中で終わった回より必ず上になる */
+const FINISH_BONUS = 300;
+/** 速さの得点の上限。同じ正解数のときの差になる程度（正解 1 問の得点より、ずっと小さい） */
+const SPEED_BONUS_MAX = 200;
+/** 1 問あたりの平均がこの秒数以上なら、速さの得点は 0（制限時間は最長でも 15 秒） */
+const SPEED_BONUS_ZERO_SEC = 16;
+
+/** 得点。正解数が最優先で、最後まで答え切る、速く答える、の順に上乗せする。記録の順位は、この得点で決める */
+export function scoreOf(r: Pick<RunResult, "correct" | "answered" | "totalSec" | "cleared">): number {
+  if (r.correct === 0) return 0;
+  const average = r.answered > 0 ? r.totalSec / r.answered : SPEED_BONUS_ZERO_SEC;
+  const speed = Math.round(SPEED_BONUS_MAX * Math.max(0, 1 - average / SPEED_BONUS_ZERO_SEC));
+  return r.correct * POINTS_PER_CORRECT + (r.cleared ? FINISH_BONUS : 0) + speed;
+}
+
+/** いちばん長い連続正解の数（最後の問題まで含める） */
+export function maxStreakOf(answers: readonly Pick<Answer, "correct">[]): number {
+  let best = 0;
+  let run = 0;
+  for (const answer of answers) {
+    run = answer.correct ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+export type Grade = "S" | "A" | "B" | "C" | "D";
+
+/** 結果のランク。全問正解が S。それ以外は、正解の割合で A（90% 以上）・B（70%）・C（40%）・D */
+export function gradeOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "cleared">): Grade {
+  if (r.cleared && r.correct === r.answered) return "S";
+  const total = Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : r.answered;
+  const rate = total > 0 ? r.correct / total : 0;
+  return rate >= 0.9 ? "A" : rate >= 0.7 ? "B" : rate >= 0.4 ? "C" : "D";
+}
+
 /**
- * 記録として、a が b より良いか。
- * イントロクイズ：合計時間が短いほど良い（ミスはペナルティで時間に入っている）。ただし全問に答え終えたものだけが比べられる。
- * 曲当てクイズ：正解の数（到達した問題数）が多いほど良い。同じなら合計時間が短いほう。
+ * 得点の百分率（0〜100）。全問を、制限時間ぎりぎりではなく一瞬で当てたときが 100%。
+ * 満点は「問題数 × 正解 1 問の得点 ＋ 答え切りの上乗せ ＋ 速さの上限」。問題数が同じなら、並び順は得点と同じ（正解数が最優先）
  */
-export function isBetter(rule: Rule, a: RunResult, b: RunResult): boolean {
-  if (rule === "intro") return a.totalSec < b.totalSec;
-  return a.correct > b.correct || (a.correct === b.correct && a.totalSec < b.totalSec);
+export function scorePercentOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "totalSec" | "cleared">): number {
+  const questions = Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : Math.max(r.answered, 1);
+  const full = questions * POINTS_PER_CORRECT + FINISH_BONUS + SPEED_BONUS_MAX;
+  return Math.round((scoreOf(r) / full) * 1000) / 10; // 小数 1 けた
+}
+
+/** 記録として、a が b より良いか。得点の百分率が高いほう。同じなら、得点（正解数）が多いほう */
+export function isBetter(_rule: Rule, a: RunResult, b: RunResult): boolean {
+  const pa = scorePercentOf(a);
+  const pb = scorePercentOf(b);
+  return pa > pb || (pa === pb && scoreOf(a) > scoreOf(b));
 }

@@ -72,11 +72,11 @@ const asRunResult = (rule: Rule, r: GameRecord): RunResult => ({
   rule, difficulty: "easy", ...r, averageSec: 0, understanding: 0, failedAt: null,
 });
 
-/** a が b より上位か。イントロクイズは合計時間が短い順、曲当てクイズは正解（到達）数が多い順。同じなら、もう片方の項目で決める */
+/** a が b より上位か。得点が高いほう。同じ得点なら、正解が多いほう */
 function ranksAbove(rule: Rule, a: GameRecord, b: GameRecord): boolean {
   if (isBetter(rule, asRunResult(rule, a), asRunResult(rule, b))) return true;
   if (isBetter(rule, asRunResult(rule, b), asRunResult(rule, a))) return false;
-  return rule === "intro" && a.correct > b.correct; // 合計時間が同じなら、正解が多いほうが上
+  return a.correct > b.correct;
 }
 
 function parseBoard(text: string | null): GameBoard {
