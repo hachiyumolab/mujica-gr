@@ -265,9 +265,7 @@ export function ServerBackupSettings() {
             <span aria-hidden="true" className="set-switch-track" />
           </span>
         </label>
-      </div>
-      {encrypt && (
-        <div className="set-pref-list">
+        {encrypt && (
           <div className="set-pref-row">
             <div className="set-switch-copy">
               <input
@@ -292,8 +290,8 @@ export function ServerBackupSettings() {
               />
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
       {locked && (
         <div className="set-pref-list">
           <div className="set-pref-row">

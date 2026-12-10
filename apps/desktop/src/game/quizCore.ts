@@ -115,14 +115,24 @@ export function buildChoices(correct: QuizTrack, scope: readonly QuizTrack[], li
 
 export type BuiltQuiz = { questions: Question[] } | { error: "too-few" };
 
+/** 出題できる曲（長さが足り、同じ曲に見えるものをまとめたもの） */
+function quizzableTracks(pool: readonly QuizTrack[], rule: Rule, difficulty: Difficulty): QuizTrack[] {
+  const limit = limitSecOf(rule, difficulty);
+  return dedupeTracks(pool.filter((t) => isQuizzable(t, limit)));
+}
+
+/** その範囲・形式・難易度で、実際に出る問題の数 */
+export function questionCount(pool: readonly QuizTrack[], rule: Rule, difficulty: Difficulty): number {
+  return Math.min(DIFFICULTY_TABLE[difficulty].count, quizzableTracks(pool, rule, difficulty).length);
+}
+
 /**
  * 出題する問題を作る。pool は出題の範囲（すべての曲、またはアーティストの曲）、library は選択肢の補いに使うライブラリ全体。
  * 問題数は、難易度の数と、出題できる曲の数の少ないほう（足りなければ、あるだけ）。選択肢が作れない曲は出題しない。
  * 1 問も作れなければ error。
  */
 export function buildQuiz(pool: readonly QuizTrack[], library: readonly QuizTrack[], rule: Rule, difficulty: Difficulty, rng: Rng): BuiltQuiz {
-  const limit = limitSecOf(rule, difficulty);
-  const quizzable = dedupeTracks(pool.filter((t) => isQuizzable(t, limit)));
+  const quizzable = quizzableTracks(pool, rule, difficulty);
   const libraryTracks = dedupeTracks(library);
   const want = DIFFICULTY_TABLE[difficulty].count;
   const questions: Question[] = [];

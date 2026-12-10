@@ -1552,6 +1552,16 @@
   }
 }
 
+/* 曲数が足りず、挑戦できないアーティスト（検索したときだけ出る） */
+.game-artists button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.game-artists button:disabled:hover .game-artist-art img,
+.game-artists button:disabled:hover .game-artist-initial {
+  transform: none;
+}
+
 /* とても長い曲名は、字を少し小さくして 3 行まで出し、切れないようにする */
 .game-choice span[data-long] {
   -webkit-line-clamp: 3;
