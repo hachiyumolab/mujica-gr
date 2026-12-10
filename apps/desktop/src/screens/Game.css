@@ -1561,3 +1561,57 @@
 .game-artists button:disabled:hover .game-artist-initial {
   transform: none;
 }
+
+/* とても長い曲名は、字を少し小さくして 3 行まで出し、切れないようにする */
+.game-choice span[data-long] {
+  -webkit-line-clamp: 3;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+/* 指で操作する画面では、キーボード用の番号を出さない（その分、曲名に幅を使う） */
+@media (pointer: coarse) {
+  .game-choice kbd {
+    display: none;
+  }
+}
+/* スマホ幅：選択肢は縦 1 列にする。2 列だと、曲名に使える幅が枠の半分ほどしかなく、読めないほど切れる */
+@container game (max-width: 480px) {
+  .game-choices {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: clamp(46px, 7.4vh, 54px); /* 低い画面では、行を少し詰める */
+    gap: var(--space-2);
+  }
+  .game-choice {
+    min-height: 0;
+    padding: 0 40px;
+    font-size: var(--text-base, 1rem);
+    line-height: 1.3;
+  }
+  /* 縦が増える分、盤は画面の高さに合わせて小さくし、1 画面に収める */
+  .game-art-slot {
+    height: clamp(72px, calc(100vh - 585px), 260px);
+    min-height: 72px;
+  }
+  .game-answer {
+    height: 112px;
+  }
+  /* それでも収まらない小さな画面では、「次へ」を下端に固定して、いつでも押せるようにする */
+  .game-next {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    min-height: 48px;
+  }
+}
+
+/* 出題中の右上の × ボタン。指で押す画面では、押しやすい大きさにする */
+@media (pointer: coarse) {
+  .game-quit {
+    width: 44px;
+    height: 44px;
+  }
+  .game-quit svg {
+    width: 22px;
+    height: 22px;
+  }
+}

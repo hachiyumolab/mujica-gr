@@ -151,6 +151,7 @@ export const th: Messages = {
   "game.prompt": "เพลงนี้ชื่ออะไร",
   "game.choices": "ตัวเลือก",
   "game.quit": "ออก",
+  "game.continue": "เล่นต่อ",
   "game.quitTitle": "ออกจากเกมหรือไม่?",
   "game.quitBody": "ผลที่ผ่านมาจะไม่ถูกบันทึก",
   "game.correct": "ถูกต้อง!",

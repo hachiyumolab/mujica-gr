@@ -151,6 +151,7 @@ export const ko: Messages = {
   "game.prompt": "이 곡의 제목은?",
   "game.choices": "선택지",
   "game.quit": "그만두기",
+  "game.continue": "계속하기",
   "game.quitTitle": "게임을 그만둘까요?",
   "game.quitBody": "지금까지의 결과는 기록되지 않아요.",
   "game.correct": "정답!",

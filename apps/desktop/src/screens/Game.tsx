@@ -10,8 +10,9 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
-  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount } from "../game/quizCore";
+  buildQuiz, isLongTitle, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
+  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount,
+} from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
 import { formatArtists } from "./libraryData";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -609,7 +610,9 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     <section className="game-play" aria-live="polite">
       <div className="game-play-top">
         <span className="game-count">{index + 1} / {questions.length}</span>
-        <button type="button" className="btn" onClick={() => setConfirming(true)}>{t("game.quit")}</button>
+        <button type="button" className="game-back game-quit" onClick={() => setConfirming(true)} aria-label={t("game.quit")} title={t("game.quit")}>
+          <CloseIcon />
+        </button>
       </div>
       {/* ジャケットと曲名の場所。出題中は伏せておき、答えたら同じ場所に大きく出す（下の部品が動かないようにする） */}
       <div className="game-stage" data-result={revealed ? (lastAnswer.correct ? "right" : "wrong") : undefined} data-playing={phase === "asking" ? "" : undefined}>
@@ -656,7 +659,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
             <button key={choice.id} type="button" className="game-choice" data-choice={choice.id} data-state={state} title={choice.label}
               disabled={phase !== "asking"} onClick={(event) => answer(choice.id, event.currentTarget)}>
               <kbd>{i + 1}</kbd>
-              <span>{choice.label}</span>
+              <span data-long={isLongTitle(choice.label) ? "" : undefined}>{choice.label}</span>
               {state === "right" && <CheckIcon className="game-choice-mark" />}
               {state === "wrong" && <CloseIcon className="game-choice-mark" />}
             </button>
@@ -668,7 +671,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
         {revealed && <button type="button" className="btn primary game-next-btn" onClick={next}>{t("game.next")}</button>}
       </div>
       {confirming && (
-        <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")}
+        <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")} cancelLabel={t("game.continue")}
           onConfirm={onQuit} onCancel={() => setConfirming(false)} />
       )}
     </section>
