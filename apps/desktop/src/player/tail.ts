@@ -33,3 +33,21 @@ export function tailOf(side: TailSide): Tail {
   }
   return { end, loudEnd, ring: end - loudEnd };
 }
+
+// 技の素材（逆回転・こする音）に使う大きさ：代表音量の半分（約 6 dB 下）以上。消え始めの音を使うと、技の音が小さく聞こえる
+const SOURCE_LEVEL = 0.385;
+const MAX_SOURCE_BACK = 5; // 聞こえなくなる位置から、これより前は素材にしない（作業場所が録っているのは直前の 8 秒まで）
+
+/** 技の素材にする区間（長さ window 秒）の終わり。平均してしっかりした音量で鳴っている、いちばん後ろの区間 */
+export function sourceEnd(side: TailSide, window: number): number {
+  const tail = tailOf(side);
+  const { level, stepSeconds: step } = side;
+  if (!level || !step) return tail.loudEnd;
+  const size = Math.max(1, Math.round(window / step));
+  for (let i = Math.min(level.length, Math.ceil(tail.loudEnd / step)); i >= size && i * step >= tail.end - MAX_SOURCE_BACK; i -= 1) {
+    let sum = 0;
+    for (let k = i - size; k < i; k += 1) sum += level[k];
+    if (sum / size >= SOURCE_LEVEL) return Math.min(tail.loudEnd, i * step);
+  }
+  return tail.loudEnd;
+}

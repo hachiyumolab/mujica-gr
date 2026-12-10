@@ -5,7 +5,7 @@
 import type { Impact } from "./audioProfile";
 import type { Beat } from "./beat";
 import type { FxTimeline, Technique } from "./djfxEngine";
-import { SHORT_RING, tailOf } from "./tail";
+import { SHORT_RING, sourceEnd, tailOf } from "./tail";
 
 /** 画面や説明に出す名前 */
 export const TECHNIQUE_LABELS: Record<Technique, string> = {
@@ -29,6 +29,9 @@ const FADING_RING = 3; // 余韻がこれ以上なら「だんだん消える」
 // 聞いている途中の余韻が断ち切られて、不具合のように聞こえる
 const NEEDS_SHORT_ENDING = new Set<Technique>(["backspin", "brake", "scratch", "reverse", "buildup", "impact"]);
 const BRAKE_RING = 0.75; // ブレーキは、鳴っている音を止める技なので、余韻がほぼ無い曲にだけ
+const BRAKE_CUT = 1; // ブレーキが止め始めてから、聞こえなくなるまでがこれ以下の曲にだけ掛ける（余韻を長く切らない）
+const BACKSPIN_SOURCE = 0.5; // バックスピンで巻き戻し始める所の、素材の長さ
+const SCRATCH_SOURCE = 0.25; // こする素材の長さ
 const ENERGETIC_DRIVE = 0.45; // 2 曲ともこれより勢いがあれば、バックスピン・スクラッチも候補に
 const DROP_MIN = 3; // 次の曲の盛り上がりの入りは、鳴り始めから DROP_MIN〜DROP_MAX 秒のあいだにあるものだけ使う
 const DROP_MAX = 24;
@@ -91,7 +94,9 @@ function fits(technique: Technique, from: FxSide): boolean {
   // フィルターの重ねは、次の曲を前の曲の下に入れるので、だんだん消える曲にだけ。すっと終わる曲では、最後の盛り上がりにかぶさる
   if (technique === "filterSwap") return tailOf(from).ring >= FADING_RING - 1e-9;
   if (!NEEDS_SHORT_ENDING.has(technique)) return true;
-  return tailOf(from).ring <= (technique === "brake" ? BRAKE_RING : SHORT_RING) + 1e-9;
+  const tail = tailOf(from);
+  if (technique !== "brake") return tail.ring <= SHORT_RING + 1e-9;
+  return tail.ring <= BRAKE_RING + 1e-9 && tail.end - sourceEnd(from, BRAKE_TAIL) <= BRAKE_CUT + 1e-9;
 }
 
 /** 波形から、似合う技の候補を挙げる（同じ技が何度も入ると、選ばれやすくなる） */
@@ -217,7 +222,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
     case "backspin":
     case "brake":
       // バックスピンは、鳴り終わりからではなく、最後にしっかり鳴った音を巻き戻す（回し始めが無音にならない）
-      if (technique === "backspin") tl.grab = tail.ring;
+      if (technique === "backspin") tl.grab = tail.end - sourceEnd(from, BACKSPIN_SOURCE);
       tl.spin = technique === "backspin" ? (locked ? clamp(2 * beat, 0.7, 1.3) : 0.9) : (locked ? clamp(2 * beat, 0.6, 1.4) : 1);
       tl.fromExit = tl.spin;
       tl.toEntry = tl.spin + (locked ? 0 : 0.1);
@@ -228,14 +233,14 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       // 曲が鳴り終わってから、最後にしっかり鳴った音をこする
       tl.fxStart = -(locked ? 2 * beat : 0.8);
       fromAt = tail.end - tl.fxStart;
-      tl.grab = tail.ring;
+      tl.grab = tail.end - sourceEnd(from, SCRATCH_SOURCE);
       tl.end = 0.2;
       break;
     case "reverse":
       // 曲が鳴り終わってから、最後にしっかり鳴った所を逆向きに鳴らす
       tl.fxStart = -(locked ? (beat <= 0.6 ? beat : beat / 2) : 0.5);
       fromAt = tail.end - tl.fxStart;
-      tl.grab = Math.max(0, tail.ring + tl.fxStart / 2);
+      tl.grab = tail.end - sourceEnd(from, -tl.fxStart);
       tl.end = 0.2;
       break;
     case "buildup":
@@ -255,7 +260,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
   }
   // 巻き戻しは余韻が消えた所から。ブレーキは止める音が要るので、その少し手前から
   if (technique === "backspin") fromAt = Math.min(tail.end, from.duration - LAST_MARGIN);
-  if (technique === "brake") fromAt = Math.min(tail.end - BRAKE_TAIL, from.duration - LAST_MARGIN);
+  if (technique === "brake") fromAt = Math.min(sourceEnd(from, BRAKE_TAIL) - BRAKE_TAIL, from.duration - LAST_MARGIN);
   if (REWIND.has(technique)) toStart = Math.max(0, to.headSilence - LAST_MARGIN);
   // 入りの「ドン」と、こもった音が開く動きが終わるまで、技を終えない（途中で終えると、ぷつっと切れる）
   if (tl.entrance > 0) tl.end = Math.max(tl.end, tl.toEntry + ENTRANCE_SECONDS);

@@ -612,7 +612,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         m.fromSource = "read";
         m.readAt = run.switchFrame + (tl.fxStart - (tl.grab ?? 0) - amount) * rate + x * rate;
         const forward = Math.sin(2 * Math.PI * phase) >= 0;
-        m.fromGain = forward ? 1 : 0.45;
+        m.fromGain = forward ? 1.4 : 0.9; // 曲が鳴り終わった静けさの中でこするので、原曲より少し持ち上げる
       } else if (t >= 0) {
         m.fromSource = "none";
         m.fromGain = 0;
@@ -625,7 +625,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         m.fromSource = "read";
         const begin = run.switchFrame + (tl.fxStart - (tl.grab ?? 0)) * rate;
         m.readAt = begin - (t - tl.fxStart) * rate;
-        m.fromGain = 0.55 + 0.45 * span(t, tl.fxStart, 0);
+        m.fromGain = 0.9 + 0.4 * span(t, tl.fxStart, 0); // 静けさの中で鳴るので、原曲より少し持ち上げる
       } else if (t >= 0) {
         m.fromSource = "none";
         m.fromGain = 0;
