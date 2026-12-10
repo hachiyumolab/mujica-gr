@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
-  normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
+  buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isPassed, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
+  isLongTitle, normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
 // 決まった順に値を返す乱数（テストを毎回同じにする）
@@ -140,18 +140,18 @@ test("答え合わせ：正解・不正解・時間切れ", () => {
 test("曲当て：ミスで即終了。イントロ：ミスでは終わらない", () => {
   const miss = judge(question, "b", 4, 15);
   const hit = judge(question, "a", 4, 15);
-  assert.equal(endsRun("guess", miss), true);
-  assert.equal(endsRun("guess", hit), false);
-  assert.equal(endsRun("intro", miss), false);
-  assert.equal(endsRun("intro", judge(question, null, 0, 15)), false);
+  assert.equal(endsRun("exam", miss), true);
+  assert.equal(endsRun("exam", hit), false);
+  assert.equal(endsRun("quiz", miss), false);
+  assert.equal(endsRun("quiz", judge(question, null, 0, 15)), false);
 });
 
 test("合計時間：イントロのミスは、制限時間＋3 秒", () => {
   const answers: Answer[] = [judge(question, "a", 2, 12), judge(question, "b", 5, 12), judge(question, null, 99, 12)];
-  assert.equal(chargedSeconds("intro", answers[0], 12), 2);
-  assert.equal(chargedSeconds("intro", answers[1], 12), 15);
-  assert.equal(chargedSeconds("intro", answers[2], 12), 15);
-  const result = summarize("intro", "normal", 3, answers);
+  assert.equal(chargedSeconds("quiz", answers[0], 12), 2);
+  assert.equal(chargedSeconds("quiz", answers[1], 12), 15);
+  assert.equal(chargedSeconds("quiz", answers[2], 12), 15);
+  const result = summarize("quiz", "intro", "normal", 3, answers);
   assert.equal(result.totalSec, 32);
   assert.equal(result.correct, 1);
   assert.equal(result.understanding, 33);
@@ -161,10 +161,10 @@ test("合計時間：イントロのミスは、制限時間＋3 秒", () => {
 
 test("曲当て：全問正解でクリア、ミスで終わったら到達した数と、ミスした曲が残る", () => {
   const good = [judge(question, "a", 3, 15), judge(question, "a", 4, 15)];
-  assert.equal(summarize("guess", "easy", 2, good).cleared, true);
-  assert.equal(summarize("guess", "easy", 2, good).totalSec, 7);
+  assert.equal(summarize("exam", "guess", "easy", 2, good).cleared, true);
+  assert.equal(summarize("exam", "guess", "easy", 2, good).totalSec, 7);
   const failed = [judge(question, "a", 3, 15), judge({ ...question, track: song("z", "Z"), answerId: "z" }, "a", 4, 15)];
-  const result = summarize("guess", "easy", 10, failed);
+  const result = summarize("exam", "guess", "easy", 10, failed);
   assert.equal(result.correct, 1);
   assert.equal(result.cleared, false);
   assert.equal(result.failedAt, "z");
@@ -177,7 +177,7 @@ test("曲当て：16 問正解して 17 問目で間違えたら、「16 / 20」
     ...Array.from({ length: 16 }, () => judge(question, "a", 3, 15)),
     judge({ ...question, track: song("z", "Z"), answerId: "z" }, "a", 4, 15),
   ];
-  const result = summarize("guess", "easy", 20, answers);
+  const result = summarize("exam", "guess", "easy", 20, answers);
   assert.equal(result.correct, 16);
   assert.equal(result.answered, 17);
   assert.equal(questionsOf(result), 20);
@@ -185,26 +185,26 @@ test("曲当て：16 問正解して 17 問目で間違えたら、「16 / 20」
 });
 
 test("得点：正解数が最優先。同じ正解数なら、最後まで答え切った回、速い回の順", () => {
-  const r = (correct: number, totalSec: number) => summarize("guess", "easy", 10, Array.from({ length: correct }, () => judge(question, "a", totalSec / correct, 15)));
+  const r = (correct: number, totalSec: number) => summarize("exam", "guess", "easy", 10, Array.from({ length: correct }, () => judge(question, "a", totalSec / correct, 15)));
   assert.equal(isBetter("guess", r(5, 20), r(4, 5)), true); // 正解が多いほうが、遅くても上
   assert.equal(isBetter("guess", r(5, 20), r(5, 30)), true); // 同じ正解数なら、速いほう
   assert.equal(isBetter("guess", r(5, 30), r(5, 20)), false);
-  const i = (correct: number, sec: number) => summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, n) => judge(question, n < correct ? "a" : "b", sec, 15)));
+  const i = (correct: number, sec: number) => summarize("quiz", "intro", "easy", 10, Array.from({ length: 10 }, (_, n) => judge(question, n < correct ? "a" : "b", sec, 15)));
   assert.equal(isBetter("intro", i(10, 9), i(9, 1)), true); // イントロクイズも、1 問間違えた速い回より、全問正解の遅い回が上
   assert.equal(isBetter("intro", i(9, 1), i(10, 9)), false);
 });
 
 test("得点：全問正解は、速くても 1 問ミスして終わった回より必ず上", () => {
   const miss = { ...question, track: song("z", "Z"), answerId: "z" };
-  const cleared = summarize("guess", "easy", 16, Array.from({ length: 16 }, () => judge(question, "a", 9, 15)));
-  const ended = summarize("guess", "easy", 20, [...Array.from({ length: 16 }, () => judge(question, "a", 1, 15)), judge(miss, "a", 1, 15)]);
+  const cleared = summarize("exam", "guess", "easy", 16, Array.from({ length: 16 }, () => judge(question, "a", 9, 15)));
+  const ended = summarize("exam", "guess", "easy", 20, [...Array.from({ length: 16 }, () => judge(question, "a", 1, 15)), judge(miss, "a", 1, 15)]);
   assert.equal(cleared.correct, ended.correct);
   assert.equal(isBetter("guess", cleared, ended), true);
   assert.ok(scoreOf(cleared) > scoreOf(ended));
 });
 
 test("ランク：全問正解が S、ほかは正解の割合で A〜D", () => {
-  const g = (correct: number, answered: number, planned: number, cleared: boolean) => gradeOf({ correct, answered, planned, cleared });
+  const g = (correct: number, answered: number, planned: number, cleared: boolean) => gradeOf({ mode: "quiz", correct, answered, planned, cleared, totalSec: answered * 20 });
   assert.equal(g(10, 10, 10, true), "S");
   assert.equal(g(9, 10, 10, true), "A");
   assert.equal(g(7, 10, 10, true), "B");
@@ -215,7 +215,7 @@ test("ランク：全問正解が S、ほかは正解の割合で A〜D", () => 
 });
 
 test("答えが 0 件のとき：正答率 0・平均 0", () => {
-  const result = summarize("intro", "easy", 10, []);
+  const result = summarize("quiz", "intro", "easy", 10, []);
   assert.equal(result.understanding, 0);
   assert.equal(result.averageSec, 0);
   assert.equal(result.cleared, false);
@@ -230,11 +230,56 @@ test("最大コンボ：最後の問題の正解まで数える", () => {
   assert.equal(maxStreakOf([]), 0);
 });
 
-test("得点の百分率：全問を一瞬で当てると 100%、0 問なら 0%。問題数が違っても比べられる", () => {
-  const all = (n: number, sec: number) => summarize("intro", "easy", n, Array.from({ length: n }, () => judge(question, "a", sec, 15)));
+test("点数は 100 点満点：全問正解は遅くても 100。それ以外は速いほど加点。0 問なら 0", () => {
+  const all = (n: number, sec: number) => summarize("quiz", "intro", "easy", n, Array.from({ length: n }, () => judge(question, "a", sec, 15)));
   assert.equal(scorePercentOf(all(10, 0)), 100);
-  assert.ok(scorePercentOf(all(10, 9)) > 98 && scorePercentOf(all(10, 9)) < 100); // 遅くても、全問正解なら 98% 以上
-  assert.equal(scorePercentOf(summarize("intro", "easy", 10, Array.from({ length: 10 }, () => judge(question, "b", 1, 15)))), 0);
-  const nine = summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, i) => judge(question, i < 9 ? "a" : "b", 0, 15)));
-  assert.ok(scorePercentOf(all(10, 14)) > scorePercentOf(nine)); // 1 問間違えた一瞬の回より、全問正解の遅い回が上
+  assert.equal(scorePercentOf(all(10, 60)), 100);
+  assert.ok(isBetter("intro", all(10, 3), all(10, 9))); // 同じ 100 点なら、速いほうが上
+  const most = (correct: number, n: number, speed: number) => ({ correct, planned: n, answered: n, speed });
+  assert.ok(scorePercentOf(most(8, 10, 0.9)) > scorePercentOf(most(8, 10, 0.2))); // 全問正解でなくても、速いほど高い
+  assert.equal(scorePercentOf(most(99, 100, 1)), 99.9); // 100 点は全問正解だけ
+  assert.equal(scorePercentOf(summarize("quiz", "intro", "easy", 10, Array.from({ length: 10 }, () => judge(question, "b", 1, 15)))), 0);
+});
+
+test("S ランクは 95 点以上。全問正解でなくても、点数が届けば S", () => {
+  const r = (correct: number, planned: number, totalSec: number) => ({ mode: "quiz" as const, correct, planned, answered: planned, totalSec, cleared: true });
+  assert.equal(gradeOf(r(19, 20, 600)), "S");
+  assert.equal(gradeOf(r(9, 10, 100)), "A"); // 91.7 点
+  assert.equal(gradeOf(r(10, 10, 600)), "S");
+});
+
+test("検定は 6 割以上の正解で B ランク合格。クイズの基準は変えない", () => {
+  const r = (mode: "quiz" | "exam", correct: number, planned: number) => ({ mode, correct, planned, answered: Math.min(correct + 1, planned), cleared: false, totalSec: 200 });
+  assert.equal(gradeOf(r("exam", 6, 10)), "B");
+  assert.equal(isPassed(r("exam", 6, 10)), true);
+  assert.equal(isPassed(r("exam", 5, 10)), false);
+  assert.equal(gradeOf(r("exam", 8, 10)), "A");
+  assert.equal(isPassed(r("exam", 3, 5)), true);
+  assert.equal(isPassed(r("exam", 2, 5)), false);
+  assert.equal(gradeOf(r("quiz", 6, 10)), "C");
+});
+
+test("ミスで終わるのは検定だけ。クイズは曲当てでも、ペナルティを足して続ける", () => {
+  const answer: Answer = { trackId: "a", chosenId: "b", correct: false, timedOut: false, timeSec: 4 };
+  assert.equal(endsRun("quiz", answer), false);
+  assert.equal(chargedSeconds("quiz", answer, 15), 18);
+  assert.equal(endsRun("exam", answer), true);
+  assert.equal(chargedSeconds("exam", answer, 15), 4);
+  assert.equal(summarize("quiz", "guess", "easy", 1, [answer]).cleared, true);
+  assert.equal(summarize("exam", "intro", "easy", 1, [answer]).cleared, false);
+});
+
+test("速さは正解した問題だけで、その難易度の制限時間を基準に測る", () => {
+  const hit = (sec: number, limit: number) => judge(question, "a", sec, limit);
+  const miss = judge(question, "b", 0, 15);
+  assert.equal(summarize("quiz", "intro", "easy", 2, [hit(3, 15), miss]).speed, 0.8); // ミスの時間は入らない
+  assert.equal(summarize("quiz", "intro", "extreme", 1, [hit(8, 8)]).speed, 0); // ぎりぎりなら、どの難易度でも 0
+  assert.equal(summarize("quiz", "intro", "easy", 1, [miss]).speed, 0);
+});
+
+test("長い曲名の判定：全角は 28 字を超えたら、半角はその倍近くまで長いとみなさない", () => {
+  assert.equal(isLongTitle("あ".repeat(28)), false);
+  assert.equal(isLongTitle("あ".repeat(29)), true);
+  assert.equal(isLongTitle("a".repeat(50)), false);
+  assert.equal(isLongTitle("a".repeat(52)), true);
 });

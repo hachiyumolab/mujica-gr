@@ -1,12 +1,22 @@
 // ゲーム（クイズ）の出題と採点の中身。画面や音には触らない純粋な計算だけ（そのままテストできる）。
 // 仕様は docs/game-spec.md。
-//   ・イントロクイズ：曲の始まりを流す。ミス（不正解・時間切れ）は「制限時間＋3秒」を足して、最後まで続ける
-//   ・曲当てクイズ：曲の 15 秒分を流す（開始位置は、最初から終わりまでのどこでも毎回ランダム）。ミスで即終了（一発アウト）
-//   ・アーティスト検定：出題の範囲を、選んだアーティストの曲だけにしたもの
+// 形式（流し方）：
+//   ・イントロクイズ：曲の始まりを流す
+//   ・曲当てクイズ：曲の 15 秒分を流す（開始位置は、最初から終わりまでのどこでも毎回ランダム）
+// 遊び方（ミスの扱い）：
+//   ・クイズ（すべての曲）：ミス（不正解・時間切れ）は「制限時間＋3秒」を足して、最後まで続ける
+//   ・アーティスト検定（選んだアーティストの曲だけ）：ミスで即終了。出題数の 6 割以上の正解で合格
 
 export type Rng = () => number; // 0 以上 1 未満の乱数（テストでは決まった値を返す関数に差し替える）
 
 export type Rule = "intro" | "guess";
+/** 遊び方。quiz はミスしても続く。exam（アーティスト検定）はミスで終了 */
+export type Mode = "quiz" | "exam";
+
+/** 出題の範囲から決まる遊び方（アーティストを選んでいれば検定） */
+export function modeOf(artist: string | null): Mode {
+  return artist === null ? "quiz" : "exam";
+}
 export type Difficulty = "easy" | "normal" | "hard" | "extreme";
 
 /** 出題に使う 1 曲 */
@@ -177,15 +187,15 @@ export function judge(question: Question, chosenId: string | null, elapsedSec: n
   };
 }
 
-/** その答えで、ゲームを終えるか（曲当てクイズは、ミスの瞬間に終わる） */
-export function endsRun(rule: Rule, answer: Answer): boolean {
-  return rule === "guess" && !answer.correct;
+/** その答えで、ゲームを終えるか（検定は、ミスの瞬間に終わる） */
+export function endsRun(mode: Mode, answer: Answer): boolean {
+  return mode === "exam" && !answer.correct;
 }
 
-/** 合計時間に数える秒数：正解は答えるまでの時間。イントロクイズのミスは「制限時間＋3 秒」（曲当てのミスは、そこで終わるので数えない） */
-export function chargedSeconds(rule: Rule, answer: Answer, limitSec: number): number {
+/** 合計時間に数える秒数：正解は答えるまでの時間。クイズのミスは「制限時間＋3 秒」（検定のミスは、そこで終わるので足さない） */
+export function chargedSeconds(mode: Mode, answer: Answer, limitSec: number): number {
   if (answer.correct) return answer.timeSec;
-  return rule === "intro" ? limitSec + MISS_PENALTY_SECONDS : answer.timeSec;
+  return mode === "quiz" ? limitSec + MISS_PENALTY_SECONDS : answer.timeSec;
 }
 
 /**
@@ -197,6 +207,7 @@ export function questionsOf(r: { planned: number; answered: number }): number {
 }
 
 export type RunResult = {
+  mode: Mode;
   rule: Rule;
   difficulty: Difficulty;
   answered: number; // 答えた問題の数
@@ -204,28 +215,32 @@ export type RunResult = {
   planned: number; // 出題した問題の数
   totalSec: number; // 合計時間（ペナルティを含む）
   averageSec: number; // 正解した問題の平均の速さ（正解が無ければ 0）
+  speed: number; // 正解した問題の速さ（1 − 平均時間 ÷ 制限時間。0〜1。正解が無ければ 0）
   understanding: number; // 正答率（正解 ÷ 出題した問題の数。0〜100 の整数）
-  cleared: boolean; // 全問に答え終え、曲当てなら全問正解
-  failedAt: string | null; // 曲当てで、ミスした曲の ID
+  cleared: boolean; // 全問に答え終えた（検定は、全問正解）
+  failedAt: string | null; // 検定で、ミスした曲の ID
 };
 
 /** 答えの並びから、結果をまとめる */
-export function summarize(rule: Rule, difficulty: Difficulty, planned: number, answers: readonly Answer[]): RunResult {
+export function summarize(mode: Mode, rule: Rule, difficulty: Difficulty, planned: number, answers: readonly Answer[]): RunResult {
   const limit = limitSecOf(rule, difficulty);
   const correct = answers.filter((a) => a.correct);
-  const totalSec = answers.reduce((sum, a) => sum + chargedSeconds(rule, a, limit), 0);
+  const totalSec = answers.reduce((sum, a) => sum + chargedSeconds(mode, a, limit), 0);
   const miss = answers.find((a) => !a.correct);
+  const averageSec = correct.length ? correct.reduce((sum, a) => sum + a.timeSec, 0) / correct.length : 0;
   return {
+    mode,
     rule,
     difficulty,
     answered: answers.length,
     correct: correct.length,
     planned,
     totalSec,
-    averageSec: correct.length ? correct.reduce((sum, a) => sum + a.timeSec, 0) / correct.length : 0,
+    averageSec,
+    speed: correct.length ? Math.max(0, 1 - averageSec / limit) : 0,
     understanding: questionsOf({ planned, answered: answers.length }) > 0 ? Math.round((correct.length / questionsOf({ planned, answered: answers.length })) * 100) : 0,
-    cleared: answers.length === planned && (rule === "intro" || !miss),
-    failedAt: rule === "guess" && miss ? miss.trackId : null,
+    cleared: answers.length === planned && (mode === "quiz" || !miss),
+    failedAt: mode === "exam" && miss ? miss.trackId : null,
   };
 }
 
@@ -259,27 +274,55 @@ export function maxStreakOf(answers: readonly Pick<Answer, "correct">[]): number
 
 export type Grade = "S" | "A" | "B" | "C" | "D";
 
-/** 結果のランク。全問正解が S。それ以外は、正解の割合で A（90% 以上）・B（70%）・C（40%）・D */
-export function gradeOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "cleared">): Grade {
-  if (r.cleared && r.correct === r.answered) return "S";
-  const total = questionsOf(r);
-  const rate = total > 0 ? r.correct / total : 0;
-  return rate >= 0.9 ? "A" : rate >= 0.7 ? "B" : rate >= 0.4 ? "C" : "D";
-}
+/** S ランクに要る点数 */
+export const S_RANK_SCORE = 95;
 
 /**
- * 得点の百分率（0〜100）。全問を、制限時間ぎりぎりではなく一瞬で当てたときが 100%。
- * 満点は「問題数 × 正解 1 問の得点 ＋ 答え切りの上乗せ ＋ 速さの上限」。問題数が同じなら、並び順は得点と同じ（正解数が最優先）
+ * 結果のランク。点数（正解の割合＋速さの加点）が 95 以上なら S。
+ * それ以外は、出題数に対する正解の割合で、クイズは A（90% 以上）・B（70%）、検定は A（80%）・B（60%）。C（40%）・D は共通
  */
-export function scorePercentOf(r: Pick<RunResult, "correct" | "answered" | "planned" | "totalSec" | "cleared">): number {
-  const questions = Number.isFinite(r.planned) && r.planned > 0 ? Math.max(r.planned, r.answered) : Math.max(r.answered, 1);
-  const full = questions * POINTS_PER_CORRECT + FINISH_BONUS + SPEED_BONUS_MAX;
-  return Math.round((scoreOf(r) / full) * 1000) / 10; // 小数 1 けた
+export function gradeOf(r: Pick<RunResult, "mode" | "correct" | "answered" | "planned" | "totalSec" | "cleared"> & { speed?: number }): Grade {
+  if (scorePercentOf(r) >= S_RANK_SCORE) return "S";
+  const total = questionsOf(r);
+  const rate = total > 0 ? r.correct / total : 0;
+  const [a, b] = r.mode === "exam" ? [0.8, 0.6] : [0.9, 0.7];
+  return rate >= a ? "A" : rate >= b ? "B" : rate >= 0.4 ? "C" : "D";
 }
 
-/** 記録として、a が b より良いか。得点の百分率が高いほう。同じなら、得点（正解数）が多いほう */
+/** 検定の合否。B 以上（6 割以上の正解）で合格。6 割を超えたあとのミスで終わっても、合格 */
+export function isPassed(r: Pick<RunResult, "mode" | "correct" | "answered" | "planned" | "totalSec" | "cleared"> & { speed?: number }): boolean {
+  const grade = gradeOf(r);
+  return grade === "S" || grade === "A" || grade === "B";
+}
+
+/** 速さで加わる点数の上限 */
+const SPEED_SCORE_MAX = 5;
+
+/**
+ * 点数（100 点満点）。全問正解は、どんなに時間がかかっても 100。
+ * 全問正解でない回は、正解の割合に、速さの加点を最大 5 点足す（100 点は全問正解だけなので、99.9 で止める）。
+ * 速さは正解した問題だけで測る（適当に連打しても増えない）。難易度の制限時間が基準なので、どの難易度でも同じ重みになる。
+ * 加点は正解の割合に比例させる（1 問だけ速く当てて終わった回が、大きく加点されないように）。全問正解どうしの順位は、速いほうが上（isBetter）
+ */
+export function scorePercentOf(r: Pick<RunResult, "correct" | "answered" | "planned"> & { speed?: number }): number {
+  if (r.correct === 0) return 0;
+  const questions = Math.max(questionsOf(r), 1);
+  if (r.correct >= questions) return 100;
+  const rate = r.correct / questions;
+  const speed = SPEED_SCORE_MAX * rate * (r.speed ?? 0);
+  return Math.min(99.9, Math.round((rate * 100 + speed) * 10) / 10); // 小数 1 けた
+}
+
+/** 記録として、a が b より良いか。点数が高いほう。同じなら、正解数と速さの得点が多いほう */
 export function isBetter(_rule: Rule, a: RunResult, b: RunResult): boolean {
   const pa = scorePercentOf(a);
   const pb = scorePercentOf(b);
   return pa > pb || (pa === pb && scoreOf(a) > scoreOf(b));
+}
+
+/** 選択肢の 1 行に収まりにくい、長い曲名か（半角の字は、全角の半分ほどの幅として数える） */
+export function isLongTitle(title: string): boolean {
+  let width = 0;
+  for (const ch of title) width += ch.codePointAt(0)! < 0x2e80 ? 0.55 : 1;
+  return width > 28;
 }
