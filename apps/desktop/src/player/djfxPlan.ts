@@ -27,7 +27,7 @@ const BEAT_CONFIDENCE = 0.35; // 拍に合わせる技は、これより拍が�
 // ディスクの技を打つ瞬間を拍に寄せるのは、これ以上（外しても、ずれるのは半拍ほどなので、少し緩くてよい）
 const SNAP_CONFIDENCE = 0.25;
 const FADING_RING = 3; // 余韻がこれ以上なら「だんだん消える」
-// 前の曲の終わりを使う技（巻き戻し・こする・刻む・かぶせて落とす）は、すっと終わる曲にだけ掛ける。余韻の長い曲に掛けると、
+// 前の曲の終わりを刻む・かぶせて落とす技は、すっと終わる曲にだけ掛ける。余韻の長い曲に掛けると、
 // 聞いている途中の余韻が断ち切られて、不具合のように聞こえる
 const NEEDS_SHORT_ENDING = new Set<Technique>(["buildup", "impact"]); // ディスクの技は、掛ける位置を音の大きさで決めるので、曲を選ばない
 const ENERGETIC_DRIVE = 0.45; // 2 曲ともこれより勢いがあれば、バックスピン・スクラッチも候補に
@@ -150,7 +150,7 @@ const BRAKE_TAIL = 0.45; // ブレーキは、止まるまでに、切り替え�
 const LAST_MARGIN = 0.05;
 const DISC_SOURCE = 0.5; // ディスクの技に使う音の長さの目安（持ち上げる倍率を、この区間の大きさで決める）
 const SCRATCH_SOURCE = 0.2; // こするのは直前のごく短い音なので、その区間だけで決める
-// 曲が鳴り終わってから掛ける技は、切り替えの瞬間がファイルの終わりより後になることがある。ここまでなら許す
+// こする・逆再生・インパクトは、切り替えの瞬間がファイルの終わりより後になることがある。ここまでなら許す
 // （技の音は、録っておいた音から作るので、前の曲の再生器が終わっていても鳴る）
 const MAX_PAST_END = 2;
 
@@ -281,7 +281,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
   // 前の曲：技が始まる位置が、鳴り始めより後で、ファイルが終わる前であること
   const earliest = fromAt + Math.min(tl.fxStart, tl.toEntry);
   if (earliest < from.headSilence + 2 || earliest > from.duration - LAST_MARGIN) return null;
-  // 曲が鳴り終わってから掛ける技（スクラッチ・リバース・インパクト）以外は、ファイルの中で切り替える
+  // こする・逆再生・インパクト以外は、ファイルの中で切り替える
   const pastEnd = technique === "scratch" || technique === "reverse" || technique === "impact" ? MAX_PAST_END : -LAST_MARGIN;
   if (fromAt > from.duration + pastEnd) fromAt = from.duration - LAST_MARGIN;
   // 次の曲：鳴らし始める位置のあと、技が終わるまで曲が続くこと
