@@ -12,6 +12,7 @@ import { MarqueeLabel } from "../MarqueeLabel";
 import { dirLabels, type GroupSort, type GroupSortKey } from "./gridView";
 import { t } from "../i18n";
 import { TOUCH, useLongPress } from "./useLongPress";
+import { useStickyHeadClip } from "./stickyHeadClip";
 
 export type GroupRow = {
   key: string;
@@ -60,6 +61,8 @@ export function GroupTable({
   headInto, headWidth, dividerBefore, sortable = true, showHead = true,
 }: Props) {
   const longPress = useLongPress();
+  // 列見出しが本文の中で上に止まるとき、見出しの下に入った行を切り取る
+  const headClip = useStickyHeadClip();
   const showSubtitle = !columns.some((column) => column.id === "artist");
   // 見出しのセル。今の並びの列には、向きの矢印を付ける
   const head = (label: string, className: string, sortKey?: GroupSortKey) => {
@@ -99,7 +102,7 @@ export function GroupTable({
 
   return (
     // key：出す列が変わったら表を作り直す（Safari は、列を減らしても幅を計算し直さない）
-    <table key={columns.map((c) => c.id).join()} className="lib-table lib-group-table" style={style}>
+    <table key={columns.map((c) => c.id).join()} ref={headClip} className="lib-table lib-group-table" style={style}>
       {colgroup}
       {!showHead ? null : headInto
         ? createPortal(

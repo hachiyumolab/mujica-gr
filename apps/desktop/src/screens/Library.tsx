@@ -80,6 +80,7 @@ import { GroupTable, type GroupColumn, type GroupRow } from "./GroupTable";
 import { startDragReorder } from "../dragReorder";
 import { useMarquee } from "./useMarquee";
 import { TOUCH, useLongPress } from "./useLongPress";
+import { useStickyHeadClip } from "./stickyHeadClip";
 import { burstDopaGlitter, snapshotForDopa } from "../dopagakiBus";
 import { IS_PWA } from "../pwa";
 import {
@@ -318,6 +319,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   // 表の枠（.lib-table-frame）と、その実際の幅。サイドバーの開閉やウィンドウの幅で変わる
   const [tableFrame, setTableFrame] = useState<HTMLDivElement | null>(null);
   const [tableWidth, setTableWidth] = useState(0);
+  // 列見出しが本文の中で上に止まる画面（アルバム・プレイリストなど）で、見出しの下に入った行を切り取る
+  const trackHeadClip = useStickyHeadClip();
   useEffect(() => {
     if (!tableFrame) return;
     // 丸めずに持つ。外に描く列見出しの枠に同じ幅を渡し、列の位置を小数までそろえる
@@ -2721,7 +2724,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
           // 枠（.lib-table-frame）が表の実際の幅を測る。狭いときは補助の列から順に省き、曲名の幅を先に確保する
           <div className="lib-table-frame" ref={setTableFrame}>
           {/* key：出す列が変わったら表を作り直す。Safari は、列を減らしても幅を計算し直さず、表が画面からはみ出す */}
-          <table key={Object.values(cols).join()} className="lib-table lib-track-table" style={trackTableStyle}>
+          <table key={Object.values(cols).join()} ref={trackHeadClip} className="lib-table lib-track-table" style={trackTableStyle}>
             {browseTitle && colHead
               // 一覧のページ：列見出しは、スクロールする本文の外に、同じ幅の枠で描く（列の幅がそろう）
               ? createPortal(
