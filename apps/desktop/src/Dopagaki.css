@@ -219,7 +219,7 @@
   background: color-mix(in srgb, var(--pl-artwork-base) var(--dopa-panel, 50%), transparent);
 }
 /* 再生画面：下の一覧と上のバーは隠して、宇宙とジャケットを見せる */
-.app:has(> .dopa-space) .main:has(> .now) > :is(.topbar, .content, .content-head, .content-foot) {
+.app:has(> .dopa-space) .main:has(> .now) > :is(.topbar, .tab-head, .content, .content-head, .content-foot) {
   visibility: hidden;
 }
 .app:has(> .dopa-space) .now {
