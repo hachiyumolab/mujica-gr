@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
-  normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
+  isLongTitle, normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
 // 決まった順に値を返す乱数（テストを毎回同じにする）
@@ -237,4 +237,11 @@ test("得点の百分率：全問を一瞬で当てると 100%、0 問なら 0%�
   assert.equal(scorePercentOf(summarize("intro", "easy", 10, Array.from({ length: 10 }, () => judge(question, "b", 1, 15)))), 0);
   const nine = summarize("intro", "easy", 10, Array.from({ length: 10 }, (_, i) => judge(question, i < 9 ? "a" : "b", 0, 15)));
   assert.ok(scorePercentOf(all(10, 14)) > scorePercentOf(nine)); // 1 問間違えた一瞬の回より、全問正解の遅い回が上
+});
+
+test("長い曲名の判定：全角は 28 字を超えたら、半角はその倍近くまで長いとみなさない", () => {
+  assert.equal(isLongTitle("あ".repeat(28)), false);
+  assert.equal(isLongTitle("あ".repeat(29)), true);
+  assert.equal(isLongTitle("a".repeat(50)), false);
+  assert.equal(isLongTitle("a".repeat(52)), true);
 });

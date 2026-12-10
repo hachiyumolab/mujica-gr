@@ -10,7 +10,7 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
+  buildQuiz, isLongTitle, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
   type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult,
 } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
@@ -651,7 +651,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
             <button key={choice.id} type="button" className="game-choice" data-choice={choice.id} data-state={state} title={choice.label}
               disabled={phase !== "asking"} onClick={(event) => answer(choice.id, event.currentTarget)}>
               <kbd>{i + 1}</kbd>
-              <span>{choice.label}</span>
+              <span data-long={isLongTitle(choice.label) ? "" : undefined}>{choice.label}</span>
               {state === "right" && <CheckIcon className="game-choice-mark" />}
               {state === "wrong" && <CloseIcon className="game-choice-mark" />}
             </button>
