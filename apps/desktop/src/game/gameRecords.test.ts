@@ -1,7 +1,7 @@
 // ゲームの自己ベストの保存を確かめる
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addToBoard, BOARD_KEY, BOARD_SIZE, loadBoard, loadRecords, parseRecords, recordKey, saveIfBest, RECORDS_KEY } from "./gameRecords";
+import { addToBoard, BOARD_KEY, BOARD_SIZE, loadBoard, loadRecords, mergeRecords, parseRecords, recordKey, recordsToSend, saveIfBest, RECORDS_KEY } from "./gameRecords";
 import type { RunResult } from "./quizCore";
 
 // テスト用の、メモリの中だけの localStorage（Node には無い）
@@ -126,4 +126,31 @@ test("1 問も当てていないイントロクイズは、自己ベストにも
   assert.equal(saveIfBest(key, result({ correct: 0, totalSec: 10 }), 1), false);
   assert.equal(addToBoard(key, result({ correct: 0, totalSec: 10 }), 1), null);
   assert.deepEqual(loadBoard(key), []);
+});
+
+test("同期：ライブラリの名前を除いて送り、別の端末の記録は順位どおりに混ざる", () => {
+  const key = recordKey("server:http://a", "intro", "easy", null);
+  addToBoard(key, result({ totalSec: 60 }), 100);
+  saveIfBest(key, result({ totalSec: 60 }), 100);
+  const sent = recordsToSend("server:http://a");
+  assert.equal(sent.length, 1); // 一覧と自己ベストの同じ記録は 1 つ
+  assert.ok(!sent[0].board.includes("server:"));
+
+  const other = { ...sent[0], at: 200, total_sec: 50 };
+  assert.equal(mergeRecords("server:http://a", [...sent, other]), true);
+  assert.deepEqual(loadBoard(key).map((r) => r.at), [200, 100]);
+  assert.equal(loadRecords()[key].at, 200);
+  // もう一度合わせても、増えない・変わらない
+  assert.equal(mergeRecords("server:http://a", [...sent, other]), false);
+  // ほかのライブラリの記録は送らない
+  assert.deepEqual(recordsToSend("server:http://b"), []);
+});
+
+test("同期：一覧は上位 10 件まで", () => {
+  const board = recordKey("x", "guess", "hard", "A").slice(2);
+  const many = Array.from({ length: BOARD_SIZE + 3 }, (_, i) => ({ board, at: i, correct: i + 1, answered: i + 2, planned: 30, total_sec: 10, cleared: false }));
+  mergeRecords("server:many", many);
+  const list = loadBoard(`server:many\u0001${board}`);
+  assert.equal(list.length, BOARD_SIZE);
+  assert.equal(list[0].correct, BOARD_SIZE + 3);
 });

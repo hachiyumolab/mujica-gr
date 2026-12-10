@@ -125,6 +125,8 @@ pub struct Resolved {
 pub struct MusicDir {
     /// 正規化した絶対パス
     root: PathBuf,
+    /// アップロードした曲を振り分ける先（音楽フォルダからの相対パス。空なら直下）
+    upload_dir: String,
 }
 
 /// 並び順：フォルダが先、その中は名前順（大文字・小文字を区別しない）
@@ -186,7 +188,19 @@ impl MusicDir {
         if !real.is_dir() {
             return Err(format!("音楽フォルダ {} はフォルダではありません", root.display()));
         }
-        Ok(Self { root: real })
+        Ok(Self { root: real, upload_dir: String::new() })
+    }
+
+    /// アップロードした曲を振り分ける先を指定する。曲が音楽フォルダの下の 1 つのフォルダにまとまっているときに使う
+    pub fn with_upload_dir(mut self, dir: &str) -> Result<Self, String> {
+        let dir = dir.trim_matches('/');
+        split_relative(dir).map_err(|_| format!("アップロード先 {dir} は、音楽フォルダの中の相対パスで指定してください"))?;
+        self.upload_dir = dir.to_string();
+        Ok(self)
+    }
+
+    pub fn upload_dir(&self) -> &str {
+        &self.upload_dir
     }
 
     pub fn root(&self) -> &Path {

@@ -1,6 +1,7 @@
 // ゲームの自己ベスト。端末の localStorage に、遊び方・難易度・（アーティスト検定なら）アーティストごとに 1 つずつ残す。
 // ライブラリ（サーバーごと・この端末・デモ）ごとに分ける。途中でやめた回は記録しない（呼ぶ側の決まり）。
 import { isBetter, type Difficulty, type Rule, type RunResult } from "./quizCore";
+import type { ServerGameRecord } from "../qiDrive/client";
 
 export const RECORDS_KEY = "mujica.game.records";
 
@@ -64,7 +65,7 @@ export function saveIfBest(key: string, result: RunResult, now = Date.now()): bo
   return true;
 }
 
-// ---- スコアボード：形式・難易度・範囲ごとの、上位 10 件の記録（この端末の中だけ） ----
+// ---- スコアボード：形式・難易度・範囲ごとの、上位 10 件の記録 ----
 
 export const BOARD_KEY = "mujica.game.board";
 export const BOARD_SIZE = 10;
@@ -144,4 +145,66 @@ export function addToBoard(key: string, result: RunResult, now = Date.now()): nu
     return null; // 保存できなければ、記録にならなかったことにする
   }
   return index + 1;
+}
+
+// ---- 端末の間の同期（サーバーがあるとき） ----
+// サーバーには、ライブラリの名前（接続先）を除いた置き場所で渡す。同じサーバーでも、端末によって接続先の書き方が違うため。
+
+const SEPARATOR = "\u0001";
+
+/** このライブラリの記録を、サーバーに送る形にする（一覧と自己ベストの両方。同じ記録は 1 つにする） */
+export function recordsToSend(scope: string): ServerGameRecord[] {
+  const prefix = `${scope}${SEPARATOR}`;
+  const out = new Map<string, ServerGameRecord>();
+  const board = loadBoardAll();
+  const best = loadRecords();
+  for (const key of new Set([...Object.keys(board), ...Object.keys(best)])) {
+    if (!key.startsWith(prefix)) continue;
+    for (const r of [...(board[key] ?? []), ...(best[key] ? [best[key]] : [])]) {
+      const name = key.slice(prefix.length);
+      out.set(`${name}${SEPARATOR}${r.at}`, {
+        board: name, at: r.at, correct: r.correct, answered: r.answered, planned: r.planned, total_sec: r.totalSec, cleared: r.cleared,
+        ...(r.speed === undefined ? {} : { speed: r.speed }),
+      });
+    }
+  }
+  return [...out.values()];
+}
+
+/** 置き場所の名前から、順位の決め方（遊び方）を読む */
+const ruleOf = (key: string) => key.split(SEPARATOR)[1] as Rule;
+
+/** サーバーの記録を、このライブラリの記録に足す（上位 10 件と自己ベストを作り直す）。変わったら true */
+export function mergeRecords(scope: string, incoming: ServerGameRecord[]): boolean {
+  const added = new Map<string, GameRecord[]>();
+  for (const r of incoming) {
+    const key = `${scope}${SEPARATOR}${r.board}`;
+    const record: GameRecord = {
+      correct: r.correct, answered: r.answered, planned: r.planned, totalSec: r.total_sec, cleared: r.cleared, at: r.at,
+      ...(r.speed === undefined || r.speed === null ? {} : { speed: r.speed }),
+    };
+    added.set(key, [...(added.get(key) ?? []), record]);
+  }
+  const board = loadBoardAll();
+  const best = loadRecords();
+  const before = JSON.stringify([board, best]);
+  for (const [key, records] of added) {
+    const byTime = new Map<number, GameRecord>();
+    for (const r of [...records, ...loadBoard(key)]) byTime.set(r.at, r);
+    const rule = ruleOf(key);
+    // 同じ成績なら、先に出した記録が上（addToBoard と同じ）
+    const list = [...byTime.values()]
+      .sort((a, b) => (ranksAbove(rule, a, b) ? -1 : ranksAbove(rule, b, a) ? 1 : a.at - b.at))
+      .slice(0, BOARD_SIZE);
+    board[key] = list;
+    best[key] = list[0];
+  }
+  if (JSON.stringify([board, best]) === before) return false;
+  try {
+    localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(best));
+  } catch {
+    return false;
+  }
+  return true;
 }

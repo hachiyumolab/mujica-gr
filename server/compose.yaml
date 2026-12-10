@@ -4,8 +4,15 @@ services:
     build:
       context: ..
       dockerfile: server/Dockerfile
+    # アップロードを使うときは、MUJICA_MUSIC_GID に音楽フォルダのグループの番号を指定する（指定が無ければ、書き込みの権限は増えない）
+    user: "10001:${MUJICA_MUSIC_GID:-mujica}"
+    # 作ったファイルとフォルダを、そのグループの人も移動・削除できる権限にする
+    entrypoint: ["/bin/sh", "-c", "umask 0002 && exec /usr/local/bin/mujica-server"]
     ports:
       - "${MUJICA_TAILSCALE_IP:?Set the server Tailscale IPv4}:3920:3920"
+    environment:
+      # アップロードした曲を振り分ける先（音楽フォルダからの相対パス。空なら直下）
+      MUJICA_UPLOAD_DIR: ${MUJICA_UPLOAD_DIR:-}
     volumes:
       - catalog:/data
       # 音楽が入っているサーバー機のフォルダ（コンテナの中では /music）。アップロードを使うなら、書き込みもできる必要がある

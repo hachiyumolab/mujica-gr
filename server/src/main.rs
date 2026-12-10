@@ -8,6 +8,7 @@ mod config;
 mod covers;
 mod database;
 mod error;
+mod game_sync;
 mod history;
 mod imports;
 mod listening_sync;
@@ -37,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let music = music::MusicDir::open(&config.music_dir)
         .map_err(|message| format!("{message}。音楽が入っているフォルダを MUJICA_MUSIC_DIR に指定してください"))?;
+    let music = music.with_upload_dir(&config.upload_dir)?;
     eprintln!("音楽フォルダ: {}", music.root().display());
 
     let state = AppState {

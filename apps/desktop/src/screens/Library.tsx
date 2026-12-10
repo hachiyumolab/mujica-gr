@@ -13,6 +13,8 @@ import {
   cancelDownloads,
   resetDownloadCancel,
   onDownloadProgress,
+  removeLocalTrack,
+  uploadFile,
   DOWNLOAD_CANCELLED,
   offlineEntries,
   setOfflineOrigin,
@@ -144,6 +146,7 @@ import {
   StarIcon,
   StorageIcon,
   TrashIcon,
+  UploadIcon,
   WarningIcon,
 } from "../icons";
 import { describeError } from "../qiDrive/errors";
@@ -197,7 +200,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   useI18n(); // 言語が変わったら描き直す
   const player = usePlayer();
   const { tracks: catalog, byId, playlists, api, demo, online, loading, serverError, deviceError, reload,
-    addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark, toggleMark } = useLibrary();
+    addToPlaylist, listening, listeningScope, resolveMemory, marks, canMark, toggleMark, reload: reloadCatalog } = useLibrary();
   const supportsDownloads = !demo && !IS_PWA;
   const error = serverError ?? deviceError;
   // 「検索」のページは、曲の一覧に検索欄を付けたもの。検索語を入れるまでは、曲を並べない
@@ -254,6 +257,9 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   const [offlineMeta, setOfflineMeta] = useState<Map<string, OfflineEntry>>(new Map()); // 保存の記録（サーバーの曲 ID → 品質・自分で保存したか自動か）
   const downloadPrefs = useDownloadPreferences(); // ダウンロード品質（F25）とスマートダウンロード（F26）の設定
   const [confirmDropOffline, setConfirmDropOffline] = useState<string[] | null>(null);
+  const [confirmRemoveLocal, setConfirmRemoveLocal] = useState<string[] | null>(null); // 端末から削除する前の確認（未アップロードの曲を含むとき）
+  const [uploading, setUploading] = useState<Set<string>>(new Set()); // サーバーに送っている曲
+  const uploadLock = useRef(false);
   const bulkOfflineButton = useRef<HTMLButtonElement>(null);
   const offlineRead = useRef(0);
   const offlineLock = useRef(false);
@@ -1580,6 +1586,59 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     }
   }
 
+  // この端末にだけある曲を、サーバーにアップロードする（置き場所はサーバーがタグから決める）。1 曲失敗しても、残りは続ける
+  async function uploadTracks(trackIds: string[]) {
+    const targets = trackIds.flatMap((id) => {
+      const entry = byId.get(id);
+      return entry?.device && !entry.server ? [{ id, path: entry.device.path }] : [];
+    });
+    if (uploadLock.current || !online || !baseUrl || !targets.length) return;
+    uploadLock.current = true;
+    setUploading(new Set(targets.map(({ id }) => id)));
+    let sent = 0;
+    let failed = 0;
+    for (const [i, target] of targets.entries()) {
+      setNotice(t("qd.uploading", { i: i + 1, n: targets.length }));
+      try {
+        await uploadFile(baseUrl, "", target.path);
+        sent += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setNotice(failed === 0 ? t("qd.uploaded", { count: sent }) : t("add.uploadedPartial", { count: sent, failed }));
+    uploadLock.current = false;
+    setUploading(new Set());
+    if (sent > 0) reloadCatalog();
+  }
+
+  // この端末のライブラリに追加した曲を削除する（アップロード済みの曲は、ストリーミングで聴ける）
+  async function removeFromDevice(trackIds: string[]) {
+    const targets = trackIds.flatMap((id) => byId.get(id)?.device?.id ?? []);
+    if (uploadLock.current || !targets.length) return;
+    uploadLock.current = true;
+    let removed = 0;
+    try {
+      for (const id of targets) {
+        await removeLocalTrack(id);
+        removed += 1;
+      }
+      setNotice(t("data.clearAllDone", { count: removed }));
+    } catch (e) {
+      setNotice(t("lib.deleteFailed", { error: describeError(String(e)) }));
+    } finally {
+      uploadLock.current = false;
+      reloadCatalog();
+    }
+  }
+
+  // アップロードしていない曲は、削除するとアプリで聴けなくなるので、確認する
+  function askRemoveFromDevice(trackIds: string[]) {
+    const ids = trackIds.filter((id) => byId.get(id)?.device);
+    if (ids.some((id) => !byId.get(id)?.server)) setConfirmRemoveLocal(ids);
+    else void removeFromDevice(ids);
+  }
+
   // 曲の情報（タグなど）を、音楽フォルダのファイルから読み直す。曲の情報の窓の「ファイルから情報を更新」から使う
   async function rescan(id: string) {
     if (busy) return;
@@ -1737,8 +1796,18 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     add({ kind: "divider" });
     add({ kind: "item", label: t("lib.trackInfo"), onSelect: () => setInfo(track) });
 
+    // この端末のライブラリに追加した曲の操作
+    const entry = byId.get(track.id);
+    if (supportsDownloads && entry?.device) {
+      add({ kind: "divider" });
+      if (!entry.server && baseUrl) {
+        add({ kind: "item", label: t("lib.upload"), disabled: !online || uploading.size > 0, onSelect: () => void uploadTracks([track.id]) });
+      }
+      add({ kind: "item", label: t("lib.removeLocal"), danger: true, disabled: uploading.size > 0, onSelect: () => askRemoveFromDevice([track.id]) });
+    }
+
     // ここから下はサーバーの曲だけの操作（端末のライブラリでは使えない）
-    const server = byId.get(track.id)?.server;
+    const server = entry?.server;
     if (!demo && !server) return done();
     add({ kind: "divider" });
     if (downloadedIds.has(track.id)) {
@@ -2066,6 +2135,17 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     const count = ids.filter((id) => downloadSources.has(id)).length;
     const working = offlineWork?.downloading && ids.some((id) => offlineWork.ids.has(id));
     if (working) return <span className="lib-track-storage" role="img" aria-label={t("lib.savingShort")} title={t("lib.savingShort")}><span className="lib-download-spinner" aria-hidden="true" /></span>;
+    // この端末にだけある曲があれば、見出しからまとめてアップロードできる
+    const unsent = ids.filter((id) => unsentIds.has(id));
+    if (supportsDownloads && unsent.length > 0 && count === 0) {
+      const label = t("lib.uploadN", { count: unsent.length });
+      return (
+        <button type="button" className="lib-track-download" disabled={uploading.size > 0} aria-label={label} title={label}
+          onClick={() => void uploadTracks(unsent)}>
+          <UploadIcon />
+        </button>
+      );
+    }
     if (deviceOnly || count === 0) {
       // 取り込んだ音源も端末にあるので、ダウンロードの ID がある曲だけを使う。
       const downloaded = ids.filter((id) => downloadedIds.has(id));
@@ -2093,11 +2173,41 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     return saved ? <span className="lib-track-storage saved" role="img" aria-label={t("lib.allSaved")} title={t("lib.allSaved")}><SavedOnDeviceIcon /></span> : null;
   }
 
+  // 端末のライブラリに追加した曲の「保存」列。サーバーに無ければ ↑、あれば ✓（ホバーでごみ箱）
+  function localStorageCell(track: Track) {
+    const entry = byId.get(track.id);
+    if (!baseUrl || !entry?.device) {
+      return <span className="lib-track-storage" role="img" aria-label={t("lib.importedHere")} title={t("lib.importedHere")}><StorageIcon /></span>;
+    }
+    const sent = !!entry.server;
+    const working = uploading.has(track.id);
+    const action = t(sent ? "lib.removeLocal" : "lib.upload");
+    return (
+      <button type="button" className={`lib-track-download${sent ? " saved" : ""}`}
+        aria-label={`「${track.title}」：${action}`}
+        title={sent ? t("lib.removeLocalHint") : online ? action : t("lib.uploadOffline")}
+        disabled={uploading.size > 0 || (!sent && !online)}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onDragStart={(event) => { event.preventDefault(); event.stopPropagation(); }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (!sent) void uploadTracks([track.id]);
+          else if (event.detail > 0 && window.matchMedia("(hover: none)").matches) openMenu(event, track.id);
+          else askRemoveFromDevice([track.id]);
+        }}>
+        {working ? <span className="lib-download-spinner" aria-hidden="true" /> : sent ? (
+          <><SavedOnDeviceIcon className="lib-download-check" /><TrashIcon className="lib-download-trash" /></>
+        ) : <UploadIcon />}
+      </button>
+    );
+  }
+
   function trackDownload(track: Track) {
     const downloaded = downloadedIds.has(track.id);
     const working = offlineWork?.ids.has(track.id);
     if (!downloaded && localPaths.has(track.id)) {
-      return <span className="lib-track-storage" role="img" aria-label={t("lib.importedHere")} title={t("lib.importedHere")}><StorageIcon /></span>;
+      return localStorageCell(track);
     }
     if (!downloaded && !downloadSources.has(track.id) && !working) return null;
     // 自動で保存した曲（スマートダウンロード）か。押すと消すのではなく、自分で保存した曲にする
@@ -2945,6 +3055,18 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
           moreEntries.push({ kind: "item", label: t("lib.deleteDownloadsMenu", { count: downloaded }), disabled: !!offlineWork,
             onSelect: () => { const ids = selectedIds; clearSelection(); void dropOffline(ids); } });
         }
+        if (supportsDownloads) {
+          const unsent = selectedIds.filter((id) => unsentIds.has(id));
+          const onDevice = selectedIds.filter((id) => byId.get(id)?.device);
+          if (unsent.length > 0) {
+            moreEntries.push({ kind: "item", label: t("lib.uploadN", { count: unsent.length }), disabled: uploading.size > 0,
+              onSelect: () => { clearSelection(); void uploadTracks(unsent); } });
+          }
+          if (onDevice.length > 0) {
+            moreEntries.push({ kind: "item", label: t("lib.removeLocalN", { count: onDevice.length }), danger: true, disabled: uploading.size > 0,
+              onSelect: () => { clearSelection(); askRemoveFromDevice(onDevice); } });
+          }
+        }
         if (playlist?.writable) {
           moreEntries.push({ kind: "item", label: t("lib.removeFromPlaylist"), danger: true, disabled: busy, onSelect: removeSelectedFromPlaylist });
         }
@@ -3166,6 +3288,19 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
             void removeFromLibrary(id);
           }}
           onCancel={() => setConfirmRemove(null)}
+        />
+      )}
+      {active && confirmRemoveLocal && (
+        <ConfirmDialog
+          title={t("lib.confirmRemoveLocalTitle", { count: confirmRemoveLocal.length })}
+          message={t("lib.confirmRemoveLocalMsg")}
+          confirmLabel={t("common.delete")}
+          onConfirm={() => {
+            const ids = confirmRemoveLocal;
+            setConfirmRemoveLocal(null);
+            void removeFromDevice(ids);
+          }}
+          onCancel={() => setConfirmRemoveLocal(null)}
         />
       )}
       {active && confirmDropOffline && (

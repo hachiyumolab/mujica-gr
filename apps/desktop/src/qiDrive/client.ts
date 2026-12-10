@@ -323,6 +323,40 @@ export function uploadFile(baseUrl: string, folder: string, localPath: string): 
   return invoke<ApiTrack>("mujica_upload_file", { baseUrl, folder, localPath });
 }
 
+// ブラウザ版：選んだファイルを、そのままサーバーに送る。folder が空なら、サーバーがタグから置き場所を決める。
+// 大きい曲は時間がかかるので、時間切れは設けない
+export async function uploadWebFile(folder: string, file: File): Promise<ApiTrack> {
+  const query = new URLSearchParams({ folder, name: file.name });
+  const response = await fetch(`/api/v1/library/upload?${query}`, { method: "PUT", mode: "same-origin", body: file })
+    .catch(() => { throw new Error(t("err.noServer")); });
+  const data: unknown = await response.json().catch(() => null);
+  return checked<ApiTrack>(response, data);
+}
+
+// 画面に落とした音声を、この端末のライブラリに追加する（アプリ専用のフォルダにコピーする）
+export async function addLocalFile(file: File): Promise<LocalTrack> {
+  const data = new Uint8Array(await file.arrayBuffer());
+  return invoke<LocalTrack>("local_add_file", data, { headers: { "x-file-name": encodeURIComponent(file.name) } });
+}
+
+// 曲を、この端末のライブラリから削除する（元のファイルは消さない）
+export function removeLocalTrack(id: string): Promise<void> {
+  return invoke<void>("local_remove_track", { id });
+}
+
+// ゲームの記録（サーバーでの形）
+export type ServerGameRecord = {
+  board: string; at: number; correct: number; answered: number; planned: number;
+  total_sec: number; cleared: boolean; speed?: number;
+};
+
+// ゲームの記録の同期。こちらの記録を足して、サーバーにある記録を全部受け取る
+export function syncGameRecords(baseUrl: string, records: ServerGameRecord[]): Promise<{ records: ServerGameRecord[] }> {
+  const body = { records };
+  if (IS_PWA) return webRequest("/sync/game", "POST", body);
+  return invoke("mujica_sync_game", { baseUrl, body });
+}
+
 // 端末のライブラリの曲（サーバーを使わない。id は内容のハッシュ、path は端末のファイルの場所）。
 export type LocalTrack = {
   id: string;

@@ -16,6 +16,7 @@ import { NowPlaying } from "./player/NowPlaying";
 import { Sidebar } from "./Sidebar";
 import { LibraryProvider, useLibrary, type View } from "./library/LibraryContext";
 import { useImportMonitor } from "./library/useImportMonitor";
+import { DropAdd } from "./library/DropAdd";
 import { loadBaseUrl } from "./qiDrive/settings";
 import { checkHealth } from "./qiDrive/client";
 import { jobTarget, statusLabel } from "./screens/jobs";
@@ -667,6 +668,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
         {isMobile && !nowOpen && <MobileTabs current={tabOf(screen)} onTab={chooseTab} />}
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
+        <DropAdd notify={notify} />
         {notice && (
           <div className="toast app-toast" role="status">
             {notice}

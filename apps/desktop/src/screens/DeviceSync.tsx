@@ -5,7 +5,7 @@ import { useLibrary } from "../library/LibraryContext";
 import { fetchSyncManifest, importFromServer, importLocalFiles, listLocalTracks, uploadFile } from "../qiDrive/client";
 import { AUDIO_EXTENSIONS } from "../qiDrive/paths";
 import { previewPlaylistSync, syncPlaylists } from "./playlistSync";
-import { albumKeyOf, planSync, uploadFolders } from "./syncPlan";
+import { planSync } from "./syncPlan";
 import { t } from "../i18n";
 import { describeError } from "../qiDrive/errors";
 
@@ -90,7 +90,7 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
     }
   }
 
-  // 端末にだけある曲を、サーバーに送る。送り先は、そのアルバムの曲が多いサーバーのフォルダ（無ければルート）。
+  // 端末にだけある曲を、サーバーに送る。置き場所はサーバーがタグから決める（アーティスト／アルバム）。
   // 同じ内容はサーバーが一つにまとめるので、二重にはならない。
   async function sendDeviceOnly() {
     if (!baseUrl || busy) return;
@@ -102,7 +102,6 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
         manifest.tracks.map((t) => t.content_hash),
       );
       const pending = new Set(plan.onlyDevice);
-      const folders = uploadFolders(manifest.tracks);
       // 同じ内容は一度だけ送る
       const targets = local
         .filter((t) => pending.has(t.content_hash))
@@ -111,9 +110,8 @@ export function DeviceSync({ baseUrl, onOpenSettings }: { baseUrl: string; onOpe
       let failed = 0;
       for (const [i, track] of targets.entries()) {
         setNotice(t("dsync.sending", { i: i + 1, n: targets.length }));
-        const folder = folders.get(albumKeyOf(track.album_artist, track.artist, track.album)) ?? "";
         try {
-          await uploadFile(baseUrl, folder, track.path);
+          await uploadFile(baseUrl, "", track.path);
           sent += 1;
         } catch {
           failed += 1;

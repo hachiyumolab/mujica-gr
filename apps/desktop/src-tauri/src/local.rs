@@ -196,6 +196,92 @@ pub fn import_file(connection: &Connection, path: &Path) -> Result<LocalTrack, S
     find_by_hash(connection, &hash)?.ok_or_else(|| "登録した曲が見つかりません".to_string())
 }
 
+// アプリ専用のフォルダにコピーする音声の形式（サーバーが受け付けるものと同じ）
+const AUDIO_EXTENSIONS: [&str; 8] = ["flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac"];
+// 1 曲の大きさの上限（サーバーのアップロードの上限と同じ）
+pub const MAX_TRACK_BYTES: usize = 512 * 1024 * 1024;
+
+// 追加できるファイル名か。1 つの名前だけで、隠しファイルではなく、音声の拡張子を持つもの
+fn checked_file_name(name: &str) -> Result<&str, String> {
+    let single = !name.contains(['/', '\\', '\0']) && !name.starts_with('.');
+    let audio = Path::new(name)
+        .extension()
+        .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|known| e.eq_ignore_ascii_case(known)));
+    if single && audio {
+        Ok(name)
+    } else {
+        Err("対応していないファイルです".to_string())
+    }
+}
+
+// 音声をアプリ専用のフォルダ（music_dir）にコピーして、端末のライブラリに追加する。元のファイルには触れない。
+// 同じ内容の曲がもうあれば増やさない。ただし、その曲のファイルが無くなっていれば、今回のコピーに差し替える。
+pub fn add_copy(connection: &Connection, music_dir: &Path, name: &str, data: &[u8]) -> Result<LocalTrack, String> {
+    let name = checked_file_name(name)?;
+    if data.len() > MAX_TRACK_BYTES {
+        return Err("ファイルが大きすぎます（512 MB まで）".to_string());
+    }
+    let hash: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+    let existing = find_by_hash(connection, &hash)?;
+    if let Some(track) = &existing {
+        if Path::new(&track.path).is_file() {
+            return Ok(track.clone());
+        }
+    }
+    // 内容ごとのフォルダに、元の名前で置く（アップロードするときに、元のファイル名で送れる）
+    let folder = music_dir.join(&hash[..16]);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("保存先を作れません: {e}"))?;
+    let target = folder.join(name);
+    let partial = folder.join(".partial");
+    let written = std::fs::write(&partial, data).and_then(|_| std::fs::rename(&partial, &target));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&partial);
+        let _ = std::fs::remove_dir(&folder); // 空のときだけ消える
+        return Err(format!("音声を保存できません: {e}"));
+    }
+    let added = match existing {
+        Some(track) => connection
+            .execute("UPDATE tracks SET path = ?2 WHERE id = ?1", params![track.id, target.to_string_lossy()])
+            .map_err(|e| format!("曲を登録できません: {e}"))
+            .and_then(|_| find_by_hash(connection, &hash)?.ok_or_else(|| "登録した曲が見つかりません".to_string())),
+        None => import_file(connection, &target),
+    };
+    if added.is_err() {
+        let _ = std::fs::remove_file(&target);
+        let _ = std::fs::remove_dir(&folder);
+    }
+    added
+}
+
+// 曲を端末のライブラリから削除する。端末のプレイリストからも外れる。
+// ファイルを消すのは、アプリ専用のフォルダ（managed）の中にあるコピーだけ。利用者の元のファイルは消さない。
+pub fn remove_track(connection: &Connection, managed: &[std::path::PathBuf], id: &str) -> Result<(), String> {
+    let path: Option<String> = connection
+        .query_row("SELECT path FROM tracks WHERE id = ?1", [id], |row| row.get(0))
+        .optional()
+        .map_err(|e| format!("曲を探せません: {e}"))?;
+    let Some(path) = path else {
+        return Ok(()); // もう無い
+    };
+    // リンクや `..` をたどった本当の場所で判定する
+    if let Ok(real) = std::fs::canonicalize(&path) {
+        let root = managed
+            .iter()
+            .filter_map(|dir| std::fs::canonicalize(dir).ok())
+            .find(|dir| real.starts_with(dir));
+        if let Some(root) = root {
+            std::fs::remove_file(&real).map_err(|e| format!("曲のファイルを削除できません: {e}"))?;
+            if let Some(parent) = real.parent().filter(|parent| *parent != root) {
+                let _ = std::fs::remove_dir(parent); // 空のときだけ消える
+            }
+        }
+    }
+    connection
+        .execute("DELETE FROM tracks WHERE id = ?1", [id])
+        .map_err(|e| format!("曲を削除できません: {e}"))?;
+    Ok(())
+}
+
 fn find_by_hash(connection: &Connection, hash: &str) -> Result<Option<LocalTrack>, String> {
     connection
         .query_row(
@@ -635,5 +721,61 @@ mod tests {
         let (_dir, connection) = setup();
         assert!(create_playlist(&connection, "   ", &[]).is_err());
         assert!(create_playlist(&connection, &"a".repeat(201), &[]).is_err());
+    }
+
+    #[test]
+    fn add_copy_keeps_the_original_and_stores_one_copy_per_content() {
+        let (dir, connection) = setup();
+        let original = dir.path().join("元.wav");
+        std::fs::write(&original, silent_wav(1, 1)).unwrap();
+        let music = dir.path().join("music");
+        let first = add_copy(&connection, &music, "元.wav", &std::fs::read(&original).unwrap()).unwrap();
+        let again = add_copy(&connection, &music, "別名.wav", &silent_wav(1, 1)).unwrap();
+        assert_eq!(first, again);
+        assert!(Path::new(&first.path).starts_with(&music));
+        assert!(first.path.ends_with("元.wav"));
+        assert!(original.exists());
+        assert_eq!(list_tracks(&connection, "").unwrap().len(), 1);
+
+        // コピーが無くなっていたら、同じ曲を足し直すと戻る
+        std::fs::remove_file(&first.path).unwrap();
+        let restored = add_copy(&connection, &music, "元.wav", &silent_wav(1, 1)).unwrap();
+        assert!(Path::new(&restored.path).is_file());
+    }
+
+    #[test]
+    fn add_copy_refuses_other_files_and_leaves_nothing() {
+        let (dir, connection) = setup();
+        let music = dir.path().join("music");
+        for name in ["memo.txt", ".hidden.wav", "../a.wav", "a/b.wav", "noext"] {
+            assert!(add_copy(&connection, &music, name, &silent_wav(1, 1)).is_err(), "{name}");
+        }
+        assert!(add_copy(&connection, &music, "broken.wav", b"not audio").is_err());
+        let left = std::fs::read_dir(&music).map(|entries| entries.count()).unwrap_or(0);
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn remove_track_deletes_only_copies_inside_the_app_folder() {
+        let (dir, connection) = setup();
+        let music = dir.path().join("music");
+        let copied = add_copy(&connection, &music, "a.wav", &silent_wav(1, 1)).unwrap();
+        // 前のバージョンで、利用者のファイルを参照したまま取り込んだ曲
+        let outside = dir.path().join("利用者の曲.wav");
+        std::fs::write(&outside, silent_wav(1, 2)).unwrap();
+        let referenced = import_file(&connection, &outside).unwrap();
+        let list = create_playlist(&connection, "夏", &[copied.id.clone(), referenced.id.clone()]).unwrap();
+
+        let managed = vec![music.clone()];
+        remove_track(&connection, &managed, &copied.id).unwrap();
+        remove_track(&connection, &managed, &referenced.id).unwrap();
+        remove_track(&connection, &managed, "無い曲").unwrap();
+
+        assert!(!Path::new(&copied.path).exists());
+        assert!(music.exists(), "置き場所そのものは残す");
+        assert!(outside.exists(), "利用者のファイルは消さない");
+        assert!(list_tracks(&connection, "").unwrap().is_empty());
+        let after = list_playlists(&connection).unwrap().into_iter().find(|p| p.id == list.id).unwrap();
+        assert!(after.track_ids.is_empty());
     }
 }

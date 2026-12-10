@@ -23,7 +23,6 @@ import {
   MAX_STACKED_COVERS,
   coverAt,
   coverUrl,
-  suggestFolder,
   sortTracks,
   groupArtists,
   artistNames,
@@ -266,13 +265,6 @@ test("重ねるジャケット：種が同じなら同じ選び方、種を変�
 test("再生 URL：接続先の末尾の / を取り除き、曲 ID をエスケープする", () => {
   assert.equal(audioUrl("http://100.1.2.3:3920/", "7"), "http://100.1.2.3:3920/api/v1/library/tracks/7/audio");
   assert.equal(audioUrl(" http://h:1 ", "a/b"), "http://h:1/api/v1/library/tracks/a%2Fb/audio");
-});
-
-test("送り先：アルバムの曲が一番多く置かれているフォルダにする", () => {
-  assert.equal(suggestFolder(["音楽/夏/a.flac", "音楽/夏/b.flac", "音楽/冬/c.flac"]), "音楽/夏");
-  assert.equal(suggestFolder(["x/a.flac", "y/b.flac"]), "x"); // 同数は先に出てきたほう
-  assert.equal(suggestFolder(["a.flac"]), ""); // ルートだけならルート
-  assert.equal(suggestFolder([]), "");
 });
 
 test("アルバム：アーティストが違っても、アルバムアーティストが同じなら同じアルバム", () => {

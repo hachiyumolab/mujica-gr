@@ -100,6 +100,13 @@ pub async fn sync_listening(base: &str, body: &Value) -> Result<Value, String> {
     read_json(response).await
 }
 
+/// ゲームの記録の同期（`POST /api/v1/sync/game`）。中身は画面側が組み立てる。
+pub async fn sync_game(base: &str, body: &Value) -> Result<Value, String> {
+    let url = build_url(base, "/api/v1/sync/game", &[])?;
+    let response = client(SHORT_TIMEOUT)?.post(url).json(body).send().await.map_err(transport_error)?;
+    read_json(response).await
+}
+
 /// パスフレーズを渡すヘッダー（サーバーと同じ名前）。値は、画面が base64 にしたものを、そのまま転送する。
 /// URL に載せるとアクセスの記録に残るので、ヘッダーで渡す。
 const PASSPHRASE_HEADER: &str = "x-mujica-passphrase";
