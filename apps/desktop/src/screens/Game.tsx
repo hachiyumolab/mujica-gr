@@ -3,6 +3,7 @@
 // クイズと検定は、同じ設定の画面を使う（検定は、出題の範囲がそのアーティストの曲に固定される）。
 // 問題の間は、曲名・アーティスト・ジャケットを一切見せない（下のプレーヤーも隠し、OS の再生情報も、ゲームの名前に差し替える）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type CSSProperties } from "react";
+import { useScrollTopOnFilter } from "./listScroll";
 import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
 import { compareText, dateFormat, useI18n } from "../i18n";
@@ -382,10 +383,13 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
     try { localStorage.setItem(ARTIST_SORT_KEY, value); } catch { /* 保存できなくても、並べ替えはできる */ }
   };
   const entries = useMemo(() => artistEntries(tracks, sort, query, compareText), [tracks, sort, query]);
+  // 検索・並べ替えで一覧が変わったら、一番上から見せる
+  const tools = useRef<HTMLDivElement>(null);
+  useScrollTopOnFilter(tools, "artist-picker", JSON.stringify([query.trim(), sort]));
   const date = useMemo(() => dateFormat({ year: "numeric", month: "long", day: "numeric" }), []);
   return (
     <Section title={t("game.pickArtist")} onBack={onBack}>
-      <div className="game-artist-tools">
+      <div className="game-artist-tools" ref={tools}>
         <input className="game-search" type="search" value={query} placeholder={t("game.searchArtist")} aria-label={t("game.searchArtist")}
           onChange={(event) => setQuery(event.target.value)} />
         <div className="game-rules game-artist-sorts" role="radiogroup" aria-label={t("lib.sortHeading")}>
