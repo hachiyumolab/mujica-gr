@@ -10,8 +10,8 @@ import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon
 import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
-  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount } from "../game/quizCore";
+  buildQuiz, isPassed, modeOf, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
+  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount, type Mode } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
 import { formatArtists } from "./libraryData";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -100,7 +100,7 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
       setStage({ name: "setup", rule, artist });
       return;
     }
-    const result = summarize(rule, difficulty, planned, answers);
+    const result = summarize(modeOf(artist), rule, difficulty, planned, answers);
     const key = recordKey(scope, rule, difficulty, artist);
     // 先にスコアボードへ入れる（自己ベストを先に保存すると、一覧が無い初回は、今回の記録が「旧い自己ベスト」として土台に入り、二重になる）
     const rank = addToBoard(key, result); // 入った順位（入らなければ null）
@@ -119,7 +119,7 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
   let body: ReactElement;
   if (stage.name === "play") {
     body = (
-      <Play key={stage.round} rule={stage.rule} difficulty={stage.difficulty} questions={stage.questions} byId={byId} volume={live.volume}
+      <Play key={stage.round} mode={modeOf(stage.artist)} rule={stage.rule} difficulty={stage.difficulty} questions={stage.questions} byId={byId} volume={live.volume}
         onDone={(answers, planned) => finish(stage.rule, stage.difficulty, stage.artist, stage.questions, answers, planned)}
         onQuit={() => setStage({ name: "setup", rule: stage.rule, artist: stage.artist })} />
     );
@@ -261,9 +261,9 @@ function Card({ name, desc, onClick, soon, label }: { name: string; desc: string
   );
 }
 
-function bestText(rule: Rule, record: GameRecord | undefined, t: ReturnType<typeof useI18n>["t"]): string {
+function bestText(mode: Mode, record: GameRecord | undefined, t: ReturnType<typeof useI18n>["t"]): string {
   if (!record) return t("game.noBest");
-  const value = rule === "intro" ? formatSeconds(record.totalSec) : t("game.bestGuess", { count: record.correct });
+  const value = mode === "quiz" ? formatSeconds(record.totalSec) : t("game.bestGuess", { count: record.correct });
   return t("game.best", { value });
 }
 
@@ -288,11 +288,15 @@ function Setup({ rule, artist, tracks, scope, records, lastLevel, onBack, onStar
   const pool = useMemo(() => (artist === null ? null : tracks.filter((track) => track.artists.includes(artist))), [artist, tracks]);
   return (
     <Section title={t(rule === "intro" ? "game.intro.name" : "game.guess.name")} sub={artist ?? undefined} onBack={onBack}>
-      <p className="game-rule-desc">{t(rule === "intro" ? "game.intro.desc" : "game.guess.desc")}</p>
+      <p className="game-rule-desc">
+        {t(rule === "intro" ? "game.intro.desc" : "game.guess.desc")}
+        <br />
+        {t(artist === null ? "game.quiz.rule" : "game.exam.rule")}
+      </p>
       <div className="game-setup-label">{t("game.pickLevel")}</div>
       <div className="game-levels">
         {DIFFICULTIES.map((difficulty) => (
-          <LevelButton key={difficulty} rule={rule} difficulty={difficulty}
+          <LevelButton key={difficulty} mode={modeOf(artist)} rule={rule} difficulty={difficulty}
             record={records[recordKey(scope, rule, difficulty, artist)]}
             questions={pool ? questionCount(pool, rule, difficulty) : DIFFICULTY_TABLE[difficulty].count}
             onClick={() => onStart(difficulty)} />
@@ -336,14 +340,14 @@ function Board({ rule, scope, artist, initialLevel }: { rule: Rule; scope: strin
   );
 }
 
-function LevelButton({ rule, difficulty, record, questions, onClick }: { rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; questions: number; onClick: () => void }) {
+function LevelButton({ mode, rule, difficulty, record, questions, onClick }: { mode: Mode; rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; questions: number; onClick: () => void }) {
   const { t } = useI18n();
   return (
     <button type="button" className="game-level" data-level={difficulty} onClick={onClick}>
       <span className="game-level-name">{difficulty.toUpperCase()}</span>
       <span className="game-level-meta">{t("game.level.count", { count: Number.isFinite(questions) ? String(questions) : t("game.level.all") })}</span>
       <span className="game-level-meta">{t("game.level.time", { sec: limitSecOf(rule, difficulty) })}</span>
-      <span className="game-level-best" data-empty={record ? undefined : ""}>{bestText(rule, record, t)}</span>
+      <span className="game-level-best" data-empty={record ? undefined : ""}>{bestText(mode, record, t)}</span>
     </button>
   );
 }
@@ -422,8 +426,8 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
 
 type Phase = "loading" | "asking" | "reveal";
 
-function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
-  rule: Rule; difficulty: Difficulty; questions: Question[]; byId: Map<string, GameTrack>; volume: number;
+function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit }: {
+  mode: Mode; rule: Rule; difficulty: Difficulty; questions: Question[]; byId: Map<string, GameTrack>; volume: number;
   onDone: (answers: Answer[], planned: number) => void; onQuit: () => void;
 }) {
   const { t } = useI18n();
@@ -538,7 +542,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
       const art = document.querySelector(".game-art")?.getBoundingClientRect();
       if (art) burstDopaGlitter({ kind: "correct", x: art.left + art.width / 2, y: art.top + art.height / 2, count: streak });
       // 失敗しても続く形式では、2 連続から「COMBO!」。毎回、場所・傾き・大きさを変える（規則正しく出さない）
-      if (rule === "intro" && streak >= 2) {
+      if (mode === "quiz" && streak >= 2) {
         const look = makeComboLook(streak, lastCombo.current);
         lastCombo.current = look;
         setCombo(look);
@@ -549,16 +553,16 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
         }
       }
     }
-  }, [index, limit, question, rule]);
+  }, [index, limit, mode, question]);
 
   const next = useCallback(() => {
     const last = answers.current[answers.current.length - 1];
     clips.current.get(index)?.dispose();
     clips.current.delete(index);
     setCombo(null);
-    if ((last && endsRun(rule, last)) || index + 1 >= questions.length) finishRun();
+    if ((last && endsRun(mode, last)) || index + 1 >= questions.length) finishRun();
     else setIndex(index + 1);
-  }, [finishRun, index, questions.length, rule]);
+  }, [finishRun, index, mode, questions.length]);
 
   // 制限時間のカウントダウン
   useEffect(() => {
@@ -603,7 +607,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
 
   if (!question) return null;
   const revealTrack = byId.get(question.track.id);
-  const missPenalty = rule === "intro" && lastAnswer && !lastAnswer.correct;
+  const missPenalty = mode === "quiz" && lastAnswer && !lastAnswer.correct;
   const revealed = phase === "reveal" && lastAnswer !== null;
   return (
     <section className="game-play" aria-live="polite">
@@ -635,7 +639,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
               <span className="game-answer-title">{revealTrack.title}</span>
               <span className="game-answer-artist">{formatArtists(revealTrack.artist)}</span>
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
-              {rule === "guess" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
+              {mode === "exam" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
           ) : (
             <>
@@ -781,9 +785,10 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
   stage: Extract<Stage, { name: "result" }>; byId: Map<string, GameTrack>; onAgain: () => void; onLevels: () => void; onHome: () => void;
 }) {
   const { t } = useI18n();
-  const { result, answers, rule, record } = stage;
+  const { result, answers, record } = stage;
   const grade = gradeOf(result);
-  const perfect = grade === "S";
+  const exam = result.mode === "exam";
+  const perfect = result.correct > 0 && result.correct === questionsOf(result); // 全問正解（S ランクとは別）
   const score = scorePercentOf(result);
   const shownScore = useCountUp(Math.round(score * 10)) / 10; // 小数 1 けたまで数え上げる
   const gradeRef = useRef<HTMLDivElement>(null);
@@ -837,7 +842,8 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
           )}
         </div>
         <p className="game-result-banner" data-cleared={perfect ? "" : undefined}>
-          {perfect ? t("game.result.cleared") : rule === "guess" ? t("game.result.reached", { count: result.correct }) : result.cleared ? t("game.result.finished") : t("game.result.over")}
+          {exam ? (isPassed(result) ? t("game.result.passed", { grade }) : t("game.result.failed"))
+            : perfect ? t("game.result.cleared") : result.cleared ? t("game.result.finished") : t("game.result.over")}
         </p>
         <p className="game-score"><span>{t("game.result.score")}</span><strong>{shownScore.toFixed(1)}<small>%</small></strong></p>
         {(record || stage.rank !== null) && (
@@ -855,7 +861,7 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
       <div className="game-stats">
         {/* イントロクイズは、間違えても続くので「最大コンボ」を出す（曲当ては、正解数がそのまま連続正解の数なので、正答率を出す） */}
         <div><span>{t("game.result.correct")}</span><strong>{result.correct} / {questionsOf(result)}</strong></div>
-        {rule === "intro"
+        {!exam
           ? <div><span>{t("game.result.maxCombo")}</span><strong>{maxStreakOf(answers)}</strong></div>
           : <div><span>{t("game.result.understanding")}</span><strong>{result.understanding}%</strong></div>}
         <div><span>{t("game.result.time")}</span><strong>{formatSeconds(result.totalSec)}</strong></div>
