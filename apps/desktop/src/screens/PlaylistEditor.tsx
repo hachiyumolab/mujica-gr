@@ -1,6 +1,7 @@
 // プレイリストの編集：曲の並べ替え（≡ のドラッグか ↑↓ キー）・削除・追加をまとめて行い、「保存」で反映する。
 // 指で使う端末でも同じ操作になるように、ドラッグはポインターの動きで作った並び替えを使う。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useScrollTopOnFilter } from "./listScroll";
 import { t } from "../i18n";
 import { CloseIcon, NoteIcon, PlusIcon } from "../icons";
 import { OverlayScrollbar } from "../OverlayScrollbar";
@@ -32,6 +33,9 @@ export function PlaylistEditor({ name, trackIds, tracks, art, onSave, onClose }:
   const byId = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
   const rows = draft.flatMap((id) => byId.get(id) ?? []);
   const found = useMemo(() => (adding ? matchTracks(tracks, query) : []), [adding, tracks, query]);
+  // 検索語を変えたら、候補の一覧を一番上から見せる（一覧そのものがスクロールする）
+  const list = useRef<HTMLUListElement>(null);
+  useScrollTopOnFilter(list, adding ? "add" : "edit", query.trim(), true);
 
   // 並び替えの部品は数の ID を使うので、曲ごとに番号を割り当てる
   const numbers = useRef(new Map<string, number>()).current;
@@ -82,7 +86,7 @@ export function PlaylistEditor({ name, trackIds, tracks, art, onSave, onClose }:
           <>
             <input type="search" className="pledit-search" autoFocus value={query} placeholder={t("pledit.search")}
               aria-label={t("pledit.search")} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} />
-            <ul className="pledit-list">
+            <ul className="pledit-list" ref={list}>
               {found.slice(0, limit).map((track) => {
                 const added = draft.includes(track.id);
                 return (

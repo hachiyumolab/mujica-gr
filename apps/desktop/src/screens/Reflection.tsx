@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useScrollTopOnFilter } from "./listScroll";
 import { createPortal } from "react-dom";
 import { PlayIcon, PlusIcon } from "../icons";
 import { rankedListens, rediscoverTracks, trackKey, type Listen, type PastList, type Period, type RankingKind, type TrackMemory } from "../listening/listeningData";
@@ -56,6 +57,9 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
   const [dayLimit, setDayLimit] = useState(14);
   const [period, setPeriod] = useState<Period>("year");
   const [kind, setKind] = useState<RankingKind>("track");
+  // 日付や期間を変えて中身が変わったら、一番上から見せる
+  const root = useRef<HTMLDivElement>(null);
+  useScrollTopOnFilter(root, tab, JSON.stringify([date, period, kind]));
   const historyDays = useMemo(() => new Set(listens.map(({ startedAt }) => todayKey(new Date(startedAt)))), [listens]);
   const days = useMemo(() => {
     if (tab !== "history") return [];
@@ -89,7 +93,7 @@ export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed,
   );
 
   return (
-    <div className="reflection">
+    <div className="reflection" ref={root}>
       {headSlot ? createPortal(head, headSlot) : head}
 
       {failed && <p className="reflection-empty" role="status">{t("ref.loadFailed")}</p>}

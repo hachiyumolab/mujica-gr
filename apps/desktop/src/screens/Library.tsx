@@ -81,6 +81,7 @@ import { startDragReorder } from "../dragReorder";
 import { useMarquee } from "./useMarquee";
 import { TOUCH, useLongPress } from "./useLongPress";
 import { useStickyHeadClip } from "./stickyHeadClip";
+import { useScrollTopOnFilter } from "./listScroll";
 import { burstDopaGlitter, snapshotForDopa } from "../dopagakiBus";
 import { IS_PWA } from "../pwa";
 import {
@@ -716,6 +717,13 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
 
   // タイルで見せている一覧の種類（アルバム・アーティスト・ジャンルのタイル、または「曲」のタイル表示）
   const groupKind: GridKind | null = gridKind === "home" ? null : gridKind;
+  // 検索・絞り込み・並べ替えで中身が変わったら、一覧を一番上から見せる（下にスクロールしたままだと、結果が遥か上に出て見えない）。
+  // ページを移ったとき（ページの値が変わったとき）は動かさず、App が覚えた位置に戻すのに任せる
+  useScrollTopOnFilter(
+    rootRef,
+    JSON.stringify([source, albumKey, artistKey, genreKey]),
+    JSON.stringify([search, playlistSearch, libraryScope, sort, groupKind ? groupSort[groupKind] : null, albumArtistsOnly, !!detail.artistAlbumOnly]),
+  );
   const songTiles = source === "songs" && viewMode.songs === "tiles";
   const groupTiles = groupKind !== null && viewMode[groupKind] === "tiles";
   const tileKind: TileKind | null = groupTiles ? groupKind : songTiles ? "songs" : null;
