@@ -633,6 +633,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* 明るい色合いのふつうのボタンは、濃い線で囲まず、面の色で見せる（index.css の --control-bg）。
+   カードの上でも形が分かるよう、差し色をごく薄く混ぜた細い縁だけ残す */
+:root:not([data-tone="dark"]) .btn:not(.primary, .danger) {
+  border-color: color-mix(in oklab, var(--accent) 22%, transparent);
+}
 .btn:hover:not(:disabled) {
   background: var(--control-bg-hover);
 }

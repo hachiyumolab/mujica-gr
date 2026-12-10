@@ -209,11 +209,12 @@
 :root[data-tone="dark"] { color-scheme: dark; }
 
 /* ふつうのボタンの塗り。暗い色合いでは、縁を濃くするのではなく、塗りを一段明るくして背景から浮かせる
-   （縁だけを濃くすると、画面全体が線っぽく固くなる）。押せる面だと分かる明るさにし、乗せたときはもう一段明るくする */
+   （縁だけを濃くすると、画面全体が線っぽく固くなる）。押せる面だと分かる明るさにし、乗せたときはもう一段明るくする。
+   明るい色合いも同じ考え方で、白い箱を濃い線で囲まず、スキンの差し色をほんの少し混ぜた面にする（縁は App.css で消す） */
 :root,
 [data-theme-preview] {
-  --control-bg: var(--surface-raised);
-  --control-bg-hover: var(--field);
+  --control-bg: color-mix(in oklab, var(--accent) 8%, var(--surface-raised));
+  --control-bg-hover: color-mix(in oklab, var(--accent) 14%, var(--surface-raised));
 }
 [data-tone="dark"] {
   --control-bg: color-mix(in oklab, var(--surface-raised), var(--text) 7%);
