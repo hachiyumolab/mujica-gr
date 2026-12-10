@@ -113,7 +113,7 @@ test("こだま・残響・フィルターは、余韻が聞こえなくなる�
 
 test("ディスクの技は、音が 20 dB 下を切った所で掛ける（消えきるのを待たない・大きいうちには切らない）", () => {
   for (const ring of [0.25, 1, 3, 8]) {
-    const from = ringing(ring);
+    const from = { ...ringing(ring), beat: null }; // 拍が読めない曲は、音の大きさだけで決まる
     for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
       const plan = planTechnique(technique, from, side({ beat: beat(120) }));
       assert.ok(plan, `${technique} ${ring}`);
@@ -222,5 +222,23 @@ test("フィルターの重ねは、だんだん消える曲だけ。次の曲�
     assert.ok(plan, `${ring}`);
     assert.ok(plan.fromAt + plan.timeline.toEntry >= 190 - 0.13, `余韻 ${ring} 秒：次の曲の入り ${plan.fromAt + plan.timeline.toEntry}`);
     assert.ok(plan.fromAt + plan.timeline.fromExit >= 190 + ring - 0.13, `余韻 ${ring} 秒：前の曲の消え際`);
+  }
+});
+
+test("拍が読める曲では、ディスクの技を拍の頭で打ち、次の曲も拍の切れ目で入る。しっかり鳴り終わる前には打たない", () => {
+  for (const bpm of [75, 120, 168]) {
+    const length = 60 / bpm;
+    const offGrid = (t: number) => { const k = (t - 170.1) / length; return Math.abs(k - Math.round(k)) * length; };
+    const from = { ...ringing(1), beat: { ...beat(bpm), confidence: 0.3, tail: { downbeat: 170.1, offset: 170.1 } } };
+    for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
+      const plan = planTechnique(technique, from, side());
+      assert.ok(plan, `${technique} ${bpm}`);
+      const strike = plan.fromAt + Math.min(0, plan.timeline.fxStart);
+      assert.ok(offGrid(strike) < 1e-6, `${technique} ${bpm} BPM：打つ瞬間 ${strike}`);
+      assert.ok(strike >= 190 - (technique === "brake" ? 0.45 : 0) - 0.04, `${technique} ${bpm} BPM：早すぎる ${strike}`);
+      // こする・逆再生は S、回す・止める技は toEntry で次の曲が入る
+      const entry = plan.fromAt + plan.timeline.toEntry;
+      if (technique !== "reverse" || length <= 0.6) assert.ok(offGrid(entry) < 1e-6, `${technique} ${bpm} BPM：次の曲 ${entry}`);
+    }
   }
 });
