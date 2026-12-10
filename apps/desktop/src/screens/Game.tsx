@@ -7,10 +7,10 @@ import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
 import { compareText, dateFormat, useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
-import { prepareClip, type Clip } from "../game/gameClip";
+import { findIntroStart, prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
-  buildQuiz, isPassed, modeOf, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
+  buildQuiz, isPassed, modeOf, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
   type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount, type Mode } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
 import { formatArtists } from "./libraryData";
@@ -481,9 +481,11 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
     if (i >= questions.length || clips.current.has(i)) return;
     const track = byId.get(questions[i].track.id);
     if (!track) return;
-    const start = rule === "guess" ? pickClipStart(track.durationSec, Math.random) : introStart(null);
-    clips.current.set(i, prepareClip(track.src(), start, volume));
-  }, [byId, questions, rule, volume]);
+    const src = track.src();
+    // イントロは、出だしの無音を飛ばして流す
+    const start = rule === "guess" ? pickClipStart(track.durationSec, Math.random) : findIntroStart(src, track.durationSec, limit);
+    clips.current.set(i, prepareClip(src, start, volume));
+  }, [byId, limit, questions, rule, volume]);
 
   // onDone や byId は、画面を描き直すたびに新しくなることがある。出題をやり直さないように、最新を ref に持つ
   const latestDone = useRef(onDone);
