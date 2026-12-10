@@ -174,7 +174,6 @@ export const ja = {
   "game.timeUp": "時間切れ",
   "game.next": "次へ",
   "game.penalty": "ペナルティ +{sec} 秒",
-  "game.over": "ここで終了です",
   "game.result.cleared": "全問正解！",
   "game.result.over": "終了",
   "game.result.finished": "全問終了",

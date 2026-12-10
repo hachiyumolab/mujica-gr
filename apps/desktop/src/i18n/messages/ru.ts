@@ -164,7 +164,6 @@ export const ru: Messages = {
   "game.timeUp": "Время вышло",
   "game.next": "Далее",
   "game.penalty": "Штраф +{sec} с",
-  "game.over": "Игра на этом закончена",
   "game.result.cleared": "Все верно!",
   "game.result.over": "Игра окончена",
   "game.result.finished": "Готово",

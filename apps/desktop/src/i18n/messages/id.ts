@@ -164,7 +164,6 @@ export const id: Messages = {
   "game.timeUp": "Waktu habis",
   "game.next": "Berikutnya",
   "game.penalty": "Penalti +{sec} dtk",
-  "game.over": "Permainan berakhir di sini",
   "game.result.cleared": "Semua benar!",
   "game.result.over": "Permainan berakhir",
   "game.result.finished": "Selesai",

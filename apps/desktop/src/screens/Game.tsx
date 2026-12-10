@@ -437,6 +437,7 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
 type Phase = "loading" | "asking" | "reveal" | "paused"; // paused：サーバーにつながらず、止めている
 
 const RECONNECT_MS = 5000; // 止めている間に、つながったかを確かめる間隔
+const REVEAL_MS = 5000; // 答え合わせを見せてから、次の問題へ進むまで
 
 function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   mode: Mode; rule: Rule; difficulty: Difficulty; questions: Question[]; byId: Map<string, GameTrack>; volume: number;
@@ -651,10 +652,10 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
     return () => window.clearInterval(timer);
   }, [answer, confirming, limit, phase]);
 
-  // 答え合わせは、少し見せてから次へ（「次へ」で飛ばせる）
+  // 答え合わせは、ジャケットと曲名をゆっくり見せてから次へ（「次へ」で飛ばせる）
   useEffect(() => {
     if (phase !== "reveal" || confirming) return;
-    const timer = window.setTimeout(next, 2400);
+    const timer = window.setTimeout(next, REVEAL_MS);
     return () => window.clearTimeout(timer);
   }, [confirming, next, phase]);
 
@@ -717,7 +718,6 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
               <span className="game-answer-title">{revealTrack.title}</span>
               <span className="game-answer-artist">{formatArtists(revealTrack.artist)}</span>
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
-              {mode === "exam" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
           ) : phase === "paused" ? (
             <div className="game-offline" role="alert">

@@ -164,7 +164,6 @@ export const th: Messages = {
   "game.timeUp": "หมดเวลา",
   "game.next": "ถัดไป",
   "game.penalty": "เวลาโทษ +{sec} วินาที",
-  "game.over": "เกมจบแค่นี้",
   "game.result.cleared": "ถูกทุกข้อ!",
   "game.result.over": "จบเกม",
   "game.result.finished": "จบทุกข้อ",

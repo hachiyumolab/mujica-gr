@@ -164,7 +164,6 @@ export const vi: Messages = {
   "game.timeUp": "Hết giờ",
   "game.next": "Tiếp",
   "game.penalty": "Phạt +{sec} giây",
-  "game.over": "Trò chơi kết thúc tại đây",
   "game.result.cleared": "Đúng tất cả!",
   "game.result.over": "Kết thúc",
   "game.result.finished": "Đã hết câu hỏi",

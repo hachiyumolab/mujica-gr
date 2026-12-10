@@ -1407,7 +1407,7 @@
   text-shadow: 3px 3px 0 var(--warning), 5px 5px 0 var(--surface);
 }
 
-/* 出方 7 種・消え方 3 種。消え方は、答え合わせ（2.4 秒）の終わりごろに始める */
+/* 出方 7 種・消え方 3 種。消え方は 1.6 秒後から始め、そのあとはジャケットをじっくり見せる */
 @media (prefers-reduced-motion: no-preference) {
   .game-combo[data-enter="pop"] { animation: combo-pop 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both, var(--combo-exit); }
   .game-combo[data-enter="drop"] { animation: combo-drop 0.7s cubic-bezier(0.3, 0.9, 0.4, 1) both, var(--combo-exit); }

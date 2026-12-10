@@ -5,6 +5,7 @@
 //   ・ファイルを窓に落とすと、そのファイルのページへ移ってしまう
 //   ・ピンチや Ctrl＋ホイールで、画面全体が拡大・縮小する
 //   ・⌘P（印刷）・⌘S（保存）・⌘R／F5（再読み込み）が効く
+//   ・F3・⌘F で、ブラウザの「ページ内検索」の欄が出る
 // 入力欄（検索・名前の入力など）と <code>（コピーしたい文字）の中だけは、通常どおり使えるままにする。
 
 // 文字を扱う場所か（ここでは、ブラウザ本来の動作を残す）
@@ -43,6 +44,8 @@ export function installNoBrowserBehavior(): () => void {
     if (mod && key === "a" && !isEditable(e.target)) e.preventDefault();
     // ⌘P 印刷／⌘S 保存／⌘U ソースの表示
     if (mod && (key === "p" || key === "s" || key === "u")) e.preventDefault();
+    // ブラウザのページ内検索（F3・⌘F・⌘G）。⌘F は、ライブラリ画面が自分の検索欄へ移るのに使う
+    if (e.key === "F3" || (mod && (key === "f" || key === "g"))) e.preventDefault();
     // ⌘R・F5 の再読み込み（開発中は、開発者が画面を読み直せるように残す）
     if (!import.meta.env.DEV && ((mod && key === "r") || e.key === "F5")) e.preventDefault();
   };

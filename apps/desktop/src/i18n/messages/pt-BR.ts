@@ -164,7 +164,6 @@ export const ptBR: Messages = {
   "game.timeUp": "Tempo esgotado",
   "game.next": "Próxima",
   "game.penalty": "Penalidade +{sec} s",
-  "game.over": "O jogo termina aqui",
   "game.result.cleared": "Todas certas!",
   "game.result.over": "Fim de jogo",
   "game.result.finished": "Concluído",
