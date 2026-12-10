@@ -279,6 +279,8 @@ export const de: Messages = {
   "player.errorPlay": "Wiedergabe fehlgeschlagen.",
   "player.errorPlayCheck": "Wiedergabe fehlgeschlagen. Prüfe den Server und den Song.",
   "player.errorLoad": "Audio konnte nicht geladen werden (die Datei auf dem Server wurde eventuell verschoben oder gelöscht).",
+  "player.errorNetwork": "Audio konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+  "player.reconnecting": "Verbindung wird wiederhergestellt …",
   "queueChoice.title": "Auswahl abspielen",
   "queueChoice.description": "Unter „Als Nächstes“ stehen Songs, die du hinzugefügt oder verschoben hast.",
   "queueChoice.replace": "Jetzt abspielen",

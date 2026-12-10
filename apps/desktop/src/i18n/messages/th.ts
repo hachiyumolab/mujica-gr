@@ -279,6 +279,8 @@ export const th: Messages = {
   "player.errorPlay": "เล่นไม่ได้",
   "player.errorPlayCheck": "เล่นไม่ได้ โปรดตรวจสอบเซิร์ฟเวอร์และเพลง",
   "player.errorLoad": "โหลดเสียงไม่ได้ (ไฟล์บนเซิร์ฟเวอร์อาจถูกย้ายหรือลบไปแล้ว)",
+  "player.errorNetwork": "โหลดเสียงไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+  "player.reconnecting": "กำลังเชื่อมต่อใหม่…",
   "queueChoice.title": "เล่นเพลงที่เลือก",
   "queueChoice.description": "คิวถัดไปมีเพลงที่คุณเพิ่มหรือจัดลำดับไว้",
   "queueChoice.replace": "เล่นเลย",

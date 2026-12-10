@@ -279,6 +279,8 @@ export const id: Messages = {
   "player.errorPlay": "Tidak dapat memutar.",
   "player.errorPlayCheck": "Tidak dapat memutar. Periksa server dan lagunya.",
   "player.errorLoad": "Tidak dapat memuat audio (berkas di server mungkin telah dipindahkan atau dihapus).",
+  "player.errorNetwork": "Tidak dapat memuat audio. Periksa koneksi, lalu coba lagi.",
+  "player.reconnecting": "Menyambungkan ulang…",
   "queueChoice.title": "Putar pilihan",
   "queueChoice.description": "Berikutnya berisi lagu yang Anda tambahkan atau urutkan.",
   "queueChoice.replace": "Putar sekarang",

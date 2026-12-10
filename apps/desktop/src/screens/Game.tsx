@@ -548,6 +548,11 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
       }
       startedAt.current = performance.now();
       locked.current = false;
+      if (confirmingRef.current) {
+        // 「ゲームを終了しますか？」を出しているあいだに読み込めた：音を止め、時計も止めた状態から始める
+        clips.current.get(index)?.stop();
+        pausedAt.current = startedAt.current;
+      }
       setPhase("asking");
     })();
     return () => {
@@ -613,23 +618,40 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
     else setIndex(index + 1);
   }, [finishRun, index, mode, questions.length]);
 
+  // 「ゲームを終了しますか？」を出しているあいだは、時計と音を止める（裏で問題が進んで、音が鳴ったり記録が残ったりしないように）。
+  // 「続ける」で閉じたら、止めていたぶん持ち時間を戻して、音も続きから鳴らす
+  const confirmingRef = useRef(confirming);
+  confirmingRef.current = confirming;
+  const pausedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (confirming) {
+      if (pausedAt.current === null) pausedAt.current = performance.now();
+      clips.current.get(index)?.stop();
+      return;
+    }
+    if (pausedAt.current === null) return;
+    startedAt.current += performance.now() - pausedAt.current;
+    pausedAt.current = null;
+    if (phase === "asking") void clips.current.get(index)?.start();
+  }, [confirming, index, phase]);
+
   // 制限時間のカウントダウン
   useEffect(() => {
-    if (phase !== "asking") return;
+    if (phase !== "asking" || confirming) return;
     const timer = window.setInterval(() => {
       const elapsed = (performance.now() - startedAt.current) / 1000;
       if (elapsed >= limit) answer(null);
       else setRemaining(limit - elapsed);
     }, 50);
     return () => window.clearInterval(timer);
-  }, [answer, limit, phase]);
+  }, [answer, confirming, limit, phase]);
 
   // 答え合わせは、少し見せてから次へ（「次へ」で飛ばせる）
   useEffect(() => {
-    if (phase !== "reveal") return;
+    if (phase !== "reveal" || confirming) return;
     const timer = window.setTimeout(next, 2400);
     return () => window.clearTimeout(timer);
-  }, [next, phase]);
+  }, [confirming, next, phase]);
 
   // キーボード：1〜4 で答える、Enter・スペースで次へ、Esc でやめる
   useEffect(() => {

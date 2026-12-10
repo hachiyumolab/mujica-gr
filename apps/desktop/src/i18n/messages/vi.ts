@@ -279,6 +279,8 @@ export const vi: Messages = {
   "player.errorPlay": "Không phát được.",
   "player.errorPlayCheck": "Không phát được. Hãy kiểm tra máy chủ và bài hát.",
   "player.errorLoad": "Không tải được âm thanh (tệp trên máy chủ có thể đã bị di chuyển hoặc xóa).",
+  "player.errorNetwork": "Không tải được âm thanh. Hãy kiểm tra kết nối rồi thử lại.",
+  "player.reconnecting": "Đang kết nối lại…",
   "queueChoice.title": "Phát mục đã chọn",
   "queueChoice.description": "Danh sách tiếp theo có bài bạn đã thêm hoặc sắp xếp lại.",
   "queueChoice.replace": "Phát ngay",

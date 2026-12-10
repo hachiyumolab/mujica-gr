@@ -47,3 +47,15 @@ export function recoverDelay(tries: number): number | null {
   const sec = RECOVER_DELAYS_SEC[tries];
   return sec === undefined ? null : sec * 1000;
 }
+
+// 読み込みに失敗した理由を、サーバーへの問い合わせ（音源の URL に HEAD）の結果から決める。
+// 再生器のエラーからは、応答の HTTP の状態が分からない。通信の失敗でも「形式に対応していない」と出る環境があり、
+// それだけで決めると、サーバーにつながらないだけなのに「ファイルが移動・削除された」と出てしまう。
+//   status：応答の状態（応答が来なければ undefined）／failed：問い合わせ自体が失敗した・時間切れ／online：端末が通信できるか
+export type LoadFailure = "missing" | "network" | "unplayable";
+export function classifyLoadFailure(probe: { status?: number; failed: boolean }, online: boolean): LoadFailure {
+  if (!online || probe.failed || probe.status === undefined) return "network";
+  if (probe.status === 404 || probe.status === 410) return "missing"; // サーバーにつながり、曲（ファイル）が無いと答えた
+  if (probe.status >= 500 || probe.status === 408 || probe.status === 429) return "network"; // サーバー側の一時的な不調
+  return "unplayable"; // つながっていて、ファイルもある：音声として鳴らせない
+}

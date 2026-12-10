@@ -396,7 +396,10 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
         </div>
         <div className="now-info">
           <div className="now-track-details">
-            <div className="now-kind">{t(p.isPlaying ? "now.playing" : "now.paused")}</div>
+            <div className="now-kind" role={mobile && p.reconnecting ? "status" : undefined}>
+              {p.reconnecting ? t("player.reconnecting") : t(p.isPlaying ? "now.playing" : "now.paused")}
+            </div>
+            {mobile && p.error && !p.reconnecting && <div className="now-playback-error" role="alert">{p.error}</div>}
             <h2 className="now-title">{track.title}</h2>
             <TrackArtistLinks text={track.artist} className="now-artist"
               onOpen={catalogId ? (name) => onOpenTrackDetail("artist", catalogId, name) : undefined} />

@@ -279,6 +279,8 @@ export const ko: Messages = {
   "player.errorPlay": "재생할 수 없습니다.",
   "player.errorPlayCheck": "재생할 수 없습니다. 서버와 곡의 상태를 확인해 주세요.",
   "player.errorLoad": "오디오를 불러올 수 없습니다 (서버의 파일이 이동되었거나 삭제되었을 수 있습니다).",
+  "player.errorNetwork": "오디오를 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+  "player.reconnecting": "다시 연결하는 중…",
   "queueChoice.title": "선택한 곡 재생",
   "queueChoice.description": "다음 재생에 직접 추가하거나 순서를 바꾼 곡이 있습니다.",
   "queueChoice.replace": "지금 재생",

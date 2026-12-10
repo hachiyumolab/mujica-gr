@@ -647,8 +647,9 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   useEffect(() => {
     setSelected(new Set());
     setPicker(null);
+    setSelMenu(null); // 帯のメニューも閉じる（残すと、次に選んだときに勝手に開く）
     anchorRef.current = null;
-  }, [source, search, deviceOnly, albumKey, baseUrl]);
+  }, [source, search, deviceOnly, albumKey, artistKey, genreKey, baseUrl]);
 
   // 表から消えた曲（ライブラリから外したなど）は、選択からも外す
   useEffect(() => {
@@ -724,6 +725,19 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     JSON.stringify([source, albumKey, artistKey, genreKey]),
     JSON.stringify([search, playlistSearch, libraryScope, sort, groupKind ? groupSort[groupKind] : null, albumArtistsOnly, !!detail.artistAlbumOnly]),
   );
+  // ページ（開いている一覧・プレイリスト・アルバムなど）が変わったら、開いていたメニューと欄を閉じる。
+  // Library は画面を移っても残るので、閉じないと、メニューの項目が移った先のプレイリストに効いてしまう
+  // （戻るキーで別のプレイリストに戻ってから「プレイリストから外す」を押すと、確認なしで別のプレイリストの曲が消える、など）
+  const pageKey = JSON.stringify([source, albumKey, artistKey, genreKey]);
+  useEffect(() => {
+    setMenu(null);
+    setCardMenu(null);
+    setSelMenu(null);
+    setSortMenu(null);
+    setPlaylistMenu(null);
+    setPicker(null);
+    setRelink(null);
+  }, [pageKey]);
   const songTiles = source === "songs" && viewMode.songs === "tiles";
   const groupTiles = groupKind !== null && viewMode[groupKind] === "tiles";
   const tileKind: TileKind | null = groupTiles ? groupKind : songTiles ? "songs" : null;
@@ -828,7 +842,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     anchorTileRef.current = null;
     setSelectedTiles(new Set());
     setSelected((cur) => (cur.size === 0 ? cur : new Set()));
-  }, [gridKind, viewMode, playlistSearch]);
+    setSelMenu(null);
+  }, [gridKind, viewMode, playlistSearch, search, deviceOnly]); // 検索・絞り込みで、選んだタイルが見えなくなることもある
 
   // 下のスライダー・ピンチ・⌘＋ホイールで変える「大きさ」：タイルならタイルの幅、表なら行の左のジャケットの大きさ。
   // 表とタイルのどちらでもスライダーが同じ場所にあり、意味のある操作になる（切り替えても何も消えない・動かない）
@@ -2513,7 +2528,11 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
             }}
             selected={selectedTiles}
             onRowClick={(e, key) => clickGroupRow(e, key, order)}
-            onToggle={(key) => setSelectedTiles(toggleIn(key))}
+            onToggle={(key) => {
+              // 長押しで選んだ行も、まとめて操作の対象（曲）にする。タイルだけ選んで曲を選ばないと、帯の操作が黙って効かない
+              const next = toggleIn(key)(selectedTiles);
+              selectTiles([...next]);
+            }}
             onOpen={kind === "albums" ? setAlbumKey : kind === "artists" ? setArtistKey : kind === "genres" ? setGenreKey : openPlaylist}
             onPlay={(row) => playInOrder(tracksOf(row.trackIds))}
             onMenu={(e, row) => openCardMenu(e, row.trackIds, row.title)}

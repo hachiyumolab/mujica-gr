@@ -279,6 +279,8 @@ export const es: Messages = {
   "player.errorPlay": "No se pudo reproducir.",
   "player.errorPlayCheck": "No se pudo reproducir. Revisa el servidor y la canción.",
   "player.errorLoad": "No se pudo cargar el audio (puede que el archivo en el servidor se haya movido o eliminado).",
+  "player.errorNetwork": "No se pudo cargar el audio. Comprueba la conexión e inténtalo de nuevo.",
+  "player.reconnecting": "Reconectando…",
   "queueChoice.title": "Reproducir la selección",
   "queueChoice.description": "A continuación hay canciones que añadiste o reordenaste.",
   "queueChoice.replace": "Reproducir ahora",

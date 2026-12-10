@@ -279,6 +279,8 @@ export const zhHant: Messages = {
   "player.errorPlay": "無法播放。",
   "player.errorPlayCheck": "無法播放。請檢查伺服器與歌曲的狀態。",
   "player.errorLoad": "無法載入音訊（伺服器上的檔案可能已被移動或刪除）。",
+  "player.errorNetwork": "無法載入音訊。請檢查網路連線後再試一次。",
+  "player.reconnecting": "正在重新連線…",
   "queueChoice.title": "播放所選歌曲",
   "queueChoice.description": "「接下來播放」中有您加入或調整過順序的歌曲。",
   "queueChoice.replace": "立即播放",

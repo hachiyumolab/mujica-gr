@@ -133,6 +133,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
       <PlayerTrackInfo
         track={p.current}
         error={p.error}
+        reconnecting={p.reconnecting}
         swipe={swipe}
         slide={slide}
         onSlideEnd={finishSlide}

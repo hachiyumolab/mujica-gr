@@ -279,6 +279,8 @@ export const it: Messages = {
   "player.errorPlay": "Impossibile riprodurre.",
   "player.errorPlayCheck": "Impossibile riprodurre. Controlla il server e il brano.",
   "player.errorLoad": "Impossibile caricare l’audio (il file sul server potrebbe essere stato spostato o eliminato).",
+  "player.errorNetwork": "Impossibile caricare l’audio. Controlla la connessione e riprova.",
+  "player.reconnecting": "Riconnessione…",
   "queueChoice.title": "Riproduci la selezione",
   "queueChoice.description": "In coda ci sono brani che hai aggiunto o riordinato.",
   "queueChoice.replace": "Riproduci ora",

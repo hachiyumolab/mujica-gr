@@ -294,6 +294,8 @@ export const ru: Messages = {
   "player.errorPlay": "Не удалось воспроизвести.",
   "player.errorPlayCheck": "Не удалось воспроизвести. Проверьте сервер и трек.",
   "player.errorLoad": "Не удалось загрузить аудио (файл на сервере мог быть перемещён или удалён).",
+  "player.errorNetwork": "Не удалось загрузить аудио. Проверьте подключение и повторите попытку.",
+  "player.reconnecting": "Переподключение…",
   "queueChoice.title": "Воспроизвести выбранное",
   "queueChoice.description": "В очереди есть треки, которые вы добавили или переставили.",
   "queueChoice.replace": "Воспроизвести сейчас",

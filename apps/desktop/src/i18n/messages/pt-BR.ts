@@ -279,6 +279,8 @@ export const ptBR: Messages = {
   "player.errorPlay": "Não foi possível tocar.",
   "player.errorPlayCheck": "Não foi possível tocar. Verifique o servidor e a música.",
   "player.errorLoad": "Não foi possível carregar o áudio (o arquivo no servidor pode ter sido movido ou excluído).",
+  "player.errorNetwork": "Não foi possível carregar o áudio. Verifique a conexão e tente novamente.",
+  "player.reconnecting": "Reconectando…",
   "queueChoice.title": "Tocar a seleção",
   "queueChoice.description": "A fila tem músicas que você adicionou ou reordenou.",
   "queueChoice.replace": "Tocar agora",
