@@ -657,6 +657,16 @@
   opacity: 0.5;
 }
 /* 「次へ」は、上下に余裕を持たせた、大きめのボタン */
+.game-offline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+.game-offline span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
 .game-next {
   display: flex;
   flex: none;

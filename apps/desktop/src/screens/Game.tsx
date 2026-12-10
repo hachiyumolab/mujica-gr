@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { burstDopaGlitter } from "../dopagakiBus";
 import { compareText, dateFormat, useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
-import { findIntroStart, prepareClip, type Clip } from "../game/gameClip";
+import { findIntroStart, isServerUnreachable, prepareClip, startClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
   buildQuiz, isLongTitle, isPassed, modeOf, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
@@ -425,7 +425,9 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
 
 // ---- 問題 ----
 
-type Phase = "loading" | "asking" | "reveal";
+type Phase = "loading" | "asking" | "reveal" | "paused"; // paused：サーバーにつながらず、止めている
+
+const RECONNECT_MS = 5000; // 止めている間に、つながったかを確かめる間隔
 
 function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit }: {
   mode: Mode; rule: Rule; difficulty: Difficulty; questions: Question[]; byId: Map<string, GameTrack>; volume: number;
@@ -439,6 +441,7 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
   const [chosen, setChosen] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(limit);
   const [confirming, setConfirming] = useState(false);
+  const [attempt, setAttempt] = useState(0); // 一時停止から、同じ問題をやり直した回数
   // 遊んでいる最中にアプリの「戻る」を押したら、いきなりやめずに「やめますか？」を出す
   useEffect(() => {
     setBackGuard(() => {
@@ -493,6 +496,11 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
   latestDone.current = onDone;
   const latestEnsure = useRef(ensure);
   latestEnsure.current = ensure;
+  const latestUnreachable = useRef(async (_i: number) => false);
+  latestUnreachable.current = async (i) => {
+    const track = byId.get(questions[i]?.track.id);
+    return track ? isServerUnreachable(track.src()) : false;
+  };
   const finishRun = useCallback(() => latestDone.current(answers.current, questions.length - skipped.current), [questions.length]);
 
   // 問題が変わったら、音を読み込んで流し始める（次の問題の音も先に用意する）
@@ -505,15 +513,31 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
     locked.current = true;
     latestEnsure.current(index);
     latestEnsure.current(index + 1);
-    const clip = clips.current.get(index);
+    // 読み込み直すときは、前の分を捨ててから作る
+    const drop = (i: number) => {
+      clips.current.get(i)?.dispose();
+      clips.current.delete(i);
+    };
+    const renew = () => {
+      if (!alive) return undefined;
+      drop(index);
+      latestEnsure.current(index);
+      return clips.current.get(index);
+    };
     void (async () => {
-      const ok = clip ? (await clip.ready) && (await clip.start()) : false;
+      const outcome = await startClip(clips.current.get(index), renew, () => latestUnreachable.current(index));
       if (!alive) return;
-      if (!ok) {
+      if (outcome === "offline") {
+        // サーバーにつながらないときは、曲を飛ばさずに止める
+        drop(index);
+        drop(index + 1);
+        setPhase("paused");
+        return;
+      }
+      if (outcome === "unplayable") {
         // 読み込めない曲は出さずに、次の問題へ
         skipped.current += 1;
-        clip?.dispose();
-        clips.current.delete(index);
+        drop(index);
         if (index + 1 < questions.length) setIndex(index + 1);
         else finishRun();
         return;
@@ -525,7 +549,25 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
     return () => {
       alive = false;
     };
-  }, [finishRun, index, limit, questions.length]); // 実質、問題が変わったときだけ走る
+  }, [attempt, finishRun, index, limit, questions.length]); // 実質、問題が変わったときと、やり直すときだけ走る
+
+  // 止めている間は、つながったかを時々確かめて、つながったら同じ問題から再開する
+  useEffect(() => {
+    if (phase !== "paused") return;
+    let alive = true;
+    let timer: number | undefined;
+    const check = async () => {
+      const down = await latestUnreachable.current(index);
+      if (!alive) return;
+      if (down) timer = window.setTimeout(check, RECONNECT_MS);
+      else setAttempt((n) => n + 1);
+    };
+    timer = window.setTimeout(check, RECONNECT_MS);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [index, phase]);
 
   const answer = useCallback((chosenId: string | null, from?: Element | null) => {
     if (locked.current || !question) return;
@@ -646,6 +688,11 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
               {missPenalty && <span className="game-penalty">{t("game.penalty", { sec: MISS_PENALTY_SECONDS })}</span>}
               {mode === "exam" && !lastAnswer.correct && <span className="game-penalty">{t("game.over")}</span>}
             </>
+          ) : phase === "paused" ? (
+            <div className="game-offline" role="alert">
+              <strong>{t("game.offline.title")}</strong>
+              <span>{t("game.offline.body")}</span>
+            </div>
           ) : (
             <>
               <span className="game-prompt">{t("game.prompt")}</span>
@@ -656,7 +703,7 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
       </div>
       <div className="game-timer" role="timer" aria-label={t("game.timeLeft")}>
         <div className="game-timer-bar" style={{ transform: `scaleX(${Math.max(0, remaining / limit)})` }} data-low={remaining < 3 ? "" : undefined} />
-        <span className="game-timer-text">{phase === "loading" ? t("game.loading") : remaining.toFixed(1)}</span>
+        <span className="game-timer-text">{phase === "loading" ? t("game.loading") : phase === "paused" ? t("game.paused") : remaining.toFixed(1)}</span>
       </div>
       <div className="game-choices" role="group" aria-label={t("game.choices")}>
         {question.choices.map((choice, i) => {
@@ -675,6 +722,7 @@ function Play({ mode, rule, difficulty, questions, byId, volume, onDone, onQuit 
       {/* 「次へ」の場所は、いつも空けておく */}
       <div className="game-next">
         {revealed && <button type="button" className="btn primary game-next-btn" onClick={next}>{t("game.next")}</button>}
+        {phase === "paused" && <button type="button" className="btn primary game-next-btn" onClick={() => setAttempt((n) => n + 1)}>{t("game.retry")}</button>}
       </div>
       {confirming && (
         <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")} cancelLabel={t("game.continue")}
