@@ -4,12 +4,16 @@ import { isBetter, type Difficulty, type Rule, type RunResult } from "./quizCore
 
 export const RECORDS_KEY = "mujica.game.records";
 
-export type GameRecord = Pick<RunResult, "correct" | "answered" | "planned" | "totalSec" | "cleared"> & { at: number };
+// speed は、速さの加点に使う値。この項目が無い前の記録は、加点なしになる
+export type GameRecord = Pick<RunResult, "correct" | "answered" | "planned" | "totalSec" | "cleared"> & { at: number; speed?: number };
 export type GameRecords = Record<string, GameRecord>;
 
 /** 記録の置き場所の名前 */
 export function recordKey(scope: string, rule: Rule, difficulty: Difficulty, artist: string | null): string {
-  return [scope, rule, difficulty, artist ?? ""].join("\u0001");
+  const key = [scope, rule, difficulty, artist ?? ""].join("\u0001");
+  // ミスの扱いを変えた組み合わせ（クイズの曲当て・検定のイントロ）は、前の記録と条件が違うので、別の置き場所にする（前の記録は消さない）
+  const changed = artist === null ? rule === "guess" : rule === "intro";
+  return changed ? `${key}\u00012` : key;
 }
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -24,7 +28,7 @@ export function parseRecords(text: string | null): GameRecords {
     for (const [key, raw] of Object.entries(value)) {
       const r = raw as Partial<Record<keyof GameRecord, unknown>> | null;
       if (r && isNumber(r.correct) && isNumber(r.answered) && isNumber(r.planned) && isNumber(r.totalSec) && isNumber(r.at) && typeof r.cleared === "boolean") {
-        out[key] = { correct: r.correct, answered: r.answered, planned: r.planned, totalSec: r.totalSec, cleared: r.cleared, at: r.at };
+        out[key] = { correct: r.correct, answered: r.answered, planned: r.planned, totalSec: r.totalSec, cleared: r.cleared, at: r.at, ...(isNumber(r.speed) ? { speed: r.speed } : {}) };
       }
     }
     return out;
@@ -43,15 +47,15 @@ export function loadRecords(): GameRecords {
 
 /** 今回の結果が自己ベストなら、保存して true を返す。イントロクイズは、全問に答え終えた回だけが記録になる */
 export function saveIfBest(key: string, result: RunResult, now = Date.now()): boolean {
-  if (result.rule === "intro" && !result.cleared) return false;
+  if (result.mode === "quiz" && !result.cleared) return false;
   if (result.answered === 0) return false;
   // 1 問も当てられなかった回は、記録にしない（0 問の「ベスト」には意味がない。イントロクイズは時間だけで順位が決まるため、全問はずしても早く終われば 1 位になってしまう）
   if (result.correct === 0) return false;
   const records = loadRecords();
   const before = records[key];
-  const asResult = (r: GameRecord): RunResult => ({ ...result, ...r, averageSec: 0, understanding: 0, failedAt: null });
+  const asResult = (r: GameRecord): RunResult => ({ ...result, ...r, speed: r.speed ?? 0, averageSec: 0, understanding: 0, failedAt: null });
   if (before && !isBetter(result.rule, result, asResult(before))) return false;
-  records[key] = { correct: result.correct, answered: result.answered, planned: result.planned, totalSec: result.totalSec, cleared: result.cleared, at: now };
+  records[key] = { correct: result.correct, answered: result.answered, planned: result.planned, totalSec: result.totalSec, cleared: result.cleared, speed: result.speed, at: now };
   try {
     localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
   } catch {
@@ -69,7 +73,7 @@ export const BOARD_SIZE = 10;
 export type GameBoard = Record<string, GameRecord[]>;
 
 const asRunResult = (rule: Rule, r: GameRecord): RunResult => ({
-  rule, difficulty: "easy", ...r, averageSec: 0, understanding: 0, failedAt: null,
+  mode: "quiz", rule, difficulty: "easy", ...r, speed: r.speed ?? 0, averageSec: 0, understanding: 0, failedAt: null,
 });
 
 /** a が b より上位か。得点が高いほう。同じ得点なら、正解が多いほう */
@@ -118,14 +122,14 @@ export function loadBoard(key: string): GameRecord[] {
 
 /**
  * 今回の結果を一覧に入れて、入った順位（1 から数える）を返す。10 位に入れなかった回・記録にならない回は null。
- * 記録にする条件は、自己ベストと同じ（イントロクイズは全問に答え終えた回だけ。どちらも 1 問以上当てた回だけ）。
+ * 記録にする条件は、自己ベストと同じ（クイズは全問に答え終えた回だけ。どちらも 1 問以上当てた回だけ）。
  * 今回の結果を `saveIfBest` で自己ベストに保存する前に呼ぶこと（先に保存すると、今回の記録が旧い自己ベストとして土台に入り、二重になる）
  */
 export function addToBoard(key: string, result: RunResult, now = Date.now()): number | null {
-  if (result.rule === "intro" && !result.cleared) return null;
+  if (result.mode === "quiz" && !result.cleared) return null;
   if (result.answered === 0) return null;
   if (result.correct === 0) return null;
-  const entry: GameRecord = { correct: result.correct, answered: result.answered, planned: result.planned, totalSec: result.totalSec, cleared: result.cleared, at: now };
+  const entry: GameRecord = { correct: result.correct, answered: result.answered, planned: result.planned, totalSec: result.totalSec, cleared: result.cleared, speed: result.speed, at: now };
   const all = loadBoardAll();
   const list = loadBoard(key).slice(); // 一覧が無くて旧い自己ベストだけがあるときは、それを土台にする
   // 同じ成績なら、先に出した記録のほうが上（あとから出した記録は、同じ成績の後ろに入れる）

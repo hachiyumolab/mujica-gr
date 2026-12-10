@@ -16,7 +16,7 @@ Object.defineProperty(globalThis, "localStorage", {
 });
 
 const result = (over: Partial<RunResult>): RunResult => ({
-  rule: "intro", difficulty: "easy", answered: 10, correct: 8, planned: 10, totalSec: 60, averageSec: 5, understanding: 80, cleared: true, failedAt: null, ...over,
+  mode: "quiz", rule: "intro", difficulty: "easy", answered: 10, correct: 8, planned: 10, totalSec: 60, averageSec: 5, speed: 0.5, understanding: 80, cleared: true, failedAt: null, ...over,
 });
 
 test("読み込み：壊れた保存や、形の違う記録は捨てる", () => {
@@ -51,7 +51,7 @@ test("イントロクイズ：最後まで答えていない回は記録しな�
 
 test("曲当てクイズ：到達した数が多いほど良く、ミスで終わった回も記録になる", () => {
   const key = recordKey("test-guess", "guess", "hard", "A");
-  const guess = (correct: number, totalSec: number) => result({ rule: "guess", difficulty: "hard", answered: correct + 1, correct, planned: 30, totalSec, cleared: false });
+  const guess = (correct: number, totalSec: number) => result({ mode: "exam", rule: "guess", difficulty: "hard", answered: correct + 1, correct, planned: 30, totalSec, cleared: false });
   assert.equal(saveIfBest(key, guess(5, 40), 1), true);
   assert.equal(saveIfBest(key, guess(4, 10), 2), false);
   assert.equal(saveIfBest(key, guess(5, 30), 3), true);
@@ -88,9 +88,9 @@ test("スコアボード：合計時間が同じなら、正解が多い順。�
   assert.deepEqual(loadBoard(key).map((row) => row.at), [2, 3, 1]);
 });
 
-test("スコアボード：曲当てクイズは、到達数が多い順（同じなら合計時間が短い順）。1 問も当てなければ入らない", () => {
-  const key = recordKey("board-guess", "guess", "easy", null);
-  const guess = (over: Partial<RunResult>) => result({ rule: "guess", cleared: false, ...over });
+test("スコアボード：検定は、到達数が多い順（同じなら合計時間が短い順）。1 問も当てなければ入らない", () => {
+  const key = recordKey("board-guess", "guess", "easy", "A");
+  const guess = (over: Partial<RunResult>) => result({ mode: "exam", rule: "guess", cleared: false, ...over });
   assert.equal(addToBoard(key, guess({ correct: 3, totalSec: 30 }), 1), 1);
   assert.equal(addToBoard(key, guess({ correct: 5, totalSec: 90 }), 2), 1);
   assert.equal(addToBoard(key, guess({ correct: 5, totalSec: 60 }), 3), 1);
