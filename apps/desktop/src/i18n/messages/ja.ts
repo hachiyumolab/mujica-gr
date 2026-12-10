@@ -289,6 +289,8 @@ export const ja = {
   "player.errorPlay": "再生できませんでした。",
   "player.errorPlayCheck": "再生できませんでした。接続先と曲の状態を確認してください。",
   "player.errorLoad": "音声を読み込めませんでした（サーバー上のファイルが移動・削除された可能性があります）。",
+  "player.errorNetwork": "音声を読み込めませんでした。接続を確認して、もう一度お試しください。",
+  "player.reconnecting": "再接続しています…",
   "queueChoice.title": "選んだ曲を再生",
   "queueChoice.description": "「次に再生」を編集しています。選んだ曲をどのように再生しますか？",
   "queueChoice.replace": "今すぐ再生",

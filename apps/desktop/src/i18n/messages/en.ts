@@ -279,6 +279,8 @@ export const en: Messages = {
   "player.errorPlay": "Couldn't play.",
   "player.errorPlayCheck": "Couldn't play. Check the server and the song.",
   "player.errorLoad": "Couldn't load the audio (the file on the server may have been moved or deleted).",
+  "player.errorNetwork": "Couldn't load the audio. Check your connection and try again.",
+  "player.reconnecting": "Reconnecting…",
   "queueChoice.title": "Play Selection",
   "queueChoice.description": "Up Next has songs you added or reordered.",
   "queueChoice.replace": "Play Now",

@@ -7,16 +7,34 @@ import { t } from "../i18n";
 import { keepStoredProfile } from "../player/profileStore";
 import { encodePassphrase } from "../deviceBackup/serverBackupCrypto";
 
-async function webRequest<T>(path: string, method = "GET", body?: object): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, {
-    method,
-    mode: "same-origin",
-    cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  }).catch(() => { throw new Error(t("err.noServer")); });
-  if (response.status === 204) return undefined as T;
-  const data: unknown = await response.json().catch(() => null);
+// PWA の通信の時間切れ。アプリ版（Rust）の一覧・確認の時間切れと同じ 30 秒。
+// 時間切れが無いと、通信が途中で止まったときに、成功も失敗もせずに待ち続け、「読み込み中」や「同期中」の印が戻らなくなる
+export const WEB_TIMEOUT_MS = 30_000;
+// ファイルを読み直す・探す操作は、サーバーでの処理に時間がかかるので、アプリ版と同じ 300 秒まで待つ
+const SLOW_TIMEOUT_MS = 300_000;
+
+async function webRequest<T>(path: string, method = "GET", body?: object, timeoutMs = WEB_TIMEOUT_MS): Promise<T> {
+  const abort = new AbortController();
+  const timer = window.setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const response = await fetch(`/api/v1${path}`, {
+      method,
+      mode: "same-origin",
+      cache: "no-store",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: abort.signal,
+    }).catch(() => { throw new Error(t("err.noServer")); });
+    if (response.status === 204) return undefined as T;
+    // 本文の読み込みも、同じ時間切れの中で行う（途中で止まったら、つながらないものとして失敗にする）
+    const data: unknown = await response.json().catch(() => null);
+    return checked<T>(response, data);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function checked<T>(response: Response, data: unknown): T {
   if (!response.ok || data === null) {
     const message = data && typeof data === "object" && "message" in data ? data.message : undefined;
     throw new Error(typeof message === "string" ? message : t("err.noServer"));
@@ -138,19 +156,19 @@ export function reorderPlaylists(baseUrl: string, ids: string[]): Promise<unknow
 
 // 曲のタグと音声特性を、音楽フォルダのファイルから読み直す。
 export function rescanTrack(baseUrl: string, id: string): Promise<ApiTrack> {
-  if (IS_PWA) return webRequest(`${trackPath(id)}/rescan`, "POST");
+  if (IS_PWA) return webRequest(`${trackPath(id)}/rescan`, "POST", undefined, SLOW_TIMEOUT_MS);
   return invoke<ApiTrack>("mujica_rescan_track", { baseUrl, id });
 }
 
 // 参照切れの曲について、同じ名前の移動先の候補を探す。
 export function relinkCandidates(baseUrl: string, id: string): Promise<RelinkCandidates> {
-  if (IS_PWA) return webRequest(`${trackPath(id)}/relink-candidates`);
+  if (IS_PWA) return webRequest(`${trackPath(id)}/relink-candidates`, "GET", undefined, SLOW_TIMEOUT_MS);
   return invoke<RelinkCandidates>("mujica_relink_candidates", { baseUrl, id });
 }
 
 // 曲の参照先を、選んだ移動先のパスに直す（曲 ID は変わらない）。
 export function relinkTrack(baseUrl: string, id: string, path: string): Promise<ApiTrack> {
-  if (IS_PWA) return webRequest(`${trackPath(id)}/relink`, "POST", { path });
+  if (IS_PWA) return webRequest(`${trackPath(id)}/relink`, "POST", { path }, SLOW_TIMEOUT_MS);
   return invoke<ApiTrack>("mujica_relink_track", { baseUrl, id, path });
 }
 
@@ -186,7 +204,7 @@ export function listFolder(baseUrl: string, path: string): Promise<FolderListing
 
 // 曲をライブラリに登録する。Mujica API が音楽フォルダのファイルからタグを読む。
 export function registerTrack(baseUrl: string, path: string): Promise<RegisteredTrack> {
-  if (IS_PWA) return webRequest("/library/tracks", "POST", { path });
+  if (IS_PWA) return webRequest("/library/tracks", "POST", { path }, SLOW_TIMEOUT_MS);
   return invoke<RegisteredTrack>("mujica_register_track", { baseUrl, path });
 }
 

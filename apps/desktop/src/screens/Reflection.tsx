@@ -55,6 +55,12 @@ function TrackLabel({ track }: { track: TrackMemory }) {
 export function Reflection({ headSlot, tab, onTab, listens, past, ready, failed, available, addable, onPlay, onAdd }: Props) {
   const [date, setDate] = useState("");
   const [dayLimit, setDayLimit] = useState(14);
+  // 日付の絞り込みを変えたら、見せる日数を最初に戻す
+  const [dayLimitFor, setDayLimitFor] = useState(date);
+  if (dayLimitFor !== date) {
+    setDayLimitFor(date);
+    setDayLimit(14);
+  }
   const [period, setPeriod] = useState<Period>("year");
   const [kind, setKind] = useState<RankingKind>("track");
   // 日付や期間を変えて中身が変わったら、一番上から見せる

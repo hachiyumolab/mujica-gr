@@ -23,6 +23,11 @@ export type UpdateState =
   | { kind: "installing"; version: string; percent: number | null }
   | { kind: "error"; message: string };
 
+// 更新の確認とダウンロードの時間切れ（ミリ秒）。無いと、通信が止まったときに「確認中」「インストール中」のまま戻らない。
+// ダウンロードは全体の時間なので、細い回線でも届くように長めにする
+const CHECK_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
+
 export function createUpdater(check: () => Promise<FoundUpdate | null>, relaunch: () => Promise<void>) {
   let state: UpdateState = { kind: "idle" };
   let found: FoundUpdate | null = null;
@@ -85,7 +90,14 @@ export function createUpdater(check: () => Promise<FoundUpdate | null>, relaunch
 }
 
 export const updater = createUpdater(
-  async () => (await import("@tauri-apps/plugin-updater")).check(),
+  async () => {
+    const update = await (await import("@tauri-apps/plugin-updater")).check({ timeout: CHECK_TIMEOUT_MS });
+    if (!update) return null;
+    return {
+      version: update.version,
+      downloadAndInstall: (onEvent) => update.downloadAndInstall(onEvent, { timeout: DOWNLOAD_TIMEOUT_MS }),
+    };
+  },
   async () => (await import("@tauri-apps/plugin-process")).relaunch(),
 );
 

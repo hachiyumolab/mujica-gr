@@ -279,6 +279,8 @@ export const fr: Messages = {
   "player.errorPlay": "Lecture impossible.",
   "player.errorPlayCheck": "Lecture impossible. Vérifiez le serveur et le morceau.",
   "player.errorLoad": "Impossible de charger l’audio (le fichier sur le serveur a peut-être été déplacé ou supprimé).",
+  "player.errorNetwork": "Impossible de charger l’audio. Vérifiez la connexion et réessayez.",
+  "player.reconnecting": "Reconnexion…",
   "queueChoice.title": "Lire la sélection",
   "queueChoice.description": "La file d’attente contient des morceaux que vous avez ajoutés ou déplacés.",
   "queueChoice.replace": "Lire maintenant",

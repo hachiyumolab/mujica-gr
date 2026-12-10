@@ -45,16 +45,31 @@ pub fn error_message(status: reqwest::StatusCode, body: &Value) -> String {
 }
 
 /// 応答を JSON として読み、成功なら値を、失敗なら利用者向けの文を返す。
+/// 本文が途中で切れた・時間切れになった・壊れていたときは、成功の状態でも失敗にする
+/// （空の値を成功として返すと、プレイリストが黙って空に見える、接続テストが通って見える、などが起きる）。
+/// 本文の無い成功（204 や空の本文）だけは、空の値（null）で成功にする。
 async fn read_json(response: reqwest::Response) -> Result<Value, String> {
     let status = response.status();
-    let body: Value = response
-        .json()
-        .await
-        .unwrap_or(Value::Null);
-    if status.is_success() {
-        Ok(body)
+    let bytes = match response.bytes().await {
+        Ok(bytes) => bytes,
+        Err(e) if status.is_success() => return Err(transport_error(e)),
+        Err(_) => return Err(error_message(status, &Value::Null)),
+    };
+    parse_body(status, &bytes)
+}
+
+/// 受け取った本文を、応答の状態と合わせて結果にする（read_json の判断の部分。テストのため分けている）
+fn parse_body(status: reqwest::StatusCode, bytes: &[u8]) -> Result<Value, String> {
+    let parsed = if bytes.iter().all(u8::is_ascii_whitespace) {
+        Ok(Value::Null)
     } else {
-        Err(error_message(status, &body))
+        serde_json::from_slice::<Value>(bytes)
+    };
+    match (status.is_success(), parsed) {
+        (true, Ok(body)) => Ok(body),
+        (true, Err(_)) => Err(format!("Mujica API の応答を読めませんでした（HTTP {status}）")),
+        (false, Ok(body)) => Err(error_message(status, &body)),
+        (false, Err(_)) => Err(error_message(status, &Value::Null)),
     }
 }
 
@@ -611,7 +626,9 @@ pub async fn download_track_with(
         other => vec![("quality", other)],
     };
     let url = build_url(base, &route, &query)?;
-    let mut response = client(REGISTER_TIMEOUT)?.get(url).send().await.map_err(transport_error)?;
+    // 全体の時間切れではなく、「つながらない・届かなくなった」で切る（細い回線でも、届き続けていれば大きな曲を最後まで保存できる。
+    // 止まったときは 30 秒で失敗になるので、中止もそれ以上待たせない）
+    let mut response = streaming_client()?.get(url).send().await.map_err(transport_error)?;
     let status = response.status();
     if !status.is_success() {
         let body: Value = response.json().await.unwrap_or(Value::Null);
@@ -969,6 +986,20 @@ mod tests {
         for id in ["", "a/b", "../x", "a b", "a?b=1", "a#b"] {
             assert!(checked_id(id).is_err(), "{id:?}");
         }
+    }
+
+    #[test]
+    fn read_json_treats_a_cut_body_as_failure_even_on_success() {
+        // 本文が途中で切れた成功の応答は、空の値で成功にしない（プレイリストが黙って空に見えるのを防ぐ）
+        assert!(parse_body(StatusCode::OK, br#"{"playlists":[{"id":"a""#).is_err());
+        assert_eq!(parse_body(StatusCode::OK, br#"{"ok":true}"#), Ok(json!({"ok": true})));
+        // 本文の無い成功は、空の値で成功
+        assert_eq!(parse_body(StatusCode::NO_CONTENT, b""), Ok(Value::Null));
+        assert_eq!(parse_body(StatusCode::OK, b"  \n"), Ok(Value::Null));
+        // 失敗の応答は、本文が読めてもなくても失敗
+        let body = br#"{"error":{"code":"not_found","message":"no"}}"#;
+        assert_eq!(parse_body(StatusCode::NOT_FOUND, body), Err("no（not_found）".to_string()));
+        assert!(parse_body(StatusCode::BAD_GATEWAY, b"<html>").is_err());
     }
 
     #[test]

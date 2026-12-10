@@ -16,6 +16,8 @@ export type Clip = {
 
 const LOAD_TIMEOUT_MS = 12000; // これ以上待っても読み込めない問題は、出さない
 
+const START_TIMEOUT_MS = 8000; // 流し始めてから鳴り出すまで待つ上限。読み込んだデータが捨てられていると、成功も失敗もせずに待ち続けるため
+
 const SILENCE_TIMEOUT_MS = 4000; // 無音の長さを調べるのを待つ上限。過ぎたら、先頭から流す
 
 // 出だしを飛ばすのは、ほぼ無音の部分だけ：−60 dBFS より小さく、曲の代表音量より 45 dB 以上小さいところ。
@@ -103,15 +105,19 @@ export function prepareClip(src: string, start: number | Promise<number>, volume
         if (disposed) return resolve(false);
         // すでに鳴っているときは「鳴り始めた」の合図がもう来ないので、そのまま成功にする
         if (!audio.paused && !audio.ended) return resolve(true);
-        const onPlaying = () => {
+        const settle = (ok: boolean) => {
+          window.clearTimeout(timer);
           audio.removeEventListener("playing", onPlaying);
-          resolve(true);
+          resolve(ok);
         };
+        const onPlaying = () => settle(true);
+        // 鳴り出さないまま時間が過ぎたら、失敗にする（呼んだ側で読み込み直す。クイズが「読み込み中」のまま止まらないように）
+        const timer = window.setTimeout(() => {
+          audio.pause();
+          settle(false);
+        }, START_TIMEOUT_MS);
         audio.addEventListener("playing", onPlaying);
-        audio.play().catch(() => {
-          audio.removeEventListener("playing", onPlaying);
-          resolve(false);
-        });
+        audio.play().catch(() => settle(false));
       }),
     stop: () => audio.pause(),
     dispose: () => {

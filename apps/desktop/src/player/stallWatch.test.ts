@@ -1,7 +1,7 @@
 // 止まったままの再生を立て直す判断のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recoverDelay, RECOVER_DELAYS_SEC, stallStep, stallWait, STALL_SEC, type StallState } from "./stallWatch.ts";
+import { classifyLoadFailure, recoverDelay, RECOVER_DELAYS_SEC, stallStep, stallWait, STALL_SEC, type StallState } from "./stallWatch.ts";
 
 const sample = (time: number, now: number, extra: Partial<{ key: string; active: boolean; online: boolean }> = {}) =>
   ({ key: "a", time, now, active: true, online: true, ...extra });
@@ -88,4 +88,24 @@ test("読み込みの失敗：決めた回数まで、間を空けながら試�
   assert.equal(recoverDelay(RECOVER_DELAYS_SEC.length), null);
   const total = RECOVER_DELAYS_SEC.reduce((a, b) => a + b, 0);
   assert.ok(total <= 180, "ファイルが本当に無いときも、3 分以内にはあきらめる");
+});
+
+test("読み込みの失敗の理由：サーバーが 404・410 と答えたら、ファイルが無い", () => {
+  assert.equal(classifyLoadFailure({ status: 404, failed: false }, true), "missing");
+  assert.equal(classifyLoadFailure({ status: 410, failed: false }, true), "missing");
+});
+
+test("読み込みの失敗の理由：応答が無い・時間切れ・端末がオフラインなら、通信の問題", () => {
+  assert.equal(classifyLoadFailure({ failed: true }, true), "network");
+  assert.equal(classifyLoadFailure({ status: undefined, failed: false }, true), "network");
+  assert.equal(classifyLoadFailure({ status: 404, failed: false }, false), "network", "オフラインのときの応答は信用しない");
+});
+
+test("読み込みの失敗の理由：サーバーの一時的な不調（5xx・408・429）は、通信の問題として扱う", () => {
+  for (const status of [500, 502, 503, 504, 408, 429]) assert.equal(classifyLoadFailure({ status, failed: false }, true), "network");
+});
+
+test("読み込みの失敗の理由：つながっていてファイルもあるのに鳴らないなら、鳴らせない音声", () => {
+  assert.equal(classifyLoadFailure({ status: 200, failed: false }, true), "unplayable");
+  assert.equal(classifyLoadFailure({ status: 206, failed: false }, true), "unplayable");
 });

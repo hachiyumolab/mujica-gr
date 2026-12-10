@@ -172,6 +172,10 @@
   font-weight: 600;
   color: var(--accent);
 }
+.now-playback-error {
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
 .now-title {
   margin: 0;
   font-size: clamp(24px, 3.2vw, 36px);

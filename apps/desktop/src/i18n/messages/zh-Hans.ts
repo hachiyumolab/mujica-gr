@@ -279,6 +279,8 @@ export const zhHans: Messages = {
   "player.errorPlay": "无法播放。",
   "player.errorPlayCheck": "无法播放。请检查服务器和歌曲的状态。",
   "player.errorLoad": "无法加载音频（服务器上的文件可能已被移动或删除）。",
+  "player.errorNetwork": "无法加载音频。请检查网络连接后重试。",
+  "player.reconnecting": "正在重新连接…",
   "queueChoice.title": "播放所选歌曲",
   "queueChoice.description": "“接下来播放”中有您添加或调整过顺序的歌曲。",
   "queueChoice.replace": "立即播放",

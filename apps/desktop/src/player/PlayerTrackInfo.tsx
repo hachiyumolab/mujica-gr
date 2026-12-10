@@ -26,6 +26,7 @@ type TrackControls = {
 type Props = TrackControls & {
   track: QueueItem | null;
   error: string | null;
+  reconnecting: boolean;
   swipe: SwipeProgress | null;
   slide: TrackSlide | null;
   onSlideEnd: (slide: TrackSlide) => void;
@@ -35,9 +36,10 @@ function dragOffset(progress: SwipeProgress): number {
   return progress.ratio * (progress.dir === "left" ? -32 : 32);
 }
 
-function TrackDetails({ track, error, controls }: {
+function TrackDetails({ track, error, reconnecting, controls }: {
   track: QueueItem | null;
   error: string | null;
+  reconnecting?: boolean;
   controls?: TrackControls;
 }) {
   const artwork = track?.art ? <img src={coverAt(track.art, 160)} alt="" /> : <NoteIcon />;
@@ -71,7 +73,9 @@ function TrackDetails({ track, error, controls }: {
             <MarqueeLabel text={track.title} className="pl-marquee" auto />
           </button>
         ) : <div className="pl-title"><MarqueeLabel text={track?.title ?? t("player.idle")} className="pl-marquee" auto /></div>}
-        {error ? (
+        {reconnecting ? (
+          <div className="pl-sub" role="status">{t("player.reconnecting")}</div>
+        ) : error ? (
           <div className="pl-sub pl-error" role={controls ? "alert" : undefined} title={error}>{error}<OverlayScrollbar axis="x" /></div>
         ) : track ? (
           <div className="pl-sub pl-credits">
@@ -88,7 +92,7 @@ function TrackDetails({ track, error, controls }: {
   );
 }
 
-export function PlayerTrackInfo({ track, error, swipe, slide, onSlideEnd, ...controls }: Props) {
+export function PlayerTrackInfo({ track, error, reconnecting, swipe, slide, onSlideEnd, ...controls }: Props) {
   const currentRef = useRef<HTMLDivElement>(null);
   const outgoingRef = useRef<HTMLDivElement>(null);
   const dragging = !slide ? swipe : null;
@@ -131,7 +135,7 @@ export function PlayerTrackInfo({ track, error, swipe, slide, onSlideEnd, ...con
         data-sliding={dragging || slide ? "" : undefined}
         style={dragging ? ({ "--pl-swipe-transform": `translateX(${dragOffset(dragging)}px)` } as CSSProperties) : undefined}
       >
-        <TrackDetails track={track} error={error} controls={controls} />
+        <TrackDetails track={track} error={error} reconnecting={reconnecting} controls={controls} />
       </div>
       {/* 退場する曲情報は表示専用にして、操作や読み上げが重複しないようにする。 */}
       {changedTrack && (
