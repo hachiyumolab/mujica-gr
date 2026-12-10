@@ -11,12 +11,11 @@ import { prepareClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
 import {
   buildQuiz, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, introStart, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
-  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult,
-} from "../game/quizCore";
+  type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount } from "../game/quizCore";
 import { usePlayer, usePlayerLive } from "../player/PlayerContext";
 import { formatArtists } from "./libraryData";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { ARTIST_SORTS, artistEntries, type ArtistSort } from "../game/artistPicker";
+import { ARTIST_SORTS, MIN_ARTIST_SONGS, artistEntries, type ArtistSort } from "../game/artistPicker";
 import { parentOf, sameGamePage, setBackGuard, type GamePage } from "../game/gamePage";
 import "./Game.css";
 
@@ -148,7 +147,7 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
     );
   } else if (stage.name === "setup") {
     body = (
-      <Setup rule={stage.rule} artist={stage.artist} scope={scope} records={records} lastLevel={lastLevel}
+      <Setup rule={stage.rule} artist={stage.artist} tracks={tracks} scope={scope} records={records} lastLevel={lastLevel}
         onBack={goUp}
         onStart={(difficulty) => begin(stage.rule, difficulty, stage.artist)} />
     );
@@ -162,9 +161,10 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
         <div className="game-soon-block">
           <h3 className="game-setup-label">{t("game.soon")}</h3>
           <div className="game-cards soon-list">
-            <Card name={t("game.runner.name")} desc={t("game.runner.desc")} soon={t("game.soon")} />
-            <Card name={t("game.lane.name")} desc={t("game.lane.desc")} soon={t("game.soon")} />
-            <Card name={t("game.circle.name")} desc={t("game.circle.desc")} soon={t("game.soon")} />
+            {/* 公開までは、中身を伏せる（名前も説明も出さない） */}
+            {[0, 1, 2].map((index) => (
+              <Card key={index} name="？？？" desc={t("game.secret.desc")} soon={t("game.soon")} label={t("game.secret.label")} />
+            ))}
           </div>
         </div>
       </Section>
@@ -250,9 +250,10 @@ function Section({ title, sub, onBack, children }: { title?: string; sub?: strin
   );
 }
 
-function Card({ name, desc, onClick, soon }: { name: string; desc: string; onClick?: () => void; soon?: string }) {
+// label は、読み上げ用の名前（見た目の名前が記号だけのとき）
+function Card({ name, desc, onClick, soon, label }: { name: string; desc: string; onClick?: () => void; soon?: string; label?: string }) {
   return (
-    <button type="button" className={soon ? "game-card soon" : "game-card"} onClick={onClick} aria-disabled={soon ? true : undefined} disabled={!!soon && !onClick} aria-label={soon ? `${name}（${soon}）` : undefined}>
+    <button type="button" className={soon ? "game-card soon" : "game-card"} onClick={onClick} aria-disabled={soon ? true : undefined} disabled={!!soon && !onClick} aria-label={soon ? `${label ?? name}（${soon}）` : undefined}>
       <span className="game-card-icon" aria-hidden="true"><GameIcon /></span>
       <span className="game-card-name">{name}</span>
       <span className="game-card-desc">{desc}</span>
@@ -273,6 +274,7 @@ const RULES: Rule[] = ["intro", "guess"];
 type SetupProps = {
   rule: Rule;
   artist: string | null;
+  tracks: GameTrack[];
   scope: string;
   records: Record<string, GameRecord>;
   lastLevel: Difficulty;
@@ -280,8 +282,10 @@ type SetupProps = {
   onStart: (difficulty: Difficulty) => void;
 };
 
-function Setup({ rule, artist, scope, records, lastLevel, onBack, onStart }: SetupProps) {
+function Setup({ rule, artist, tracks, scope, records, lastLevel, onBack, onStart }: SetupProps) {
   const { t } = useI18n();
+  // アーティスト検定は曲数が限られるので、難易度のボタンに、実際に出る問題数を出す
+  const pool = useMemo(() => (artist === null ? null : tracks.filter((track) => track.artists.includes(artist))), [artist, tracks]);
   return (
     <Section title={t(rule === "intro" ? "game.intro.name" : "game.guess.name")} sub={artist ?? undefined} onBack={onBack}>
       <p className="game-rule-desc">{t(rule === "intro" ? "game.intro.desc" : "game.guess.desc")}</p>
@@ -290,6 +294,7 @@ function Setup({ rule, artist, scope, records, lastLevel, onBack, onStart }: Set
         {DIFFICULTIES.map((difficulty) => (
           <LevelButton key={difficulty} rule={rule} difficulty={difficulty}
             record={records[recordKey(scope, rule, difficulty, artist)]}
+            questions={pool ? questionCount(pool, rule, difficulty) : DIFFICULTY_TABLE[difficulty].count}
             onClick={() => onStart(difficulty)} />
         ))}
       </div>
@@ -331,13 +336,12 @@ function Board({ rule, scope, artist, initialLevel }: { rule: Rule; scope: strin
   );
 }
 
-function LevelButton({ rule, difficulty, record, onClick }: { rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; onClick: () => void }) {
+function LevelButton({ rule, difficulty, record, questions, onClick }: { rule: Rule; difficulty: Difficulty; record: GameRecord | undefined; questions: number; onClick: () => void }) {
   const { t } = useI18n();
-  const { count } = DIFFICULTY_TABLE[difficulty];
   return (
     <button type="button" className="game-level" data-level={difficulty} onClick={onClick}>
       <span className="game-level-name">{difficulty.toUpperCase()}</span>
-      <span className="game-level-meta">{t("game.level.count", { count: Number.isFinite(count) ? String(count) : t("game.level.all") })}</span>
+      <span className="game-level-meta">{t("game.level.count", { count: Number.isFinite(questions) ? String(questions) : t("game.level.all") })}</span>
       <span className="game-level-meta">{t("game.level.time", { sec: limitSecOf(rule, difficulty) })}</span>
       <span className="game-level-best" data-empty={record ? undefined : ""}>{bestText(rule, record, t)}</span>
     </button>
@@ -387,11 +391,11 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
           ))}
         </div>
       </div>
-      {entries.length === 0 ? <p className="game-notice">{t("game.noArtists")}</p> : (
+      {entries.length === 0 ? <p className="game-notice">{query.trim() ? t("game.noArtists") : t("game.noEligibleArtists", { count: MIN_ARTIST_SONGS })}</p> : (
         <ul className="game-artists">
           {entries.map((entry) => (
             <li key={entry.name}>
-              <button type="button" onClick={() => onPick(entry.name)}>
+              <button type="button" disabled={!entry.playable} onClick={() => onPick(entry.name)}>
                 <span className="game-artist-art" aria-hidden="true" style={{ "--tilt": `${tiltOf(entry.name)}deg` } as CSSProperties}>
                   {entry.arts.length > 0
                     ? entry.arts.map((src, i) => <img key={src} data-i={i} src={src} alt="" loading="lazy" decoding="async" />)
@@ -401,6 +405,7 @@ function ArtistPicker({ tracks, onBack, onPick }: { tracks: GameTrack[]; onBack:
                   <span className="game-artist-name">{entry.name}</span>
                   <span className="game-artist-count">
                     {t("game.songsCount", { count: entry.count })}
+                    {!entry.playable && <>・{t("game.needSongs", { count: MIN_ARTIST_SONGS })}</>}
                     {sort === "recent" && entry.heardAt !== null && <>・{t("ref.lastPlayed", { date: date.format(entry.heardAt) })}</>}
                   </span>
                 </span>
