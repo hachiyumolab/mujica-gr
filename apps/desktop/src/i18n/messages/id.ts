@@ -151,6 +151,7 @@ export const id: Messages = {
   "game.prompt": "Apa judul lagu ini?",
   "game.choices": "Pilihan",
   "game.quit": "Keluar",
+  "game.continue": "Lanjut main",
   "game.quitTitle": "Keluar dari permainan?",
   "game.quitBody": "Hasil sejauh ini tidak akan disimpan.",
   "game.correct": "Benar!",

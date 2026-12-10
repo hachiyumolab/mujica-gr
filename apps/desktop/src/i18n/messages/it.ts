@@ -151,6 +151,7 @@ export const it: Messages = {
   "game.prompt": "Come si chiama questo brano?",
   "game.choices": "Risposte",
   "game.quit": "Esci",
+  "game.continue": "Continua",
   "game.quitTitle": "Uscire dal gioco?",
   "game.quitBody": "Il risultato finora non verrà salvato.",
   "game.correct": "Giusto!",

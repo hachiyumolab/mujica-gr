@@ -151,6 +151,7 @@ export const de: Messages = {
   "game.prompt": "Wie heißt dieser Song?",
   "game.choices": "Antworten",
   "game.quit": "Beenden",
+  "game.continue": "Weiterspielen",
   "game.quitTitle": "Spiel beenden?",
   "game.quitBody": "Das bisherige Ergebnis wird nicht gespeichert.",
   "game.correct": "Richtig!",

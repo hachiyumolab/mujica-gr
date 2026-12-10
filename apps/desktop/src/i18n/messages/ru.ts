@@ -151,6 +151,7 @@ export const ru: Messages = {
   "game.prompt": "Как называется эта песня?",
   "game.choices": "Варианты ответа",
   "game.quit": "Выйти",
+  "game.continue": "Продолжить",
   "game.quitTitle": "Выйти из игры?",
   "game.quitBody": "Результат не будет сохранён.",
   "game.correct": "Верно!",

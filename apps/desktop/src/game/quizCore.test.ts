@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildChoices, buildQuiz, chargedSeconds, dedupeTracks, endsRun, gradeOf, introStart, isPassed, isBetter, maxStreakOf, scorePercentOf, isQuizzable, judge, limitSecOf, scoreOf,
-  normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
+  isLongTitle, normalizeTitle, pickClipStart, questionsOf, summarize, type Answer, type Question, type QuizTrack, type Rng,
 } from "./quizCore";
 
 // 決まった順に値を返す乱数（テストを毎回同じにする）
@@ -275,4 +275,11 @@ test("速さは正解した問題だけで、その難易度の制限時間を�
   assert.equal(summarize("quiz", "intro", "easy", 2, [hit(3, 15), miss]).speed, 0.8); // ミスの時間は入らない
   assert.equal(summarize("quiz", "intro", "extreme", 1, [hit(8, 8)]).speed, 0); // ぎりぎりなら、どの難易度でも 0
   assert.equal(summarize("quiz", "intro", "easy", 1, [miss]).speed, 0);
+});
+
+test("長い曲名の判定：全角は 28 字を超えたら、半角はその倍近くまで長いとみなさない", () => {
+  assert.equal(isLongTitle("あ".repeat(28)), false);
+  assert.equal(isLongTitle("あ".repeat(29)), true);
+  assert.equal(isLongTitle("a".repeat(50)), false);
+  assert.equal(isLongTitle("a".repeat(52)), true);
 });

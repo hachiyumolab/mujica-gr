@@ -151,6 +151,7 @@ export const ptBR: Messages = {
   "game.prompt": "Qual é o nome desta música?",
   "game.choices": "Opções",
   "game.quit": "Sair",
+  "game.continue": "Continuar jogando",
   "game.quitTitle": "Sair do jogo?",
   "game.quitBody": "O resultado até agora não será salvo.",
   "game.correct": "Acertou!",
