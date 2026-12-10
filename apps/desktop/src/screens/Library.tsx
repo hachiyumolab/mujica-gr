@@ -2029,7 +2029,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   }
 
   // 開いたアルバムなどの曲表では、「保存」列の見出しからまとめて操作できる。
-  // ダウンロード済みで絞っているときは、その一覧にあるダウンロードだけが削除対象。
+  // ダウンロード済みで絞っているとき、または一覧の曲がすべて端末にあるときは、ダウンロードの削除になる
+  // （曲の行と同じく、チェックの印にポインターを乗せるとゴミ箱に変わる）。削除するのは、その一覧にあるダウンロードだけ。
   const bulkDownloadable = album !== null || (source === "artists" && artistKey !== null)
     || (source === "genres" && genreKey !== null) || playlist !== null;
   function downloadAllCell() {
@@ -2038,8 +2039,8 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
     const count = ids.filter((id) => downloadSources.has(id)).length;
     const working = offlineWork?.downloading && ids.some((id) => offlineWork.ids.has(id));
     if (working) return <span className="lib-track-storage" role="img" aria-label={t("lib.savingShort")} title={t("lib.savingShort")}><span className="lib-download-spinner" aria-hidden="true" /></span>;
-    if (deviceOnly) {
-      // 取り込んだ音源も絞り込みに含まれるので、ダウンロードの ID がある曲だけを使う。
+    if (deviceOnly || count === 0) {
+      // 取り込んだ音源も端末にあるので、ダウンロードの ID がある曲だけを使う。
       const downloaded = ids.filter((id) => downloadedIds.has(id));
       if (downloaded.length > 0) {
         const label = t("lib.deleteDownloadsN", { count: downloaded.length });
