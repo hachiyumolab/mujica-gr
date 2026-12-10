@@ -73,7 +73,7 @@ test("次の曲にいきなり入る技は、入ってすぐ途切れる所（�
   assert.ok(plan && plan.toStart >= 2.5, `${plan?.toStart}`);
 });
 
-// 鳴り終わりに ring 秒の余韻がある曲：しっかり鳴るのは loudEnd まで。そこから、聞こえなくなる強さ（0.038）まで下がる
+// 鳴り終わりに ring 秒の余韻がある曲：しっかり鳴るのは loudEnd まで。そこから、無音になる所まで下がる
 function ringing(ring: number, loudEnd = 190): FxSide {
   const step = 0.125;
   const level = new Float32Array(Math.round(201 / step));

@@ -24,11 +24,11 @@ export const TECHNIQUE_LABELS: Record<Technique, string> = {
 const BIG = new Set<Technique>(["buildup", "backspin", "scratch", "impact", "brake"]);
 const CALM: Technique[] = ["echoOut", "filterSwap", "reverbWash", "reverse"];
 const BEAT_CONFIDENCE = 0.35; // 拍に合わせる技は、これより拍がはっきりしているときだけ（迷ったら使わない）
-const FADING_RING = 2.5; // 余韻がこれ以上なら「だんだん消える」
+const FADING_RING = 3; // 余韻がこれ以上なら「だんだん消える」
 // 前の曲の終わりを使う技（巻き戻し・こする・刻む・かぶせて落とす）は、すっと終わる曲にだけ掛ける。余韻の長い曲に掛けると、
 // 聞いている途中の余韻が断ち切られて、不具合のように聞こえる
 const NEEDS_SHORT_ENDING = new Set<Technique>(["backspin", "brake", "scratch", "reverse", "buildup", "impact"]);
-const BRAKE_RING = 0.5; // ブレーキは、鳴っている音を止める技なので、余韻がほぼ無い曲にだけ
+const BRAKE_RING = 0.75; // ブレーキは、鳴っている音を止める技なので、余韻がほぼ無い曲にだけ
 const ENERGETIC_DRIVE = 0.45; // 2 曲ともこれより勢いがあれば、バックスピン・スクラッチも候補に
 const DROP_MIN = 3; // 次の曲の盛り上がりの入りは、鳴り始めから DROP_MIN〜DROP_MAX 秒のあいだにあるものだけ使う
 const DROP_MAX = 24;
