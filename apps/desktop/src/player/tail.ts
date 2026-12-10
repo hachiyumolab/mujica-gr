@@ -46,13 +46,26 @@ export function tailOf(side: TailSide): Tail {
   return { end, loudEnd, ring: end - loudEnd, hit };
 }
 
-/** 技に使う音（at の直前 window 秒）を、代表音量まで持ち上げる倍率。もとから大きければ 1 */
-export function boostFor(side: TailSide, at: number, window: number): number {
+/** 区間（start〜end 秒）の大きさ。代表音量との振幅の比。波形が無ければ null */
+function ratioBetween(side: TailSide, start: number, end: number): number | null {
   const { level, stepSeconds: step } = side;
-  if (!level || !step) return 1;
-  const from = Math.max(0, Math.floor((at - window) / step)), to = Math.min(level.length, Math.ceil(at / step));
+  if (!level || !step) return null;
+  const from = Math.max(0, Math.floor(start / step)), to = Math.min(level.length, Math.ceil(end / step));
   let power = 0;
   for (let i = from; i < to; i += 1) power += ratioOf(level[i]) ** 2;
-  const ratio = Math.sqrt(power / Math.max(1, to - from));
-  return Math.min(MAX_BOOST, Math.max(1, 1 / Math.max(1e-6, ratio)));
+  return Math.sqrt(power / Math.max(1, to - from));
+}
+
+/** 出だしが静かな曲（鳴り始めから ENTRY_SECONDS 秒が、代表音量より QUIET_ENTRY_DB 以上小さい。約 2,500 曲のうち 16%） */
+export const QUIET_ENTRY_DB = -15;
+const ENTRY_SECONDS = 2;
+export function quietEntry(side: TailSide): boolean {
+  const ratio = ratioBetween(side, side.headSilence, side.headSilence + ENTRY_SECONDS);
+  return ratio !== null && ratio < 10 ** (QUIET_ENTRY_DB / 20);
+}
+
+/** 技に使う音（at の直前 window 秒）を、代表音量まで持ち上げる倍率。もとから大きければ 1 */
+export function boostFor(side: TailSide, at: number, window: number): number {
+  const ratio = ratioBetween(side, at - window, at);
+  return ratio === null ? 1 : Math.min(MAX_BOOST, Math.max(1, 1 / Math.max(1e-6, ratio)));
 }

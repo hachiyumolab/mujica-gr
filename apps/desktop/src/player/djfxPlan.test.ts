@@ -10,12 +10,39 @@ const side = (patch: Partial<FxSide> = {}): FxSide => ({
 
 const always = (value: number) => () => value;
 
-test("急に終わる曲は、エコーアウト・ブレーキ・リバースが候補", () => {
-  assert.deepEqual(candidates(side({ outroSec: 0.5 }), side()), ["echoOut", "brake", "reverse"]);
+// 出だしが静かな曲（鳴り始めの 3 秒が、代表音量より約 20 dB 小さい）
+const softStart = (patch: Partial<FxSide> = {}) => side({
+  level: Array.from({ length: 2000 }, (_, i) => (i < 33 ? 0.11 : 0.55)), stepSeconds: 0.1, ...patch,
 });
 
-test("だんだん消える曲は、フィルター＋ベーススワップ・リバーブウォッシュが候補", () => {
-  assert.deepEqual(candidates(side({ outroSec: 8 }), side()), ["filterSwap", "reverbWash"]);
+test("すっと終わる曲 → 出だしが大きい曲：ブレーキ・リバース。ノリがあれば回す・こするも", () => {
+  assert.deepEqual(candidates(side({ outroSec: 0.5 }), side()), ["brake", "reverse"]);
+  assert.deepEqual(candidates(side({ outroSec: 0.5, drive: 0.8 }), side({ drive: 0.8 })), ["brake", "reverse", "backspin", "scratch"]);
+});
+
+test("すっと終わる曲 → 出だしが静かな曲：エコーアウトだけ（派手な技で突っ込まない）", () => {
+  assert.deepEqual(candidates(side({ outroSec: 0.5, drive: 0.8, beat: beat(128) }), softStart({ drive: 0.8, beat: beat(128) })), ["echoOut"]);
+});
+
+test("だんだん消える曲：リバーブウォッシュ。出だしが大きくテンポが近ければ、フィルターも", () => {
+  const from = side({ outroSec: 8, beat: beat(120), drive: 0.8 });
+  assert.deepEqual(candidates(from, side({ drive: 0.8 })), ["reverbWash"]);
+  assert.ok(candidates(from, side({ beat: beat(122) })).includes("filterSwap"));
+  assert.ok(candidates(from, side({ beat: beat(61) })).includes("filterSwap")); // 半分のテンポは、同じと数える
+  assert.ok(!candidates(from, side({ beat: beat(140) })).includes("filterSwap"));
+  assert.ok(!candidates(from, softStart({ beat: beat(120) })).includes("filterSwap"));
+});
+
+test("盛り上がりの入りがあれば、出だしが静かでもインパクト・ループロールを使う（入りから鳴らすため）", () => {
+  const got = candidates(side({ outroSec: 0.5 }), softStart({ impacts: [{ time: 12, strength: 0.8 }] }));
+  assert.ok(got.includes("impact") && got.includes("buildup"));
+});
+
+test("大技のあとは、すっと終わる曲ならエコーアウトかリバース。同じ技は続けない", () => {
+  const from = side({ outroSec: 0.5 });
+  const got = new Set([0, 0.99].map((value) => chooseTechnique(from, side(), { recent: ["brake"], random: always(value) })));
+  assert.deepEqual([...got].sort(), ["echoOut", "reverse"]);
+  assert.equal(chooseTechnique(side({ outroSec: 8 }), side(), { recent: ["reverbWash"], random: always(0) }), "echoOut");
 });
 
 test("拍がはっきりした曲どうしなら、ループロールも候補。拍があいまいなら入れない（迷ったら控えめ）", () => {

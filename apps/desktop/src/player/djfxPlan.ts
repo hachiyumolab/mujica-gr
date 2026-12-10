@@ -5,7 +5,8 @@
 import type { Impact } from "./audioProfile";
 import type { Beat } from "./beat";
 import type { FxTimeline, Technique } from "./djfxEngine";
-import { SHORT_RING, boostFor, tailOf } from "./tail";
+import { tempoMultiple } from "./remix";
+import { SHORT_RING, boostFor, quietEntry, tailOf } from "./tail";
 
 /** 画面や説明に出す名前 */
 export const TECHNIQUE_LABELS: Record<Technique, string> = {
@@ -22,11 +23,12 @@ export const TECHNIQUE_LABELS: Record<Technique, string> = {
 
 // 派手な技。続けると特別感がなくなるので、使ったあと 2 回は控えめな技にする
 const BIG = new Set<Technique>(["buildup", "backspin", "scratch", "impact", "brake"]);
-const CALM: Technique[] = ["echoOut", "filterSwap", "reverbWash", "reverse"];
+const SAFE: Technique[] = ["echoOut", "reverbWash"]; // どの 2 曲にも掛けられる、控えめな技
 const BEAT_CONFIDENCE = 0.35; // 拍に合わせる技は、これより拍がはっきりしているときだけ（迷ったら使わない）
 // ディスクの技を打つ瞬間を拍に寄せるのは、これ以上（外しても、ずれるのは半拍ほどなので、少し緩くてよい）
 const SNAP_CONFIDENCE = 0.25;
 const FADING_RING = 3; // 余韻がこれ以上なら「だんだん消える」
+const MAX_TEMPO_GAP = 0.04; // フィルターで重ねてよいテンポの違い（割合。倍・半分のテンポは合わせて比べる）
 // 前の曲の終わりを刻む・かぶせて落とす技は、すっと終わる曲にだけ掛ける。余韻の長い曲に掛けると、
 // 聞いている途中の余韻が断ち切られて、不具合のように聞こえる
 const NEEDS_SHORT_ENDING = new Set<Technique>(["buildup", "impact"]); // ディスクの技は、掛ける位置を音の大きさで決めるので、曲を選ばない
@@ -105,33 +107,51 @@ function fits(technique: Technique, from: FxSide): boolean {
   return tailOf(from).ring <= SHORT_RING + 1e-9;
 }
 
-/** 波形から、似合う技の候補を挙げる（同じ技が何度も入ると、選ばれやすくなる） */
+// 2 曲のテンポが、重ねられるほど近いか
+function tempoClose(from: FxSide, to: FxSide): boolean {
+  if (!confident(from.beat) || !confident(to.beat)) return false;
+  const matched = to.beat.bpm * tempoMultiple(from.beat.bpm, to.beat.bpm);
+  return Math.abs(matched - from.beat.bpm) / from.beat.bpm <= MAX_TEMPO_GAP;
+}
+
+/**
+ * 2 曲の組み合わせ（前の曲の終わり方 × 次の曲の出だしの大きさ）に合う技を挙げる。
+ * 同じ技が 2 回入ると、選ばれやすくなる
+ *
+ * |                    | 出だしが大きい                         | 出だしが静か   |
+ * | 前がすっと終わる   | ブレーキ・リバース（ノリがあれば回す・こする） | エコーアウト   |
+ * | 前がだんだん消える | リバーブ（テンポが近ければフィルターも）   | リバーブ       |
+ */
 export function candidates(from: FxSide, to: FxSide): Technique[] {
   const pool: Technique[] = [];
-  const { ring } = tailOf(from);
-  const beats = confident(from.beat) && confident(to.beat);
-  if (ring <= SHORT_RING) pool.push("echoOut", "brake", "reverse");
-  if (ring >= FADING_RING) pool.push("filterSwap", "reverbWash");
-  if (beats) pool.push("buildup", "filterSwap");
-  if (dropOf(to) !== null) pool.push("buildup", "impact");
-  if (from.drive >= ENERGETIC_DRIVE && to.drive >= ENERGETIC_DRIVE) pool.push("backspin", "scratch");
+  const quiet = quietEntry(to); // 静かな出だしに、派手な技で突っ込まない
+  if (tailOf(from).ring >= FADING_RING) {
+    pool.push("reverbWash");
+    if (!quiet && tempoClose(from, to)) pool.push("filterSwap");
+  } else if (quiet) {
+    pool.push("echoOut");
+  } else {
+    pool.push("brake", "reverse");
+    if (from.drive >= ENERGETIC_DRIVE && to.drive >= ENERGETIC_DRIVE) pool.push("backspin", "scratch");
+  }
+  // ループロールとインパクトは、次の曲を盛り上がりの入りから鳴らすので、出だしが静かでもよい
+  const drop = dropOf(to);
+  if (confident(from.beat) && confident(to.beat) && (drop !== null || !quiet)) pool.push("buildup");
+  if (drop !== null) pool.push("buildup", "impact");
   return pool.filter((technique) => fits(technique, from));
 }
 
 /** 候補から 1 つ選ぶ。recent は最近使った技（新しい順） */
 export function chooseTechnique(from: FxSide, to: FxSide, { recent, random }: ChooseOptions): Technique {
-  let pool = candidates(from, to).filter((technique) => technique !== recent[0]);
+  let pool = candidates(from, to);
   // 大技のあと 2 回は、控えめな技にする
   if (recent.slice(0, 2).some((technique) => BIG.has(technique))) {
-    const calm = pool.filter((technique) => !BIG.has(technique));
-    pool = calm;
+    pool = pool.filter((technique) => !BIG.has(technique));
+    if (tailOf(from).ring < FADING_RING && !pool.includes("echoOut")) pool.push("echoOut");
   }
-  if (pool.length === 0) {
-    // どれにも当てはまらない・控えめな技しか残らないときは、終わり方で決める
-    const fallback = tailOf(from).ring >= FADING_RING ? ["filterSwap", "reverbWash"] : ["echoOut", "reverbWash"];
-    pool = (fallback as Technique[]).filter((technique) => technique !== recent[0]);
-    if (pool.length === 0) pool = CALM.filter((technique) => technique !== recent[0] && fits(technique, from));
-  }
+  pool = pool.filter((technique) => technique !== recent[0]);
+  // 直前と同じ技しか無いときは、どの組み合わせでも邪魔にならない、こだま・残響にする
+  if (pool.length === 0) pool = SAFE.filter((technique) => technique !== recent[0]);
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
 }
 
@@ -297,7 +317,7 @@ export function planFx(from: FxSide, to: FxSide, options: ChooseOptions): FxPlan
   const tried = new Set<Technique>([first]);
   const plan = planTechnique(first, from, to, options.level);
   if (plan) return plan;
-  for (const technique of [...CALM, ...candidates(from, to)]) {
+  for (const technique of [...candidates(from, to), ...SAFE, "reverse" as const]) { // reverse：ごく短い曲でも、時間割を作れることが多い
     if (tried.has(technique) || technique === options.recent[0]) continue;
     tried.add(technique);
     const next = planTechnique(technique, from, to, options.level);
