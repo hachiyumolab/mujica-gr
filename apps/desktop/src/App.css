@@ -252,6 +252,32 @@
 .brand-toggle:hover .mark-symbol {
   background-color: var(--text);
 }
+/* 明るい色合い：人物は白で抜く前提の絵なので、黒く反転させない。
+   スキンのインク（文字の色）の角丸に、白い人物と金の音符で置く（スマホの見出しのマークと同じ。ブランドの「明るい地」の使い方） */
+:root:not([data-tone="dark"]) .brand .mark-symbol {
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
+  background: var(--brand-mark-bg);
+  -webkit-mask: none;
+  mask: none;
+}
+:root:not([data-tone="dark"]) .brand .mark-symbol::before,
+:root:not([data-tone="dark"]) .brand .mark-symbol::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+}
+:root:not([data-tone="dark"]) .brand .mark-symbol::before {
+  background-color: var(--brand-on-ink);
+  -webkit-mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-body.svg") center / contain no-repeat;
+}
+:root:not([data-tone="dark"]) .brand .mark-symbol::after {
+  background-color: var(--gold);
+  -webkit-mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+  mask: url("./assets/mujica-symbol-note.svg") center / contain no-repeat;
+}
 .brand .wordmark {
   flex: 1;
   font-size: var(--text-md);
@@ -606,6 +632,11 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+}
+/* 明るい色合いのふつうのボタンは、濃い線で囲まず、面の色で見せる（index.css の --control-bg）。
+   カードの上でも形が分かるよう、差し色をごく薄く混ぜた細い縁だけ残す */
+:root:not([data-tone="dark"]) .btn:not(.primary, .danger) {
+  border-color: color-mix(in oklab, var(--accent) 22%, transparent);
 }
 .btn:hover:not(:disabled) {
   background: var(--control-bg-hover);

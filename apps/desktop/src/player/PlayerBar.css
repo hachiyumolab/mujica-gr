@@ -55,6 +55,21 @@
 .pl-artwork-backdrop[data-ready="true"] {
   opacity: 1;
 }
+/* 明るい色合いでは、ジャケットの写真をぼかして敷かない。白い地の上では写真の色が混ざり合って、灰色に濁るため。
+   代わりに、スキンの演出の色（標準のスキンはブランドの青・紫・ピンク）を、ごく淡く左から右へ流す。
+   D.P.G.K.モードでは、プレーヤーが宇宙の上に透けるので、これまでの作りのままにする */
+:root:not([data-tone="dark"]) .app:not(:has(> .dopa-space)) .pl-artwork-backdrop {
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--dopa-1) 13%, var(--surface-raised)),
+    color-mix(in oklab, var(--dopa-2) 9%, var(--surface-raised)) 55%,
+    color-mix(in oklab, var(--dopa-3) 11%, var(--surface-raised))
+  );
+}
+:root:not([data-tone="dark"]) .app:not(:has(> .dopa-space)) .pl-artwork-backdrop .pl-artwork-tints,
+:root:not([data-tone="dark"]) .app:not(:has(> .dopa-space)) .pl-artwork-backdrop::after {
+  display: none;
+}
 .pl-artwork-tints {
   position: absolute;
   inset: -42px;
@@ -302,11 +317,8 @@
 .pl-play:hover:not(:disabled) {
   --play-fill: var(--accent-hover);
 }
-/* 円の縁にだけ CST グラデーションを使い、記号の背後は濃い青で統一する。 */
-:root[data-tone="light"]:is([data-theme="standard"], [data-theme="latte"]) .pl-play:not(:disabled) {
-  border: 2px solid transparent;
-  background: linear-gradient(var(--play-fill), var(--play-fill)) padding-box,
-    var(--brand-gradient) border-box;
+/* 明るい色合いは、主役の色の塗りに、薄い影だけを付ける（縁に色を重ねると、塗りの色とぶつかって濁る） */
+:root[data-tone="light"] .pl-play:not(:disabled) {
   box-shadow: var(--shadow-control);
 }
 :root[data-tone="light"] .pl-play:active:not(:disabled) {
@@ -345,7 +357,15 @@
   justify-content: flex-end;
   gap: var(--space-1);
 }
-.pl-vol .pl-range {
+.pl-vol /* まだ再生していない部分の色。明るい色合いでは、プレーヤーの面（スキンの色を淡く流した面）と地の色が近く、
+   入力欄の色だと溶けて見えなくなるので、文字の色を薄く重ねて、どの面の上でも線が見えるようにする */
+.pl-range {
+  --range-rest: var(--field);
+}
+:root:not([data-tone="dark"]) .pl-range {
+  --range-rest: color-mix(in oklab, var(--text) 15%, transparent);
+}
+.pl-range {
   width: 110px;
 }
 .pl-mute {
@@ -368,12 +388,12 @@
 .pl-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--field) var(--pct, 0%));
+  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--range-rest) var(--pct, 0%));
 }
 .pl-range::-moz-range-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--field) var(--pct, 0%));
+  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--range-rest) var(--pct, 0%));
 }
 .pl-range::-webkit-slider-thumb {
   -webkit-appearance: none;

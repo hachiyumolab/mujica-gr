@@ -53,6 +53,10 @@
   --radius-lg: 20px;
   --radius-xl: 24px;
 }
+/* 木漏れ日は本文の奥（.main）に描くので、上のバーと一覧の見出しを塗ると、光がバーの下端で横一直線に切れる。透かして、上端から差して見せる */
+:root[data-theme="forest"] :is(.topbar, .lib-browse-head) {
+  background-color: transparent;
+}
 :root[data-theme="forest"] .main {
   background-image:
     radial-gradient(460px 280px at 88% 0%, color-mix(in srgb, var(--skin-sun) 15%, transparent), transparent 70%),
@@ -64,9 +68,6 @@
 :root[data-theme="forest"] :is(.home-card-art, .lib-album-cover):not(:has(img)) {
   background: linear-gradient(160deg, var(--skin-bark), color-mix(in srgb, var(--skin-bark) 55%, var(--surface)));
   color: color-mix(in srgb, var(--skin-sun) 75%, var(--text-on-accent));
-}
-:root[data-theme="forest"][data-tone="light"] .page-title {
-  color: var(--skin-title);
 }
 
 /* オーシャンのライトは、上の浅瀬から下の青い水へ。動く D.P.G.K. の背景とは重ねない。 */
@@ -101,7 +102,9 @@
 :root[data-theme="nebula"][data-tone="light"] .app:not(:has(> .dopa-space)) > .main {
   --skin-star: color-mix(in srgb, var(--dopa-1) 45%, transparent);
 }
-/* 星雲を表の上にも見せる。通常の不透明なページ見出し・列見出しを透明にする。 */
+/* 星雲を表の上にも見せる。通常の不透明なページ見出し・列見出しを透明にする。
+   上のバーも透かす（塗ると、星雲がバーの下端で横一直線に切れる。D.P.G.K.モードは Dopagaki.css で透かしている） */
+:root[data-theme="nebula"] .topbar,
 :root[data-theme="nebula"] .lib-browse-head,
 :root[data-theme="nebula"] .lib-table th {
   background: transparent;

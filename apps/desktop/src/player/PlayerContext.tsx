@@ -18,6 +18,7 @@ import { OverlayScrollbar } from "../OverlayScrollbar";
 import { isGamePlaying } from "../game/gamePlaying";
 import { coverAt } from "../screens/libraryData";
 import { preloadImage } from "./artworkPreload";
+import { recoverDelay, stallStep, type StallState } from "./stallWatch";
 
 // キューの 1 曲分。src は再生する直前に呼ぶ（デモの無音データなどを、必要になったときだけ作るため）。
 export type QueueItem = {
@@ -220,8 +221,16 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     }
   }, [mode]);
 
+  // 読み込みに失敗した曲を、時間を置いて読み込み直す予約（src：どの音源か／resume：直ったら鳴らすか）
+  const recoverRef = useRef<{ src: string; tries: number; timer: number; resume: boolean } | null>(null);
+  const cancelRecover = useCallback(() => {
+    if (recoverRef.current) window.clearTimeout(recoverRef.current.timer);
+    recoverRef.current = null;
+  }, []);
+
   const selectTrack = useCallback((p: number, item: QueueItem, src: string, position: number, duration: number) => {
     attemptRef.current = null;
+    cancelRecover();
     posRef.current = p;
     setPos(p);
     setCurrent(item);
@@ -229,7 +238,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     setElapsed(position);
     setMediaDuration(duration);
     setError(null);
-  }, []);
+  }, [cancelRecover]);
 
   // 順番の p 番目の曲を読み込んで、頭から流す
   const loadAt = useCallback((p: number, paused = false, position = 0, deck?: HTMLAudioElement) => {
@@ -351,9 +360,79 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     save();
   }, [current, pos, queueLength, orderVersion, queueShuffle, mode.shuffle]);
 
+  // 今の曲を、今の位置から読み込み直す（通信が止まった・切れたとき）。resume が真なら、読み込めたら鳴らす。
+  // 同じ音源の URL のまま読み込み直すので、新しい通信で取り直す
+  const reloadActive = useCallback((resume: boolean) => {
+    const audio = audioRef.current;
+    if (!audio || posRef.current < 0 || !audio.getAttribute("src")) return;
+    const position = restorePosition.current ?? audio.currentTime;
+    resetMix(); // 曲送りで重ねている途中なら、終わらせる（前の曲は、画面ではもう流れていない）
+    restorePosition.current = position; // 読み込めたら（onLoadedMetadata）、この位置へ動かす
+    audio.load();
+    if (resume) {
+      audio.play().catch((e: unknown) => {
+        // 読み込み直しの失敗は、onError の予約で試し直す。ここでは、ほかの理由で断られたときだけ止める
+        if (e instanceof DOMException && e.name === "NotAllowedError") setIsPlaying(false);
+      });
+    }
+  }, [resetMix]);
+
+  // 読み込みに失敗したとき：間を空けて、決めた回数まで読み込み直す（同じ曲のあいだは回数を引き継ぐ）
+  const scheduleRecover = useCallback((audio: HTMLAudioElement, resume: boolean) => {
+    const src = audio.getAttribute("src");
+    if (!src) return;
+    const cur = recoverRef.current;
+    const same = cur?.src === src;
+    const tries = same ? cur.tries : 0;
+    const delay = recoverDelay(tries);
+    if (cur) window.clearTimeout(cur.timer);
+    if (delay === null) {
+      recoverRef.current = null; // あきらめて、エラーを出したままにする
+      return;
+    }
+    const job = { src, tries: tries + 1, resume: same ? cur.resume : resume, timer: 0 };
+    job.timer = window.setTimeout(() => {
+      if (recoverRef.current !== job || audioRef.current?.getAttribute("src") !== src) return;
+      if (navigator.onLine === false) return; // 通信が戻ったとき（online）に試す
+      reloadActive(job.resume);
+    }, delay);
+    recoverRef.current = job;
+  }, [reloadActive]);
+
+  // 見回り：鳴らしているはずなのに再生位置が進まなければ、読み込み直す（曲送りの直後に 0:00 のまま止まるなど）
+  useEffect(() => {
+    let state: StallState | null = null;
+    const timer = window.setInterval(() => {
+      const audio = audioRef.current;
+      const key = audio?.getAttribute("src") ?? "";
+      const active = !!audio && !!key && posRef.current >= 0 && !audio.paused && !audio.ended && !recoverRef.current;
+      const step = stallStep(state, { key, time: audio?.currentTime ?? 0, now: performance.now(), active, online: navigator.onLine !== false });
+      state = step.state;
+      if (step.reload) reloadActive(true);
+    }, 1000);
+    // 通信が戻ったら、待たずに立て直す
+    const online = () => {
+      const audio = audioRef.current;
+      if (!audio || posRef.current < 0) return;
+      const job = recoverRef.current;
+      if (job && audio.getAttribute("src") === job.src) {
+        window.clearTimeout(job.timer);
+        reloadActive(job.resume);
+      } else if (!audio.paused && !audio.ended && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        reloadActive(true);
+      }
+    };
+    window.addEventListener("online", online);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", online);
+    };
+  }, [reloadActive]);
+
   // 再生／一時停止。何も読み込んでいなければ、画面が渡した並びの先頭から流す
   // （シャッフルがオンなら、どの曲から始まるかもばらばらにする）
   const pause = useCallback(() => {
+    if (recoverRef.current) recoverRef.current.resume = false; // 読み込み直しは続けるが、直っても鳴らさない
     resetMix(); // 曲のつなぎの途中なら、取りやめてから止める
     audioRef.current?.pause();
   }, [resetMix]);
@@ -366,6 +445,12 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       if (n > 0) playQueue(idleRef.current, modeRef.current.shuffle ? Math.floor(Math.random() * n) : 0);
       return;
     }
+    // 読み込みに失敗した曲は、そのまま鳴らそうとしても鳴らないので、今の位置から読み込み直して鳴らす
+    if (audio.error || (recoverRef.current && audio.paused)) {
+      cancelRecover();
+      reloadActive(true);
+      return;
+    }
     if (audio.paused) {
       if (restorePosition.current !== null && audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
         audio.currentTime = clampSeek(restorePosition.current, audio.duration);
@@ -373,10 +458,11 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       }
       audio.play().catch(() => setError(t("player.errorPlay")));
     } else {
+      if (recoverRef.current) recoverRef.current.resume = false;
       resetMix();
       audio.pause();
     }
-  }, [playQueue, resetMix]);
+  }, [cancelRecover, playQueue, reloadActive, resetMix]);
 
   const seek = useCallback((sec: number) => {
     const audio = audioRef.current;
@@ -702,7 +788,15 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   // 先読み中やフェードアウト中の音声は、曲名・再生位置・履歴の表示には使わない。
   const audioEvents: AudioHTMLAttributes<HTMLAudioElement> = {
     onPlay: (e) => { if (e.currentTarget === audioRef.current) setIsPlaying(true); },
-    onPlaying: (e) => { if (e.currentTarget === audioRef.current) onPlaying(e.currentTarget); },
+    onPlaying: (e) => {
+      if (e.currentTarget !== audioRef.current) return;
+      if (recoverRef.current) {
+        // 読み込み直して鳴り始めた：予約とエラーの表示を消す
+        cancelRecover();
+        setError(null);
+      }
+      onPlaying(e.currentTarget);
+    },
     onPause: (e) => {
       if (e.currentTarget !== audioRef.current || !e.currentTarget.paused) return;
       if (e.currentTarget.ended && mixPending()) return; // 曲の終わりの「停止」。重ねている次の曲は止めない（onEnded で引き継ぐ）
@@ -717,17 +811,22 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     onLoadedMetadata: (e) => {
       const audio = e.currentTarget;
       if (audio === audioRef.current && restorePosition.current !== null) {
-        audio.currentTime = clampSeek(restorePosition.current, audio.duration);
+        // 読み込みの途中で、長さを 0 と知らせてくる環境がある。0 のときは長さが分からないものとして、位置を頭に戻さない
+        audio.currentTime = clampSeek(restorePosition.current, audio.duration > 0 ? audio.duration : NaN);
         restorePosition.current = null;
       }
       if (audio === audioRef.current && Number.isFinite(audio.duration)) setMediaDuration(audio.duration);
     },
     onError: (e) => {
-      if (e.currentTarget !== audioRef.current || posRef.current < 0) return;
+      const audio = e.currentTarget;
+      if (audio !== audioRef.current || posRef.current < 0) return;
+      const resume = !audio.paused; // 鳴らそうとしていたか（直ったら鳴らす）
       resetMix();
       stopSampling();
       setIsPlaying(false);
       setError(t("player.errorLoad"));
+      // 通信が遅い・切れたことによる失敗もあるので、時間を置いて読み込み直す（直れば、エラーの表示を消して続きから鳴らす）
+      scheduleRecover(audio, resume);
     },
   };
 
