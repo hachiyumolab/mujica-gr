@@ -665,7 +665,8 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
             setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
           }}
         />
-        {isMobile && !nowOpen && <MobileTabs current={tabOf(screen)} onTab={chooseTab} />}
+        {/* 再生画面を開いている間も置いたままにする（シートの動きに合わせて、薄くしたり戻したりする） */}
+        {isMobile && <MobileTabs current={tabOf(screen)} onTab={chooseTab} />}
         {overlayOpen && <div className="scrim" onClick={() => setDrawerOpen(false)} />}
         {/* 全体の通知（取り込みの完了・サイドバーでの操作の結果など） */}
         <DropAdd notify={notify} />
