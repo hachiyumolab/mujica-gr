@@ -29,12 +29,12 @@ export type FxTimeline = {
   beatLocked: boolean; // 拍がそろっている（ループを拍に合わせてよい）
   fxStart: number; // 技が前の曲に掛かり始める
   fromExit: number; // 前の曲（生の音・録った音とも）が聞こえなくなる
+  boost?: number; // 録った音を読み直す技で、前の曲の音を持ち上げる倍率（使う音が小さいとき）
   toEntry: number; // 次の曲が鳴り始める
   toFade: number; // 次の曲を上げきるまでの長さ
   end: number; // 残響・効果音も含めて、技が全部終わる
   spin: number; // バックスピン・ブレーキの長さ
   echoDelay: number; // エコーの間隔（バックスピンのこだま）
-  grab?: number; // バックスピン・スクラッチ・リバースの素材を、本来の位置よりどれだけ前から取るか（秒）。曲が鳴り終わってから掛けるときに使う
   quick?: boolean; // 手で曲を送ったとき。長く鳴り続けるもの（こだま・「ドン」の余韻・こもった音が開く時間）を短く切り上げる
   entrance: number; // 次の曲が入る瞬間の演出の強さ（0〜1）。入る直前に膨らむ音・入った瞬間の「ドン」・こもった音が開く動き。0 なら付けない
   level: number; // 効果音・残響の強さ（0〜1）
@@ -353,8 +353,8 @@ export class FxEngine {
     this.stopping = false;
     this.echo.setDelay(message.timeline.echoDelay);
     this.run = { tl: message.timeline, from: message.from, to: message.to, switchFrame: message.switchFrame,
-      // 録りたての数サンプルはまだ読めないので、少し後ろから。grab があれば、その分だけ前（最後にしっかり鳴った音）から読む
-      readPos: message.switchFrame - 4 - Math.round((message.timeline.grab ?? 0) * this.rate), cancelAt: -1, arrived: false,
+      // 録りたての数サンプルはまだ読めないので、少し後ろから
+      readPos: message.switchFrame - 4, cancelAt: -1, arrived: false,
       source: "live", at: 0, gain: 1, lastL: 0, lastR: 0, offL: 0, offR: 0 };
   }
 
@@ -442,7 +442,8 @@ export class FxEngine {
     const tl2 = this.toLow.left(this.toHigh.left(toL));
     const tr2 = this.toLow.right(this.toHigh.right(toR));
     // 前の曲の読み方が飛んだら、飛んだ分を足してから短く消す（段差のまま出すと「ぷつっ」と鳴る）
-    let al = fl * m.fromGain, ar = fr * m.fromGain;
+    const boost = m.fromSource === "read" ? tl.boost ?? 1 : 1;
+    let al = fl * m.fromGain * boost, ar = fr * m.fromGain * boost;
     if (m.fromSource !== run.source || (m.fromSource === "read" && Math.abs(m.readAt - run.at) > 8) || Math.abs(m.fromGain - run.gain) > 0.1) {
       run.offL = run.lastL - al;
       run.offR = run.lastR - ar;
@@ -610,9 +611,9 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         const phase = (since / period) % 1;
         const x = amount * (1 - Math.cos(2 * Math.PI * phase)) / 2;
         m.fromSource = "read";
-        m.readAt = run.switchFrame + (tl.fxStart - (tl.grab ?? 0) - amount) * rate + x * rate;
+        m.readAt = run.switchFrame + (tl.fxStart - amount) * rate + x * rate;
         const forward = Math.sin(2 * Math.PI * phase) >= 0;
-        m.fromGain = forward ? 1.4 : 0.9; // 曲が鳴り終わった静けさの中でこするので、原曲より少し持ち上げる
+        m.fromGain = forward ? 1.4 : 0.9; // 次の曲の「ドン」に負けないように、原曲より少し持ち上げる
       } else if (t >= 0) {
         m.fromSource = "none";
         m.fromGain = 0;
@@ -623,9 +624,9 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       // 切り替えの直前の一瞬を、逆向きに鳴らす（シュルッ）
       if (t >= tl.fxStart && t < 0) {
         m.fromSource = "read";
-        const begin = run.switchFrame + (tl.fxStart - (tl.grab ?? 0)) * rate;
+        const begin = run.switchFrame + tl.fxStart * rate;
         m.readAt = begin - (t - tl.fxStart) * rate;
-        m.fromGain = 0.9 + 0.4 * span(t, tl.fxStart, 0); // 静けさの中で鳴るので、原曲より少し持ち上げる
+        m.fromGain = 0.9 + 0.4 * span(t, tl.fxStart, 0); // 次の曲の「ドン」に負けないように、原曲より少し持ち上げる
       } else if (t >= 0) {
         m.fromSource = "none";
         m.fromGain = 0;

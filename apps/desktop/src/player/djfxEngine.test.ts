@@ -161,7 +161,7 @@ test("つなぎ目の段差：録った音への切り替え・こする向き�
   for (const patch of [
     { technique: "scratch" as const, fxStart: -0.8, toEntry: 0, end: 0.2 },
     { technique: "reverse" as const, fxStart: -0.5, toEntry: 0, end: 0.2 },
-    { technique: "backspin" as const, fxStart: 0, fromExit: 0.9, toEntry: 0.9, spin: 0.9, end: 1.2, grab: 0.4 },
+    { technique: "backspin" as const, fxStart: 0, fromExit: 0.9, toEntry: 0.9, spin: 0.9, end: 1.2 },
     { technique: "brake" as const, fxStart: 0, fromExit: 1, toEntry: 1, spin: 1, end: 1.2 },
   ]) {
     const engine = new FxEngine(RATE);

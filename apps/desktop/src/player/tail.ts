@@ -15,39 +15,44 @@ export type TailSide = {
   stepSeconds?: number;
 };
 
-/** end：余韻が聞こえなくなる位置。loudEnd：しっかり鳴っている最後の位置。ring：その間の、余韻の長さ（どれも秒） */
-export type Tail = { end: number; loudEnd: number; ring: number };
+/** ディスクを回す・こする・止める技は、前の曲が、代表音量よりこれだけ下を切った所で掛ける（秒数ではなく、音の大きさで決める） */
+export const DISC_DB = -20;
+const MAX_BOOST = 3; // 技に使う音が小さいときに持ち上げる上限（約 +9.5 dB）
+
+// 波形の強さ（r / (0.8 + r)）と、代表音量との差（dB）の行き来
+const levelOf = (db: number) => { const r = 10 ** (db / 20); return r / (0.8 + r); };
+const ratioOf = (level: number) => (0.8 * level) / Math.max(1e-6, 1 - level);
+
+/**
+ * end：余韻が聞こえなくなる位置。loudEnd：しっかり鳴っている最後の位置。ring：その間の、余韻の長さ。
+ * hit：DISC_DB 以上で鳴っている最後の位置（ディスクの技は、ここで掛ける）
+ */
+export type Tail = { end: number; loudEnd: number; ring: number; hit: number };
 
 export function tailOf(side: TailSide): Tail {
   const end = side.headSilence + side.audibleSec;
   const { level, stepSeconds: step } = side;
-  // 波形が無いときは、消え際の長さ（outroSec）で見積もる
-  let loudEnd = end - side.outroSec;
-  if (level && step) {
+  // 強さが threshold 以上の、最後の位置
+  const lastAbove = (threshold: number): number | null => {
+    if (!level || !step) return null;
     for (let i = Math.min(level.length - 1, Math.floor(end / step)); i >= 0; i -= 1) {
-      if (level[i] >= LOUD_LEVEL) {
-        loudEnd = Math.min(end, (i + 1) * step);
-        break;
-      }
+      if (level[i] >= threshold) return Math.min(end, (i + 1) * step);
     }
-  }
-  return { end, loudEnd, ring: end - loudEnd };
+    return null;
+  };
+  // 波形が無いときは、消え際の長さ（outroSec）で見積もる
+  const loudEnd = lastAbove(LOUD_LEVEL) ?? end - side.outroSec;
+  const hit = Math.max(loudEnd, lastAbove(levelOf(DISC_DB)) ?? loudEnd);
+  return { end, loudEnd, ring: end - loudEnd, hit };
 }
 
-// 技の素材（逆回転・こする音）に使う大きさ：代表音量の半分（約 6 dB 下）以上。消え始めの音を使うと、技の音が小さく聞こえる
-const SOURCE_LEVEL = 0.385;
-const MAX_SOURCE_BACK = 5; // 聞こえなくなる位置から、これより前は素材にしない（作業場所が録っているのは直前の 8 秒まで）
-
-/** 技の素材にする区間（長さ window 秒）の終わり。平均してしっかりした音量で鳴っている、いちばん後ろの区間 */
-export function sourceEnd(side: TailSide, window: number): number {
-  const tail = tailOf(side);
+/** 技に使う音（at の直前 window 秒）を、代表音量まで持ち上げる倍率。もとから大きければ 1 */
+export function boostFor(side: TailSide, at: number, window: number): number {
   const { level, stepSeconds: step } = side;
-  if (!level || !step) return tail.loudEnd;
-  const size = Math.max(1, Math.round(window / step));
-  for (let i = Math.min(level.length, Math.ceil(tail.loudEnd / step)); i >= size && i * step >= tail.end - MAX_SOURCE_BACK; i -= 1) {
-    let sum = 0;
-    for (let k = i - size; k < i; k += 1) sum += level[k];
-    if (sum / size >= SOURCE_LEVEL) return Math.min(tail.loudEnd, i * step);
-  }
-  return tail.loudEnd;
+  if (!level || !step) return 1;
+  const from = Math.max(0, Math.floor((at - window) / step)), to = Math.min(level.length, Math.ceil(at / step));
+  let power = 0;
+  for (let i = from; i < to; i += 1) power += ratioOf(level[i]) ** 2;
+  const ratio = Math.sqrt(power / Math.max(1, to - from));
+  return Math.min(MAX_BOOST, Math.max(1, 1 / Math.max(1e-6, ratio)));
 }
