@@ -18,7 +18,24 @@ const LOAD_TIMEOUT_MS = 12000; // これ以上待っても読み込めない問�
 
 const SILENCE_TIMEOUT_MS = 4000; // 無音の長さを調べるのを待つ上限。過ぎたら、先頭から流す
 
-type ProfileLoader = (src: string, durationSec: number, signal: AbortSignal) => Promise<{ headSilence: number } | null>;
+// 出だしを飛ばすのは、ほぼ無音の部分だけ：−60 dBFS より小さく、曲の代表音量より 45 dB 以上小さいところ。
+// 曲のつなぎ（AutoMix）が使う headSilence は、静かに伸びる前奏まで飛ばすことがあるので、ここでは使わない
+const SILENT_DBFS = -60;
+const SILENT_BELOW_LEVEL_DB = 45;
+
+type Loudness = { levelDb: number; motion: { stepSeconds: number; level: ArrayLike<number> } };
+type ProfileLoader = (src: string, durationSec: number, signal: AbortSignal) => Promise<Loudness | null>;
+
+/** 出だしの、ほぼ無音の長さ（秒）。解析結果の音量の推移（代表音量を基準に圧縮した値）から、区切りごとの dBFS を逆算する */
+export function nearSilentHead({ levelDb, motion }: Loudness): number {
+  const threshold = Math.min(SILENT_DBFS, levelDb - SILENT_BELOW_LEVEL_DB);
+  const referenceDb = Math.max(-40, levelDb); // 解析側は、基準の音量に −40 dB の下限を置いている
+  for (let i = 0; i < motion.level.length; i += 1) {
+    const value = Math.min(motion.level[i], 0.999);
+    if (value > 0 && referenceDb + 20 * Math.log10((0.8 * value) / (1 - value)) >= threshold) return i * motion.stepSeconds;
+  }
+  return 0;
+}
 
 /**
  * イントロクイズの開始位置（秒）：出だしの無音を飛ばした位置。解析結果（サーバーが前もって作ったもの。無ければその場で解析）を使う。
@@ -32,7 +49,7 @@ export async function findIntroStart(src: string, durationSec: number, limitSec:
   });
   const profile = await Promise.race([load(src, durationSec, abort.signal).catch(() => null), timeout]);
   clearTimeout(timer);
-  return Math.max(0, Math.min(introStart(profile?.headSilence), durationSec - limitSec));
+  return Math.max(0, Math.min(introStart(profile ? nearSilentHead(profile) : 0), durationSec - limitSec));
 }
 
 export function prepareClip(src: string, start: number | Promise<number>, volume: number): Clip {
