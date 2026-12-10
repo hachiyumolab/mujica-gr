@@ -137,6 +137,7 @@ const REWIND = new Set<Technique>(["backspin", "brake", "scratch", "reverse"]);
 const BRAKE_TAIL = 0.45; // ブレーキは、止まるまでに、切り替えのあとの音が約 0.4 秒要る（無いと、ブレーキの音が無音になる）
 const LAST_MARGIN = 0.05;
 const DISC_SOURCE = 0.5; // ディスクの技に使う音の長さの目安（持ち上げる倍率を、この区間の大きさで決める）
+const SCRATCH_SOURCE = 0.2; // こするのは直前のごく短い音なので、その区間だけで決める
 // 曲が鳴り終わってから掛ける技は、切り替えの瞬間がファイルの終わりより後になることがある。ここまでなら許す
 // （技の音は、録っておいた音から作るので、前の曲の再生器が終わっていても鳴る）
 const MAX_PAST_END = 2;
@@ -253,7 +254,7 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
   if (technique === "backspin") fromAt = Math.min(tail.hit, from.duration - LAST_MARGIN);
   if (technique === "brake") fromAt = Math.min(tail.hit - BRAKE_TAIL, from.duration - LAST_MARGIN);
   // 使う音が小さい曲（だんだん消える終わりなど）でも、技が弱く聞こえないように持ち上げる
-  if (REWIND.has(technique)) tl.boost = boostFor(from, tail.hit, DISC_SOURCE);
+  if (REWIND.has(technique)) tl.boost = boostFor(from, tail.hit, technique === "scratch" ? SCRATCH_SOURCE : DISC_SOURCE);
   if (REWIND.has(technique)) toStart = Math.max(0, to.headSilence - LAST_MARGIN);
   // 入りの「ドン」と、こもった音が開く動きが終わるまで、技を終えない（途中で終えると、ぷつっと切れる）
   if (tl.entrance > 0) tl.end = Math.max(tl.end, tl.toEntry + ENTRANCE_SECONDS);
