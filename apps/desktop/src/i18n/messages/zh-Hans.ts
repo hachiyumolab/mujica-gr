@@ -164,7 +164,6 @@ export const zhHans: Messages = {
   "game.timeUp": "时间到",
   "game.next": "下一题",
   "game.penalty": "惩罚 +{sec} 秒",
-  "game.over": "游戏到此结束",
   "game.result.cleared": "全部答对！",
   "game.result.over": "游戏结束",
   "game.result.finished": "全部答完",

@@ -43,6 +43,7 @@ const fxSide = (profile: AudioProfile, duration: number): FxSide => ({
 
 const remixSide = (profile: AudioProfile): RemixSide => ({
   beat: profile.beat, headSilence: profile.headSilence, introSec: profile.introSec, outroSec: profile.outroSec, audibleSec: profile.audibleSec,
+  level: profile.motion.level, stepSeconds: profile.motion.stepSeconds,
 });
 
 type Options = {
@@ -62,7 +63,8 @@ type Prepared = { item: QueueItem; src: string; profile: AudioProfile; deck: HTM
 // wait：Dpgk-Remix の、始める時刻の予約。handoff：今すぐ「再生中」を次の曲に切り替える
 // fx：DJ の技で重ねている（途中でやめるときは、作業場所の技もやめる）。cue：次の曲を鳴らし始める予約
 type Mix = { from: HTMLAudioElement; to: HTMLAudioElement; timer: number; promoted: boolean; running?: boolean; wait?: number;
-  handoff?: () => boolean; fx?: boolean; cue?: number };
+  handoff?: () => boolean; fx?: boolean; cue?: number;
+  start?: () => void }; // start：次の曲をまだ鳴らしていないあいだの、鳴らす処理（技の時間割で鳴らすとき）
 
 export function releaseAudio(audio: HTMLAudioElement, keepUrl?: string) {
   const src = audio.getAttribute("src");
@@ -139,6 +141,8 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
     window.clearTimeout(job.cue);
     if (job.fx) cancelFx(); // 途中でやめた（最後まで鳴らし終えたときは、fx を外してから呼ぶ）
     if (job.promoted) {
+      // 次の曲を鳴らす前に取りやめた場合も、先読みの消音を残さない（残すと、再生ボタンを押しても音が出ない）
+      job.to.muted = false;
       releaseAudio(job.from);
       updateVolume();
       if (preload) preloadPrepared();
@@ -342,8 +346,9 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
         return done;
       };
       const switchAt = performance.now() + switchIn * 1000; // 切り替えの瞬間（画面の時計で）
-      job.cue = window.setTimeout(() => {
-        if (mix.current !== job) return;
+      job.start = () => {
+        job.start = undefined;
+        window.clearTimeout(job.cue);
         // 予約より遅れて鳴らすときは、その分だけ次の曲を先へ進めて、時間割に合わせる
         to.currentTime = plan.toStart + Math.max(0, (performance.now() - switchAt) / 1000 - tl.toEntry);
         to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
@@ -357,12 +362,17 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
         }).catch(() => {
           if (mix.current === job) resetMix();
         });
+      };
+      job.cue = window.setTimeout(() => {
+        if (mix.current === job) job.start?.();
       }, Math.max(0, switchAt + tl.toEntry * 1000 - performance.now()));
       const finishAt = Math.max(plan.handoff, plan.release) + 0.05;
       job.timer = window.setInterval(() => {
         const t = (performance.now() - switchAt) / 1000;
         if (!job.promoted && t >= plan.handoff && !job.handoff?.()) return;
         if (t >= finishAt && job.promoted) {
+          // 画面が裏に回ってタイマーが遅れると、鳴らす予約より先にここへ来る。取りやめる前に、次の曲を鳴らす
+          job.start?.();
           job.fx = false; // 最後まで掛けた。エコーや残響の残りは、作業場所が鳴らし終える
           resetMix();
         }
@@ -523,15 +533,20 @@ export function useAudioEffects({ active, firstFx, secondFx, chooseDeck, current
       setDeckVolume(to, volumeFor(src, profile ?? undefined));
       startFx(tl, from, to, FX_SKIP_DELAY);
       recentFx.current = [tl.technique, ...recentFx.current].slice(0, RECENT_TECHNIQUES);
-      job.cue = window.setTimeout(() => {
-        if (mix.current !== job) return;
+      job.start = () => {
+        job.start = undefined;
+        window.clearTimeout(job.cue);
         to.muted = false; // 先読みのあいだの消音を、鳴らす前に外す（鳴らしてから外すと、iPhone が止めることがある）
         void to.play().catch(retryOnPrevious);
+      };
+      job.cue = window.setTimeout(() => {
+        if (mix.current === job) job.start?.();
       }, (FX_SKIP_DELAY + tl.toEntry) * 1000);
       const begin = performance.now();
       const finishAt = FX_SKIP_DELAY + Math.max(tl.toEntry, tl.fromExit) + 0.1;
       job.timer = window.setInterval(() => {
         if ((performance.now() - begin) / 1000 < finishAt) return;
+        job.start?.(); // 鳴らす予約より先にここへ来たら（タイマーの遅れ）、次の曲を鳴らしてから終える
         job.fx = false;
         resetMix();
       }, 20);

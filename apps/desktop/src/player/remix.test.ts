@@ -29,8 +29,8 @@ test("同じテンポなら、4 小節を、小節の頭どうしで重ねる", 
   assert.ok(Math.abs(plan.seconds - 4 * 4 * (60 / 128)) < 1e-9);
   assert.ok(isDownbeat(plan.fromAt, 128, 0.4), `前の曲の位置 ${plan.fromAt}`);
   assert.ok(isDownbeat(plan.toAt, 128, 0.35), `次の曲の位置 ${plan.toAt}`);
-  assert.ok(plan.fromAt + plan.seconds <= 0.3 + 200 + 0.05, "前の曲が鳴り終わるまでに重ね終える");
-  assert.ok(plan.fromAt + plan.seconds > 0.3 + 200 - (60 / 128) * 4, "鳴り終わりの 1 小節より前には終えない");
+  assert.ok(plan.fromAt + plan.seconds >= 0.3 + 200 - 0.05, "前の曲の鳴り終わりより前には、重ね終えない");
+  assert.ok(plan.fromAt + plan.seconds < 0.3 + 200 + (60 / 128) * 4, "鳴り終わりの後、1 小節以内に重ね終える");
   assert.ok(plan.toAt >= 0.3 - 0.03, "次の曲は、鳴り始めより前からは流さない");
 });
 
@@ -49,22 +49,24 @@ test("倍のテンポ（64 と 128）は、同じテンポとして重ねる", (
   assert.equal(plan?.kind, "blend");
 });
 
-test("テンポが遠いなら、しっかり鳴る最後の小節の頭で、次の曲のしっかり鳴り始める小節の頭へ切り替える", () => {
-  const from = side(beat(128, 0.4, 200.3), { outroSec: 6 });
+test("テンポが遠いなら、すっと終わる曲は、鳴り終わった所で、次の曲のしっかり鳴り始める小節の頭へ切り替える", () => {
+  const from = side(beat(128, 0.4, 200.3), { outroSec: 0.6 });
   const to = side(beat(100, 0.35, 180), { introSec: 8 });
   const plan = planRemix(from, to);
   assert.ok(plan);
   assert.equal(plan.kind, "cut");
   assert.equal(plan.seconds, CUT_SECONDS);
-  assert.ok(isDownbeat(plan.fromAt, 128, 0.4));
-  assert.ok(plan.fromAt <= 0.3 + 200 - 6 + 0.05, "前の曲は、消えていく部分に入る前に切り替える");
-  assert.ok(plan.fromAt > 0.3 + 200 - 6 - (60 / 128) * 4, "その直前の小節の頭");
+  assert.ok(Math.abs(plan.fromAt - 200.3) < 1e-9, `${plan.fromAt}`);
   assert.ok(isDownbeat(plan.toAt, 100, 0.35));
   assert.ok(plan.toAt >= 0.3 + 8 - 0.03 && plan.toAt < 0.3 + 8 + 2.4, "次の曲は、しっかり鳴り始める小節の頭から");
 });
 
+test("テンポが遠く、余韻の長い曲は、短く切り替えない（重ねて消すオートミックスに任せる）", () => {
+  assert.equal(planRemix(side(beat(128, 0.4, 200.3), { outroSec: 6 }), side(beat(100, 0.35, 180))), null);
+});
+
 test("次の曲のイントロが長すぎるときは、イントロを飛ばさずに始まりから", () => {
-  const plan = planRemix(side(beat(128, 0.4, 200.3)), side(beat(100, 0.35, 180), { introSec: 40 }));
+  const plan = planRemix(side(beat(128, 0.4, 200.3), { outroSec: 0.6 }), side(beat(100, 0.35, 180), { introSec: 40 }));
   assert.equal(plan?.kind, "cut");
   assert.ok(plan.toAt < 0.3 + 2.4);
 });

@@ -10,21 +10,48 @@ const side = (patch: Partial<FxSide> = {}): FxSide => ({
 
 const always = (value: number) => () => value;
 
-test("急に終わる曲は、エコーアウト・ブレーキ・リバースが候補", () => {
-  assert.deepEqual(candidates(side({ outroSec: 0.5 }), side()), ["echoOut", "brake", "reverse"]);
+// 出だしが静かな曲（鳴り始めの 3 秒が、代表音量より約 20 dB 小さい）
+const softStart = (patch: Partial<FxSide> = {}) => side({
+  level: Array.from({ length: 2000 }, (_, i) => (i < 33 ? 0.11 : 0.55)), stepSeconds: 0.1, ...patch,
 });
 
-test("だんだん消える曲は、フィルター＋ベーススワップ・リバーブウォッシュが候補", () => {
-  assert.deepEqual(candidates(side({ outroSec: 8 }), side()), ["filterSwap", "reverbWash"]);
+test("すっと終わる曲 → 出だしが大きい曲：ブレーキ・リバース。ノリがあれば回す・こするも", () => {
+  assert.deepEqual(candidates(side({ outroSec: 0.5 }), side()), ["brake", "reverse"]);
+  assert.deepEqual(candidates(side({ outroSec: 0.5, drive: 0.8 }), side({ drive: 0.8 })), ["brake", "reverse", "backspin", "scratch"]);
+});
+
+test("すっと終わる曲 → 出だしが静かな曲：エコーアウトだけ（派手な技で突っ込まない）", () => {
+  assert.deepEqual(candidates(side({ outroSec: 0.5, drive: 0.8, beat: beat(128) }), softStart({ drive: 0.8, beat: beat(128) })), ["echoOut"]);
+});
+
+test("だんだん消える曲：リバーブウォッシュ。出だしが大きくテンポが近ければ、フィルターも", () => {
+  const from = side({ outroSec: 8, beat: beat(120), drive: 0.8 });
+  assert.deepEqual(candidates(from, side({ drive: 0.8 })), ["reverbWash"]);
+  assert.ok(candidates(from, side({ beat: beat(122) })).includes("filterSwap"));
+  assert.ok(candidates(from, side({ beat: beat(61) })).includes("filterSwap")); // 半分のテンポは、同じと数える
+  assert.ok(!candidates(from, side({ beat: beat(140) })).includes("filterSwap"));
+  assert.ok(!candidates(from, softStart({ beat: beat(120) })).includes("filterSwap"));
+});
+
+test("盛り上がりの入りがあれば、出だしが静かでもインパクト・ループロールを使う（入りから鳴らすため）", () => {
+  const got = candidates(side({ outroSec: 0.5 }), softStart({ impacts: [{ time: 12, strength: 0.8 }] }));
+  assert.ok(got.includes("impact") && got.includes("buildup"));
+});
+
+test("大技のあとは、すっと終わる曲ならエコーアウトかリバース。同じ技は続けない", () => {
+  const from = side({ outroSec: 0.5 });
+  const got = new Set([0, 0.99].map((value) => chooseTechnique(from, side(), { recent: ["brake"], random: always(value) })));
+  assert.deepEqual([...got].sort(), ["echoOut", "reverse"]);
+  assert.equal(chooseTechnique(side({ outroSec: 8 }), side(), { recent: ["reverbWash"], random: always(0) }), "echoOut");
 });
 
 test("拍がはっきりした曲どうしなら、ループロールも候補。拍があいまいなら入れない（迷ったら控えめ）", () => {
-  assert.ok(candidates(side({ beat: beat(128) }), side({ beat: beat(126) })).includes("buildup"));
-  assert.ok(!candidates(side({ beat: beat(128, 0.3) }), side({ beat: beat(126) })).includes("buildup"));
+  assert.ok(candidates(side({ beat: beat(128), outroSec: 0.4 }), side({ beat: beat(126) })).includes("buildup"));
+  assert.ok(!candidates(side({ beat: beat(128, 0.3), outroSec: 0.4 }), side({ beat: beat(126) })).includes("buildup"));
 });
 
 test("次の曲に盛り上がりの入りがあれば、インパクトも候補", () => {
-  assert.ok(candidates(side(), side({ impacts: [{ time: 12, strength: 0.8 }] })).includes("impact"));
+  assert.ok(candidates(side({ outroSec: 0.4 }), side({ impacts: [{ time: 12, strength: 0.8 }] })).includes("impact"));
   // 始まりに近すぎる・弱いものは使わない
   assert.ok(!candidates(side(), side({ impacts: [{ time: 1, strength: 0.8 }, { time: 12, strength: 0.2 }] })).includes("impact"));
 });
@@ -45,13 +72,13 @@ test("大技のあと 2 回は、控えめな技にする", () => {
   }
 });
 
-test("時間割：技の始まりは前の曲が鳴り始めてから、切り替えは曲の終わりより前", () => {
+test("時間割：技の始まりは前の曲が鳴り始めてから、ファイルが終わる前", () => {
   const from = side({ outroSec: 0.4 });
-  for (const technique of ["echoOut", "brake", "backspin", "reverse", "scratch", "impact", "buildup", "reverbWash", "filterSwap"] as const) {
+  for (const technique of ["echoOut", "brake", "backspin", "reverse", "scratch", "impact", "buildup", "reverbWash"] as const) {
     const plan = planTechnique(technique, from, side());
     assert.ok(plan, technique);
     assert.ok(plan.fromAt + Math.min(plan.timeline.fxStart, plan.timeline.toEntry) >= from.headSilence + 2, technique);
-    assert.ok(plan.fromAt <= from.duration, technique);
+    assert.ok(plan.fromAt + Math.min(plan.timeline.fxStart, plan.timeline.toEntry) <= from.duration, technique);
     assert.ok(plan.release >= 0 && plan.handoff >= 0, technique);
   }
 });
@@ -73,41 +100,78 @@ test("次の曲にいきなり入る技は、入ってすぐ途切れる所（�
   assert.ok(plan && plan.toStart >= 2.5, `${plan?.toStart}`);
 });
 
-test("ギュイーン系は、前の曲を最後まで引っ張り（消え際を残し）、次の曲を頭から入れる", () => {
+// 鳴り終わりに ring 秒の余韻がある曲：しっかり鳴るのは loudEnd まで。そこから、無音になる所まで下がる
+function ringing(ring: number, loudEnd = 190): FxSide {
   const step = 0.125;
-  // 前の曲：10 秒かけて消えていく終わり（鳴っているのは 0.3 秒〜200.3 秒。最後の 10 秒で強さが 0.6 → 0）
-  const fade = new Float32Array(1700).fill(0.6);
-  const fadeStart = Math.round(190.3 / step);
-  for (let i = fadeStart; i < fade.length; i += 1) fade[i] = Math.max(0, 0.6 * (1 - (i - fadeStart) * step / 10));
-  const from = side({ outroSec: 10, audibleSec: 200, headSilence: 0.3, duration: 201, level: fade, stepSeconds: step });
-  // 次の曲：始まりに 12 秒のイントロ
-  const to = side({ headSilence: 0.4, introSec: 12, duration: 200 });
-  const fullEnd = from.headSilence + from.audibleSec - from.outroSec; // 190.3：しっかり鳴らなくなる位置
-  for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
-    const plan = planTechnique(technique, from, to);
-    assert.ok(plan, technique);
-    // 消え際（190.3〜200.3 秒）を、まるごと切らない。強さが 0.25 を下回る少し手前（約 196 秒）まで引っ張る
-    assert.ok(plan.fromAt > fullEnd + 4, `${technique} 前の曲 ${plan.fromAt}`);
-    assert.ok(plan.fromAt <= 200.3 - 0.05, `${technique} 前の曲 ${plan.fromAt}`);
-    // イントロを飛ばさない：次の曲の鳴り始め（0.4 秒）の少し手前から
-    assert.ok(Math.abs(plan.toStart - 0.35) < 1e-9, `${technique} 次の曲 ${plan.toStart}`);
+  const level = new Float32Array(Math.round(201 / step));
+  for (let i = 0; i < level.length; i += 1) {
+    const t = i * step;
+    level[i] = t < loudEnd ? 0.6 : t < loudEnd + ring ? 0.2 - 0.15 * ((t - loudEnd) / ring) : 0;
+  }
+  return side({ headSilence: 0, audibleSec: loudEnd + ring, outroSec: ring, duration: loudEnd + ring + 1, level, stepSeconds: step, drive: 0.8, beat: beat(120) });
+}
+const ALL = ["echoOut", "filterSwap", "reverbWash", "backspin", "brake", "scratch", "reverse", "buildup", "impact"] as const;
+
+test("余韻の長い曲には、助走で盛り上げる技（ループロール・インパクト）を掛けない", () => {
+  const from = ringing(6);
+  const to = side({ beat: beat(120), drive: 0.8, impacts: [{ time: 12, strength: 0.8 }] });
+  for (const technique of ["buildup", "impact"] as const) {
+    assert.equal(planTechnique(technique, from, to), null, technique);
+    assert.ok(!candidates(from, to).includes(technique), technique);
   }
 });
 
-test("ギュイーン系：終わりが急な曲は、鳴り終わるすぐ手前まで引っ張る。ブレーキだけ、止まるための音を残す", () => {
-  const from = side({ outroSec: 0.4, audibleSec: 200, headSilence: 0.3, duration: 201 }); // 鳴り終わるのは 200.3 秒
-  const back = planTechnique("backspin", from, side());
-  const brake = planTechnique("brake", from, side());
-  assert.ok(back && back.fromAt > 199.9 && back.fromAt <= 200.3, `${back?.fromAt}`);
-  assert.ok(brake && brake.fromAt <= 200.3 - 0.45 + 1e-9 && brake.fromAt > 199.5, `${brake?.fromAt}`);
+// ringing の曲が、代表音量より 20 dB 下を切る位置（しっかり鳴り終わってから、余韻の約 6 割の所）
+const hitOf = (ring: number) => 190 + 0.593 * ring;
+
+test("こだま・残響・フィルターは、余韻が聞こえなくなるまで前の曲を切らない", () => {
+  for (const ring of [0.25, 1, 3, 8]) {
+    const from = ringing(ring);
+    const end = 190 + ring;
+    for (const technique of ["echoOut", "filterSwap", "reverbWash", "impact", "buildup"] as const) {
+      const plan = planTechnique(technique, from, side({ beat: beat(120) }));
+      if (!plan) continue;
+      const label = `${technique} 余韻 ${ring} 秒`;
+      if (technique === "buildup") assert.ok(plan.fromAt >= 190 - 0.13, `${label} ${plan.fromAt}`); // 刻んで落とすので、しっかり鳴る所の終わりで
+      else assert.ok(plan.fromAt + Math.max(0, plan.timeline.fromExit) >= end - 0.13, `${label} ${plan.fromAt}`);
+    }
+  }
 });
 
-test("ギュイーン系：拍が読めれば、切り替えは拍に合わせ、最後の 1 拍より多くは切らない", () => {
-  const from = side({ beat: beat(120), outroSec: 0.4, audibleSec: 200, headSilence: 0.3, duration: 201 });
-  const plan = planTechnique("scratch", from, side({ beat: beat(120) }));
-  assert.ok(plan);
-  assert.ok(plan.fromAt <= 200.3 && plan.fromAt > 200.3 - 0.5 - 0.06, `${plan.fromAt}`); // 120 BPM：1 拍 0.5 秒
-  assert.ok(Math.abs(((plan.fromAt - 0.5) / 0.5) - Math.round((plan.fromAt - 0.5) / 0.5)) < 1e-9); // 拍の位置（offset 0.5）にいる
+test("ディスクの技は、音が 20 dB 下を切った所で掛ける（消えきるのを待たない・大きいうちには切らない）", () => {
+  for (const ring of [0.25, 1, 3, 8]) {
+    const from = { ...ringing(ring), beat: null }; // 拍が読めない曲は、音の大きさだけで決まる
+    for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
+      const plan = planTechnique(technique, from, side({ beat: beat(120) }));
+      assert.ok(plan, `${technique} ${ring}`);
+      // 掛かり始め。ブレーキは、止めながら鳴らす音の分（0.45 秒）だけ手前
+      const onset = plan.fromAt + Math.min(0, plan.timeline.fxStart) + (technique === "brake" ? 0.45 : 0);
+      assert.ok(Math.abs(onset - hitOf(ring)) <= 0.13, `${technique} 余韻 ${ring} 秒 ${onset}`);
+    }
+  }
+});
+
+test("ディスクの技に使う音が小さい曲は持ち上げる（技が弱く聞こえない）。大きい曲はそのまま", () => {
+  const quiet = planTechnique("scratch", ringing(8), side());
+  const loud = planTechnique("scratch", side({ outroSec: 0.4 }), side());
+  assert.ok(quiet && (quiet.timeline.boost ?? 1) > 2 && (quiet.timeline.boost ?? 1) <= 3, `${quiet?.timeline.boost}`);
+  assert.ok(loud && (loud.timeline.boost ?? 1) === 1, `${loud?.timeline.boost}`);
+});
+
+test("ギュイーン系は、次の曲を頭から入れる", () => {
+  const to = side({ headSilence: 0.4, introSec: 12, duration: 200 });
+  for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
+    const plan = planTechnique(technique, ringing(0.25), to);
+    assert.ok(plan && Math.abs(plan.toStart - 0.35) < 1e-9, `${technique} ${plan?.toStart}`);
+  }
+});
+
+test("ギュイーン系：終わりが急な曲は、鳴り終わるすぐ手前まで引っ張る。ブレーキは、最後に鳴った音を止める", () => {
+  const from = side({ outroSec: 0.4, audibleSec: 200, headSilence: 0.3, duration: 201 }); // 鳴り終わるのは 200.3 秒。波形が無いので、消え際の 0.4 秒手前を使う
+  const back = planTechnique("backspin", from, side());
+  const brake = planTechnique("brake", from, side());
+  assert.ok(back && Math.abs(back.fromAt - 199.9) < 1e-6, `${back?.fromAt}`);
+  assert.ok(brake && Math.abs(brake.fromAt - 199.45) < 1e-6, `${brake?.fromAt}`);
 });
 
 test("「次の曲」を押したときは、待たせない短い技で、直前の技は使わない", () => {
@@ -134,7 +198,7 @@ test("次の曲が入ってくる側の演出：切り替えで次の曲がい�
     const plan = planTechnique(technique, from, to);
     assert.ok(plan && plan.timeline.entrance > 0, technique);
   }
-  for (const technique of ["buildup", "impact", "filterSwap", "reverbWash", "scratch", "backspin"] as const) {
+  for (const technique of ["buildup", "impact", "reverbWash", "scratch", "backspin"] as const) {
     const plan = planTechnique(technique, from, to);
     assert.equal(plan?.timeline.entrance, 0, technique);
   }
@@ -165,4 +229,43 @@ test("手で曲を送るときは、長く鳴り続けるものを短く切り�
   }
   const auto = planTechnique("echoOut", side({ outroSec: 0.4 }), side());
   assert.ok(auto && !auto.timeline.quick);
+});
+
+test("入りの「ドン」がある技は、鳴り終わるまで終えない（途中で終えると、ぷつっと切れる）", () => {
+  for (const technique of ["echoOut", "reverse", "brake"] as const) {
+    const plan = planTechnique(technique, side({ outroSec: 0.4 }), side());
+    assert.ok(plan && plan.timeline.end >= plan.timeline.toEntry + 3 - 1e-9, `${technique} ${plan?.timeline.end}`);
+  }
+  for (const value of [0, 0.5, 0.99]) {
+    const tl = planSkip({ recent: [], random: always(value) }, null);
+    if (tl.entrance > 0) assert.ok(tl.end >= tl.toEntry + 1.1 - 1e-9, `${tl.technique} ${tl.end}`);
+  }
+});
+
+test("フィルターの重ねは、だんだん消える曲だけ。次の曲は、前の曲がしっかり鳴り終わってから入れる", () => {
+  assert.equal(planTechnique("filterSwap", side({ outroSec: 0.4 }), side()), null);
+  for (const ring of [3, 6, 10]) {
+    const plan = planTechnique("filterSwap", ringing(ring), side({ beat: beat(120) }));
+    assert.ok(plan, `${ring}`);
+    assert.ok(plan.fromAt + plan.timeline.toEntry >= 190 - 0.13, `余韻 ${ring} 秒：次の曲の入り ${plan.fromAt + plan.timeline.toEntry}`);
+    assert.ok(plan.fromAt + plan.timeline.fromExit >= 190 + ring - 0.13, `余韻 ${ring} 秒：前の曲の消え際`);
+  }
+});
+
+test("拍が読める曲では、ディスクの技を拍の頭で打ち、次の曲も拍の切れ目で入る。しっかり鳴り終わる前には打たない", () => {
+  for (const bpm of [75, 120, 168]) {
+    const length = 60 / bpm;
+    const offGrid = (t: number) => { const k = (t - 170.1) / length; return Math.abs(k - Math.round(k)) * length; };
+    const from = { ...ringing(1), beat: { ...beat(bpm), confidence: 0.3, tail: { downbeat: 170.1, offset: 170.1 } } };
+    for (const technique of ["backspin", "brake", "scratch", "reverse"] as const) {
+      const plan = planTechnique(technique, from, side());
+      assert.ok(plan, `${technique} ${bpm}`);
+      const strike = plan.fromAt + Math.min(0, plan.timeline.fxStart);
+      assert.ok(offGrid(strike) < 1e-6, `${technique} ${bpm} BPM：打つ瞬間 ${strike}`);
+      assert.ok(strike >= 190 - (technique === "brake" ? 0.45 : 0) - 0.04, `${technique} ${bpm} BPM：早すぎる ${strike}`);
+      // こする・逆再生は S、回す・止める技は toEntry で次の曲が入る
+      const entry = plan.fromAt + plan.timeline.toEntry;
+      if (technique !== "reverse" || length <= 0.6) assert.ok(offGrid(entry) < 1e-6, `${technique} ${bpm} BPM：次の曲 ${entry}`);
+    }
+  }
 });

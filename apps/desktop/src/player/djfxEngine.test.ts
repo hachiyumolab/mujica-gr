@@ -154,3 +154,52 @@ test("手で曲を送ったとき（quick）は、エコーの余韻が、自動
   // 切り替えから 2〜4 秒後のこだま：quick は、ずっと小さい
   assert.ok(energy(quick, 3, 5) < energy(normal, 3, 5) * 0.2, `${energy(quick, 3, 5)} / ${energy(normal, 3, 5)}`);
 });
+
+test("つなぎ目の段差：録った音への切り替え・こする向き・フィルターの掛け始めで、「ぷつっ」と鳴らない", () => {
+  const smooth = tone(0.4);
+  const natural = 0.4 * 2 * Math.PI * 220 / RATE; // この音の、隣り合うサンプルの差の最大
+  for (const patch of [
+    { technique: "scratch" as const, fxStart: -0.8, toEntry: 0, end: 0.2 },
+    { technique: "reverse" as const, fxStart: -0.5, toEntry: 0, end: 0.2 },
+    { technique: "backspin" as const, fxStart: 0, fromExit: 0.9, toEntry: 0.9, spin: 0.9, end: 1.2 },
+    { technique: "brake" as const, fxStart: 0, fromExit: 1, toEntry: 1, spin: 1, end: 1.2 },
+  ]) {
+    const engine = new FxEngine(RATE);
+    engine.command({ type: "volume", deck: 0, value: 1 }, 0);
+    engine.command({ type: "volume", deck: 1, value: 0 }, 0);
+    const S = RATE * 2;
+    const tl = timeline({ ...patch, level: 0 }); // 効果音・こだまは切って、前の曲の読み方だけを見る
+    const out = play(engine, 4, smooth, silent, 0, (frame) => {
+      if (frame === RATE) engine.command({ type: "start", timeline: tl, from: 0, to: 1, switchFrame: S }, frame);
+    });
+    let max = 0;
+    for (let i = RATE + BLOCK; i < S + Math.round((tl.end - 0.05) * RATE); i += 1) max = Math.max(max, Math.abs(out[i] - out[i - 1]));
+    // 逆回転は最大 4 倍の速さで読むので、差も 4 倍ほどまで大きくなる。段差（0.2 以上）は出さない
+    assert.ok(max <= natural * 4.5, `${patch.technique} ${max}`);
+  }
+});
+
+test("技の最中に、前の曲の再生器を使い回したら、技を切り上げて鳴らす（消したままにしない）", () => {
+  const engine = new FxEngine(RATE);
+  engine.command({ type: "volume", deck: 0, value: 1 }, 0);
+  engine.command({ type: "volume", deck: 1, value: 0 }, 0);
+  const out = play(engine, 4, tone(0.4), silent, 0, (frame) => {
+    if (frame === 0) engine.command({ type: "start", timeline: timeline({ level: 0 }), from: 0, to: 1, switchFrame: RATE }, frame);
+    if (frame === Math.ceil((RATE * 2) / BLOCK) * BLOCK) engine.command({ type: "volume", deck: 0, value: 1 }, frame);
+  });
+  assert.ok(peak(out, Math.round(RATE * 1.5), Math.round(RATE * 1.9)) < 0.01, "切ったあとは鳴らない");
+  assert.ok(peak(out, Math.round(RATE * 2.3), Math.round(RATE * 2.6)) > 0.35, "使い回したら鳴る");
+});
+
+test("技が終わったあとのこだまも、やめる指示で止まる（一時停止したのに鳴り続けない）", () => {
+  const engine = new FxEngine(RATE);
+  engine.command({ type: "volume", deck: 0, value: 1 }, 0);
+  engine.command({ type: "volume", deck: 1, value: 0 }, 0);
+  const tl = timeline({ end: 0.5 });
+  const out = play(engine, 3, tone(0.4), silent, 0, (frame) => {
+    if (frame === 0) engine.command({ type: "start", timeline: tl, from: 0, to: 1, switchFrame: RATE }, frame);
+    if (frame === Math.ceil((RATE * 1.8) / BLOCK) * BLOCK) engine.command({ type: "cancel" }, frame);
+  });
+  assert.ok(peak(out, Math.round(RATE * 1.6), Math.round(RATE * 1.8)) > 0.01, "やめる前は、こだまが聞こえる");
+  assert.ok(peak(out, Math.round(RATE * 2), RATE * 3) < 0.001, "やめたら消える");
+});

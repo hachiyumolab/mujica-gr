@@ -164,7 +164,6 @@ export const ko: Messages = {
   "game.timeUp": "시간 초과",
   "game.next": "다음",
   "game.penalty": "페널티 +{sec}초",
-  "game.over": "여기서 끝이에요",
   "game.result.cleared": "전부 정답!",
   "game.result.over": "게임 종료",
   "game.result.finished": "전체 종료",

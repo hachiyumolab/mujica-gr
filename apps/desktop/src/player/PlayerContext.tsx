@@ -11,7 +11,7 @@ import { hasHandPicked, moveInOrder, dropUpcoming, insertAfter, nextRepeat, prev
 import { clampSeek, previousAction } from "./transport";
 import { mixModeOf, withMixMode, type MixMode, type PlaybackPreferences } from "./playbackPreferences";
 import { releaseAudio, useAudioEffects } from "./useAudioEffects";
-import { canUseFxSource, prepareSource } from "./djfxGraph";
+import { canUseFxSource, cancelFx, prepareSource } from "./djfxGraph";
 import { heardDelta, listenThreshold, type Listen, type TrackMemory } from "../listening/listeningData";
 import { listeningId, saveListen } from "../listening/listeningStore";
 import { OverlayScrollbar } from "../OverlayScrollbar";
@@ -512,7 +512,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     wantsPlayback.current = false;
     if (recoverRef.current) recoverRef.current.resume = false; // 読み込み直しは続けるが、直っても鳴らさない
     resetMix(); // 曲のつなぎの途中なら、取りやめてから止める
+    cancelFx(); // つなぎ終えたあとに残っている効果音も止める（止めたのに「ドン」やこだまが鳴り続けない）
     audioRef.current?.pause();
+    setIsPlaying(false); // 次の曲を鳴らす前に止めたときは「停止」の出来事が来ないので、ここでも表示を合わせる
   }, [resetMix]);
 
   const toggle = useCallback(() => {
@@ -884,6 +886,8 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const audioEvents: AudioHTMLAttributes<HTMLAudioElement> = {
     onPlay: (e) => {
       if (e.currentTarget !== audioRef.current || e.currentTarget.paused) return;
+      // 今の曲の再生器は、消音にしない（消音は次の曲の先読みだけ。どこかで外し忘れても、音が出ないままにしない）
+      if (e.currentTarget.muted) e.currentTarget.muted = false;
       wantsPlayback.current = true;
       setIsPlaying(true);
     },

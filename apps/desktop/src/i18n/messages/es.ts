@@ -164,7 +164,6 @@ export const es: Messages = {
   "game.timeUp": "Se acabó el tiempo",
   "game.next": "Siguiente",
   "game.penalty": "Penalización +{sec} s",
-  "game.over": "La partida termina aquí",
   "game.result.cleared": "¡Todo correcto!",
   "game.result.over": "Fin de la partida",
   "game.result.finished": "Terminado",
