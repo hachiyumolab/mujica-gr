@@ -21,7 +21,7 @@ export type Technique =
 
 /**
  * 技の時間割。時刻はすべて「切り替えの瞬間（S）」からの秒（前は負）。
- * S は前の曲の小節の頭（拍が読めないときは、しっかり鳴り終わる所）。
+ * S は、前の曲の余韻が聞こえなくなるあたり（重ねる技・刻む技では、前の曲の拍の位置）。
  */
 export type FxTimeline = {
   technique: Technique;
@@ -34,6 +34,7 @@ export type FxTimeline = {
   end: number; // 残響・効果音も含めて、技が全部終わる
   spin: number; // バックスピン・ブレーキの長さ
   echoDelay: number; // エコーの間隔（バックスピンのこだま）
+  grab?: number; // バックスピン・スクラッチ・リバースの素材を、本来の位置よりどれだけ前から取るか（秒）。曲が鳴り終わってから掛けるときに使う
   quick?: boolean; // 手で曲を送ったとき。長く鳴り続けるもの（こだま・「ドン」の余韻・こもった音が開く時間）を短く切り上げる
   entrance: number; // 次の曲が入る瞬間の演出の強さ（0〜1）。入る直前に膨らむ音・入った瞬間の「ドン」・こもった音が開く動き。0 なら付けない
   level: number; // 効果音・残響の強さ（0〜1）
@@ -54,6 +55,7 @@ const LIMIT = 0.97; // これを超えそうな大きさは、すぐ下げる（
 const LIMIT_RELEASE_SECONDS = 0.15;
 const VOLUME_SECONDS = 0.01; // 音量の指示を、この時間をかけてなめらかに当てる（ぷつっと鳴らない）
 const CANCEL_SECONDS = 0.05; // 途中でやめるとき、効果音や残響を消す長さ
+const DECLICK_SECONDS = 0.002; // 前の曲の読み方が飛んだとき（録った音への切り替え・こする向き・無音への切り替え）に、段差をならす長さ
 const ARRIVAL_THRESHOLD = 1e-4;
 const ECHO_FEEDBACK = 0.58; // エコーのくり返しの標準の強さ
 const ENTRANCE_OPEN_SECONDS = 1;
@@ -79,11 +81,10 @@ export class Biquad {
   /** freq を「掛けない」側の端にすると、素通りにする（ずっと掛けると、わずかに音が変わるため） */
   set(freq: number, q = 0.707): void {
     const nyquist = this.rate / 2;
-    if ((this.kind === "lowpass" && freq >= Math.min(19500, nyquist * 0.9)) || (this.kind === "highpass" && freq <= 21)) {
-      this.bypass = true;
-      return;
-    }
-    this.bypass = false;
+    const lowEdge = Math.min(19500, nyquist * 0.9);
+    // 素通りのあいだも、端の周波数の係数を入れて内部の状態を進めておく（状態が空のまま掛け始めると、波形が跳ねて「ぷつっ」と鳴る）
+    this.bypass = (this.kind === "lowpass" && freq >= lowEdge) || (this.kind === "highpass" && freq <= 21);
+    if (this.bypass) freq = this.kind === "lowpass" ? lowEdge : 21;
     const w = 2 * Math.PI * Math.min(freq, nyquist * 0.95) / this.rate;
     const cos = Math.cos(w);
     const alpha = Math.sin(w) / (2 * q);
@@ -248,6 +249,12 @@ type Run = {
   readPos: number; // 録った音を読んでいる位置（逆回転・ブレーキ）
   cancelAt: number; // やめると決めた位置（-1 ならやめていない）
   arrived: boolean;
+  // 前の曲の音のつなぎ目をならすための、直前の状態
+  source: Mix["fromSource"];
+  at: number; // 直前に読んだ録音の位置
+  gain: number;
+  lastL: number; lastR: number; // 直前に出した、前の曲の音
+  offL: number; offR: number; // 飛んだ分。すぐ 0 へ近づける
 };
 
 /** 技の最中の、1 サンプル分の掛け方 */
@@ -280,6 +287,7 @@ export class FxEngine {
   private run: Run | null = null;
   private limiter = 1;
   private readonly release: number;
+  private readonly declick: number;
   private readonly fromHigh: Biquad; private readonly fromLow: Biquad;
   private readonly toHigh: Biquad; private readonly toLow: Biquad;
   private readonly riserBand: Biquad; private readonly impactTone: Biquad;
@@ -293,6 +301,7 @@ export class FxEngine {
   private tailFeedback = ECHO_FEEDBACK; // 残りのこだまのくり返しの強さ
   private quiet = 0; // 残りが小さいまま続いているサンプル数
   private extraGain = 1; // 途中でやめたとき、効果音と残響を消していく
+  private stopping = false; // 技のあとの残りを、消している最中
   private readonly mix: Mix = {
     fromSource: "live", readAt: 0, fromGain: 1, fromHigh: 20, fromLow: 20000,
     toGain: 1, toHigh: 20, toLow: 20000, echoSend: 0, echoGain: 1, echoFeedback: 0.58, reverbSend: 0, riser: -1, impact: -1, impactGain: 1, swell: -1, snare: -1, snareGain: 0,
@@ -306,6 +315,7 @@ export class FxEngine {
     this.history = [new History(size), new History(size)];
     this.volumeStep = 1 - Math.exp(-1 / (rate * VOLUME_SECONDS));
     this.release = 1 - Math.exp(-1 / (rate * LIMIT_RELEASE_SECONDS));
+    this.declick = Math.exp(-1 / (rate * DECLICK_SECONDS));
     this.fromHigh = new Biquad("highpass", rate); this.fromLow = new Biquad("lowpass", rate);
     this.toHigh = new Biquad("highpass", rate); this.toLow = new Biquad("lowpass", rate);
     this.riserBand = new Biquad("bandpass", rate); this.impactTone = new Biquad("lowpass", rate);
@@ -326,18 +336,26 @@ export class FxEngine {
   command(message: FxCommand, now: number): void {
     if (message.type === "volume") {
       if (message.deck === 0 || message.deck === 1) this.target[message.deck] = Math.max(0, Math.min(1, message.value));
+      // 前の曲を切ったあとに、同じ再生器へ音量が指定されたら、次の曲に使い回されている。技を切り上げて、そのまま鳴らす（消したままにすると無音になる）
+      const run = this.run;
+      if (run && run.cancelAt < 0 && message.deck === run.from && message.value > 0 &&
+          now > run.switchFrame + (Math.max(0, run.tl.fromExit, run.tl.toEntry) + 0.1) * this.rate) run.cancelAt = now;
       return;
     }
     if (message.type === "cancel") {
-      if (this.run && this.run.cancelAt < 0) this.run.cancelAt = now;
+      if (this.run) { if (this.run.cancelAt < 0) this.run.cancelAt = now; }
+      else if (this.tail > 0) this.stopping = true; // 技が終わったあとの残り（こだま・残響）も止める
       return;
     }
     // 新しい技を始める。前の技の残りがあれば、そのまま重ねず消す
     this.extraGain = 1;
     this.tail = 0;
+    this.stopping = false;
     this.echo.setDelay(message.timeline.echoDelay);
     this.run = { tl: message.timeline, from: message.from, to: message.to, switchFrame: message.switchFrame,
-      readPos: message.switchFrame - 4, cancelAt: -1, arrived: false }; // 録りたての数サンプルはまだ読めないので、少し後ろから
+      // 録りたての数サンプルはまだ読めないので、少し後ろから。grab があれば、その分だけ前（最後にしっかり鳴った音）から読む
+      readPos: message.switchFrame - 4 - Math.round((message.timeline.grab ?? 0) * this.rate), cancelAt: -1, arrived: false,
+      source: "live", at: 0, gain: 1, lastL: 0, lastR: 0, offL: 0, offR: 0 };
   }
 
   /**
@@ -373,12 +391,13 @@ export class FxEngine {
           this.echo.process(0, 0, this.tailFeedback, this.wet);
           let wl = this.wet.l, wr = this.wet.r;
           this.reverb.process(0, 0, 0.86, 0.3, this.wet);
+          if (this.stopping) this.extraGain = Math.max(0, this.extraGain - 1 / (this.rate * CANCEL_SECONDS));
           wl = (wl + this.wet.l) * this.tailLevel * this.extraGain;
           wr = (wr + this.wet.r) * this.tailLevel * this.extraGain;
           outLeft += wl; outRight += wr;
           this.quiet = Math.abs(wl) + Math.abs(wr) < TAIL_QUIET ? this.quiet + 1 : 0;
           this.tail -= 1;
-          if (this.quiet > this.rate * 0.1) this.tail = 0;
+          if (this.quiet > this.rate * 0.1 || this.extraGain === 0) this.tail = 0;
         }
       }
       // 守りの線：大きくなりすぎる瞬間だけ、すぐ下げて、ゆっくり戻す
@@ -422,8 +441,18 @@ export class FxEngine {
     fr = this.fromLow.right(this.fromHigh.right(fr));
     const tl2 = this.toLow.left(this.toHigh.left(toL));
     const tr2 = this.toLow.right(this.toHigh.right(toR));
-    let outLeft = fl * m.fromGain + tl2 * m.toGain;
-    let outRight = fr * m.fromGain + tr2 * m.toGain;
+    // 前の曲の読み方が飛んだら、飛んだ分を足してから短く消す（段差のまま出すと「ぷつっ」と鳴る）
+    let al = fl * m.fromGain, ar = fr * m.fromGain;
+    if (m.fromSource !== run.source || (m.fromSource === "read" && Math.abs(m.readAt - run.at) > 8) || Math.abs(m.fromGain - run.gain) > 0.1) {
+      run.offL = run.lastL - al;
+      run.offR = run.lastR - ar;
+    }
+    run.source = m.fromSource; run.at = m.readAt; run.gain = m.fromGain;
+    al += run.offL; ar += run.offR;
+    run.offL *= this.declick; run.offR *= this.declick;
+    run.lastL = al; run.lastR = ar;
+    let outLeft = al + tl2 * m.toGain;
+    let outRight = ar + tr2 * m.toGain;
 
     // やめると決めたら、効果音・残響を短く消し、2 つのデッキはふつうの鳴り方へ戻す
     if (run.cancelAt >= 0) {
@@ -581,7 +610,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
         const phase = (since / period) % 1;
         const x = amount * (1 - Math.cos(2 * Math.PI * phase)) / 2;
         m.fromSource = "read";
-        m.readAt = run.switchFrame + (tl.fxStart - amount) * rate + x * rate;
+        m.readAt = run.switchFrame + (tl.fxStart - (tl.grab ?? 0) - amount) * rate + x * rate;
         const forward = Math.sin(2 * Math.PI * phase) >= 0;
         m.fromGain = forward ? 1 : 0.45;
       } else if (t >= 0) {
@@ -594,7 +623,7 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
       // 切り替えの直前の一瞬を、逆向きに鳴らす（シュルッ）
       if (t >= tl.fxStart && t < 0) {
         m.fromSource = "read";
-        const begin = run.switchFrame + tl.fxStart * rate;
+        const begin = run.switchFrame + (tl.fxStart - (tl.grab ?? 0)) * rate;
         m.readAt = begin - (t - tl.fxStart) * rate;
         m.fromGain = 0.55 + 0.45 * span(t, tl.fxStart, 0);
       } else if (t >= 0) {

@@ -5,6 +5,7 @@
 import type { Impact } from "./audioProfile";
 import type { Beat } from "./beat";
 import type { FxTimeline, Technique } from "./djfxEngine";
+import { SHORT_RING, tailOf } from "./tail";
 
 /** 画面や説明に出す名前 */
 export const TECHNIQUE_LABELS: Record<Technique, string> = {
@@ -23,8 +24,11 @@ export const TECHNIQUE_LABELS: Record<Technique, string> = {
 const BIG = new Set<Technique>(["buildup", "backspin", "scratch", "impact", "brake"]);
 const CALM: Technique[] = ["echoOut", "filterSwap", "reverbWash", "reverse"];
 const BEAT_CONFIDENCE = 0.35; // 拍に合わせる技は、これより拍がはっきりしているときだけ（迷ったら使わない）
-const ABRUPT_OUTRO = 1.5; // 消え際がこれより短ければ「急に終わる」
-const FADING_OUTRO = 2.5; // これより長ければ「だんだん消える」
+const FADING_RING = 2.5; // 余韻がこれ以上なら「だんだん消える」
+// 前の曲の終わりを使う技（巻き戻し・こする・刻む・かぶせて落とす）は、すっと終わる曲にだけ掛ける。余韻の長い曲に掛けると、
+// 聞いている途中の余韻が断ち切られて、不具合のように聞こえる
+const NEEDS_SHORT_ENDING = new Set<Technique>(["backspin", "brake", "scratch", "reverse", "buildup", "impact"]);
+const BRAKE_RING = 0.5; // ブレーキは、鳴っている音を止める技なので、余韻がほぼ無い曲にだけ
 const ENERGETIC_DRIVE = 0.45; // 2 曲ともこれより勢いがあれば、バックスピン・スクラッチも候補に
 const DROP_MIN = 3; // 次の曲の盛り上がりの入りは、鳴り始めから DROP_MIN〜DROP_MAX 秒のあいだにあるものだけ使う
 const DROP_MAX = 24;
@@ -36,6 +40,8 @@ const DEFAULT_LEVEL = 0.85;
 // バックスピン・スクラッチは、付けない作りのほうが好みだと、利用者が聴いて選んだ
 const ENTRANCE: Partial<Record<Technique, number>> = { echoOut: 0.6, reverse: 0.7, brake: 0.6 };
 const SKIP_ENTRANCE = 0.5;
+const ENTRANCE_SECONDS = 3; // 入りの「ドン」が鳴り終わるまで（djfxEngine と同じ長さ）
+const QUICK_ENTRANCE_SECONDS = 1.1; // 手で送るときは余韻が短い
 const BUILDUP_SECONDS = 10; // ループロール→ライザー→ドロップの助走の、いちばん短い長さ
 const BUILDUP_SECONDS_FREE = 10; // 拍が読めないとき
 
@@ -80,16 +86,25 @@ function dropOf(to: FxSide): number | null {
   return found ? found.time : null;
 }
 
+/** 前の曲の終わり方に、その技が合うか */
+function fits(technique: Technique, from: FxSide): boolean {
+  // フィルターの重ねは、次の曲を前の曲の下に入れるので、だんだん消える曲にだけ。すっと終わる曲では、最後の盛り上がりにかぶさる
+  if (technique === "filterSwap") return tailOf(from).ring >= FADING_RING - 1e-9;
+  if (!NEEDS_SHORT_ENDING.has(technique)) return true;
+  return tailOf(from).ring <= (technique === "brake" ? BRAKE_RING : SHORT_RING) + 1e-9;
+}
+
 /** 波形から、似合う技の候補を挙げる（同じ技が何度も入ると、選ばれやすくなる） */
 export function candidates(from: FxSide, to: FxSide): Technique[] {
   const pool: Technique[] = [];
+  const { ring } = tailOf(from);
   const beats = confident(from.beat) && confident(to.beat);
-  if (from.outroSec < ABRUPT_OUTRO) pool.push("echoOut", "brake", "reverse");
-  if (from.outroSec >= FADING_OUTRO) pool.push("filterSwap", "reverbWash");
+  if (ring <= SHORT_RING) pool.push("echoOut", "brake", "reverse");
+  if (ring >= FADING_RING) pool.push("filterSwap", "reverbWash");
   if (beats) pool.push("buildup", "filterSwap");
   if (dropOf(to) !== null) pool.push("buildup", "impact");
   if (from.drive >= ENERGETIC_DRIVE && to.drive >= ENERGETIC_DRIVE) pool.push("backspin", "scratch");
-  return pool;
+  return pool.filter((technique) => fits(technique, from));
 }
 
 /** 候補から 1 つ選ぶ。recent は最近使った技（新しい順） */
@@ -102,19 +117,11 @@ export function chooseTechnique(from: FxSide, to: FxSide, { recent, random }: Ch
   }
   if (pool.length === 0) {
     // どれにも当てはまらない・控えめな技しか残らないときは、終わり方で決める
-    const fallback = from.outroSec >= FADING_OUTRO ? ["filterSwap", "reverbWash"] : ["echoOut", "reverse"];
+    const fallback = tailOf(from).ring >= FADING_RING ? ["filterSwap", "reverbWash"] : ["echoOut", "reverbWash"];
     pool = (fallback as Technique[]).filter((technique) => technique !== recent[0]);
-    if (pool.length === 0) pool = CALM.filter((technique) => technique !== recent[0]);
+    if (pool.length === 0) pool = CALM.filter((technique) => technique !== recent[0] && fits(technique, from));
   }
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
-}
-
-/** 前の曲の小節の頭のうち、at 以前でいちばん遅いもの。拍が読めなければ at のまま */
-function downbeatBefore(side: FxSide, at: number): number {
-  const beat = side.beat;
-  if (!confident(beat)) return at;
-  const bar = (60 / beat.bpm) * 4;
-  return beat.tail.downbeat + Math.floor((at - beat.tail.downbeat) / bar) * bar;
 }
 
 /** 次の曲の小節の頭のうち、at 以降でいちばん早いもの。拍が読めなければ at のまま */
@@ -125,31 +132,21 @@ function downbeatAfter(side: FxSide, at: number): number {
   return Math.max(0, beat.head.downbeat + Math.ceil((at - beat.head.downbeat - 0.03) / bar) * bar);
 }
 
-// ギュイーン系（バックスピン・ブレーキ・スクラッチ・リバース）は、曲を切らずに、できるだけ最後まで引っ張ってから技を掛ける。
-// 前の曲は、消えていく終わりを残す。次の曲は、曲の頭（音が鳴り始める所）から入れる。
-// （「しっかり鳴っている最後」で切ると、終わりの消え際が最大 10 秒以上、次の曲の始まりが最大 16 秒、まるごと切られてしまう）
+// ギュイーン系（バックスピン・ブレーキ・スクラッチ・リバース）。次の曲は、曲の頭（音が鳴り始める所）から入れる
+// （「しっかり鳴り始める所」から入れると、次の曲の始まりが最大 16 秒、まるごと切られてしまう）
 const REWIND = new Set<Technique>(["backspin", "brake", "scratch", "reverse"]);
-const AUDIBLE_LEVEL = 0.25; // 「まだはっきり聞こえる」と見なす強さの下限（audioProfile の motion.level。標準の大きさのとき 0.55 前後）
 const BRAKE_TAIL = 0.45; // ブレーキは、止まるまでに、切り替えのあとの音が約 0.4 秒要る（無いと、ブレーキの音が無音になる）
 const LAST_MARGIN = 0.05;
+// 曲が鳴り終わってから掛ける技は、切り替えの瞬間がファイルの終わりより後になることがある。ここまでなら許す
+// （技の音は、録っておいた音から作るので、前の曲の再生器が終わっていても鳴る）
+const MAX_PAST_END = 2;
 
-/** 前の曲の、まだはっきり聞こえている最後の位置（秒）。波形が無ければ、鳴り終わる少し手前 */
-function lastAudible(side: FxSide): number {
-  const end = side.headSilence + side.audibleSec;
-  const { level, stepSeconds: step } = side;
-  if (!level || !step) return end - 0.3;
-  for (let i = Math.min(level.length - 1, Math.floor(end / step)); i >= 0; i -= 1) {
-    if (level[i] >= AUDIBLE_LEVEL) return Math.min(end - LAST_MARGIN, (i + 1) * step);
-  }
-  return end - 0.3;
-}
-
-/** 前の曲の拍のうち、at 以前でいちばん遅いもの。拍が読めなければ at のまま */
-function beatBefore(side: FxSide, at: number): number {
+/** 前の曲の拍のうち、at 以降でいちばん早いもの。拍が読めなければ at のまま */
+function beatAfter(side: FxSide, at: number): number {
   const beat = side.beat;
   if (!confident(beat)) return at;
   const length = 60 / beat.bpm;
-  return beat.tail.offset + Math.floor((at - beat.tail.offset) / length) * length;
+  return beat.tail.offset + Math.ceil((at - beat.tail.offset - 0.03) / length) * length;
 }
 
 // 次の曲をいきなり鳴らす位置：at 以降の小節の頭のうち、入ってすぐの 0.75 秒が途切れずに鳴っている所。
@@ -175,31 +172,31 @@ function strongEntry(to: FxSide, at: number): number {
 
 /** 選んだ技の時間割を作る。前の曲が短すぎるなどで掛けられなければ null */
 export function planTechnique(technique: Technique, from: FxSide, to: FxSide, level = DEFAULT_LEVEL): FxPlan | null {
+  if (!fits(technique, from)) return null;
   const locked = confident(from.beat) && confident(to.beat);
   const beat = confident(from.beat) ? 60 / from.beat.bpm : DEFAULT_BEAT;
-  const fromEnd = from.headSilence + from.audibleSec; // 前の曲が鳴り終わる位置
-  const fullEnd = fromEnd - from.outroSec; // しっかり鳴らなくなる位置
+  const tail = tailOf(from); // 前の曲の終わり方（余韻が聞こえなくなる位置と、しっかり鳴っている最後の位置）
   const introEnd = to.introSec <= MAX_INTRO_SKIP ? to.headSilence + to.introSec : to.headSilence;
   const drop = dropOf(to);
   const tl: FxTimeline = {
     technique, beat, beatLocked: locked, fxStart: 0, fromExit: 0.012, toEntry: 0, toFade: 0.012, end: 0,
     spin: 0, echoDelay: locked ? (beat <= 0.5 ? beat : beat / 2) : 0.375, level, entrance: ENTRANCE[technique] ?? 0,
   };
-  let fromAt = downbeatBefore(from, fullEnd + 0.05);
+  let fromAt = tail.end; // どの技も、余韻が聞こえなくなるまでは切り替えない（下で、技ごとに決め直す）
   let toStart = strongEntry(to, introEnd);
   let handoff = 0;
   switch (technique) {
     case "filterSwap": {
-      const length = clamp(from.outroSec >= FADING_OUTRO ? from.outroSec : 6, 6, 10);
-      fromAt = downbeatBefore(from, fromEnd - 0.4 * length);
-      tl.toEntry = -0.6 * length;
-      tl.fromExit = clamp(fromEnd - fromAt, 0.5, 0.5 * length);
+      // 次の曲は、前の曲がしっかり鳴り終わってから、下に入れる。低音の入れ替えはその少し後の拍で、前の曲は余韻が消える所まで下げながら残す
+      const lead = clamp(0.6 * tail.ring, 1.5, 6);
+      fromAt = Math.min(beatAfter(from, tail.loudEnd + lead), tail.end - 0.5);
+      tl.toEntry = tail.loudEnd - fromAt;
+      tl.fromExit = tail.end - fromAt;
       toStart = Math.max(0, downbeatAfter(to, to.headSilence - tl.toEntry) + tl.toEntry);
-      tl.end = tl.fromExit + 0.1;
+      tl.end = Math.max(tl.fromExit, tl.beat) + 0.1;
       break;
     }
     case "reverbWash":
-      fromAt = fullEnd;
       tl.fxStart = -3;
       tl.fromExit = 0.6;
       tl.toEntry = -0.3;
@@ -208,9 +205,8 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       tl.end = tl.fromExit + 5;
       break;
     case "echoOut":
-      // 締めは最後まで聞かせて、その最後の音をこだまさせる。前の曲は 2 拍（拍が読めなければ 0.9 秒）前から、こだまへ送り始める
-      fromAt = Math.max(fullEnd, fromEnd - 0.05);
-      tl.fxStart = -(locked ? 2 * beat : 0.9);
+      // 締めは最後まで聞かせて、その最後の音をこだまさせる。しっかり鳴っている最後の 2 拍（拍が読めなければ 0.9 秒）から、こだまへ送り始める
+      tl.fxStart = -((locked ? 2 * beat : 0.9) + Math.min(tail.ring, 2));
       tl.fromExit = 0.06;
       tl.toEntry = locked ? beat : 0.3;
       tl.toFade = 0.35;
@@ -220,6 +216,8 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       break;
     case "backspin":
     case "brake":
+      // バックスピンは、鳴り終わりからではなく、最後にしっかり鳴った音を巻き戻す（回し始めが無音にならない）
+      if (technique === "backspin") tl.grab = tail.ring;
       tl.spin = technique === "backspin" ? (locked ? clamp(2 * beat, 0.7, 1.3) : 0.9) : (locked ? clamp(2 * beat, 0.6, 1.4) : 1);
       tl.fromExit = tl.spin;
       tl.toEntry = tl.spin + (locked ? 0 : 0.1);
@@ -227,35 +225,46 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       tl.end = tl.toEntry + (technique === "backspin" ? 1.2 : 0.2);
       break;
     case "scratch":
+      // 曲が鳴り終わってから、最後にしっかり鳴った音をこする
       tl.fxStart = -(locked ? 2 * beat : 0.8);
+      fromAt = tail.end - tl.fxStart;
+      tl.grab = tail.ring;
       tl.end = 0.2;
       break;
     case "reverse":
+      // 曲が鳴り終わってから、最後にしっかり鳴った所を逆向きに鳴らす
       tl.fxStart = -(locked ? (beat <= 0.6 ? beat : beat / 2) : 0.5);
+      fromAt = tail.end - tl.fxStart;
+      tl.grab = Math.max(0, tail.ring + tl.fxStart / 2);
       tl.end = 0.2;
       break;
     case "buildup":
       // 助走は 10〜15 秒。拍が読めれば小節単位（4〜12 小節、偶数）にそろえる
       tl.fxStart = locked ? -buildupBars(beat) * 4 * beat : -BUILDUP_SECONDS_FREE;
+      fromAt = beatAfter(from, tail.loudEnd); // しっかり鳴っている部分が終わる拍で落とす
       if (drop !== null) toStart = drop - 0.01;
       tl.end = 3.5;
       break;
     case "impact":
+      fromAt = tail.end + 0.5 * beat; // 余韻の上で膨らませて、消えたところでドン
       tl.fxStart = -2 * beat;
       tl.fromExit = -0.5 * beat;
       if (drop !== null) toStart = drop - 0.01;
       tl.end = 3.5;
       break;
   }
-  // ギュイーン系：前の曲は最後まで引っ張り、次の曲は頭から入れる
-  if (REWIND.has(technique)) {
-    const last = Math.min(lastAudible(from), from.headSilence + from.audibleSec - (technique === "brake" ? BRAKE_TAIL : LAST_MARGIN));
-    fromAt = Math.max(from.headSilence + 2 + Math.abs(Math.min(tl.fxStart, tl.toEntry)), beatBefore(from, last));
-    toStart = Math.max(0, to.headSilence - LAST_MARGIN);
-  }
-  // 前の曲：技が始まる位置が、鳴り始めより後で、切り替えが曲の終わりより前であること
+  // 巻き戻しは余韻が消えた所から。ブレーキは止める音が要るので、その少し手前から
+  if (technique === "backspin") fromAt = Math.min(tail.end, from.duration - LAST_MARGIN);
+  if (technique === "brake") fromAt = Math.min(tail.end - BRAKE_TAIL, from.duration - LAST_MARGIN);
+  if (REWIND.has(technique)) toStart = Math.max(0, to.headSilence - LAST_MARGIN);
+  // 入りの「ドン」と、こもった音が開く動きが終わるまで、技を終えない（途中で終えると、ぷつっと切れる）
+  if (tl.entrance > 0) tl.end = Math.max(tl.end, tl.toEntry + ENTRANCE_SECONDS);
+  // 前の曲：技が始まる位置が、鳴り始めより後で、ファイルが終わる前であること
   const earliest = fromAt + Math.min(tl.fxStart, tl.toEntry);
-  if (earliest < from.headSilence + 2 || fromAt > from.duration - 0.05) return null;
+  if (earliest < from.headSilence + 2 || earliest > from.duration - LAST_MARGIN) return null;
+  // 曲が鳴り終わってから掛ける技（スクラッチ・リバース・インパクト）以外は、ファイルの中で切り替える
+  const pastEnd = technique === "scratch" || technique === "reverse" || technique === "impact" ? MAX_PAST_END : -LAST_MARGIN;
+  if (fromAt > from.duration + pastEnd) fromAt = from.duration - LAST_MARGIN;
   // 次の曲：鳴らし始める位置のあと、技が終わるまで曲が続くこと
   if (toStart < 0 || toStart + (tl.end - tl.toEntry) + 2 > to.duration) return null;
   return { timeline: tl, fromAt, toStart, handoff, release: Math.max(0, tl.fromExit) + 0.05 };
@@ -305,5 +314,6 @@ export function planSkip(options: ChooseOptions & { backward?: boolean }, beatSe
     tl.toFade = 0.012;
     tl.end = tl.spin + (technique === "backspin" ? 1 : 0.2);
   }
+  if (tl.entrance > 0) tl.end = Math.max(tl.end, tl.toEntry + QUICK_ENTRANCE_SECONDS);
   return tl;
 }

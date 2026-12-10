@@ -43,6 +43,7 @@ const fxSide = (profile: AudioProfile, duration: number): FxSide => ({
 
 const remixSide = (profile: AudioProfile): RemixSide => ({
   beat: profile.beat, headSilence: profile.headSilence, introSec: profile.introSec, outroSec: profile.outroSec, audibleSec: profile.audibleSec,
+  level: profile.motion.level, stepSeconds: profile.motion.stepSeconds,
 });
 
 type Options = {
