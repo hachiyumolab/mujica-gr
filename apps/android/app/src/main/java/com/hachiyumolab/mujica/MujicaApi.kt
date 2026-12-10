@@ -32,6 +32,9 @@ data class Track(
     val addedAt: String? = null,
     val contentHash: String? = null,
     val deviceUri: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null,
+    val coverHash: String? = null,
 )
 
 // 曲の一覧の一ページ分（total は全部の件数）
@@ -75,8 +78,16 @@ object MujicaApi {
     fun audioUrl(baseUrl: String, trackId: String): String =
         buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/audio")
 
-    fun coverUrl(baseUrl: String, trackId: String): String =
-        buildUrl(baseUrl, "/api/v1/library/tracks/${encode(trackId)}/cover")
+    // ジャケットの URL。size は 160・480・960。指紋（v）が同じ間は、端末の控えを使い回せる
+    fun coverUrl(baseUrl: String, trackId: String, size: Int = 480, coverHash: String? = null): String =
+        buildUrl(
+            baseUrl,
+            "/api/v1/library/tracks/${encode(trackId)}/cover",
+            buildMap {
+                put("size", size.toString())
+                coverHash?.let { put("v", it) }
+            },
+        )
 
     // 疎通確認。Mujica が応答すれば true。
     suspend fun health(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
@@ -157,6 +168,9 @@ object MujicaApi {
         genre = item.optStringOrNull("genre"),
         addedAt = item.optStringOrNull("added_at"),
         contentHash = item.optStringOrNull("content_hash"),
+        trackNumber = item.optIntOrNull("track_number"),
+        discNumber = item.optIntOrNull("disc_number"),
+        coverHash = item.optStringOrNull("cover_hash"),
     )
 
     // 端末の音声を Mujica に送る（音楽フォルダの folder に、name という名前で保存して登録する）。
@@ -167,7 +181,7 @@ object MujicaApi {
                 .url(uploadUrl(baseUrl, folder, name))
                 .put(body)
                 .build()
-            client.newCall(request).execute().use { response ->
+            uploadClient.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) throw IOException(errorMessage(text, response.code))
                 parseTrack(JSONObject(text))
@@ -267,10 +281,8 @@ object MujicaApi {
                 temp.outputStream().use { output -> input.copyTo(output) }
             }
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: IOException) {
-            temp.delete()
-            throw e
         } finally {
+            temp.delete() // 置き換えに成功していれば、もう無い
             connection.disconnect()
         }
     }
@@ -288,6 +300,9 @@ object MujicaApi {
         put("added_at", track.addedAt)
         put("content_hash", track.contentHash)
         put("source_missing", track.sourceMissing)
+        put("track_number", track.trackNumber)
+        put("disc_number", track.discNumber)
+        put("cover_hash", track.coverHash)
     }
 
     internal fun tracksToJsonText(tracks: List<Track>): String =
@@ -300,6 +315,9 @@ object MujicaApi {
     private fun JSONObject.optStringOrNull(name: String): String? =
         if (isNull(name) || !has(name)) null else getString(name)
 
+    private fun JSONObject.optIntOrNull(name: String): Int? =
+        if (isNull(name) || !has(name)) null else getInt(name)
+
     private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
 
     private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -310,6 +328,10 @@ object MujicaApi {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
+    }
+
+    private val uploadClient: OkHttpClient by lazy {
+        client.newBuilder().writeTimeout(120, TimeUnit.SECONDS).readTimeout(300, TimeUnit.SECONDS).build()
     }
 
     // POST・PATCH・PUT・DELETE を送り、応答の本文を返す。2xx 以外は Mujica のエラーの文で例外にする
@@ -335,7 +357,7 @@ object MujicaApi {
         } catch (e: org.json.JSONException) {
             null
         }
-        return message ?: "Mujica が応答しません（HTTP $code）"
+        return message ?: "サーバーでエラーが発生しました（HTTP $code）"
     }
 
     // GET して本文を返す。2xx 以外は、どの状態だったかを例外で知らせる
@@ -345,7 +367,10 @@ object MujicaApi {
             connection.connectTimeout = 10_000
             connection.readTimeout = 30_000
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("Mujica が応答しません（HTTP $code）")
+            if (code !in 200..299) {
+                val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IOException(errorMessage(body, code))
+            }
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()

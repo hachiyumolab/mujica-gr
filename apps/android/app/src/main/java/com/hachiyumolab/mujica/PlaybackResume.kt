@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 
 // 接続先ごとにキューと位置を保存し、次回は一時停止で復元する。
 internal class PlaybackResume(context: Context, private val player: Player) : Player.Listener {
+    private val appContext = context.applicationContext
     private val preferences = context.getSharedPreferences("playback_resume", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -34,11 +35,14 @@ internal class PlaybackResume(context: Context, private val player: Player) : Pl
     private fun save() {
         val scope = player.currentMediaItem?.mediaMetadata?.extras?.getString(HISTORY_SCOPE)
             ?.takeIf(String::isNotBlank) ?: return
+        // 端末の曲を聴いていても、今の接続先のキューとして残す（次の起動で読むのは接続先の分だけ）
+        val connection = ConnectionSettings.baseUrl(appContext).ifBlank { DEVICE_MUSIC_SCOPE }
+        if (scope != DEVICE_MUSIC_SCOPE && scope != connection) return
         val index = player.currentMediaItemIndex
         if (index !in 0 until player.mediaItemCount) return
         val ids = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
         val snapshot = ResumeQueue(ids, index, player.currentPosition.coerceAtLeast(0L))
-        preferences.edit().putString(scope, snapshot.encode()).apply()
+        preferences.edit().putString(connection, snapshot.encode()).apply()
     }
 
     fun release() {

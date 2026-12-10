@@ -4,12 +4,11 @@ import android.content.Context
 import androidx.annotation.StyleRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.use
@@ -57,6 +57,9 @@ internal data class MujicaEffectsColors(val primary: Color, val secondary: Color
 internal val LocalSkinEffects = staticCompositionLocalOf {
     MujicaEffectsColors(Color.Unspecified, Color.Unspecified, Color.Unspecified)
 }
+// お気に入り（桃色）とスター（金色）の印の色
+internal data class MarkColors(val like: Color, val star: Color)
+internal val LocalMarkColors = staticCompositionLocalOf { MarkColors(Color.Unspecified, Color.Unspecified) }
 private val LocalSkinDark = staticCompositionLocalOf { false }
 private val LocalSkin = staticCompositionLocalOf { MujicaSkin.STANDARD }
 private val LocalSkinSignature = staticCompositionLocalOf { Pair(Color.Transparent, Color.Transparent) }
@@ -199,7 +202,12 @@ internal fun MujicaTheme(skin: MujicaSkin, dark: Boolean, content: @Composable (
         else -> standardShapes
     }
     val typography = if (skin == MujicaSkin.TERMINAL) terminalTypography else standardTypography
+    val marks = MarkColors(
+        like = colorResource(R.color.mark_like),
+        star = colorResource(if (dark) R.color.mark_star_dark else R.color.mark_star_light),
+    )
     CompositionLocalProvider(
+        LocalMarkColors provides marks,
         LocalSkinEffects provides tokens.effects,
         LocalSkinDark provides dark,
         LocalSkin provides skin,
@@ -210,14 +218,13 @@ internal fun MujicaTheme(skin: MujicaSkin, dark: Boolean, content: @Composable (
 }
 
 // 照明条件を変えずに、設定から各スキンのアクセントを見て選ぶ。
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SkinOptions(skin: MujicaSkin, onSkinChange: (MujicaSkin) -> Unit) {
     val context = LocalContext.current
     val dark = LocalSkinDark.current
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // 全部の選択肢が見えるように、入らない分は次の行に送る
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MujicaSkin.entries.forEach { choice ->
             val preview = remember(context, choice, dark) { loadSkin(context, choice, dark) }
             FilterChip(

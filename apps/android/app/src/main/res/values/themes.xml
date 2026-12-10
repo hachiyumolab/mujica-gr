@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 画面の土台（中身は Compose の Material3 テーマが描く） -->
-    <style name="Theme.Mujica" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Mujica" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- 暗い設定の端末で、起動した瞬間に白く光らないようにする -->
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@color/window_background</item>
+        <item name="android:navigationBarColor">@color/window_background</item>
+    </style>
 </resources>
