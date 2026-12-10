@@ -1,4 +1,3 @@
-import { suggestFolder } from "./libraryData.ts";
 
 // 端末のライブラリとサーバーの曲を、内容のハッシュで比べる（同期の下準備）。
 // 同じ内容は同じハッシュになるので、タグや名前が違っても同じ曲として見分けられる。
@@ -39,30 +38,6 @@ export function countUnsentInPlaylists(lists: { hashes: string[] }[], serverHash
   let count = 0;
   for (const list of lists) for (const hash of list.hashes) if (!serverHashes.has(hash)) count += 1;
   return count;
-}
-
-// アルバムの同じ判定（アルバムアーティスト＋アルバム名。アルバムアーティストが無ければアーティスト）。
-export function albumKeyOf(albumArtist: string | null, artist: string | null, album: string | null): string {
-  return `${(albumArtist ?? artist ?? "").trim()}\u0000${(album ?? "").trim()}`;
-}
-
-// サーバーの曲から、アルバムごとの送り先のフォルダを決める（そのアルバムの曲が一番多いフォルダ）。
-// 同じアルバムの曲がサーバーに無ければ、そのアルバムは載っていない（呼び出し側がルートにする）。
-export function uploadFolders(
-  serverTracks: { source_path: string; artist: string | null; album_artist: string | null; album: string | null }[],
-): Map<string, string> {
-  const pathsByAlbum = new Map<string, string[]>();
-  for (const track of serverTracks) {
-    const key = albumKeyOf(track.album_artist, track.artist, track.album);
-    const list = pathsByAlbum.get(key) ?? [];
-    list.push(track.source_path);
-    pathsByAlbum.set(key, list);
-  }
-  const folders = new Map<string, string>();
-  for (const [key, paths] of pathsByAlbum) {
-    folders.set(key, suggestFolder(paths));
-  }
-  return folders;
 }
 
 // プレイリストの一覧（名前と、曲の内容のハッシュの並び）。
@@ -119,6 +94,19 @@ export type PlaylistSyncAction =
   | { kind: "pushToServer"; local: LocalPl; remote: RemotePl; hashes: string[]; skipped: number }
   | { kind: "pullToDevice"; local: LocalPl; remote: RemotePl; hashes: string[]; skipped: number };
 
+// サーバーに送る曲の並びに、端末に無い曲を戻す。端末の版に入れられなかっただけで、外したわけではないため。
+// 戻す場所は、サーバーの並びで直前にあった曲のうしろ（直前が無ければ先頭）。
+function keepAbsent(sent: string[], remote: string[], deviceHas: Set<string>): string[] {
+  const result = [...sent];
+  let after = 0; // 次に差し込む位置
+  for (const hash of remote) {
+    const at = result.indexOf(hash);
+    if (at >= 0) after = at + 1;
+    else if (!deviceHas.has(hash)) result.splice(after++, 0, hash);
+  }
+  return result;
+}
+
 // 端末とサーバーのプレイリストを、同期の一手に直す。
 // 1) つながっている（remoteId が一致する）ものは、ID で対応づける（名前が変わっても同じもの）。
 // 2) つながっていないものは、初回だけ名前で対応づける。
@@ -165,12 +153,15 @@ export function planPlaylistSync(
   };
   // 3) 対応づいたもの
   for (const [local, remote] of pairs) {
+    // 端末に無い曲は端末の版に入れられないので、比べるのは「端末にある曲」だけ
+    const onDevice = remote.hashes.filter((h) => deviceHas.has(h));
     const sameContent =
-      local.name === remote.name && local.hashes.length === remote.hashes.length && local.hashes.every((h, i) => h === remote.hashes[i]);
+      local.name === remote.name && local.hashes.length === onDevice.length && local.hashes.every((h, i) => h === onDevice[i]);
     if (sameContent) {
       actions.push({ kind: "pullToDevice", local, remote, ...keep(remote.hashes, deviceHas) });
     } else if (local.updatedAt >= remote.updatedAt) {
-      actions.push({ kind: "pushToServer", local, remote, ...keep(local.hashes, serverHas) });
+      const sent = keep(local.hashes, serverHas);
+      actions.push({ kind: "pushToServer", local, remote, ...sent, hashes: keepAbsent(sent.hashes, remote.hashes, deviceHas) });
     } else {
       actions.push({ kind: "pullToDevice", local, remote, ...keep(remote.hashes, deviceHas) });
     }

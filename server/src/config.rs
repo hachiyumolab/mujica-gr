@@ -5,6 +5,8 @@ pub struct Config {
     pub database_path: PathBuf,
     /// 音楽が入っているフォルダ（サーバー機のフォルダ）。`MUJICA_MUSIC_DIR`
     pub music_dir: PathBuf,
+    /// アップロードした曲を振り分ける先（音楽フォルダからの相対パス）。`MUJICA_UPLOAD_DIR`。指定が無ければ直下
+    pub upload_dir: String,
     /// スマホのホーム画面に入れる画面（PWA）を置いたフォルダ。指定があれば API と同じ配信元で配る
     pub pwa_dir: Option<PathBuf>,
     /// 曲の解析を、サーバーが裏で前もって行うか（`MUJICA_ANALYZE=off` で止められる。既定は行う）
@@ -30,6 +32,7 @@ impl Config {
                 .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("./music")),
+            upload_dir: std::env::var("MUJICA_UPLOAD_DIR").unwrap_or_default(),
             pwa_dir: std::env::var_os("MUJICA_PWA_DIR")
                 .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from),

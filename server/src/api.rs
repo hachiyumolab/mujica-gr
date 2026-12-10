@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::history::router())
         .merge(crate::imports::router())
         .merge(crate::listening_sync::router())
+        .merge(crate::game_sync::router())
         .merge(crate::backup::router())
         .merge(crate::analysis::router())
         .layer(axum::middleware::from_fn(allow_app_origin))

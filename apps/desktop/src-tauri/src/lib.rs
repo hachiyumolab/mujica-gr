@@ -105,13 +105,19 @@ fn library_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(app.state::<DataDirectory>().0.join("library.sqlite"))
 }
 
-// 端末の音声ファイルを取り込む（同じ内容は増えない）。取り込めた曲の一覧を返す。
+// 端末の曲のコピーを置くフォルダ
+fn local_music_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.state::<DataDirectory>().0.join("music")
+}
+
+// 端末の音声ファイルを取り込む（アプリ専用のフォルダにコピーする。同じ内容は増えない）。取り込めた曲の一覧を返す。
 #[tauri::command]
 async fn local_import_files(
     app: tauri::AppHandle,
     paths: Vec<String>,
 ) -> Result<Vec<local::LocalTrack>, String> {
     let db = library_db(&app)?;
+    let music = local_music_dir(&app);
     // 取り込んだファイルを webview で再生できるように、asset protocol の許可に加える
     let scope = app.asset_protocol_scope().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -119,9 +125,16 @@ async fn local_import_files(
         let mut imported = Vec::new();
         let mut failures = Vec::new();
         for path in paths {
-            match local::import_file(&connection, std::path::Path::new(&path)) {
+            let source = std::path::Path::new(&path);
+            let added = std::fs::read(source)
+                .map_err(|e| format!("ファイルを読めません: {e}"))
+                .and_then(|data| {
+                    let name = source.file_name().and_then(|n| n.to_str()).ok_or("ファイル名を読めません")?;
+                    local::add_copy(&connection, &music, name, &data)
+                });
+            match added {
                 Ok(track) => {
-                    let _ = scope.allow_file(&path);
+                    let _ = scope.allow_file(&track.path);
                     imported.push(track);
                 }
                 Err(e) => failures.push(format!("{path}：{e}")),
@@ -134,6 +147,65 @@ async fn local_import_files(
     })
     .await
     .map_err(|e| format!("取り込みが中断されました: {e}"))?
+}
+
+// 画面に落とした音声ファイルを 1 曲追加する。中身はそのまま本文で受け取り、ファイル名はヘッダーで受け取る
+#[tauri::command]
+async fn local_add_file(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<local::LocalTrack, String> {
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        .map(percent_decode)
+        .ok_or("ファイル名がありません")?;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("音声を受け取れません".to_string());
+    };
+    let data = data.clone();
+    let db = library_db(&app)?;
+    let music = local_music_dir(&app);
+    let scope = app.asset_protocol_scope().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let track = local::add_copy(&local::open(&db)?, &music, &name, &data)?;
+        let _ = scope.allow_file(&track.path);
+        Ok(track)
+    })
+    .await
+    .map_err(|e| format!("取り込みが中断されました: {e}"))?
+}
+
+// `%E3%81%82` の形を元の文字に戻す（ヘッダーには ASCII しか書けないため）
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%')
+            .then(|| text.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match hex {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// 曲を端末のライブラリから削除する（アプリ専用のフォルダのコピーも消す。元のファイルは消さない）
+#[tauri::command]
+async fn local_remove_track(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let db = library_db(&app)?;
+    let managed = vec![local_music_dir(&app), app.state::<DataDirectory>().0.join("incoming")];
+    tauri::async_runtime::spawn_blocking(move || local::remove_track(&local::open(&db)?, &managed, &id))
+        .await
+        .map_err(|e| format!("削除が中断されました: {e}"))?
 }
 
 // 端末のライブラリの曲一覧（検索語つき）
@@ -374,6 +446,12 @@ async fn mujica_list_tracks(
 #[tauri::command]
 async fn mujica_sync_listening(base_url: String, body: serde_json::Value) -> Result<serde_json::Value, String> {
     mujica::sync_listening(&base_url, &body).await
+}
+
+// ゲームの記録の同期（Mujica API 経由）
+#[tauri::command]
+async fn mujica_sync_game(base_url: String, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    mujica::sync_game(&base_url, &body).await
 }
 
 // サーバーのバックアップを書き出す（Mujica API 経由）。JSON の本文を返し、保存は画面が行う
@@ -637,6 +715,7 @@ pub fn run() {
             mujica_list_playlists,
             mujica_sync_manifest,
             mujica_sync_listening,
+            mujica_sync_game,
             mujica_backup_download,
             mujica_backup_restore,
             mujica_create_playlist,
@@ -671,6 +750,8 @@ pub fn run() {
             local_create_playlist,
             local_rename_playlist,
             local_delete_playlist,
+            local_add_file,
+            local_remove_track,
             local_set_playlist_tracks,
             local_import_from_server,
             local_set_playlist_sync,

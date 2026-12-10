@@ -183,7 +183,7 @@ private fun MujicaScreen(
     var renameText by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) } // 削除の確認（二度押しで実行）
     var pickerTrack by remember { mutableStateOf<Track?>(null) } // プレイリストに足す曲（選んでいる最中）
-    var uploadFolder by remember { mutableStateOf("") } // 端末から送るときの送り先のフォルダ（空ならルート）
+    var uploadFolder by remember { mutableStateOf("") } // 端末から送るときの送り先のフォルダ（空なら、サーバーがアーティスト／アルバムに分ける）
     // 増えると、曲の一覧を読み直す（送った曲を一覧に出すため）
     var reloadTick by remember { mutableIntStateOf(0) }
     // フォルダの一括取り込み：ジョブの一覧と、取り込むフォルダ。操作のたびに増やして読み直す
@@ -950,7 +950,7 @@ private fun MujicaScreen(
                     OutlinedTextField(
                         value = uploadFolder,
                         onValueChange = { uploadFolder = it },
-                        label = { Text("送信先のフォルダ（空欄ならルート）") },
+                        label = { Text("送信先のフォルダ（空欄なら自動）") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )

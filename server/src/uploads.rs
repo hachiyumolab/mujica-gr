@@ -1,5 +1,6 @@
-// 端末からの音声のアップロード（F18）。
+// 端末からの音声のアップロード（F18・F24）。
 // 送られた音声を音楽フォルダに書き込み（同じ名前があれば名前を変える）、そのまま曲としてカタログに登録する。
+// 送り先の指定が無いときは、「アルバムアーティスト／アルバム／曲」のフォルダに自動で振り分ける。
 
 use axum::body::Body;
 use axum::extract::{Query, State};
@@ -17,7 +18,7 @@ const MAX_UPLOAD_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Deserialize)]
 pub(crate) struct UploadQuery {
-    // 送り先のフォルダ（保存ルートからの相対パス。空ならルート）
+    // 送り先のフォルダ（保存ルートからの相対パス。空ならサーバーがタグから決める）
     #[serde(default)]
     folder: String,
     // 保存するファイル名（フォルダの中の名前。`/` を含まない）
@@ -57,6 +58,89 @@ pub(crate) fn joined_path(folder: &str, name: &str) -> String {
     }
 }
 
+const UNKNOWN_ARTIST: &str = "不明なアーティスト";
+const UNKNOWN_ALBUM: &str = "不明なアルバム";
+// フォルダ名の長さの上限（バイト数。多くのファイルシステムの上限 255 より余裕を持たせる）
+const MAX_FOLDER_BYTES: usize = 180;
+
+// タグの値を、フォルダ名 1 つに使える形にする。使えない文字は `_` に置き換え、残るものが無ければ None。
+fn folder_name(value: Option<&str>) -> Option<String> {
+    let replaced: String = value?
+        .chars()
+        .map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect();
+    // 先頭の「.」は隠しフォルダになり、末尾の「.」と空白は Windows で扱えないので、取り除く
+    let mut name = replaced.trim().trim_start_matches('.').trim_start().to_string();
+    while name.len() > MAX_FOLDER_BYTES {
+        name.pop();
+    }
+    let name = name.trim_end_matches(['.', ' ']).to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+// アルバムの同じ判定に使うアーティスト（アルバムアーティスト。無ければアーティスト。F19）
+fn album_owner<'a>(album_artist: Option<&'a str>, artist: Option<&'a str>) -> &'a str {
+    album_artist
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .or(artist.map(str::trim))
+        .unwrap_or("")
+}
+
+// タグから決める置き場所（アルバムアーティスト／アルバム）
+fn tag_folder(album_artist: Option<&str>, artist: Option<&str>, album: Option<&str>) -> String {
+    let owner = folder_name(Some(album_owner(album_artist, artist))).unwrap_or_else(|| UNKNOWN_ARTIST.into());
+    let album = folder_name(album).unwrap_or_else(|| UNKNOWN_ALBUM.into());
+    format!("{owner}/{album}")
+}
+
+// 同じアルバムの曲がもうあるフォルダ（曲が一番多いもの）。音楽フォルダの直下・振り分け先の直下と、参照切れの曲は数えない。
+// アルバム名の無い曲は、どのアルバムか分からないので、探さない
+fn existing_album_folder(db: &std::path::Path, base: &str, album_artist: Option<&str>, artist: Option<&str>, album: Option<&str>) -> Result<Option<String>, ApiError> {
+    let Some(album) = album.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let owner = album_owner(album_artist, artist);
+    let failed = |e: rusqlite::Error| ApiError::internal(format!("アルバムの置き場所を調べられません: {e}"));
+    let connection = database::open(db)?;
+    let mut statement = connection
+        .prepare("SELECT source_path, album_artist, artist FROM tracks WHERE trim(album) = ?1 AND source_missing = 0 ORDER BY source_path")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([album], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, Option<String>>(2)?)))
+        .map_err(failed)?;
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    for row in rows {
+        let (path, other_album_artist, other_artist) = row.map_err(failed)?;
+        if album_owner(other_album_artist.as_deref(), other_artist.as_deref()) != owner {
+            continue;
+        }
+        if let Some((folder, _)) = path.rsplit_once('/').filter(|(folder, _)| *folder != base) {
+            *counts.entry(folder.to_string()).or_default() += 1;
+        }
+    }
+    // 同じ数なら、名前の順で先のフォルダにする（毎回同じ結果にする）
+    Ok(counts.into_iter().rev().max_by_key(|(_, count)| *count).map(|(folder, _)| folder))
+}
+
+// 送られた中身のタグを読んで、置き場所を決める。音声として読めなければ、ここで断る（音楽フォルダには何も書かない）。
+fn organized_folder(db: &std::path::Path, base: &str, name: &str, bytes: &[u8]) -> Result<String, ApiError> {
+    let failed = |e: std::io::Error| ApiError::internal(format!("一時ファイルを作れません: {e}"));
+    // タグの読み取りは拡張子も手がかりにするので、一時ファイルにも同じ拡張子を付ける
+    let suffix = std::path::Path::new(name)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    let mut temp = tempfile::Builder::new().suffix(&suffix).tempfile().map_err(failed)?;
+    std::io::Write::write_all(&mut temp, bytes).map_err(failed)?;
+    let meta = crate::metadata::read(temp.path())?;
+    let (album_artist, artist, album) = (meta.album_artist.as_deref(), meta.artist.as_deref(), meta.album.as_deref());
+    Ok(match existing_album_folder(db, base, album_artist, artist, album)? {
+        Some(folder) => folder,
+        None => joined_path(base, &tag_folder(album_artist, artist, album)),
+    })
+}
+
 // 端末から届いた音声を保存し、カタログに登録する（`PUT /api/v1/library/upload?folder=&name=`）。
 // 応答は登録された曲。同じ名前があれば、保存名（名前が変わったもの）で登録する。
 pub(crate) async fn upload_track(
@@ -84,6 +168,22 @@ pub(crate) async fn upload_track(
     if let Some(track) = existing.into_iter().next() {
         return Ok((StatusCode::OK, Json(track)));
     }
+
+    // 送り先を決める。指定があればそのフォルダ、無ければタグから。どちらの場合も、音声として読めるかを先に確かめる
+    let db = state.database_path.clone();
+    let (organized, bytes) = {
+        let (name, requested) = (name.clone(), folder);
+        let base = state.music.upload_dir().to_string();
+        tokio::task::spawn_blocking(move || {
+            let organized = organized_folder(&db, &base, &name, &bytes)?;
+            // 指定なしと、振り分け先そのものの指定は、振り分ける
+            let folder = if requested.is_empty() || requested == base { organized } else { requested };
+            Ok::<_, ApiError>((folder, bytes))
+        })
+        .await
+        .map_err(|e| ApiError::internal(format!("タグの読み取りが中断されました: {e}")))??
+    };
+    let folder = organized;
 
     let music = state.music.clone();
     let (target_folder, target_name) = (folder.clone(), name.clone());
@@ -238,5 +338,73 @@ mod tests {
         )
         .await;
         assert!(result.is_err(), "音声として読めなければ、登録に失敗する");
+        assert_eq!(std::fs::read_dir(&_music).unwrap().count(), 0, "音楽フォルダには何も残さない");
+    }
+
+    #[test]
+    fn tag_folder_follows_album_artist_then_artist_then_unknown() {
+        assert_eq!(tag_folder(Some("楽団"), Some("歌手"), Some("夏")), "楽団/夏");
+        assert_eq!(tag_folder(Some("  "), Some("歌手"), Some("夏")), "歌手/夏");
+        assert_eq!(tag_folder(None, None, None), "不明なアーティスト/不明なアルバム");
+    }
+
+    #[test]
+    fn tag_folder_cannot_leave_the_music_folder() {
+        assert_eq!(tag_folder(None, Some("A/C:D*?"), Some("../..")), "A_C_D__/_");
+        assert_eq!(tag_folder(None, Some(".."), Some(". 夏 .")), "不明なアーティスト/夏");
+        let long = tag_folder(None, Some(&"あ".repeat(200)), Some("a"));
+        assert!(long.split('/').next().unwrap().len() <= MAX_FOLDER_BYTES);
+    }
+
+    // 送り先を指定しないと、タグの無い曲は「不明な〜」のフォルダに入る
+    #[tokio::test]
+    async fn upload_without_a_folder_is_organized_by_tags() {
+        let (_dir, music, state) = workspace();
+        let (_, Json(track)) = upload_track(
+            State(state),
+            Query(UploadQuery { folder: String::new(), name: "無音.wav".into() }),
+            Body::from(silent_wav(1)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(track.source_path, "不明なアーティスト/不明なアルバム/無音.wav");
+        assert!(music.join(&track.source_path).exists());
+    }
+
+    // 振り分け先を決めたサーバーでは、その中に分ける（指定なしでも、振り分け先を指定されても）
+    #[tokio::test]
+    async fn upload_is_organized_inside_the_upload_dir() {
+        let (_dir, music, mut state) = workspace();
+        state.music = std::sync::Arc::new(crate::music::MusicDir::open(&music).unwrap().with_upload_dir("/Music/").unwrap());
+        for (folder, seconds) in [("", 1), ("Music", 2)] {
+            let (_, Json(track)) = upload_track(
+                State(state.clone()),
+                Query(UploadQuery { folder: folder.into(), name: format!("{seconds}.wav") }),
+                Body::from(silent_wav(seconds)),
+            )
+            .await
+            .unwrap();
+            assert_eq!(track.source_path, format!("Music/不明なアーティスト/不明なアルバム/{seconds}.wav"));
+        }
+        assert!(crate::music::MusicDir::open(&music).unwrap().with_upload_dir("../外").is_err());
+    }
+
+    // 同じアルバムの曲があるフォルダを、タグから作る名前より優先する（アルバムを 2 か所に分けない）
+    #[tokio::test]
+    async fn existing_album_folder_wins_over_the_tag_name() {
+        let (_dir, _music, state) = workspace();
+        let (_, Json(track)) = upload_track(
+            State(state.clone()),
+            Query(UploadQuery { folder: "昔の整理/夏".into(), name: "1.wav".into() }),
+            Body::from(silent_wav(1)),
+        )
+        .await
+        .unwrap();
+        let connection = database::open(&state.database_path).unwrap();
+        connection.execute("UPDATE tracks SET album = '夏', artist = '歌手' WHERE id = ?1", [&track.id]).unwrap();
+        let db = &state.database_path;
+        assert_eq!(existing_album_folder(db, "", None, Some("歌手"), Some("夏")).unwrap().as_deref(), Some("昔の整理/夏"));
+        assert_eq!(existing_album_folder(db, "", None, Some("別の人"), Some("夏")).unwrap(), None);
+        assert_eq!(existing_album_folder(db, "", None, Some("歌手"), None).unwrap(), None);
     }
 }

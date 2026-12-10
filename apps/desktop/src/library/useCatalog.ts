@@ -7,8 +7,7 @@ import {
   renameLocalPlaylist, setLocalPlaylistTracks, uploadFile,
 } from "../qiDrive/client";
 import { demoApi, serverApi } from "../screens/libraryApi";
-import { fetchAllTracks, sortByOrder, suggestFolder } from "../screens/libraryData";
-import { albumKeyOf } from "../screens/syncPlan";
+import { fetchAllTracks, sortByOrder } from "../screens/libraryData";
 import { makeCatalog, type DeviceLibrary, type LibraryPlaylist, type ServerLibrary } from "./catalog";
 import { loadPending, mergeEdit, recordEdit, savePending, type PendingMap } from "./pendingEdits";
 import { describeError } from "../qiDrive/errors";
@@ -182,11 +181,8 @@ export function useCatalog(baseUrl: string, revision: number, reload: () => void
         if (entry?.server) return entry.server.id;
         if (!entry?.device) throw new Error(t("err.noTrackToAdd"));
         const track = entry.device;
-        const key = albumKeyOf(track.album_artist, track.artist, track.album);
-        const folder = suggestFolder((server?.tracks ?? [])
-          .filter((t) => albumKeyOf(t.album_artist ?? null, t.artist, t.album) === key)
-          .map((t) => t.source_path));
-        transfers.set(id, async () => (await uploadFile(baseUrl, folder, track.path)).id);
+        // 置き場所は、サーバーがタグから決める
+        transfers.set(id, async () => (await uploadFile(baseUrl, "", track.path)).id);
       } else {
         if (entry?.device) return entry.device.id;
         const track = entry?.server;

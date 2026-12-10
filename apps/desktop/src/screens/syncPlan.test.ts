@@ -1,7 +1,7 @@
 // 同期の下準備（ハッシュで比べる）のテスト。実行: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { albumKeyOf, countUnsentInPlaylists, planPlaylistSync, planPlaylists, planSync, unsentTrackIds, uploadFolders, type LocalPl, type RemotePl } from "./syncPlan.ts";
+import { countUnsentInPlaylists, planPlaylistSync, planPlaylists, planSync, unsentTrackIds, type LocalPl, type RemotePl } from "./syncPlan.ts";
 
 test("未アップロード：サーバーに無い端末の曲だけ印を付ける", () => {
   const unsent = unsentTrackIds(["a", "b", "c"], new Set(["a", "x"]));
@@ -49,23 +49,6 @@ test("比べる：サーバーのハッシュが無い曲（null）は、比べ�
 
 test("比べる：どちらも空なら、すべて空", () => {
   assert.deepEqual(planSync([], []), { onlyDevice: [], onlyServer: [], shared: [] });
-});
-
-test("送り先：アルバムごとに、サーバーのそのアルバムの曲が多いフォルダ", () => {
-  const folders = uploadFolders([
-    { source_path: "音楽/夏/a.flac", artist: "青い波", album_artist: "青い波", album: "夏" },
-    { source_path: "音楽/夏/b.flac", artist: "青い波", album_artist: "青い波", album: "夏" },
-    { source_path: "他/c.flac", artist: "灰", album_artist: null, album: "冬" },
-  ]);
-  assert.equal(folders.get(albumKeyOf("青い波", "青い波", "夏")), "音楽/夏");
-  // アルバムアーティストが無ければ、アーティストで同じアルバムにする
-  assert.equal(folders.get(albumKeyOf(null, "灰", "冬")), "他");
-  assert.equal(folders.get(albumKeyOf("知らない人", null, "夏")), undefined);
-});
-
-test("同じアルバムの判定：アーティストが違っても、アルバムアーティストが同じなら同じ", () => {
-  assert.equal(albumKeyOf("青い波", "客演", "夏"), albumKeyOf("青い波", "別の客演", "夏"));
-  assert.notEqual(albumKeyOf("青い波", null, "夏"), albumKeyOf("青い波", null, "冬"));
 });
 
 test("プレイリストの振り分け：片方だけの名前は、もう一方に作る（相手にある曲だけ入れる）", () => {
@@ -171,4 +154,19 @@ test("同期：内容が違えば、更新日時が新しいほうを採用す�
     all,
   );
   assert.equal(tie[0].kind, "pushToServer");
+});
+
+test("端末に無い曲は、端末の版を送ってもサーバーのプレイリストから消さない", () => {
+  const has = { device: new Set(["a", "c"]), server: new Set(["a", "b", "c"]) };
+  const remote = { id: "r", name: "夏", updatedAt: "2026-01-01 00:00:00", hashes: ["a", "b", "c"] };
+  const local = (hashes: string[], updatedAt = remote.updatedAt) => ({ id: "l", remoteId: "r", name: "夏", updatedAt, hashes });
+  // 取り込んだ直後（端末には一部の曲だけ）。もう一度同期しても、受け取るだけにする
+  assert.equal(planPlaylistSync([local(["a", "c"])], [remote], has.device, has.server)[0].kind, "pullToDevice");
+  // 端末で並べ替えた：送るが、端末に無い b は残す
+  const [push] = planPlaylistSync([local(["c", "a"], "2026-02-01 00:00:00")], [remote], has.device, has.server);
+  assert.equal(push.kind, "pushToServer");
+  assert.deepEqual(push.hashes, ["c", "a", "b"]);
+  // 端末にある曲を端末で外した：外れる。無い曲は元の場所の近くに残る
+  const [removed] = planPlaylistSync([local(["a"], "2026-02-01 00:00:00")], [remote], has.device, has.server);
+  assert.deepEqual(removed.hashes, ["a", "b"]);
 });

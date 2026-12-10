@@ -232,26 +232,6 @@ export function coverUrl(baseUrl: string, id: string, version?: string, size: Co
   return version ? `${url}&v=${encodeURIComponent(version)}` : url;
 }
 
-// アルバムの曲が置かれているフォルダのうち、一番多いものを送り先にする。
-// 同数のときは先に出てきたほう。どれも無い（ルートだけ、または空）ときは保存ルート（空文字）。
-export function suggestFolder(sourcePaths: string[]): string {
-  const counts = new Map<string, number>();
-  for (const path of sourcePaths) {
-    const i = path.lastIndexOf("/");
-    const folder = i < 0 ? "" : path.slice(0, i);
-    counts.set(folder, (counts.get(folder) ?? 0) + 1);
-  }
-  let best = "";
-  let bestCount = 0;
-  for (const [folder, count] of counts) {
-    if (count > bestCount) {
-      best = folder;
-      bestCount = count;
-    }
-  }
-  return best;
-}
-
 // アルバムの一覧の 1 項目（アルバムアーティスト＋アルバム名で同じアルバムと判定する）。曲はアーティストとアルバムの組で束ねる。
 export type Album = {
   key: string;

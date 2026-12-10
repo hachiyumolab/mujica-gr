@@ -68,7 +68,7 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 
 配り方と設定の方針（ネイティブ配布を主、Docker を補助とする形、設定ファイルでの設定、更新とバックアップ）は [サーバーの配り方と設定の方針](../docs/server-distribution.md) にまとめてある（目指す形の案）。以下は、現在の置き方。
 
-Linux ホストに常設する場合は、Muj¡c@ 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`MUJICA_MUSIC_DIR` に音楽が入っているサーバー機のフォルダを指定する。
+Linux ホストに常設する場合は、Muj¡c@ 用の Compose プロジェクトを起動する。リポジトリ直下で `MUJICA_TAILSCALE_IP` にホストの Tailscale IPv4、`MUJICA_MUSIC_DIR` に音楽が入っているサーバー機のフォルダを指定する。曲がその下の 1 つのフォルダにまとまっているときは、`MUJICA_UPLOAD_DIR` にそのフォルダ名を指定する（アップロードした曲の置き場所になる）。
 
 ```bash
 MUJICA_TAILSCALE_IP=100.x.y.z \
@@ -78,7 +78,7 @@ docker compose -p mujica -f server/compose.yaml up -d --build
 
 ダウンロード品質（標準・省容量）の変換に使う ffmpeg は、イメージの中に自動で入る（`server/Dockerfile`）。ホストに追加で入れるものは無い。
 
-起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Muj¡c@ の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存し、音楽フォルダはコンテナの `/music` にマウントする。コンテナの中のサーバーは一般ユーザー（UID 10001）で動くので、そのユーザーが音楽フォルダを読めない（アップロードを使うなら、書き込めない）と、曲が見つからない。フォルダの権限を確かめること。
+起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Muj¡c@ の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存し、音楽フォルダはコンテナの `/music` にマウントする。コンテナの中のサーバーは一般ユーザー（UID 10001）で動くので、そのユーザーが音楽フォルダを読めないと、曲が見つからない。アップロードを使うときは書き込みも必要なので、`MUJICA_MUSIC_GID` に音楽フォルダのグループの番号（`stat -c %g /path/to/music` で分かる）を指定し、フォルダにグループの書き込み権限を付ける。
 
 配置先の例は `~/mujica-gr-deploy`。状態は、そのディレクトリで `docker compose --env-file connection.env -p mujica -f server/compose.yaml ps` を実行して確認する。
 

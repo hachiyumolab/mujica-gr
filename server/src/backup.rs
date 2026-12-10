@@ -26,6 +26,7 @@ use crate::api::AppState;
 use crate::backup_crypto;
 use crate::database;
 use crate::error::ApiError;
+use crate::game_sync::{self, GameRecord};
 use crate::listening_sync::{self, Record};
 
 pub const FORMAT: &str = "mujica-server";
@@ -120,11 +121,14 @@ pub struct Backup {
     /// キーは端末が決めたもので、内容の指紋を使っている。サーバーは中身を解釈しない
     #[serde(default)]
     pub listening: Vec<Record>,
+    /// ゲームの記録。この項目が無い前のバックアップは、空として読む
+    #[serde(default)]
+    pub games: Vec<GameRecord>,
 }
 
 impl Backup {
     fn is_empty(&self) -> bool {
-        self.playlists.is_empty() && self.history.is_empty() && self.listening.is_empty()
+        self.playlists.is_empty() && self.history.is_empty() && self.listening.is_empty() && self.games.is_empty()
     }
 
     /// 曲の番号が、すべて表の中を指しているか
@@ -243,6 +247,7 @@ pub fn export(connection: &Connection) -> Result<Backup, ApiError> {
         playlists,
         history,
         listening: listening_sync::all_records(connection)?,
+        games: game_sync::all(connection)?,
     })
 }
 
@@ -486,10 +491,13 @@ pub fn restore(connection: &mut Connection, backup: &Backup, dry_run: bool) -> R
     let mut report = Report { dry_run, listening_records: backup.listening.len(), ..Report::default() };
     // 書き込みを始める前に、記録の形をすべて検査する（途中で失敗して、半分だけ戻った状態にしない）
     listening_sync::validate_records(&backup.listening)?;
+    game_sync::validate(&backup.games)?;
 
     // 端末で同期している記録は、曲の ID を使わない（指紋がキー）ので、そのまま戻す。新しい操作が勝つ
     if !dry_run {
         listening_sync::restore_records(connection, backup.listening.clone())?;
+        // ゲームの記録は足し合わせるだけ（同じ記録は増えない）
+        game_sync::add(connection, &backup.games)?;
     }
 
     // dry_run のときは、コミットせずに捨てる（書き込みは、すべて取り消される）

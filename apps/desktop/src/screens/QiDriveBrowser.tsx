@@ -1,10 +1,12 @@
 // 音楽フォルダの閲覧画面。
 // 音楽フォルダの中のフォルダを閲覧し、選んだ音声ファイルを Mujica のライブラリに登録する。
 // フォルダはまとめて取り込める（進みは「取り込み状況」の画面で見る）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./QiDriveBrowser.css";
 import { open } from "@tauri-apps/plugin-dialog";
-import { listFolder, registerTrack, startImportJob, uploadFile, type FolderListing, type ImportJob } from "../qiDrive/client";
+import { listFolder, registerTrack, startImportJob, uploadFile, uploadWebFile, type FolderListing, type ImportJob } from "../qiDrive/client";
+import { isAddable } from "../library/fileIntake";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { AUDIO_EXTENSIONS, breadcrumbs, formatSize, isAudioFile, joinPath } from "../qiDrive/paths";
 import { loadBaseUrl } from "../qiDrive/settings";
 import { isConnectionError } from "../qiDrive/errors";
@@ -46,6 +48,8 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   const [reload, setReload] = useState(0); // 増えると、一覧を読み直す
   const [registered, setRegistered] = useState<Set<string>>(new Set()); // この画面で登録したファイル（パス）
   const { reload: reloadLibrary } = useLibrary(); // 登録・アップロードのあと、ライブラリに新しい曲を出す
+  const fileInput = useRef<HTMLInputElement>(null); // ブラウザ版のファイル選択
+  const [chosen, setChosen] = useState<File[] | null>(null); // 送る前の確認を待っている曲（ブラウザ版）
 
   // 接続先か場所が変わったら、フォルダの中身を読み直す
   useEffect(() => {
@@ -78,18 +82,28 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
   // 端末の音声ファイルを選んで、今のフォルダにアップロードする（音楽フォルダに保存して登録する）
   async function uploadHere() {
     if (busy) return;
+    // ブラウザ版は、ブラウザのファイル選択を開く（選んだあと、確認してから送る）
+    if (IS_PWA) {
+      fileInput.current?.click();
+      return;
+    }
     const picked = await open({ multiple: true, filters: [{ name: t("dsync.audioFilter"), extensions: AUDIO_EXTENSIONS }] });
     if (picked === null) return;
     const files = Array.isArray(picked) ? picked : [picked];
+    await uploadAll(files.map((file) => ({ name: file, send: () => uploadFile(baseUrl, path, file) })));
+  }
+
+  // 今いるフォルダに、1 曲ずつ送る（音楽フォルダの直下にいるときは、サーバーがアーティスト／アルバムに分ける）
+  async function uploadAll(files: { name: string; send: () => Promise<unknown> }[]) {
     setBusy(true);
     setNotice(null);
     const failed: string[] = [];
     for (const [i, file] of files.entries()) {
       setNotice({ text: t("qd.uploading", { i: i + 1, n: files.length }) });
       try {
-        await uploadFile(baseUrl, path, file);
+        await file.send();
       } catch (e) {
-        failed.push(`${file}：${String(e)}`);
+        failed.push(`${file.name}：${String(e)}`);
       }
     }
     setNotice({
@@ -173,10 +187,19 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
           })}
         </nav>
         <div className="qi-bar-actions">
-          {!IS_PWA && <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
+          <button type="button" className="btn" disabled={busy} onClick={uploadHere}>
             <UploadIcon />
             {t("qd.upload")}
-          </button>}
+          </button>
+          {IS_PWA && (
+            <input ref={fileInput} type="file" hidden multiple accept={["audio/*", ...AUDIO_EXTENSIONS.map((e) => `.${e}`)].join(",")}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []).filter(isAddable);
+                event.target.value = ""; // 同じファイルを、もう一度選べるようにする
+                if (files.length) setChosen(files);
+                else setNotice({ text: t("add.none") });
+              }} />
+          )}
           <button type="button" className="btn" disabled={busy || !listing} onClick={() => importFolder(path, true)}>
             {t("qd.rescanFolder", { folder: path ? folderName : t("job.wholeDrive") })}
           </button>
@@ -189,6 +212,21 @@ export function QiDriveBrowser({ onOpenSettings, onOpenJobs, onJobStarted }: Pro
           )}
         </div>
       </div>
+
+      {chosen && (
+        <ConfirmDialog
+          title={t("add.confirmUploadTitle", { count: chosen.length })}
+          message={t("add.confirmUploadMsg")}
+          confirmLabel={t("add.upload")}
+          tone="primary"
+          onConfirm={() => {
+            const files = chosen;
+            setChosen(null);
+            void uploadAll(files.map((file) => ({ name: file.name, send: () => uploadWebFile(path, file) })));
+          }}
+          onCancel={() => setChosen(null)}
+        />
+      )}
 
       {error && isConnectionError(error) && (
         <ServerUnreachable

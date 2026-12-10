@@ -10,6 +10,7 @@ import { compareText, dateFormat, useI18n } from "../i18n";
 import { BackIcon, CheckIcon, CloseIcon, GameIcon, NoteIcon, PauseIcon, PlayIcon } from "../icons";
 import { findIntroStart, isServerUnreachable, prepareClip, startClip, type Clip } from "../game/gameClip";
 import { addToBoard, loadBoard, loadRecords, recordKey, saveIfBest, type GameRecord } from "../game/gameRecords";
+import { syncGame } from "../game/gameSync";
 import {
   buildQuiz, isLongTitle, isPassed, modeOf, questionsOf, DIFFICULTIES, DIFFICULTY_TABLE, endsRun, gradeOf, maxStreakOf, judge, limitSecOf, MISS_PENALTY_SECONDS, pickClipStart, scorePercentOf, summarize,
   type Answer, type Difficulty, type Grade, type Question, type QuizTrack, type Rule, type RunResult, questionCount, type Mode,
@@ -81,6 +82,9 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
   const [lastLevel, setLastLevel] = useState<Difficulty>("easy"); // 前回遊んだ難易度（スコアボードの最初の表示に使う）
   const [notice, setNotice] = useState<string | null>(null);
   const [records, setRecords] = useState(loadRecords);
+  // ゲーム画面を開いたときと、遊び終えたときに、ほかの端末の記録と合わせる
+  const share = useCallback(() => void syncGame(scope).then((changed) => { if (changed) setRecords(loadRecords()); }), [scope]);
+  useEffect(() => share(), [share]);
   const byId = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
   const live = usePlayerLive();
 
@@ -108,9 +112,10 @@ export function Game({ tracks, scope, headSlot, loading = false, page, onPage }:
     const rank = addToBoard(key, result); // 入った順位（入らなければ null）
     const record = saveIfBest(key, result);
     setRecords(loadRecords());
+    share();
     setNotice(null);
     setStage({ name: "result", rule, difficulty, artist, questions, answers, result, record, rank });
-  }, [scope, t, setStage]);
+  }, [scope, share, t, setStage]);
 
   const head = (
     <div className="game-head">
