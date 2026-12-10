@@ -74,6 +74,8 @@ internal object DeviceMusic {
                 albumArtist = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST),
                 genre = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE),
                 deviceUri = uri.toString(),
+                trackNumber = number(reader, MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
+                discNumber = number(reader, MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER),
             )
         } catch (_: Exception) {
             null
@@ -81,6 +83,10 @@ internal object DeviceMusic {
             runCatching { reader.release() }
         }
     }
+
+    // 「3/12」のように全体の数が付いた番号は、前の数字を使う
+    private fun number(reader: MediaMetadataRetriever, key: Int): Int? =
+        reader.extractMetadata(key)?.substringBefore('/')?.trim()?.toIntOrNull()
 
     private fun read(context: Context): List<Track> {
         val saved = preferences(context).getString(INDEX, null) ?: return emptyList()
