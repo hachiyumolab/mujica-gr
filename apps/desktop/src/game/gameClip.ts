@@ -122,3 +122,37 @@ export function prepareClip(src: string, start: number | Promise<number>, volume
     },
   };
 }
+
+const PROBE_TIMEOUT_MS = 4000;
+
+/** 曲を読めない原因が、サーバーにつながらないことか。端末の中のファイルや、サーバーが「無い」などと返した曲は false */
+export async function isServerUnreachable(src: string, fetcher: typeof fetch = fetch, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(src, globalThis.location?.href);
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(url.protocol) || url.hostname === "asset.localhost") return false;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const response = await fetcher(url.href, { method: "HEAD", cache: "no-store", signal: abort.signal });
+    return response.status >= 502 && response.status <= 504; // 手前の中継が、サーバーに届かないと返した
+  } catch {
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 問題の音を鳴らし始める。失敗したら、読み込み直してもう一度だけ試す（先読みしたときだけ切れていた、ということがある）。
+ * それでも鳴らなければ、サーバーにつながらない（offline）のか、その曲が読めない（unplayable）のかを返す
+ */
+export async function startClip(clip: Clip | undefined, renew: () => Clip | undefined, unreachable: () => Promise<boolean>): Promise<"playing" | "offline" | "unplayable"> {
+  const play = async (target: Clip | undefined) => (target ? (await target.ready) && (await target.start()) : false);
+  if (await play(clip)) return "playing";
+  if (await play(renew())) return "playing";
+  return (await unreachable()) ? "offline" : "unplayable";
+}

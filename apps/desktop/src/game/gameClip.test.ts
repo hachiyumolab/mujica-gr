@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findIntroStart, nearSilentHead, prepareClip } from "./gameClip";
+import { findIntroStart, isServerUnreachable, nearSilentHead, prepareClip, startClip, type Clip } from "./gameClip";
 import { measureAudio } from "../player/audioProfile";
 
 // ブラウザの <audio> の代わり。「もう鳴っている」状態を作れる。playing の合図は出さない
@@ -66,4 +66,23 @@ test("完全な無音の出だしは飛ばす。静かに伸びる前奏は、�
   assert.ok(quiet.headSilence >= 5, `AutoMix 用は ${quiet.headSilence} 秒`);
   assert.equal(nearSilentHead(quiet), 0);
   assert.equal(nearSilentHead(analyzed([[3, null], [6, -55], [20, -10]])), 3);
+});
+
+test("サーバーにつながらないかの判定：応答が無いときと中継の 502〜504 だけ。端末の中の曲は含めない", async () => {
+  const reply = (status: number) => (async () => ({ status })) as unknown as typeof fetch;
+  const down = (async () => { throw new TypeError("failed"); }) as unknown as typeof fetch;
+  const url = "http://server.test/api/v1/library/tracks/1/audio";
+  assert.equal(await isServerUnreachable(url, down), true);
+  assert.equal(await isServerUnreachable(url, reply(503)), true);
+  assert.equal(await isServerUnreachable(url, reply(404)), false);
+  assert.equal(await isServerUnreachable(url, reply(200)), false);
+  assert.equal(await isServerUnreachable("blob:http://app/1", down), false);
+  assert.equal(await isServerUnreachable("http://asset.localhost/song.flac", down), false);
+});
+
+test("問題の音：1 度失敗しても読み直して鳴れば続ける。鳴らなければ原因を返す", async () => {
+  const clip = (ok: boolean): Clip => ({ ready: Promise.resolve(ok), start: async () => ok, stop() {}, dispose() {} });
+  assert.equal(await startClip(clip(false), () => clip(true), async () => true), "playing");
+  assert.equal(await startClip(clip(false), () => clip(false), async () => true), "offline");
+  assert.equal(await startClip(clip(false), () => clip(false), async () => false), "unplayable");
 });
