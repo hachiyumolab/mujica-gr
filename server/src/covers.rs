@@ -231,12 +231,13 @@ mod tests {
         let db = temp.path().join("catalog.sqlite");
         database::initialize(&db).unwrap();
         let hash = database::cover_hash(cover);
+        database::open(&db).unwrap().execute("INSERT INTO covers(hash, data) VALUES (?1, ?2)", rusqlite::params![hash, cover]).unwrap();
         database::open(&db)
             .unwrap()
             .execute(
-                "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, cover_mime, cover_data, cover_hash)
-                 VALUES ('t1', 't1.mp3', 0, 'Mpeg', 1, 'image/png', ?1, ?2)",
-                rusqlite::params![cover, hash],
+                "INSERT INTO tracks(id, source_path, duration_ms, format, file_size, cover_mime, cover_hash)
+                 VALUES ('t1', 't1.mp3', 0, 'Mpeg', 1, 'image/png', ?1)",
+                rusqlite::params![hash],
             )
             .unwrap();
         let app = crate::api::router(AppState {

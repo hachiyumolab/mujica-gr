@@ -304,7 +304,7 @@ API：
 - 変換は ffmpeg で行う（`MUJICA_FFMPEG` で実行ファイルを変えられる。既定は `ffmpeg`）。タグとジャケットは引き継ぐ。
 - 目標のビットレートが元の 8 割以上になる曲（元が 128kbps の曲を `standard` で頼んだ、など）は変換せず、元のファイルを返す。
 - ffmpeg が無いとき・元のファイルを取れないとき・変換に失敗したときも、元のファイルを返す（端末の保存が失敗しないように）。
-- 変換したファイルはカタログの隣の `transcode/` に置き、内容のハッシュとビットレートの名前で使い回す。合計 20 GiB を超えたら、最後に使った時刻が古いものから消す。同時に変換するのは 2 曲まで。
+- 変換したファイルはカタログの隣の `transcode/` に置き、内容のハッシュとビットレートの名前で使い回す。合計 2 GiB を超えたら、最後に使った時刻が古いものから消す（起動したときにもそろえる）。同時に変換するのは 2 曲まで。
 - どの応答にも、実際に返した品質を `X-Mujica-Quality`（`original`・`standard`・`saver`）で付ける。変換したファイルには `Range` を使わず、全体を `Content-Length` 付きで返す。
 
 `quality` が無いときは、音楽フォルダのファイルを、そのまま返す（全量をメモリに載せず、少しずつ流す）。
@@ -373,7 +373,9 @@ Lofty は AAC/ADTS、APE、AIFF、FLAC、MP3、MP4、MPC、Opus、Ogg Vorbis、S
 - version 12・13: 読み直し用の列などを足して version 14 にする（列を足すだけで、データは消さない）。
 - version 14: 曲の解析結果の表（`track_analysis`）を足して version 15 にする。
 - version 15: `tracks.source_modified_ms`（音楽フォルダのファイルの更新日時。変更の見張りに使う）を足して version 16 にする。列を足すだけで、データは消さない。
-- version 16: そのまま起動する。
+- version 16: ゲームの記録の表（`game_records`）を足して version 17 にする。
+- version 17: ジャケット画像を `covers` 表に移し、同じ画像は 1 つだけ持つ（`tracks.cover_data` は無くなる）。version 18 にして、ファイルを小さくする（`VACUUM`）。
+- version 18: そのまま起動する。
 - 上記以外のバージョンでは起動を止める。
 
 SQLite の書き込み・同期 API 呼び出しは Tokio runtime を止めないよう `spawn_blocking` で実行する。
