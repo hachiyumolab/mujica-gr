@@ -410,14 +410,15 @@
 }
 
 /* ===== 全画面の再生画面 =====
-   開いている間は、ミニプレーヤーを隠す（操作は、この画面の中に全部ある）。 */
-.app.mobile.now-open .player {
+   開いている間は、ミニプレーヤーを隠す（操作は、この画面の中に全部ある）。
+   PWA は、再生画面が画面全体にかぶさるので、消さずに置いたまま薄くする（player/NowPlaying.css） */
+:root:not([data-pwa]) .app.mobile.now-open .player {
   display: none;
 }
-.app.mobile.now-open {
+:root:not([data-pwa]) .app.mobile.now-open {
   --player-h: 0px;
 }
-.app.mobile.now-open .tabbar {
+:root:not([data-pwa]) .app.mobile.now-open .tabbar {
   display: none;
 }
 .app.mobile .now-close {

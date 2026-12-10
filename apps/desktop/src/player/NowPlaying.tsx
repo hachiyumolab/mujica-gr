@@ -252,6 +252,13 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
       return;
     }
     const scroller = () => screen.querySelector<HTMLElement>(".now-main");
+    // 後ろの画面がどれだけ見えているか（0：開ききっている、1：下まで下げた）を、アプリの枠に知らせる。
+    // 後ろの見出し・中身・ミニプレーヤー・タブの濃さは、これに合わせて CSS で変わる
+    const app = screen.closest<HTMLElement>(".app");
+    const reveal = (ratio: number, animate: boolean) => {
+      app?.style.setProperty("--now-behind", String(Math.round(Math.min(1, Math.max(0, ratio)) * 1000) / 1000));
+      app?.style.setProperty("--now-settle", animate && !reduceMotion() ? `${SHEET_SETTLE_MS}ms` : "0s");
+    };
     let start: { x: number; y: number } | null = null;
     let axis: "vertical" | "horizontal" | null = null;
     let offset = 0; // 今、下げている量
@@ -260,8 +267,9 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
 
     const place = (y: number, animate: boolean) => {
       offset = y;
-      screen.style.transition = animate && !reduceMotion() ? `transform ${SHEET_SETTLE_MS}ms ${SHEET_EASE}` : "none";
+      screen.style.transition = animate && !reduceMotion() ? `transform ${SHEET_SETTLE_MS}ms ${SHEET_EASE}, background-color ${SHEET_SETTLE_MS}ms ${SHEET_EASE}` : "none";
       screen.style.transform = y > 0 ? `translateY(${y}px)` : "";
+      reveal(y / Math.max(1, screen.clientHeight), animate);
       if (y > 0) screen.setAttribute("data-sheet-dragging", "");
       else screen.removeAttribute("data-sheet-dragging");
     };
@@ -337,6 +345,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
     return () => {
       window.clearTimeout(settling);
       sheet.current = null;
+      app?.style.removeProperty("--now-behind");
+      app?.style.removeProperty("--now-settle");
       screen.removeEventListener("touchstart", onStart);
       screen.removeEventListener("touchmove", onMove);
       screen.removeEventListener("touchend", onEnd);
