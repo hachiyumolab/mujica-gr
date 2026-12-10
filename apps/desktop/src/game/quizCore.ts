@@ -283,3 +283,10 @@ export function isBetter(_rule: Rule, a: RunResult, b: RunResult): boolean {
   const pb = scorePercentOf(b);
   return pa > pb || (pa === pb && scoreOf(a) > scoreOf(b));
 }
+
+/** 選択肢の 1 行に収まりにくい、長い曲名か（半角の字は、全角の半分ほどの幅として数える） */
+export function isLongTitle(title: string): boolean {
+  let width = 0;
+  for (const ch of title) width += ch.codePointAt(0)! < 0x2e80 ? 0.55 : 1;
+  return width > 28;
+}
