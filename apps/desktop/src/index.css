@@ -247,11 +247,12 @@
   --text: #3a2517;
   --text-muted: #654a35;
   --text-faint: #765c45;
-  --accent: #9a5a2e;
-  --accent-hover: #844b24;
-  --accent-active: #6d3d1c;
-  --accent-soft: rgba(154, 90, 46, 0.13);
-  --focus: #9a5a2e;
+  /* 差し色は、白い文字が読める範囲（対比 5.2）で、焦がしすぎないカラメル色 */
+  --accent: #aa551b;
+  --accent-hover: #964400;
+  --accent-active: #7d3801;
+  --accent-soft: rgba(170, 85, 27, 0.13);
+  --focus: #aa551b;
   --link: #8a4f27;
   --link-hover: #6d3d1c;
   --text-on-accent-button: #ffffff;
@@ -298,10 +299,10 @@
   --text-muted: #3b5a45;
   --text-faint: #526b59; /* 連続帳票の緑の帯の上でもコントラスト比 4.9 */
   --text-on-accent-button: #ffffff;
-  --accent: #1d6b39;
-  --accent-hover: #165a2f;
-  --accent-active: #104725;
-  --accent-soft: rgba(29, 107, 57, 0.12);
+  --accent: #187d3f; /* 白い文字との対比 5.2 */
+  --accent-hover: #046a32;
+  --accent-active: #035728;
+  --accent-soft: rgba(24, 125, 63, 0.12);
   --focus: var(--accent);
   --link: #1a6234;
   --link-hover: #104725;
@@ -338,30 +339,31 @@
   --radius-xl: 6px;
 }
 
-/* --- オーシャン：ライトは青緑の浅瀬、ダークは深い海 --- */
+/* --- オーシャン：ライトは晴れた日の浅瀬（白に近い水色の地に、澄んだ青緑）、ダークは深い海。
+   ライトの地まで青緑に塗ると、面どうしの差がなくなって濁るので、色は差し色と、面のわずかな色味に回す --- */
 [data-theme="ocean"][data-tone="light"] {
-  --bg: #cbe8e9;
-  --canvas: #a6cfd8;
-  --surface: #b7dce0;
-  --surface-raised: #d9f1ef;
-  --field: #d0ebeb;
-  --border: #87b8c2;
+  --bg: #f1f9f9;
+  --canvas: #cfe5e9;
+  --surface: #e4f2f3;
+  --surface-raised: #fafdfd;
+  --field: #e6f2f3;
+  --border: #bcd8de;
   --control-border: #577e8a;
-  --hover: rgba(14, 81, 102, 0.10);
+  --hover: rgba(14, 81, 102, 0.07);
   --scrim: rgba(12, 35, 49, 0.44);
   --text: #103342;
-  --text-muted: #244f61;
-  --text-faint: #2c5260;
+  --text-muted: #2c5464;
+  --text-faint: #47697a; /* 地との対比 5.5 */
   --text-on-accent-button: #ffffff;
-  --accent: #075e7b;
-  --accent-hover: #064d66;
-  --accent-active: #043c51;
-  --accent-soft: rgba(7, 94, 123, 0.12);
-  --focus: #075e7b;
+  --accent: #067797; /* 白い文字との対比 5.1 */
+  --accent-hover: #006580;
+  --accent-active: #02536a;
+  --accent-soft: rgba(6, 119, 151, 0.12);
+  --focus: #067797;
   --link: #075572;
-  --link-hover: #043c51;
-  --skin-shallows: #d5f1e6;
-  --skin-depth: #9bcbdc;
+  --link-hover: #02536a;
+  --skin-shallows: #dcf4ec;
+  --skin-depth: #d6ebf1;
 }
 [data-theme="ocean"][data-tone="dark"] {
   --bg: #0d1a22;
@@ -400,16 +402,15 @@
   --text-muted: #475740;
   --text-faint: #5c6b52;
   --text-on-accent-button: #ffffff;
-  --accent: #4a7a32;
-  --accent-hover: #3e6a29;
-  --accent-active: #315620;
-  --accent-soft: rgba(74, 122, 50, 0.13);
+  --accent: #447b19; /* 白い文字との対比 5.1。くすんだオリーブではなく、日の当たる若葉の緑 */
+  --accent-hover: #356903;
+  --accent-active: #2a5600;
+  --accent-soft: rgba(68, 123, 25, 0.13);
   --focus: var(--accent);
-  --link: #426f2c;
-  --link-hover: #315620;
+  --link: #3a6a14;
+  --link-hover: #2a5600;
   --skin-bark: #8a6443; /* 木の幹 */
   --skin-sun: #e2b04f; /* 木漏れ日 */
-  --skin-title: #5a3f28; /* 見出しは木の幹の濃い茶 */
 }
 [data-theme="forest"][data-tone="dark"] {
   --bg: #1b2318;

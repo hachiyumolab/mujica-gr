@@ -357,7 +357,15 @@
   justify-content: flex-end;
   gap: var(--space-1);
 }
-.pl-vol .pl-range {
+.pl-vol /* まだ再生していない部分の色。明るい色合いでは、プレーヤーの面（スキンの色を淡く流した面）と地の色が近く、
+   入力欄の色だと溶けて見えなくなるので、文字の色を薄く重ねて、どの面の上でも線が見えるようにする */
+.pl-range {
+  --range-rest: var(--field);
+}
+:root:not([data-tone="dark"]) .pl-range {
+  --range-rest: color-mix(in oklab, var(--text) 15%, transparent);
+}
+.pl-range {
   width: 110px;
 }
 .pl-mute {
@@ -380,12 +388,12 @@
 .pl-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--field) var(--pct, 0%));
+  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--range-rest) var(--pct, 0%));
 }
 .pl-range::-moz-range-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--field) var(--pct, 0%));
+  background: linear-gradient(to right, var(--accent) var(--pct, 0%), var(--range-rest) var(--pct, 0%));
 }
 .pl-range::-webkit-slider-thumb {
   -webkit-appearance: none;
