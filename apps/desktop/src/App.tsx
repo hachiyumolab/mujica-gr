@@ -159,10 +159,12 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
   useEffect(() => {
     if (!baseUrl) return;
     let live = true;
+    let latest = 0; // 確認が重なったときは、最後に始めた確認の結果だけを使う（古い結果で状態が戻らないように）
     const check = () => {
+      const mine = ++latest;
       checkHealth(baseUrl)
-        .then(() => live && setHealth("ok"))
-        .catch(() => live && setHealth("ng"));
+        .then(() => live && mine === latest && setHealth("ok"))
+        .catch(() => live && mine === latest && setHealth("ng"));
     };
     setHealth("checking");
     check();

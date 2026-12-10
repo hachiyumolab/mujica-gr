@@ -210,3 +210,29 @@ test("端末に保存した曲のファイルから、曲 ID を取り出す", (
   assert.equal(localTrackIdOf("asset://localhost/%2Fdata%2Foffline%2Fa%20b.mp3"), null);
   assert.equal(localTrackIdOf("asset://localhost/%2Fdata%2Foffline%2F.mp3"), null);
 });
+
+test("相乗りした人がいれば、最初に頼んだ人が取り消しても、読み込みを止めない", async () => {
+  const src = "http://h:1/api/v1/library/tracks/shared/audio";
+  const { fetch } = globalThis;
+  // 解析結果の置き場所は、少し待ってから返す。読み込みの合図が取り消されたら、そこで失敗する（本物の fetch と同じ）
+  globalThis.fetch = (_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      if (init?.signal?.aborted) return reject(new DOMException("aborted", "AbortError"));
+      const timer = setTimeout(() => resolve(new Response(encodeProfile(sample()))), 20);
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(new DOMException("aborted", "AbortError"));
+      });
+    });
+  try {
+    const first = new AbortController();
+    const second = new AbortController();
+    const a = loadAudioProfile(src, 100, first.signal);
+    const b = loadAudioProfile(src, 100, second.signal); // 走っている読み込みに相乗りする
+    first.abort(); // 先に頼んだ人だけが取り消す（曲を送ったときの、先読みの取り消し）
+    assert.equal(await a, null);
+    assert.deepEqual(await b, sample());
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});

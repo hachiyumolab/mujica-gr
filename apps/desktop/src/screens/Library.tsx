@@ -57,6 +57,7 @@ import {
   type SortKey,
   type Track,
   formatArtists,
+  keepAddedElsewhere,
 } from "./libraryData";
 import { formatTime } from "./playback";
 import { usePlayer, type QueueItem } from "../player/PlayerContext";
@@ -664,7 +665,7 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
   // （曲の情報を読み直したときなどには戻さない。戻すとスクロールの位置が飛んでしまうため）
   useEffect(() => {
     setRowLimit(ROW_STEP);
-  }, [source, search, sort, albumKey, artistKey, genreKey, deviceOnly, baseUrl]);
+  }, [source, search, sort, albumKey, artistKey, genreKey, deviceOnly, baseUrl, detail.artistAlbumOnly]);
 
   // 表の下端の目印が見えてきたら（少し手前から）、続きの行を描く
   useEffect(() => {
@@ -3127,7 +3128,11 @@ export function Library({ active, nowOpen, baseUrl, view, detail, onView, search
             const src = artOf(track.id, track.hasCover);
             return src ? coverAt(src, 160) : null;
           }}
-          onSave={(ids) => saveTracks(editing, ids, t("pledit.saved", { name: editing.name }))}
+          onSave={(ids) => {
+            // 開いているあいだにほかの所で足された曲は、消さずに残す（今の中身と比べる）
+            const latest = playlists.find((p) => p.id === editing.id) ?? editing;
+            return saveTracks(latest, keepAddedElsewhere(editing.track_ids, latest.track_ids, ids), t("pledit.saved", { name: editing.name }));
+          }}
           onClose={() => setEditing(null)}
         />
       )}

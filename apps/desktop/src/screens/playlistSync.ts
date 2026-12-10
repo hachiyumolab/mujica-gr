@@ -4,6 +4,7 @@
 import {
   createLocalPlaylist,
   createPlaylist,
+  deletePlaylist,
   fetchSyncManifest,
   listLocalPlaylists,
   listLocalTracks,
@@ -81,7 +82,13 @@ export async function syncPlaylists(baseUrl: string): Promise<string> {
             const id = idByHash.get(h);
             return id ? [id] : [];
           });
-          const saved = ids.length > 0 ? await setPlaylistTracks(baseUrl, created.id, ids) : created;
+          // 曲の書き込みに失敗したら、作ったばかりの空のプレイリストを消す（残すと、次の同期で空のほうに合わせてしまうことがある）
+          const saved = ids.length > 0
+            ? await setPlaylistTracks(baseUrl, created.id, ids).catch(async (saveError: unknown) => {
+                await deletePlaylist(baseUrl, created.id).catch(() => {});
+                throw saveError;
+              })
+            : created;
           await setLocalPlaylistSync(
             action.local.id,
             saved.id,

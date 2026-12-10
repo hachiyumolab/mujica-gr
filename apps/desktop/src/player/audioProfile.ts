@@ -429,7 +429,7 @@ export function setAnalyzer(next: Analyzer): void {
 // 解析している途中の曲（同じ曲を頼まれたら、新しく読まずに相乗りする）。
 // 読み込み（Tauri の invoke）は途中で止められないので、一時停止→再開のように、取り消してすぐ頼み直すと、
 // 最大 48MB を最後まで読んでは捨てて、また最初から読み直していた。相乗りなら 1 回で済む
-const inflight = new Map<string, { promise: Promise<AudioProfile | null>; waiters: Set<AbortSignal> }>();
+const inflight = new Map<string, { promise: Promise<AudioProfile | null>; waiters: Set<AbortSignal>; release: () => void }>();
 
 // 小さな解析結果（サーバーに前もって置いてあるもの・端末に保存した曲と一緒に置いたもの）を読む。
 // 曲をまるごと読む解析とは別の、すぐ終わる読み込みなので、重い解析の順番待ちには並ばせない。
@@ -450,16 +450,25 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
   const running = inflight.get(src);
   if (running) {
     running.waiters.add(signal);
+    signal.addEventListener("abort", running.release, { once: true });
     return running.promise.then(mine);
   }
   const waiters = new Set([signal]);
   const abandoned = () => [...waiters].every((s) => s.aborted); // 頼んだ全員が取り消したか
+  // 読み込みは、この仕事の自分の合図で止める。最初に頼んだ人の合図をそのまま使うと、その人が取り消しただけで、
+  // 相乗りして待っている人がいても読み込みが止まり、待っている人に null が返る（次の曲を送ったときに、補正とつなぎが効かなくなる）
+  const control = new AbortController();
+  const release = () => {
+    if (abandoned()) control.abort();
+  };
+  signal.addEventListener("abort", release, { once: true });
+  const jobSignal = control.signal;
   const job = (async (): Promise<AudioProfile | null> => {
     // まず、前もって置いてある解析結果を探す（曲をまるごと読むより、ずっと小さく早い。通信を節約する再生でも読める）
     let ready: AudioProfile | null = null;
     let readFailed = false;
     try {
-      ready = await readReadyProfile(src, signal);
+      ready = await readReadyProfile(src, jobSignal);
     } catch {
       readFailed = true; // 読めなければ、曲から解析する
     }
@@ -471,17 +480,17 @@ export function loadAudioProfile(src: string, duration: number, signal: AbortSig
     }
     // 曲から解析する。通信を節約する再生では、計測のために同じ曲をもう一度取らない。ブラウザーに解析の仕組みが無いときもできない
     if (isSavingStream(src) || typeof OfflineAudioContext === "undefined") {
-      if (readFailed && !signal.aborted) noteFailure(src); // 結果を読めなかっただけなら、時間をおいて読み直す
+      if (readFailed && !jobSignal.aborted) noteFailure(src); // 結果を読めなかっただけなら、時間をおいて読み直す
       return null;
     }
     // 先読みと選曲が重なっても、大きな音源を同時に何曲もデコードしない。
-    const heavy = pending.then(() => analyzeFromAudio(src, signal, abandoned));
+    const heavy = pending.then(() => analyzeFromAudio(src, jobSignal, abandoned));
     pending = heavy;
     return heavy;
   })().finally(() => {
     inflight.delete(src);
   });
-  inflight.set(src, { promise: job, waiters });
+  inflight.set(src, { promise: job, waiters, release });
   return job.then(mine);
 }
 

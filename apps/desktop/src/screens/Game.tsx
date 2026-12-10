@@ -903,7 +903,10 @@ function Result({ stage, byId, onAgain, onLevels, onHome }: {
     element.onended = () => setListening(null);
     audio.current = element;
     setListening(track.id);
-    void element.play().catch(() => setListening(null));
+    // 失敗の印を消すのは、この曲がまだ選ばれているときだけ（すぐ別の曲を押すと、前の曲の取り消しの失敗が後から届く）
+    void element.play().catch(() => {
+      if (audio.current === element) setListening(null);
+    });
   }
 
   return (

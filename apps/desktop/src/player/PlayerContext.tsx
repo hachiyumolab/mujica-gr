@@ -712,6 +712,17 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     setElapsed(0);
   }, [cancelRecover, resetMix]);
 
+  // 鳴らして、断られたときだけエラーを出す。止めた・曲を替えたことによる取り消し（AbortError）や、
+  // そのあいだに別の曲へ替わったときの失敗は、エラーにしない（鳴っている曲に、間違ったエラーが残るため）
+  function playOrReport(audio: HTMLAudioElement | null) {
+    if (!audio) return;
+    const src = audio.getAttribute("src");
+    audio.play().catch((e: unknown) => {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      if (audioRef.current === audio && audio.getAttribute("src") === src && !audio.error) setError(t("player.errorPlay"));
+    });
+  }
+
   // 曲の終わり：1 曲リピートならもう一度。そうでなければ次へ。最後の曲なら、頭に戻して止まる
   function onEnded() {
     attemptRef.current = null;
@@ -719,7 +730,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     const { repeat } = modeRef.current;
     if (repeat === "one") {
       seek(0);
-      audioRef.current?.play().catch(() => setError(t("player.errorPlay")));
+      playOrReport(audioRef.current);
       return;
     }
     const target = stepOrder(posRef.current, orderRef.current.length, 1, repeat === "all");
@@ -812,7 +823,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     hasNext,
     handlers: {
       play: () => {
-        if (posRef.current >= 0) audioRef.current?.play().catch(() => setError(t("player.errorPlay")));
+        if (posRef.current >= 0) playOrReport(audioRef.current);
       },
       pause,
       stop: () => {

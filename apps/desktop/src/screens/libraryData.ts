@@ -200,6 +200,15 @@ export function matchTracks(tracks: Track[], query: string): Track[] {
     .some((text) => text.normalize("NFKC").toLocaleLowerCase().includes(needle)));
 }
 
+// 編集の窓で作った並びに、窓を開いているあいだにほかの所（ほかの端末・同期）で足された曲を、末尾に残す。
+// 窓は開いた時点の中身で作るので、そのまま保存すると、あとから足された曲が消えてしまう。
+// 開いた時点にあった曲を窓で外したときは、外したままにする。
+export function keepAddedElsewhere(opened: string[], latest: string[], edited: string[]): string[] {
+  const known = new Set([...opened, ...edited]);
+  const added = latest.filter((id) => !known.has(id));
+  return added.length === 0 ? edited : [...edited, ...added];
+}
+
 export function playlistTracks(all: Track[], trackIds: string[]): Track[] {
   const byId = new Map(all.map((t) => [t.id, t] as const));
   return trackIds.flatMap((id) => {

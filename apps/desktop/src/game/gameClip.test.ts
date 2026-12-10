@@ -36,6 +36,29 @@ test("すでに鳴っている問題の音は、合図が来なくても『鳴�
   }
 });
 
+test("流し始めても鳴り出さないまま時間が過ぎたら、待ち続けずに失敗にする", async () => {
+  // play() が成功も失敗もせず、playing の合図も来ない（読み込んだデータが捨てられたとき）
+  class SilentAudio extends PlayingAudio {
+    paused = true;
+    play() { return new Promise<void>(() => {}); }
+  }
+  const globals = globalThis as { Audio?: unknown; window?: unknown };
+  const before = { Audio: globals.Audio, window: globals.window };
+  const timers: (() => void)[] = [];
+  globals.Audio = SilentAudio;
+  globals.window = { setTimeout: (fn: () => void) => timers.push(fn), clearTimeout: () => {} };
+  try {
+    const clip = prepareClip("track", 0, 1);
+    const started = clip.start();
+    for (const fire of timers) fire(); // 時間切れを起こす
+    assert.equal(await started, false);
+    clip.dispose();
+  } finally {
+    globals.Audio = before.Audio;
+    globals.window = before.window;
+  }
+});
+
 test("イントロの開始位置：出だしの無音を飛ばす。分からなければ先頭。飛ばしても制限時間ぶんは残す", async () => {
   // 1 秒刻みで、headSilence 秒だけ無音の解析結果
   const silent = (seconds: number) => async () => ({ levelDb: -12, motion: { stepSeconds: 0.5, level: [...Array(seconds * 2).fill(0), 0.5] } });
