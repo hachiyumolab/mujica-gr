@@ -55,7 +55,7 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
              PRAGMA user_version = 1;
              COMMIT;",
         ).map_err(|e| ApiError::internal(format!("カタログ DB を初期化できません: {e}")))?,
-        1..=17 => {}
+        1..=18 => {}
         _ => return Err(ApiError::internal(format!("未対応のカタログ DB バージョンです: {version}"))),
     }
     if version < 2 {
@@ -282,11 +282,56 @@ pub fn initialize(path: &Path) -> Result<(), ApiError> {
             )
             .map_err(|e| ApiError::internal(format!("ゲームの記録の表を DB に足せません: {e}")))?;
     }
+    if version < 18 {
+        // ジャケット画像を、曲ごとではなく画像ごとに 1 つだけ持つ（同じアルバムの曲で、同じ画像が重ならないように）
+        share_covers(&connection)
+            .map_err(|e| ApiError::internal(format!("ジャケット画像の保存の形を DB で直せません: {e}")))?;
+        // 空いた場所を返して、ファイルを小さくする。できなくても、空きは次の登録で使われるので、起動は続ける
+        if let Err(e) = connection.execute_batch("VACUUM;") {
+            eprintln!("カタログ DB を小さくできませんでした: {e}");
+        }
+    }
     connection.execute(
         "UPDATE import_jobs SET status = CASE WHEN status = 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, error = 'サーバーの再起動により中断されました', updated_at = CURRENT_TIMESTAMP WHERE status IN ('queued', 'running', 'cancelling')",
         [],
     ).map_err(|e| ApiError::internal(format!("取り込みジョブを復旧できません: {e}")))?;
     Ok(())
+}
+
+// 画像は covers に指紋ごとに 1 つ置き、曲は指紋（cover_hash）で指す。使う曲が無くなった画像は、自動で消す
+fn share_covers(connection: &Connection) -> rusqlite::Result<()> {
+    let transaction = connection.unchecked_transaction()?;
+    transaction.execute_batch("CREATE TABLE IF NOT EXISTS covers (hash TEXT PRIMARY KEY NOT NULL, data BLOB NOT NULL);")?;
+    // 列が無ければ移し終わっている（版の番号だけ古い DB でも、移行をやり直せるように）
+    let exists: bool = transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('tracks') WHERE name = 'cover_data')",
+        [],
+        |row| row.get(0),
+    )?;
+    if exists {
+        transaction.execute_batch(
+            "INSERT OR IGNORE INTO covers(hash, data)
+                 SELECT cover_hash, cover_data FROM tracks WHERE cover_data IS NOT NULL;
+             ALTER TABLE tracks DROP COLUMN cover_data;",
+        )?;
+    }
+    transaction.execute_batch(
+        "CREATE INDEX IF NOT EXISTS tracks_cover_hash ON tracks(cover_hash);
+         CREATE TRIGGER IF NOT EXISTS covers_drop_after_delete AFTER DELETE ON tracks
+         WHEN OLD.cover_hash IS NOT NULL
+         BEGIN
+             DELETE FROM covers WHERE hash = OLD.cover_hash
+                 AND NOT EXISTS (SELECT 1 FROM tracks WHERE cover_hash = OLD.cover_hash);
+         END;
+         CREATE TRIGGER IF NOT EXISTS covers_drop_after_change AFTER UPDATE OF cover_hash ON tracks
+         WHEN OLD.cover_hash IS NOT NULL AND OLD.cover_hash IS NOT NEW.cover_hash
+         BEGIN
+             DELETE FROM covers WHERE hash = OLD.cover_hash
+                 AND NOT EXISTS (SELECT 1 FROM tracks WHERE cover_hash = OLD.cover_hash);
+         END;
+         PRAGMA user_version = 18;",
+    )?;
+    transaction.commit()
 }
 
 fn add_composer(connection: &Connection) -> rusqlite::Result<()> {
@@ -396,7 +441,7 @@ pub fn list(
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL, content_hash, cover_hash, composer
+                    source_missing, cover_hash IS NOT NULL, content_hash, cover_hash, composer
              FROM tracks
              WHERE (?1 IS NULL
                 OR instr(lower(COALESCE(title, '')), lower(?1)) > 0
@@ -425,7 +470,7 @@ pub fn get(path: &Path, id: &str) -> Result<Option<Track>, ApiError> {
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL, content_hash, cover_hash, composer
+                    source_missing, cover_hash IS NOT NULL, content_hash, cover_hash, composer
              FROM tracks WHERE id = ?1",
             [id],
             row_to_track,
@@ -453,7 +498,7 @@ pub fn cover(path: &Path, id: &str) -> Result<Option<(String, Vec<u8>)>, ApiErro
     let connection = open(path)?;
     connection
         .query_row(
-            "SELECT cover_mime, cover_data FROM tracks WHERE id = ?1 AND cover_data IS NOT NULL",
+            "SELECT t.cover_mime, c.data FROM tracks t JOIN covers c ON c.hash = t.cover_hash WHERE t.id = ?1",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -466,7 +511,7 @@ pub fn cover_fingerprint(path: &Path, id: &str) -> Result<Option<String>, ApiErr
     let connection = open(path)?;
     connection
         .query_row(
-            "SELECT cover_hash FROM tracks WHERE id = ?1 AND cover_data IS NOT NULL AND cover_hash IS NOT NULL",
+            "SELECT cover_hash FROM tracks WHERE id = ?1 AND cover_hash IS NOT NULL",
             [id],
             |row| row.get(0),
         )
@@ -522,14 +567,20 @@ pub fn upsert(
                 .map_err(|e| ApiError::internal(format!("参照先を更新できません: {e}")))?;
         }
     }
+    let artwork = metadata.cover.as_ref().map(|(mime, data)| (*mime, data.as_slice(), cover_hash(data)));
+    if let Some((_, data, hash)) = &artwork {
+        transaction
+            .execute("INSERT OR IGNORE INTO covers(hash, data) VALUES (?1, ?2)", params![hash, data])
+            .map_err(|e| ApiError::internal(format!("ジャケットを保存できません: {e}")))?;
+    }
     transaction
         .execute(
             "INSERT INTO tracks (
                  id, source_path, title, artist, album_artist, album, genre, year,
                  track_number, disc_number, duration_ms, format, bitrate_kbps,
-                 sample_rate_hz, channels, file_size, cover_mime, cover_data, cover_hash, composer
+                 sample_rate_hz, channels, file_size, cover_mime, cover_hash, composer
              ) VALUES (
-                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19
              )
              ON CONFLICT(source_path) DO UPDATE SET
                  title = excluded.title,
@@ -548,7 +599,6 @@ pub fn upsert(
                  file_size = excluded.file_size,
                  source_missing = 0,
                  cover_mime = excluded.cover_mime,
-                 cover_data = excluded.cover_data,
                  cover_hash = excluded.cover_hash,
                  composer = excluded.composer,
                  updated_at = CURRENT_TIMESTAMP",
@@ -569,9 +619,8 @@ pub fn upsert(
                 metadata.sample_rate_hz,
                 metadata.channels,
                 metadata.file_size,
-                metadata.cover.as_ref().map(|(mime, _)| *mime),
-                metadata.cover.as_ref().map(|(_, data)| data.as_slice()),
-                metadata.cover.as_ref().map(|(_, data)| cover_hash(data)),
+                artwork.as_ref().map(|(mime, _, _)| *mime),
+                artwork.as_ref().map(|(_, _, hash)| hash.as_str()),
                 metadata.composer,
             ],
         )
@@ -581,7 +630,7 @@ pub fn upsert(
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL, content_hash, cover_hash, composer
+                    source_missing, cover_hash IS NOT NULL, content_hash, cover_hash, composer
              FROM tracks WHERE source_path = ?1",
             [source_path],
             row_to_track,
@@ -822,7 +871,7 @@ pub fn find_by_content_hash(path: &Path, hash: &str) -> Result<Vec<Track>, ApiEr
             "SELECT id, source_path, title, artist, album_artist, album, genre, year,
                     track_number, disc_number, duration_ms, format, bitrate_kbps,
                     sample_rate_hz, channels, file_size, added_at, updated_at,
-                    source_missing, cover_data IS NOT NULL, content_hash, cover_hash, composer
+                    source_missing, cover_hash IS NOT NULL, content_hash, cover_hash, composer
              FROM tracks WHERE content_hash = ?1 ORDER BY id",
         )
         .map_err(|e| ApiError::internal(format!("ハッシュで曲を探せません: {e}")))?;
@@ -905,24 +954,59 @@ mod tests {
         assert_eq!(list(&db, None, 10, 0).unwrap().0.iter().filter(|t| t.cover_hash.is_some()).count(), 3);
     }
 
+    fn cover_count(db: &Path) -> i64 {
+        Connection::open(db).unwrap().query_row("SELECT count(*) FROM covers", [], |row| row.get(0)).unwrap()
+    }
+
     #[test]
-    fn upgrading_to_version_11_fills_cover_hashes_from_saved_artwork() {
+    fn artwork_is_stored_once_and_removed_when_no_track_uses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("catalog.sqlite");
+        initialize(&db).unwrap();
+        let a = upsert(&db, "a.flac", &metadata_with_cover(Some(vec![1, 2, 3])), None).unwrap();
+        let b = upsert(&db, "b.flac", &metadata_with_cover(Some(vec![1, 2, 3])), None).unwrap();
+        assert_eq!(cover_count(&db), 1);
+        // 片方の画像を替えても、もう片方が使う画像は残る
+        upsert(&db, "a.flac", &metadata_with_cover(Some(vec![7])), Some((&a.id, "a.flac"))).unwrap();
+        assert_eq!(cover_count(&db), 2);
+        assert_eq!(cover(&db, &b.id).unwrap().unwrap().1, vec![1, 2, 3]);
+        // 画像が無くなった・曲を消した → 使われない画像は残らない
+        upsert(&db, "a.flac", &metadata_with_cover(None), Some((&a.id, "a.flac"))).unwrap();
+        assert_eq!(cover_count(&db), 1);
+        Connection::open(&db).unwrap().execute("DELETE FROM tracks WHERE id = ?1", [&b.id]).unwrap();
+        assert_eq!(cover_count(&db), 0);
+    }
+
+    #[test]
+    fn upgrading_from_version_10_fills_hashes_and_keeps_one_copy_of_each_artwork() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("catalog.sqlite");
         initialize(&db).unwrap();
         let with = upsert(&db, "a.flac", &metadata_with_cover(Some(vec![4, 5, 6])), None).unwrap();
         let without = upsert(&db, "b.flac", &metadata_with_cover(None), None).unwrap();
-        // 版 10 のころの DB にする（指紋の列が無い）
+        let same = upsert(&db, "c.flac", &metadata_with_cover(Some(vec![4, 5, 6])), None).unwrap();
+        // 版 10 のころの DB にする（画像は曲ごとに持ち、指紋の列が無い）
         let connection = Connection::open(&db).unwrap();
         connection
-            .execute_batch("ALTER TABLE tracks DROP COLUMN cover_hash; PRAGMA user_version = 10;")
+            .execute_batch(
+                "ALTER TABLE tracks ADD COLUMN cover_data BLOB;
+                 UPDATE tracks SET cover_data = (SELECT data FROM covers WHERE hash = cover_hash);
+                 DROP TRIGGER covers_drop_after_delete;
+                 DROP TRIGGER covers_drop_after_change;
+                 DROP INDEX tracks_cover_hash;
+                 DROP TABLE covers;
+                 ALTER TABLE tracks DROP COLUMN cover_hash;
+                 PRAGMA user_version = 10;",
+            )
             .unwrap();
         drop(connection);
         initialize(&db).unwrap();
         let version: i64 = Connection::open(&db).unwrap().query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 17); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 18); // そのあとの移行も続けて、最新の版まで上がる
         assert_eq!(get(&db, &with.id).unwrap().unwrap().cover_hash, Some(cover_hash(&[4, 5, 6])));
         assert_eq!(get(&db, &without.id).unwrap().unwrap().cover_hash, None);
+        assert_eq!(cover_count(&db), 1); // 同じ画像は 1 つになる
+        assert_eq!(cover(&db, &same.id).unwrap().unwrap().1, vec![4, 5, 6]);
         // 2 回目は何もしない（列を足し直さない）
         initialize(&db).unwrap();
     }
@@ -1162,7 +1246,7 @@ mod paging_tests {
         conn.prepare("SELECT rescan FROM import_jobs").unwrap();
         conn.prepare("SELECT track_id FROM import_job_items").unwrap();
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 17);
+        assert_eq!(version, 18);
     }
 
     #[test]
@@ -1210,7 +1294,7 @@ mod paging_tests {
         initialize(&db_path).unwrap();
         let conn = open(&db_path).unwrap();
         // 版 9（並び順の列が無い）の状態に戻す
-        conn.execute_batch("ALTER TABLE playlists DROP COLUMN sort_order; PRAGMA user_version = 9;").unwrap();
+        conn.execute_batch("ALTER TABLE playlists DROP COLUMN sort_order; ALTER TABLE tracks ADD COLUMN cover_data BLOB; PRAGMA user_version = 9;").unwrap();
         for (id, name, at) in [("b", "二番目", "2026-11-02 00:00:00"), ("a", "一番目", "2026-11-01 00:00:00"), ("c", "三番目", "2026-11-03 00:00:00")] {
             conn.execute("INSERT INTO playlists(id, name, created_at) VALUES (?1, ?2, ?3)", rusqlite::params![id, name, at]).unwrap();
         }
@@ -1221,6 +1305,6 @@ mod paging_tests {
         let names: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(names, ["一番目", "二番目", "三番目"]);
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-        assert_eq!(version, 17); // そのあとの移行も続けて、最新の版まで上がる
+        assert_eq!(version, 18); // そのあとの移行も続けて、最新の版まで上がる
     }
 }

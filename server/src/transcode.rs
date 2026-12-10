@@ -11,8 +11,8 @@ use std::time::SystemTime;
 
 use tokio::sync::Semaphore;
 
-/// 変換したファイルを置いておく合計の上限（20 GiB）。
-pub const CACHE_CAP_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+/// 変換したファイルを置いておく合計の上限（2 GiB。標準の音質で 400 曲ほど）。
+pub const CACHE_CAP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// 同時に変換する数。
 const MAX_PARALLEL: usize = 2;
 
@@ -189,6 +189,11 @@ async fn run_ffmpeg(input: &Path, output: &Path, kbps: u32, with_cover: bool) ->
             String::from_utf8_lossy(&out.stderr).trim()
         )))
     }
+}
+
+/// 起動したときにも上限にそろえる（上限を下げた更新で、前の分が残り続けないように）。
+pub fn trim_at_start(database_path: &Path) {
+    prune(&database_path.with_file_name("transcode"), CACHE_CAP_BYTES);
 }
 
 /// 置き場所の合計が上限を超えていたら、古く使ったものから消す。

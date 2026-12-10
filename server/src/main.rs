@@ -31,6 +31,7 @@ use config::Config;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env();
     database::initialize(&config.database_path)?;
+    transcode::trim_at_start(&config.database_path);
 
     // 曲は、サーバー機の音楽フォルダを直接読み書きする（Qi Drive には、もう頼らない）
     if std::env::var_os("QI_DRIVE_URL").is_some() {
