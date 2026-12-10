@@ -253,12 +253,12 @@
   background-color: var(--text);
 }
 /* 明るい色合い：人物は白で抜く前提の絵なので、黒く反転させない。
-   インクの角丸に、白い人物と金の音符で置く（スマホの見出しのマークと同じ。ブランドの「明るい地」の使い方） */
+   スキンのインク（文字の色）の角丸に、白い人物と金の音符で置く（スマホの見出しのマークと同じ。ブランドの「明るい地」の使い方） */
 :root:not([data-tone="dark"]) .brand .mark-symbol {
   position: relative;
   overflow: hidden;
   border-radius: 7px; /* アプリのアイコンの角丸と同じ比率（1024 に対して 224） */
-  background: var(--brand-ink);
+  background: var(--brand-mark-bg);
   -webkit-mask: none;
   mask: none;
 }
