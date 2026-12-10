@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 印の色（PWA の index.css の mark-like・mark-star と同じ） -->
+    <color name="mark_like">#e8549c</color>
+    <color name="mark_star_light">#e9a400</color>
+    <color name="mark_star_dark">#ffc233</color>
+    <!-- 起動した直後の地の色（標準スキンの背景と同じ） -->
+    <color name="window_background">#ffffff</color>
+</resources>

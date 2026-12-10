@@ -92,6 +92,27 @@ class MujicaApiTest {
     }
 
     @Test
+    fun trackNumbersAndCoverHashSurviveTheOfflineCopy() {
+        // 曲番号とディスク番号はアルバムの並びに、ジャケットの識別子は画像の使い回しに使う
+        val track = MujicaApi.parseTrackPage(
+            """{"items":[{"id":"a1","track_number":3,"disc_number":2,"cover_hash":"abc"},{"id":"b2","track_number":null}]}""",
+        ).items
+        assertEquals(3, track[0].trackNumber)
+        assertEquals(2, track[0].discNumber)
+        assertEquals("abc", track[0].coverHash)
+        assertNull(track[1].trackNumber)
+        assertEquals(track, MujicaApi.parseTrackPage(MujicaApi.tracksToJsonText(track)).items)
+    }
+
+    @Test
+    fun coverUrlAsksForASizeAndNamesTheImage() {
+        assertEquals(
+            "http://100.1.2.3:3920/api/v1/library/tracks/a1/cover?size=160&v=abc",
+            MujicaApi.coverUrl("http://100.1.2.3:3920", "a1", 160, "abc"),
+        )
+    }
+
+    @Test
     fun missingTagsBecomeNullNotTheWordNull() {
         // タグが無い項目は null のまま（文字列の "null" にはしない）
         val page = MujicaApi.parseTrackPage(
@@ -137,7 +158,7 @@ class MujicaApiTest {
             "名前は1〜200文字で指定してください",
             MujicaApi.errorMessage("""{"error":{"code":"invalid_playlist_name","message":"名前は1〜200文字で指定してください"}}""", 400),
         )
-        assertEquals("Mujica が応答しません（HTTP 500）", MujicaApi.errorMessage("not json", 500))
+        assertEquals("サーバーでエラーが発生しました（HTTP 500）", MujicaApi.errorMessage("not json", 500))
     }
 
     @Test

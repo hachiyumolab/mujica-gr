@@ -35,7 +35,7 @@ internal data class ListeningPage(val sequence: Long, val more: Boolean, val cha
 internal fun Track.syncMemory(): JSONObject = JSONObject()
     .put("id", id)
     .put("contentHash", contentHash)
-    .put("title", title ?: id)
+    .put("title", displayTitle)
     .put("artist", artist.orEmpty())
     .put("album", album.orEmpty())
     .put("albumArtist", albumArtist)

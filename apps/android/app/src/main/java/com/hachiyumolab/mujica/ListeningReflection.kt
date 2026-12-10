@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -66,73 +71,92 @@ internal fun rememberRecentTracks(scope: String): List<PlaybackHistoryEntry> {
 
 @Composable
 internal fun ListeningReflection(
-    baseUrl: String,
+    model: AppModel,
     modifier: Modifier = Modifier,
     onPlay: (PlaybackHistoryEntry) -> Unit,
 ) {
-    val history = rememberHistory(baseUrl)
+    val history = rememberHistory(model.baseUrl.ifBlank { DEVICE_MUSIC_SCOPE })
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var kind by rememberSaveable { mutableStateOf(HistoryGroup.TRACK) }
     val today = LocalDate.now()
     val rankings = remember(history.entries, period, kind, today) { rankHistory(history.entries, period, kind, today) }
     val rediscover = remember(history.entries, today) { rediscoverHistory(history.entries, today) }
 
-    LazyColumn(modifier = modifier) {
+    LazyColumn(modifier = modifier, state = model.listState("${Screen.Home}:reflection")) {
         item {
-            Text("再生ランキング", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            SectionTitle("再生ランキング")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            ) {
                 HistoryPeriod.entries.forEach { option ->
                     FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option.label) })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            ) {
                 HistoryGroup.entries.forEach { option ->
                     FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
                 }
             }
         }
         if (rankings.isEmpty()) item {
-            Text(when {
-                history.failed -> "再生履歴を読み込めませんでした"
-                history.loading -> "読み込み中…"
-                else -> "この期間の再生履歴はありません"
-            })
+            EmptyState(
+                when {
+                    history.failed -> "再生履歴を読み込めませんでした"
+                    history.loading -> "読み込み中…"
+                    else -> "この期間の再生履歴はありません"
+                },
+                if (history.failed || history.loading) null else "曲を聴くと、ここに順位が出ます。",
+            )
         }
-        items(rankings.take(30)) { ranking ->
+        itemsIndexed(rankings.take(30)) { index, ranking ->
             val entry = ranking.entry
             val label = when (kind) {
                 HistoryGroup.TRACK -> entry.title
-                HistoryGroup.ARTIST -> entry.artist.ifBlank { "アーティスト不明" }
-                HistoryGroup.ALBUM -> entry.album.ifBlank { "アルバムなし" }
+                HistoryGroup.ARTIST -> formatArtists(entry.artist).ifEmpty { UNKNOWN }
+                HistoryGroup.ALBUM -> entry.album.ifBlank { UNKNOWN }
             }
             val detail = when (kind) {
-                HistoryGroup.TRACK -> entry.artist
+                HistoryGroup.TRACK -> formatArtists(entry.artist)
                 HistoryGroup.ARTIST -> ""
-                HistoryGroup.ALBUM -> entry.albumArtist.ifBlank { entry.artist }
+                HistoryGroup.ALBUM -> formatArtists(entry.albumArtist.ifBlank { entry.artist })
             }
-            ReflectionRow(label, detail, ranking.count, if (kind == HistoryGroup.TRACK) ({ onPlay(entry) }) else null)
+            ReflectionRow(
+                index + 1, label, detail, ranking.count, Covers.of(model.baseUrl, model.resolve(entry), 160),
+                if (kind == HistoryGroup.TRACK) ({ onPlay(entry) }) else null,
+            )
         }
         if (rediscover.isNotEmpty()) {
-            item { Text("もう一度聴く", modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium) }
+            item { SectionTitle("もう一度聴く", Modifier.padding(top = 16.dp)) }
             items(rediscover.take(20)) { ranking ->
-                ReflectionRow(ranking.entry.title, ranking.entry.artist, ranking.count) { onPlay(ranking.entry) }
+                ReflectionRow(
+                    null, ranking.entry.title, formatArtists(ranking.entry.artist), ranking.count,
+                    Covers.of(model.baseUrl, model.resolve(ranking.entry), 160),
+                ) { onPlay(ranking.entry) }
             }
         }
     }
 }
 
 @Composable
-private fun ReflectionRow(label: String, detail: String, count: Int, onPlay: (() -> Unit)?) {
+private fun ReflectionRow(rank: Int?, label: String, detail: String, count: Int, cover: String?, onPlay: (() -> Unit)?) {
     val action = if (onPlay == null) Modifier else Modifier.clickable(onClick = onPlay)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier = Modifier.fillMaxWidth().then(action).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().then(action).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        rank?.let { Text("$it", Modifier.width(24.dp), style = MaterialTheme.typography.titleMedium, color = muted) }
+        Cover(cover, Modifier.size(44.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall)
+            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("$count 回", style = MaterialTheme.typography.bodySmall)
+        Text("$count 回", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }
 
