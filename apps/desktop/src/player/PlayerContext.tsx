@@ -61,6 +61,7 @@ type Player = {
   prev: () => void;
   previousTrack: () => void;
   seek: (sec: number) => void;
+  seekBy: (delta: number) => void; // 今の位置から前後へ動かす
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void; // オフ → すべて → 1 曲 → オフ
@@ -560,6 +561,9 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     setElapsed(audio.currentTime);
   }, [noteSeek, resetMix]);
 
+  // 今の位置から前後へ（画面の秒数は少し遅れて届くので、再生器の位置から数える）
+  const seekBy = useCallback((delta: number) => seek((audioRef.current?.currentTime ?? 0) + delta), [seek]);
+
   // 次の曲（すべてリピートなら、最後の次は最初へ）
   const next = useCallback(() => {
     const target = stepOrder(posRef.current, orderRef.current.length, 1, modeRef.current.repeat === "all");
@@ -862,6 +866,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       prev,
       previousTrack,
       seek,
+      seekBy,
       setVolume,
       toggleShuffle,
       cycleRepeat,
@@ -878,7 +883,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
       setMixMode,
     }),
     // queueLength はキューの中身が変わったことを、キューの一覧に知らせるために入れている
-    [current, isPlaying, error, reconnecting, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, pause, next, prev, previousTrack, seek, setVolume, toggleShuffle, cycleRepeat, upcoming, clearUpcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
+    [current, isPlaying, error, reconnecting, pos, queueLength, hasNext, mode, queueShuffle, playQueue, requestQueue, restoreQueue, setIdleQueue, toggle, pause, next, prev, previousTrack, seek, seekBy, setVolume, toggleShuffle, cycleRepeat, upcoming, clearUpcoming, playAt, move, orderVersion, playNext, addToQueue, forget, clearError, preferences, setMixMode],
   );
   const live: PlayerLive = useMemo(() => ({ elapsed, duration, volume }), [elapsed, duration, volume]);
 

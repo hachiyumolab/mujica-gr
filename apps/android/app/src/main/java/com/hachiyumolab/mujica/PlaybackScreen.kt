@@ -224,7 +224,7 @@ private fun NowPlaying(
         }
         if (wide) {
             Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                cover()
+                SeekTapArea(controller) { cover() }
                 Spacer(Modifier.width(16.dp))
                 details(Modifier.weight(1f).verticalScroll(rememberScrollState()))
             }
@@ -234,7 +234,7 @@ private fun NowPlaying(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                cover()
+                SeekTapArea(controller, Modifier.fillMaxWidth()) { cover() }
                 details(Modifier.fillMaxWidth().padding(top = 20.dp))
             }
         }
@@ -252,42 +252,46 @@ private fun TrackDetails(
     val actions = LocalActions.current
     val track = model.byId[item.mediaId]
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Text(
-        item.title(),
-        Modifier.padding(horizontal = 24.dp),
-        style = MaterialTheme.typography.titleLarge,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-    item.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let { artist ->
-        Text(
-            artist,
-            Modifier
-                .clickable(enabled = track != null, onClickLabel = "アーティストを開く") {
-                    track?.let { model.open(Screen.ArtistPage(artistNamesOf(it).first())) }
-                }
-                .padding(horizontal = 24.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    item.mediaMetadata.albumTitle?.toString()?.takeIf(String::isNotBlank)?.let { album ->
-        Text(
-            album,
-            Modifier
-                .clickable(enabled = track != null, onClickLabel = "アルバムを開く") {
-                    track?.let { model.open(Screen.AlbumPage(it.albumKey)) }
-                }
-                .padding(horizontal = 24.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = muted,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    SeekTapArea(controller, Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                item.title(),
+                Modifier.padding(horizontal = 24.dp),
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let { artist ->
+                Text(
+                    artist,
+                    Modifier
+                        .clickable(enabled = track != null, onClickLabel = "アーティストを開く") {
+                            track?.let { model.open(Screen.ArtistPage(artistNamesOf(it).first())) }
+                        }
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            item.mediaMetadata.albumTitle?.toString()?.takeIf(String::isNotBlank)?.let { album ->
+                Text(
+                    album,
+                    Modifier
+                        .clickable(enabled = track != null, onClickLabel = "アルバムを開く") {
+                            track?.let { model.open(Screen.AlbumPage(it.albumKey)) }
+                        }
+                        .padding(horizontal = 24.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
     state.error?.let { error ->
         Text(

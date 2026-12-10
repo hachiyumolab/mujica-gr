@@ -23,6 +23,7 @@ import { OverlayScrollbar } from "../OverlayScrollbar";
 import { QueueGrip } from "./QueueGrip";
 import { useQueueReorder } from "./useQueueReorder";
 import { TOUCH } from "../screens/useLongPress";
+import { DOUBLE_TAP_SEEK_SEC, registerTap, sideOf, type TapMemory, type TapSide } from "./doubleTapSeek";
 
 // 「次に再生」は、キューの残り全部をスクロールして見られる。全曲を再生しているときは数千曲になるので、
 // はじめはこの数だけ描き、下の端に近づいたら同じ数ずつ足す
@@ -192,6 +193,13 @@ const SHEET_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // 動きを減らす設定のときは、滑らせずにすぐ閉じる・戻す
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
+// ダブルタップの対象にしない場所（それぞれの操作がある所）
+const TAP_IGNORE = "button, a, input, select, label, ol, dialog, .menu, .queue, [role=slider], [data-swipe-ignore]";
+const CONTROLS_SIDE_PX = 48; // 下の操作の左右の余白も、操作の場所とみなす
+const TAP_SLOP_PX = 12; // これより指が動いたら、タップではない（曲送りや、閉じる操作）
+const TAP_MAX_MS = 300; // これより長く触れていたら、タップではない
+const SKIPPED_MS = 700; // 「+10」を出しておく時間
+
 export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDetail, mobile, playlistRequest, onPlaylistRequestHandled }: Props) {
   const p = usePlayer();
   const screenRef = useRef<HTMLElement>(null);
@@ -335,6 +343,51 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
       screen.removeEventListener("touchcancel", onCancel);
     };
   }, [hasTrack, mobile, onClose]);
+  // 指の端末：左側をダブルタップで 10 秒戻し、右側で 10 秒送り（ボタン・リンク・下の操作の上では反応しない）
+  const [skipped, setSkipped] = useState<{ side: TapSide; key: number } | null>(null);
+  const seekBy = useRef(p.seekBy);
+  seekBy.current = p.seekBy;
+  useEffect(() => {
+    const screen = screenRef.current;
+    if (!screen || !TOUCH || !mobile) return;
+    let down: { x: number; y: number; at: number } | null = null;
+    let memory: TapMemory = null;
+    // 下の操作（バー・再生ボタン）の高さから下は、ボタンのすき間でも反応させない
+    const onControls = (x: number, y: number) => {
+      const box = screen.querySelector(".now-controls")?.getBoundingClientRect();
+      return !!box && y >= box.top - TAP_SLOP_PX && x >= box.left - CONTROLS_SIDE_PX && x <= box.right + CONTROLS_SIDE_PX;
+    };
+    const onStart = (e: TouchEvent) => {
+      const target = e.target as Element;
+      down = e.touches.length === 1 && !target.closest(TAP_IGNORE) && !onControls(e.touches[0].clientX, e.touches[0].clientY)
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp } : null;
+      if (!down) memory = null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (!down || e.touches.length > 0) return;
+      const touch = e.changedTouches[0];
+      const tapped = Math.hypot(touch.clientX - down.x, touch.clientY - down.y) <= TAP_SLOP_PX && e.timeStamp - down.at <= TAP_MAX_MS;
+      down = null;
+      const box = screen.getBoundingClientRect();
+      const result = registerTap(memory, tapped ? sideOf(touch.clientX - box.left, box.width) : null, e.timeStamp);
+      memory = result.memory;
+      if (!result.seek) return;
+      e.preventDefault(); // 2 回目のタップで、画面の拡大や文字の選択が起きないように
+      seekBy.current(result.seek === "back" ? -DOUBLE_TAP_SEEK_SEC : DOUBLE_TAP_SEEK_SEC);
+      setSkipped({ side: result.seek, key: e.timeStamp });
+    };
+    screen.addEventListener("touchstart", onStart, { passive: true });
+    screen.addEventListener("touchend", onEnd, { passive: false });
+    return () => {
+      screen.removeEventListener("touchstart", onStart);
+      screen.removeEventListener("touchend", onEnd);
+    };
+  }, [hasTrack, mobile]);
+  useEffect(() => {
+    if (!skipped) return;
+    const timer = window.setTimeout(() => setSkipped(null), SKIPPED_MS);
+    return () => window.clearTimeout(timer);
+  }, [skipped]);
   // 閉じるボタン：指の端末では、シートを下へ滑らせて閉じる
   const closeByButton = () => (sheet.current ? sheet.current.close() : onClose());
 
@@ -366,6 +419,12 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
       <button type="button" className="now-close" onClick={closeByButton} aria-label={t("player.closeNow")} title={t("now.closeHint")}>
         <BackIcon />
       </button>
+
+      {skipped && (
+        <div key={skipped.key} className="now-skipped" data-side={skipped.side} role="status">
+          {skipped.side === "back" ? `−${DOUBLE_TAP_SEEK_SEC}` : `+${DOUBLE_TAP_SEEK_SEC}`}
+        </div>
+      )}
 
       <div className="now-main">
         {/* スマホでは、曲の情報と操作を置いた残りの高さを、ジャケットの置き場所にする */}

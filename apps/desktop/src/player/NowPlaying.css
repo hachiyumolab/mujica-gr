@@ -367,3 +367,43 @@
     animation: none;
   }
 }
+
+/* ダブルタップで 10 秒動かしたときの、押した側に一瞬出る印 */
+.now-skipped {
+  position: absolute;
+  top: 34%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  color: var(--text);
+  font-size: var(--text-xl, 1.4rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: now-skipped 0.7s ease forwards;
+}
+.now-skipped[data-side="back"] {
+  left: 6%;
+}
+.now-skipped[data-side="forward"] {
+  right: 6%;
+}
+@keyframes now-skipped {
+  0% { opacity: 0; scale: 0.7; }
+  20% { opacity: 1; scale: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .now-skipped {
+    animation: none;
+  }
+}
+/* 指の端末：2 回続けて押しても、画面が拡大されないように */
+.app.mobile .now {
+  touch-action: manipulation;
+}
