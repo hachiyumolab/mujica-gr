@@ -573,8 +573,8 @@ function mixAt(tl: FxTimeline, t: number, m: Mix, rate: number, run: { readPos: 
     case "reverbWash": {
       // 前の曲を残響に溶かし、次の曲をこもった音から明るくしながら上げる
       m.reverbSend = t < tl.fxStart ? 0 : t < tl.fromExit ? span(t, tl.fxStart, 0) : 0;
-      m.fromLow = sweep(20000, 2500, span(t, tl.fxStart, 0));
-      m.fromGain = fadeOut(span(t, tl.fxStart + (0 - tl.fxStart) * 0.6, tl.fromExit));
+      m.fromLow = sweep(20000, 2500, span(t, 0, tl.fromExit)); // 切り替えの瞬間までは、前の曲をそのまま聞かせる
+      m.fromGain = fadeOut(span(t, 0, tl.fromExit));
       m.toLow = t < tl.toEntry ? 800 : sweep(800, 20000, span(t, tl.toEntry, tl.toEntry + tl.toFade));
       break;
     }

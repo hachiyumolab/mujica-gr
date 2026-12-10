@@ -218,10 +218,12 @@ export function planTechnique(technique: Technique, from: FxSide, to: FxSide, le
       break;
     }
     case "reverbWash":
+      // 音が鳴っているうちに残響へ送り（消えてからでは、残響に何も残らない）、DISC_DB を切るあたりから前の曲を余韻ごと溶かす
+      fromAt = strikeAt(from, tail.hit, tail.loudEnd);
       tl.fxStart = -3;
-      tl.fromExit = 0.6;
-      tl.toEntry = -0.3;
-      tl.toFade = 3;
+      tl.fromExit = clamp(tail.end - fromAt, 0.8, 5);
+      tl.toEntry = 0;
+      tl.toFade = 2;
       toStart = Math.max(0, to.headSilence - 0.05);
       tl.end = tl.fromExit + 5;
       break;
