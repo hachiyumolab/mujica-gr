@@ -513,6 +513,7 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
     if (recoverRef.current) recoverRef.current.resume = false; // 読み込み直しは続けるが、直っても鳴らさない
     resetMix(); // 曲のつなぎの途中なら、取りやめてから止める
     audioRef.current?.pause();
+    setIsPlaying(false); // 次の曲を鳴らす前に止めたときは「停止」の出来事が来ないので、ここでも表示を合わせる
   }, [resetMix]);
 
   const toggle = useCallback(() => {
@@ -884,6 +885,8 @@ export function PlayerProvider({ children, preferences, onPreferences }: {
   const audioEvents: AudioHTMLAttributes<HTMLAudioElement> = {
     onPlay: (e) => {
       if (e.currentTarget !== audioRef.current || e.currentTarget.paused) return;
+      // 今の曲の再生器は、消音にしない（消音は次の曲の先読みだけ。どこかで外し忘れても、音が出ないままにしない）
+      if (e.currentTarget.muted) e.currentTarget.muted = false;
       wantsPlayback.current = true;
       setIsPlaying(true);
     },
