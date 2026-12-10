@@ -163,6 +163,7 @@ export const ja = {
   "game.prompt": "曲名は？",
   "game.choices": "選択肢",
   "game.quit": "やめる",
+  "game.continue": "続ける",
   "game.quitTitle": "ゲームをやめますか？",
   "game.quitBody": "ここまでの結果は記録されません。",
   "game.correct": "正解！",

@@ -604,7 +604,9 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
     <section className="game-play" aria-live="polite">
       <div className="game-play-top">
         <span className="game-count">{index + 1} / {questions.length}</span>
-        <button type="button" className="btn" onClick={() => setConfirming(true)}>{t("game.quit")}</button>
+        <button type="button" className="game-back game-quit" onClick={() => setConfirming(true)} aria-label={t("game.quit")} title={t("game.quit")}>
+          <CloseIcon />
+        </button>
       </div>
       {/* ジャケットと曲名の場所。出題中は伏せておき、答えたら同じ場所に大きく出す（下の部品が動かないようにする） */}
       <div className="game-stage" data-result={revealed ? (lastAnswer.correct ? "right" : "wrong") : undefined} data-playing={phase === "asking" ? "" : undefined}>
@@ -663,7 +665,7 @@ function Play({ rule, difficulty, questions, byId, volume, onDone, onQuit }: {
         {revealed && <button type="button" className="btn primary game-next-btn" onClick={next}>{t("game.next")}</button>}
       </div>
       {confirming && (
-        <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")}
+        <ConfirmDialog title={t("game.quitTitle")} message={t("game.quitBody")} confirmLabel={t("game.quit")} cancelLabel={t("game.continue")}
           onConfirm={onQuit} onCancel={() => setConfirming(false)} />
       )}
     </section>

@@ -1593,3 +1593,15 @@
     min-height: 48px;
   }
 }
+
+/* 出題中の右上の × ボタン。指で押す画面では、押しやすい大きさにする */
+@media (pointer: coarse) {
+  .game-quit {
+    width: 44px;
+    height: 44px;
+  }
+  .game-quit svg {
+    width: 22px;
+    height: 22px;
+  }
+}

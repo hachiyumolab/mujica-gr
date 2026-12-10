@@ -11,12 +11,13 @@ type Props = {
   title: string; // 問いかけ（例：「『お気に入り』を削除しますか？」）
   message: string; // 何が起きるか・何が残るか
   confirmLabel: string; // 実行のボタンの文字（例：「削除」）
+  cancelLabel?: string; // 取りやめのボタンの文字（指定しなければ「キャンセル」）。実行が「やめる」のときなど、紛らわしい場面で使う
   tone?: "danger" | "primary"; // 実行のボタンの色（消す操作は赤、入れ直しなど消さない操作は青）
   onConfirm: () => void;
   onCancel: () => void;
 };
 
-export function ConfirmDialog({ title, message, confirmLabel, tone = "danger", onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, tone = "danger", onConfirm, onCancel }: Props) {
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export function ConfirmDialog({ title, message, confirmLabel, tone = "danger", o
         </p>
         <div className="modal-actions">
           <button ref={cancelRef} type="button" className="btn" onClick={onCancel}>
-            {t("common.cancel")}
+            {cancelLabel ?? t("common.cancel")}
           </button>
           <button type="button" className={tone === "danger" ? "btn danger" : "btn primary"} onClick={onConfirm}>
             {confirmLabel}

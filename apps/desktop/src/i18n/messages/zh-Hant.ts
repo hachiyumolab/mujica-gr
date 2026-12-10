@@ -153,6 +153,7 @@ export const zhHant: Messages = {
   "game.prompt": "這首歌叫什麼？",
   "game.choices": "選項",
   "game.quit": "退出",
+  "game.continue": "繼續",
   "game.quitTitle": "要退出遊戲嗎？",
   "game.quitBody": "目前的成績不會被記錄。",
   "game.correct": "答對了！",

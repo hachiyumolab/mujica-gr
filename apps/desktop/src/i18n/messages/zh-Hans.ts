@@ -153,6 +153,7 @@ export const zhHans: Messages = {
   "game.prompt": "这首歌叫什么？",
   "game.choices": "选项",
   "game.quit": "退出",
+  "game.continue": "继续",
   "game.quitTitle": "要退出游戏吗？",
   "game.quitBody": "目前的成绩不会被记录。",
   "game.correct": "答对了！",

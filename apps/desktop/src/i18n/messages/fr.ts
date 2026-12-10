@@ -153,6 +153,7 @@ export const fr: Messages = {
   "game.prompt": "Quel est ce morceau ?",
   "game.choices": "Choix",
   "game.quit": "Quitter",
+  "game.continue": "Continuer",
   "game.quitTitle": "Quitter le jeu ?",
   "game.quitBody": "Le résultat actuel ne sera pas enregistré.",
   "game.correct": "Bravo !",

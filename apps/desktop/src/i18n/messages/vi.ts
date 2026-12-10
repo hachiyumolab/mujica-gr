@@ -153,6 +153,7 @@ export const vi: Messages = {
   "game.prompt": "Bài hát này tên gì?",
   "game.choices": "Các lựa chọn",
   "game.quit": "Thoát",
+  "game.continue": "Chơi tiếp",
   "game.quitTitle": "Thoát trò chơi?",
   "game.quitBody": "Kết quả đến giờ sẽ không được lưu.",
   "game.correct": "Chính xác!",
