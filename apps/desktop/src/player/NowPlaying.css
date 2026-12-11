@@ -80,7 +80,7 @@
 .now-art-slot {
   display: contents;
 }
-/* ジャケットの置き場所（ドパガキモードでは、周りに円形スペクトラムを重ねる） */
+/* ジャケットの置き場所（D.P.G.K.モードでは、周りに円形スペクトラムを重ねる） */
 .now-art-stage {
   position: relative;
   flex: none;

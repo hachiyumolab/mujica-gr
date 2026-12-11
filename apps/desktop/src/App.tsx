@@ -378,7 +378,7 @@ function Shell({ baseUrl, onBaseUrl }: { baseUrl: string; onBaseUrl: (value: str
       // ゲームを遊んでいる最中・結果の画面では、ゲームが先に受け取る（「やめますか？」を出す・結果を閉じる）
       if (dir === "back" && !nowOpen && runBackGuard()) return;
       rememberScroll();
-      noteDopaNav(dir === "back" ? -1 : 1); // ドパガキモード：移る向き
+      noteDopaNav(dir === "back" ? -1 : 1); // D.P.G.K.モード：移る向き
       setNav((h) => (dir === "back" ? goBack(h) : goForward(h)));
       setDrawerOpen(false);
       setNowOpen(false);

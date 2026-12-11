@@ -2,6 +2,8 @@
 
 Linux 上で動かす Rust API と SQLite カタログの配置先。
 
+使うためにサーバーを用意する手順は [サーバーの建て方](../docs/server-setup.md) にある。ここは開発者向けの説明。
+
 実装済み endpoint・JSON・DB スキーマ・エラーの詳細は [`docs/backend.md`](../docs/backend.md) を参照。
 
 カタログは音楽フォルダ（サーバー機のフォルダ）内の音声ファイルへの参照と、音声ファイルから読み取ったタグ情報を保存する。音声データ自体は保存しない。ライブラリからの登録解除で音楽フォルダのファイルを削除してはならない。
@@ -14,7 +16,7 @@ MUJICA_MUSIC_DIR=/path/to/music \
 cargo run --manifest-path server/Cargo.toml
 ```
 
-`MUJICA_BIND` には Linux ホスト自身の Tailscale IP を指定する。`MUJICA_MUSIC_DIR` には、音楽が入っているサーバー機のフォルダを指定する（Qi Drive の保存先フォルダを、そのまま指定できる。曲の登録は、フォルダからの相対パスで覚えているので、カタログはそのまま使える）。
+`MUJICA_BIND` には Linux ホスト自身の Tailscale IP を指定する。`MUJICA_MUSIC_DIR` には、音楽が入っているサーバー機のフォルダを指定する（曲の登録は、このフォルダからの相対パスで覚える）。
 
 Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウンロード品質の変換にホストの ffmpeg を使う。無くても動き、そのときは「標準」「省容量」を頼まれても元の音質を返す。常設は下の Docker で行う（ffmpeg も入っている）。
 
@@ -36,7 +38,7 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 サーバー機の起動直後は、Tailscale の IP がまだ無く、コンテナがポートを開けずに止まることがあります。`server/start-after-tailscale.sh` は、IP ができるのを待ってから（最長 5 分）起動し直します。`crontab -e` に次の行を足します。
 
 ```
-@reboot /home/<ユーザー>/apps/mujica-gr-deploy/server/start-after-tailscale.sh >> /home/<ユーザー>/start-after-tailscale.log 2>&1
+@reboot /（置き場所）/server/start-after-tailscale.sh >> /（ログの場所）/start-after-tailscale.log 2>&1
 ```
 
 ## API（初期実装）
@@ -80,7 +82,7 @@ docker compose -p mujica -f server/compose.yaml up -d --build
 
 起動後、Mac から `http://100.x.y.z:3920` をアプリの接続設定に入力する。「接続テスト」で Muj¡c@ の応答を確認できる。Compose は専用の `mujica_catalog` ボリュームにカタログを保存し、音楽フォルダはコンテナの `/music` にマウントする。コンテナの中のサーバーは一般ユーザー（UID 10001）で動くので、そのユーザーが音楽フォルダを読めないと、曲が見つからない。アップロードを使うときは書き込みも必要なので、`MUJICA_MUSIC_GID` に音楽フォルダのグループの番号（`stat -c %g /path/to/music` で分かる）を指定し、フォルダにグループの書き込み権限を付ける。
 
-配置先の例は `~/mujica-gr-deploy`。状態は、そのディレクトリで `docker compose --env-file connection.env -p mujica -f server/compose.yaml ps` を実行して確認する。
+状態は、配置したディレクトリで `docker compose --env-file connection.env -p mujica -f server/compose.yaml ps` を実行して確認する。
 
 単体で起動する場合:
 

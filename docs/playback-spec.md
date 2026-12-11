@@ -101,7 +101,7 @@ node --import tsx scripts/audio-check/transition.ts "$MUJICA_URL" <前の曲 ID>
 
 - 実機で聴いたときの聞こえ方（利用者が確認する）。
 
-## DopagakiRemix
+## Dpgk-Remix
 
 状態：**DJ の技（9 種類）を Desktop に実装**（2026年12月6日、下の「DJ の技」）。技を使えないとき（サーバーが CORS を返さない・作業場所を作れない）は、下の「最初の版」でつなぐ。
 
@@ -116,7 +116,7 @@ node --import tsx scripts/audio-check/transition.ts "$MUJICA_URL" <前の曲 ID>
 
 ### DJ の技（2026年12月6日）
 
-Dpgk-Remix を「AutoMix のさらにドパドパ版」にする。DJ がつなぎで使う技（エフェクト）を、2 曲の組み合わせで絞り、同じ枠に複数あるときだけランダムに選ぶ。
+Dpgk-Remix を「AutoMix をさらに派手にしたもの」にする。DJ がつなぎで使う技（エフェクト）を、2 曲の組み合わせで絞り、同じ枠に複数あるときだけランダムに選ぶ。
 
 **作り**
 
@@ -195,7 +195,7 @@ node --import tsx scripts/audio-check/djfx.ts "$MUJICA_URL" <技> <前の曲 ID>
 
 ### 最初の版の当初の案
 
-再生設定の「曲のつなぎ方」を **OFF／AutoMix／DopagakiRemix** から選ぶ案。画面に出す名前は **Dpgk-Remix**（用語集を参照）。OFF は通常の曲送り、AutoMix は上にある現行の波形ベースのつなぎ、DopagakiRemix は曲の拍と構成を読んだつなぎ。キューの順番は利用者が選んだものを使う。D.P.G.K.モードの画面演出と独立して選べるようにする。
+再生設定の「曲のつなぎ方」を **OFF／AutoMix／Dpgk-Remix** から選ぶ案。画面に出す名前は **Dpgk-Remix**（用語集を参照）。OFF は通常の曲送り、AutoMix は上にある現行の波形ベースのつなぎ、Dpgk-Remix は曲の拍と構成を読んだつなぎ。キューの順番は利用者が選んだものを使う。D.P.G.K.モードの画面演出と独立して選べるようにする。
 
 決まったこと（利用者と決定、2026-12-04）：
 

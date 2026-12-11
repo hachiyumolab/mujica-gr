@@ -163,7 +163,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
     }
   }
 
-  // ドパガキモード：新しくできたプレイリストの行から、グリッターを噴き上げる（行が並ぶのを待ってから）
+  // D.P.G.K.モード：新しくできたプレイリストの行から、グリッターを噴き上げる（行が並ぶのを待ってから）
   function celebrateCreated(id: string, name: string, count: number) {
     const point = droppedAt.current;
     droppedAt.current = null;
@@ -347,7 +347,7 @@ export function Sidebar({ screen, onView, onSettings, onImportJobs, serverDown, 
   }
 
   async function remove(p: LibraryPlaylist) {
-    // ドパガキモード：消える前の行を写し取っておき、消せたら崩して見せる
+    // D.P.G.K.モード：消える前の行を写し取っておき、消せたら崩して見せる
     const snapshot = snapshotForDopa(document.querySelector(`.side [data-playlist-id="${CSS.escape(p.id)}"]`));
     try {
       await api.deletePlaylist(p);

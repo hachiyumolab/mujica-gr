@@ -237,7 +237,7 @@ function SettingSwitch({ label, description, enabled, onChange, dopa }: {
   description: string;
   enabled: boolean;
   onChange: (enabled: boolean) => void;
-  dopa?: string; // ドパガキモードで、専用の光り方にするときの印
+  dopa?: string; // D.P.G.K.モードで、専用の光り方にするときの印
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;
@@ -261,7 +261,7 @@ function SettingChoices<T extends string>({ label, items, value, onChange, dopa 
   items: { key: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
-  dopa?: string; // ドパガキモードで、専用の光り方にするときの印（選択肢の値は data-mix に入る）
+  dopa?: string; // D.P.G.K.モードで、専用の光り方にするときの印（選択肢の値は data-mix に入る）
 }) {
   const name = useId();
   return (

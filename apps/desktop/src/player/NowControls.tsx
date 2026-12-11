@@ -1,4 +1,4 @@
-// 全画面の再生画面（スマホ幅）の操作：再生位置・シャッフル／前／再生／次／リピート・再生キュー・ドパガキの強さ。
+// 全画面の再生画面（スマホ幅）の操作：再生位置・シャッフル／前／再生／次／リピート・再生キュー・D.P.G.K. の強さ。
 // スマホのミニプレーヤーは「再生」と「次の曲」だけなので、残りの操作はここに集める。
 import { useCallback, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -84,7 +84,7 @@ export function NowControls({ extra }: { extra?: ReactNode } = {}) {
           aria-label={t("player.queue")} title={t("player.queue")}>
           <QueueIcon />
         </button>
-        {/* ドパガキの強さ（ドパガキモードのときだけ出る） */}
+        {/* D.P.G.K. の強さ（D.P.G.K.モードのときだけ出る） */}
         <DopagakiQuick className="pl-btn pl-mode" />
         {extra}
       </div>

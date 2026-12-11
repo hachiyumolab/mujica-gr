@@ -54,7 +54,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* ドパガキモードは、背面の演出を透かす（本文と同じ半透明の面は .app 全体に敷いてある） */
+/* D.P.G.K.モードは、背面の演出を透かす（本文と同じ半透明の面は .app 全体に敷いてある） */
 .app.mobile:has(> .dopa-space) .tabbar {
   background: transparent;
 }
@@ -361,7 +361,7 @@
 .app.mobile .pl-seek::-moz-range-thumb {
   display: none;
 }
-/* 音量は端末の音量ボタンに任せる。キューとドパガキの強さも、全画面の再生画面に移す（このあと作る） */
+/* 音量は端末の音量ボタンに任せる。キューとD.P.G.K. の強さも、全画面の再生画面に移す（このあと作る） */
 .app.mobile .pl-vol {
   display: none;
 }
@@ -452,7 +452,7 @@
   width: min(100cqw, 100cqh, 360px);
   margin: 0 auto;
 }
-/* ドパガキモードは、ジャケットの周りに線の余白が要る。余白を含めた全体を置き場所に収める */
+/* D.P.G.K.モードは、ジャケットの周りに線の余白が要る。余白を含めた全体を置き場所に収める */
 .app.mobile .now-art-slot .now-art-stage:has(.dopa-spectrum) {
   --spectrum-bleed: min(18cqw, 18cqh, 72px);
 }
