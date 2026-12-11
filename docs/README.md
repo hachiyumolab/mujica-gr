@@ -33,6 +33,7 @@ Desktop のアーティスト一覧は、曲の「アーティスト（`ARTIST`�
 - [音楽ファイルのタグと音声情報](tag-spec.md) — 読み取る項目、ジャケット、アーティスト分類と再スキャン。
 - [残っている作業と次の進め方](handover.md#4-残っている作業と次の進め方) — デスクトップの仕上げとモバイルの PWA 先行案。
 - [モバイル PWA](pwa.md) — 起動、非公開 HTTPS での配信、スマホでの確認手順。
+- [指示書・Android 版を PWA に合わせる](android-handoff.md) — 今の状態、ビルドと確認の手順、残っている作業。
 - [再生の振り返りと発見の仕様](listening-spec.md) — 再生履歴、時期ごとのプレイリスト、おすすめ再生の画面と保存。
 - [Desktop の端末バックアップ](desktop-backup-spec.md) — 保存範囲、復元時の照合、サーバー側で次に扱う項目。
 - [アーキテクチャ設計](architecture.md) — Desktop / mobile / backend / 音楽フォルダの役割、DB、API。
