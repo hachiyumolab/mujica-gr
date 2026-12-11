@@ -158,33 +158,39 @@ private fun MujicaApp(model: AppModel, preferences: Preferences) {
 
         // 通知の帯・操作の帯・キーボードに重ならない範囲に、画面を置く
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Column(Modifier.fillMaxSize()) {
-                val body = Modifier.weight(1f)
-                // 文字を入力している間は、下の帯をしまって入力欄を広く使う
-                val typing = rememberKeyboardVisible()
-                when {
-                    model.needsConnection -> WelcomeScreen(model, body)
-                    model.playerOpen -> PlaybackScreen(model, controller, playback, body)
-                    screen == Screen.Home -> HomeScreen(model, body)
-                    screen == Screen.Library -> LibraryScreen(model, body)
-                    screen == Screen.Search -> SearchScreen(model, body)
-                    screen == Screen.Settings -> SettingsScreen(model, preferences, stopPlayback, body)
-                    else -> DetailScreen(model, screen, body)
-                }
-                if (!model.needsConnection && !model.playerOpen && !typing) {
-                    // 横向きなど背の低い画面では、1 段にまとめて一覧を広く見せる
-                    if (LocalConfiguration.current.screenHeightDp < 500) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (playback.item != null) MiniPlayer(model, controller, playback, Modifier.weight(1f))
-                            BottomBar(model, Modifier.weight(1f), divider = false)
+            PlayerSheet(
+                open = model.playerOpen && !model.needsConnection,
+                onClose = { model.playerOpen = false },
+                behind = {
+                    Column(Modifier.fillMaxSize()) {
+                        val body = Modifier.weight(1f)
+                        // 文字を入力している間は、下の帯をしまって入力欄を広く使う
+                        val typing = rememberKeyboardVisible()
+                        when {
+                            model.needsConnection -> WelcomeScreen(model, body)
+                            screen == Screen.Home -> HomeScreen(model, body)
+                            screen == Screen.Library -> LibraryScreen(model, body)
+                            screen == Screen.Search -> SearchScreen(model, body)
+                            screen == Screen.Settings -> SettingsScreen(model, preferences, stopPlayback, body)
+                            else -> DetailScreen(model, screen, body)
                         }
-                    } else {
-                        MiniPlayer(model, controller, playback)
-                        BottomBar(model)
+                        if (!model.needsConnection && !typing) {
+                            // 横向きなど背の低い画面では、1 段にまとめて一覧を広く見せる
+                            if (LocalConfiguration.current.screenHeightDp < 500) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (playback.item != null) MiniPlayer(model, controller, playback, Modifier.weight(1f))
+                                    BottomBar(model, Modifier.weight(1f), divider = false)
+                                }
+                            } else {
+                                MiniPlayer(model, controller, playback)
+                                BottomBar(model)
+                            }
+                        }
                     }
-                }
-            }
+                },
+                sheet = { drag -> PlaybackScreen(model, controller, playback, Modifier.fillMaxSize(), drag) },
+            )
             val aboveBars = if (LocalConfiguration.current.screenHeightDp < 500) 72.dp else 128.dp
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (model.playerOpen) 8.dp else aboveBars))
         }

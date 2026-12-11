@@ -16,6 +16,13 @@ class DoubleTapSeekTest {
     }
 
     @Test
+    fun theEffectFadesInAndOut() {
+        assertEquals(0f, skipAlpha(0f), 0.001f)
+        assertEquals(1f, skipAlpha(0.5f), 0.001f)
+        assertEquals(0f, skipAlpha(1f), 0.001f)
+    }
+
+    @Test
     fun skippingStaysInsideTheTrack() {
         assertEquals(30_000L, skipTarget(20_000L, 200_000L, 1))
         assertEquals(0L, skipTarget(4_000L, 200_000L, -1))

@@ -432,7 +432,8 @@ export function NowPlaying({ onClose, notify, canDragToPlaylist, onOpenTrackDeta
 
       {skipped && (
         <div key={skipped.key} className="now-skipped" data-side={skipped.side} role="status">
-          {skipped.side === "back" ? `−${DOUBLE_TAP_SEEK_SEC}` : `+${DOUBLE_TAP_SEEK_SEC}`}
+          <span className="now-skipped-arrows" aria-hidden="true"><i /><i /><i /></span>
+          <b>{skipped.side === "back" ? `−${DOUBLE_TAP_SEEK_SEC}` : `+${DOUBLE_TAP_SEEK_SEC}`}</b>
         </div>
       )}
 

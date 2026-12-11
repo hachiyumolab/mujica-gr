@@ -4,6 +4,7 @@ import android.media.MediaRouter2
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,30 +134,32 @@ internal fun rememberPlaybackState(controller: MediaController?): PlaybackState 
 @Composable
 internal fun MiniPlayer(model: AppModel, controller: MediaController?, state: PlaybackState, modifier: Modifier = Modifier) {
     val item = state.item ?: return
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            Modifier.clickable(onClickLabel = "再生画面を開く") { model.playerOpen = true }.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    TrackSwipeArea(controller, modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Cover(artworkOf(model, item, 160), Modifier.size(46.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(item.title(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (state.error != null) "再生できませんでした" else item.mediaMetadata.artist?.toString().orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                Modifier.clickable(onClickLabel = "再生画面を開く") { model.playerOpen = true }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Cover(artworkOf(model, item, 160), Modifier.size(46.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(item.title(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (state.error != null) "再生できませんでした" else item.mediaMetadata.artist?.toString().orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { controller?.seekToPrevious() }, enabled = state.canPrevious) { Icon(MujicaIcons.Previous, "前の曲") }
+                PlayPauseButton(controller, state, 44.dp)
+                IconButton(onClick = { controller?.seekToNext() }, enabled = state.canNext) { Icon(MujicaIcons.Next, "次の曲") }
             }
-            IconButton(onClick = { controller?.seekToPrevious() }, enabled = state.canPrevious) { Icon(MujicaIcons.Previous, "前の曲") }
-            PlayPauseButton(controller, state, 44.dp)
-            IconButton(onClick = { controller?.seekToNext() }, enabled = state.canNext) { Icon(MujicaIcons.Next, "次の曲") }
         }
     }
 }
@@ -165,14 +169,20 @@ private fun artworkOf(model: AppModel, item: MediaItem, size: Int): String? =
     Covers.of(model.baseUrl, model.byId[item.mediaId], size) ?: item.mediaMetadata.artworkUri?.toString()
 
 @Composable
-internal fun PlaybackScreen(model: AppModel, controller: MediaController?, state: PlaybackState, modifier: Modifier = Modifier) {
+internal fun PlaybackScreen(
+    model: AppModel,
+    controller: MediaController?,
+    state: PlaybackState,
+    modifier: Modifier = Modifier,
+    drag: Modifier = Modifier, // 指で下げて閉じる操作（再生キューの一覧では使わない）
+) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val item = state.item
     val context = LocalContext.current
     androidx.activity.compose.BackHandler(enabled = showQueue) { showQueue = false }
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(drag.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (showQueue) showQueue = false else model.playerOpen = false }) {
                 Icon(MujicaIcons.Down, if (showQueue) "再生キューを閉じる" else "再生画面を閉じる")
             }
@@ -196,7 +206,11 @@ internal fun PlaybackScreen(model: AppModel, controller: MediaController?, state
             Queue(model, controller, state, Modifier.weight(1f))
             Controls(controller, state, Modifier.padding(bottom = 12.dp))
         } else {
-            NowPlaying(model, controller, state, item, Modifier.weight(1f)) { showQueue = true }
+            TrackSwipeArea(controller, Modifier.weight(1f).fillMaxWidth().then(drag)) {
+                SeekTapArea(controller, Modifier.fillMaxSize()) {
+                    NowPlaying(model, controller, state, item, Modifier.fillMaxSize()) { showQueue = true }
+                }
+            }
         }
     }
 }
@@ -224,7 +238,7 @@ private fun NowPlaying(
         }
         if (wide) {
             Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                SeekTapArea(controller) { cover() }
+                cover()
                 Spacer(Modifier.width(16.dp))
                 details(Modifier.weight(1f).verticalScroll(rememberScrollState()))
             }
@@ -234,7 +248,7 @@ private fun NowPlaying(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                SeekTapArea(controller, Modifier.fillMaxWidth()) { cover() }
+                cover()
                 details(Modifier.fillMaxWidth().padding(top = 20.dp))
             }
         }
@@ -252,46 +266,42 @@ private fun TrackDetails(
     val actions = LocalActions.current
     val track = model.byId[item.mediaId]
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    SeekTapArea(controller, Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                item.title(),
-                Modifier.padding(horizontal = 24.dp),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            item.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let { artist ->
-                Text(
-                    artist,
-                    Modifier
-                        .clickable(enabled = track != null, onClickLabel = "アーティストを開く") {
-                            track?.let { model.open(Screen.ArtistPage(artistNamesOf(it).first())) }
-                        }
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            item.mediaMetadata.albumTitle?.toString()?.takeIf(String::isNotBlank)?.let { album ->
-                Text(
-                    album,
-                    Modifier
-                        .clickable(enabled = track != null, onClickLabel = "アルバムを開く") {
-                            track?.let { model.open(Screen.AlbumPage(it.albumKey)) }
-                        }
-                        .padding(horizontal = 24.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    Text(
+        item.title(),
+        Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.titleLarge,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    item.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let { artist ->
+        Text(
+            artist,
+            Modifier
+                .clickable(enabled = track != null, onClickLabel = "アーティストを開く") {
+                    track?.let { model.open(Screen.ArtistPage(artistNamesOf(it).first())) }
+                }
+                .padding(horizontal = 24.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    item.mediaMetadata.albumTitle?.toString()?.takeIf(String::isNotBlank)?.let { album ->
+        Text(
+            album,
+            Modifier
+                .clickable(enabled = track != null, onClickLabel = "アルバムを開く") {
+                    track?.let { model.open(Screen.AlbumPage(it.albumKey)) }
+                }
+                .padding(horizontal = 24.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     state.error?.let { error ->
         Text(
@@ -323,12 +333,17 @@ private fun TrackDetails(
             }
         }
     }
-    PlaybackSeekBar(controller, state)
-    Controls(controller, state)
-    Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-        IconButton(onClick = openQueue) { Icon(MujicaIcons.Queue, "再生キュー", tint = muted) }
-        if (track != null && track.deviceUri == null && model.baseUrl.isNotBlank()) {
-            IconButton(onClick = { actions.pickPlaylist(listOf(track)) }) { Icon(MujicaIcons.Add, "プレイリストに追加", tint = muted) }
+    Column(
+        Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PlaybackSeekBar(controller, state)
+        Controls(controller, state)
+        Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            IconButton(onClick = openQueue) { Icon(MujicaIcons.Queue, "再生キュー", tint = muted) }
+            if (track != null && track.deviceUri == null && model.baseUrl.isNotBlank()) {
+                IconButton(onClick = { actions.pickPlaylist(listOf(track)) }) { Icon(MujicaIcons.Add, "プレイリストに追加", tint = muted) }
+            }
         }
     }
 }

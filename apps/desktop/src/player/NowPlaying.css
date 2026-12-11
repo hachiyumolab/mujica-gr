@@ -409,39 +409,85 @@
   }
 }
 
-/* ダブルタップで 10 秒動かしたときの、押した側に一瞬出る印 */
+/* ダブルタップで 10 秒動かしたときの演出。押した側に半円の光が広がり、波紋が出て、矢印が順に光る */
 .now-skipped {
   position: absolute;
-  top: 34%;
+  inset-block: 0;
   z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  width: 46%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   color: var(--text);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  animation: now-skipped 0.7s ease forwards;
+}
+/* 画面のまん中を向いた側を、丸くする */
+.now-skipped[data-side="back"] {
+  left: 0;
+  border-radius: 0 100% 100% 0 / 0 50% 50% 0;
+}
+.now-skipped[data-side="forward"] {
+  right: 0;
+  border-radius: 100% 0 0 100% / 50% 0 0 50%;
+}
+.now-skipped::before {
+  content: "";
+  position: absolute;
+  width: 120px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  animation: now-skipped-ripple 0.6s ease-out forwards;
+}
+.now-skipped-arrows {
+  display: flex;
+  gap: 2px;
+}
+.now-skipped[data-side="back"] .now-skipped-arrows {
+  transform: scaleX(-1);
+}
+.now-skipped-arrows i {
+  width: 14px;
+  height: 16px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  animation: now-skipped-arrow 0.45s ease-in-out both;
+}
+.now-skipped-arrows i:nth-child(2) { animation-delay: 0.1s; }
+.now-skipped-arrows i:nth-child(3) { animation-delay: 0.2s; }
+.now-skipped b {
+  position: relative;
   font-size: var(--text-xl, 1.4rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  animation: now-skipped 0.7s ease forwards;
-}
-.now-skipped[data-side="back"] {
-  left: 6%;
-}
-.now-skipped[data-side="forward"] {
-  right: 6%;
 }
 @keyframes now-skipped {
-  0% { opacity: 0; scale: 0.7; }
-  20% { opacity: 1; scale: 1; }
+  0% { opacity: 0; }
+  12% { opacity: 1; }
   70% { opacity: 1; }
   100% { opacity: 0; }
 }
+@keyframes now-skipped-ripple {
+  from { scale: 0.2; opacity: 1; }
+  to { scale: 3; opacity: 0; }
+}
+@keyframes now-skipped-arrow {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .now-skipped {
+  .now-skipped,
+  .now-skipped::before,
+  .now-skipped-arrows i {
     animation: none;
+  }
+  .now-skipped::before {
+    display: none;
   }
 }
 /* 指の端末：2 回続けて押しても、画面が拡大されないように */
