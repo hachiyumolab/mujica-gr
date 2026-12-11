@@ -2,7 +2,7 @@
 
 この章では、サーバー機の音楽フォルダにある音声を Muj¡c@ のライブラリに登録して再生するまでを説明します。曲の置き場所をなぜ音楽フォルダにしたのかは [12 章](12-owning-your-storage.md) にあります。
 
-## 1. 音声とカタログは別のもの
+## 1. 音声とカタログの分離
 
 音声ファイルは、サーバー機の音楽フォルダ（`MUJICA_MUSIC_DIR`）に置いたままです。Muj¡c@ の SQLite に保存するのは、音楽フォルダからの相対パスと、ファイルから読んだタグ・音声特性です。ライブラリの登録解除は DB の行を消すだけで、音楽フォルダのファイルは消しません。
 
@@ -13,7 +13,7 @@ Muj¡c@ DB: 相対パス + title / artist / album などのタグ + duration / c
 
 このため、Muj¡c@ の DB を消しても音声は残ります。一方、音楽フォルダの中でファイルを移動・改名すると、保存済みのパス参照では見つからなくなります。自動で追跡する機能はまだありません（見つからない曲は「参照切れ」として記録し、移動先を指定して付け替えられます）。
 
-## 2. 登録の流れ
+## 2. 登録処理
 
 1. Desktop が `GET /api/v1/source/files` で音楽フォルダの中を一覧し、ユーザーにファイルを選ばせる。
 2. Desktop が `POST /api/v1/library/tracks` に、音楽フォルダからの相対パスを送る。
@@ -59,7 +59,7 @@ DB の版は SQLite の `user_version` で管理します。曲、プレイリ�
 
 登録解除の handler は `database::delete` のみを呼ぶため、音楽フォルダのファイルを消しません。
 
-## 5. タグ形式と限界
+## 5. タグ形式と制限
 
 タグ解析には [Lofty](https://docs.rs/lofty/latest/lofty/) を使います。初期実装では ID3、Vorbis Comments、MP4/MP4 のメタデータ、RIFF INFO などから一般的な曲情報を読みます。読み取ったフィールドは title、artist、album artist、album、genre、year、track number、disc number です。
 
@@ -85,7 +85,7 @@ DB の版は SQLite の `user_version` で管理します。曲、プレイリ�
 
 別端末から使うときは Linux ホストの Tailscale IP に bind し、tailnet 内に限定します。独自ユーザー認証はまだありません。Docker 利用時は DB 用 `/data` volume を永続化し、音楽フォルダを `/music` にマウントし、ホスト側のポート公開先を Tailscale IP に限定してください。配り方は [13 章](13-distributing-the-server.md) にあります。
 
-## 8. まだ実装していないこと
+## 8. 未実装の機能
 
 - 音楽フォルダの中で改名されたファイルの自動検出。同名ファイルの候補検索と、選択したパスへの再リンクは利用できます。
 - 複数の音楽フォルダの登録。
