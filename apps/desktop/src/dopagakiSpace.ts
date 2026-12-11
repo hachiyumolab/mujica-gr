@@ -1,6 +1,6 @@
 import { inEveryLanguage } from "./i18n";
 import type { MessageKey } from "./i18n/messages";
-// ドパガキモードの宇宙（背景の球体とパネルの透け具合）の計算。描画は DopagakiGalaxy.tsx。
+// D.P.G.K.モードの宇宙（背景の球体とパネルの透け具合）の計算。描画は DopagakiGalaxy.tsx。
 
 export const MIN_DOPAGAKI_INTENSITY = 35;
 export const MAX_DOPAGAKI_INTENSITY = 100;
@@ -37,7 +37,7 @@ export const intensityRatio = (intensity: number) =>
 // パネルの濃さ（%）。強くするほど薄くして、宇宙を見せる
 export const panelOpacity = (intensity: number) => Math.round(PANEL_DENSE - (PANEL_DENSE - PANEL_THIN) * intensityRatio(intensity));
 
-// 「ドパガキUIスライダー」1 本の値から、すべての演出の強さを決める。
+// 「D.P.G.K.UIスライダー」1 本の値から、すべての演出の強さを決める。
 // 途中の値で急に現れる演出は作らず、弱いときから少しずつ出て、強くするほど大きく・多くなる
 export function dopaLevels(intensity: number) {
   const ratio = intensityRatio(intensity);

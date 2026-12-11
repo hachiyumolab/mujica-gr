@@ -232,7 +232,7 @@ export function PlayerBar({ onReveal, nowOpen, onToggleNow, artworkBackground, o
         >
           <QueueIcon />
         </button>
-        {/* ドパガキの強さ（「光の音量」なので、音量の隣。ドパガキモードのときだけ出る。押すと上に窓が開く） */}
+        {/* D.P.G.K. の強さ（「光の音量」なので、音量の隣。D.P.G.K.モードのときだけ出る。押すと上に窓が開く） */}
         <DopagakiQuick className="pl-btn pl-mode" />
         {/* 音の出力先（デスクトップ版で、切り替えられる環境だけ出る） */}
         <AudioOutputButton className="pl-btn pl-mode" />

@@ -598,7 +598,7 @@
   to { background-position: 180% 0; opacity: 0; }
 }
 
-/* ドパガキUIスライダーのボタンと、押すと開く小さな窓（DopagakiQuick） */
+/* D.P.G.K.UIスライダーのボタンと、押すと開く小さな窓（DopagakiQuick） */
 .dopa-quick {
   position: relative;
   display: inline-flex;

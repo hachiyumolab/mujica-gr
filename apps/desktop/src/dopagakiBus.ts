@@ -1,4 +1,4 @@
-// ドパガキモードの「今の音」を配る場所。音を読むのは Dopagaki.tsx の描画ループ 1 つだけにして、
+// D.P.G.K.モードの「今の音」を配る場所。音を読むのは Dopagaki.tsx の描画ループ 1 つだけにして、
 // 円形スペクトラムなどは、ここから受け取って描く（解析を二重にしない）。
 import type { PressKind } from "./dopagakiSpace";
 import { SPECTRUM_BANDS } from "./player/spectrum";
@@ -54,7 +54,7 @@ export function subscribeDopaBursts(listener: (burst: DopaBurst) => void): () =>
 }
 
 // 消える前の見た目を写し取る（複製に、計算済みのスタイルを書き込んで、元の場所に重ねられるようにする）。
-// 消える演出に使う。ドパガキモードがオフ（誰も聞いていない）なら何もしない
+// 消える演出に使う。D.P.G.K.モードがオフ（誰も聞いていない）なら何もしない
 export type DopaSnapshot = { element: HTMLElement; rect: DOMRect };
 export function snapshotForDopa(source: Element | null | undefined): DopaSnapshot | null {
   if (!(source instanceof HTMLElement) || burstListeners.size === 0) return null;

@@ -695,7 +695,7 @@ pub fn run() {
             if let Some(webview) = app.get_webview_window("main") {
                 trackpad::install(webview);
             }
-            // 窓が最小化・ほかの仮想デスクトップにあるかを見張り、ドパガキモードの描画を休ませる
+            // 窓が最小化・ほかの仮想デスクトップにあるかを見張り、D.P.G.K.モードの描画を休ませる
             window_presence::watch(app.handle());
             Ok(())
         })
