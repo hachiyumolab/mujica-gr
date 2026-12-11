@@ -2,7 +2,7 @@
 
 Linux 上で動かす Rust API と SQLite カタログの配置先。
 
-使うためにサーバーを用意する手順は [サーバーの建て方](../docs/server-setup.md) にある。ここは開発者向けの説明。
+サーバーの構築手順は[サーバー構築ガイド](../docs/server-setup.md)を参照。本書は開発者向けの資料である。
 
 実装済み endpoint・JSON・DB スキーマ・エラーの詳細は [`docs/backend.md`](../docs/backend.md) を参照。
 
@@ -33,7 +33,7 @@ Docker を使わずに `cargo run` で動かすとき（開発用）は、ダウ
 | `MUJICA_ANALYZE` | （既定は行う） | `off` / `0` / `false` で、曲の解析を裏で前もって行うのをやめる（解析は端末が行う） |
 | `MUJICA_FFMPEG` | `ffmpeg` | ダウンロード品質（`?quality=`）の変換に使う ffmpeg。Docker イメージには入っている。無いときは元の音質を返す |
 
-### サーバー機を再起動しても動くようにする
+### 再起動後の自動起動
 
 サーバー機の起動直後は、Tailscale の IP がまだ無く、コンテナがポートを開けずに止まることがあります。`server/start-after-tailscale.sh` は、IP ができるのを待ってから（最長 5 分）起動し直します。`crontab -e` に次の行を足します。
 

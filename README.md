@@ -1,7 +1,7 @@
 # Muj¡c@
 
-自分のサーバーに置いた音楽を、パソコンとスマホで聴くための音楽アプリです。
-曲のファイルはサーバーのフォルダに置いたままで、アプリはそれを読んで再生します。
+自分のサーバーに保存した音楽を、パソコンとスマートフォンで再生する音楽アプリです。
+音声ファイルはサーバーのフォルダに保存したまま、アプリから参照して再生します。
 
 ![ホーム画面](docs/images/pc-home.jpg)
 
@@ -9,80 +9,84 @@
 
 ## 主な機能
 
-- **手持ちの曲を再生。** アルバム、アーティスト、ジャンル、曲の一覧から探して再生します。プレイリスト、お気に入り、再生履歴は端末の間で共有します。
-- **画面が音に合わせて動く。** D.P.G.K.モードをオンにすると、拍や盛り上がりに合わせて光と模様が動きます。
-- **外でも聴ける。** 曲を端末に保存しておけば、通信なしで再生できます。
-- **曲で遊ぶ。** イントロクイズ、曲当てクイズ、アーティスト検定があります。
+| 機能 | 概要 |
+|---|---|
+| ライブラリ再生 | アルバム、アーティスト、ジャンル、曲の一覧から再生。プレイリスト、お気に入り、再生履歴は端末間で共有 |
+| 画面演出（D.P.G.K.モード） | 拍と曲の盛り上がりに連動して、光と模様を描画 |
+| オフライン再生 | 曲を端末に保存し、通信なしで再生 |
+| 音楽クイズ | イントロクイズ、曲当てクイズ、アーティスト検定 |
 
 | 再生画面 | D.P.G.K.モード |
 |---|---|
 | ![再生画面](docs/images/pc-now.jpg) | ![D.P.G.K.モードの再生画面](docs/images/dpgk-standard.jpg) |
 
 <p>
-  <img src="docs/images/phone-home.jpg" width="240" alt="スマホのホーム">
-  <img src="docs/images/phone-albums.jpg" width="240" alt="スマホのアルバム一覧">
-  <img src="docs/images/phone-now.jpg" width="240" alt="スマホの再生画面">
+  <img src="docs/images/phone-home.jpg" width="240" alt="スマートフォンのホーム画面">
+  <img src="docs/images/phone-albums.jpg" width="240" alt="スマートフォンのアルバム一覧">
+  <img src="docs/images/phone-now.jpg" width="240" alt="スマートフォンの再生画面">
 </p>
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-  subgraph home["自分のサーバー（Linux）"]
+  subgraph host["サーバー（Linux）"]
     music[("音楽フォルダ")]
     server["Muj¡c@ サーバー"]
     db[("カタログ<br>曲の情報・プレイリスト・記録")]
     music <--> server
     server <--> db
   end
-  server <-->|VPN| desktop["Windows・Mac のアプリ"]
+  server <-->|VPN| desktop["Windows・Mac アプリ"]
   server <-->|VPN| android["Android アプリ"]
-  server <-->|VPN| pwa["ブラウザー版（スマホ・タブレット）"]
+  server <-->|VPN| pwa["ブラウザー版（PWA）"]
 ```
 
-サーバーはインターネットに公開せず、VPN の中だけで使います。ログインの機能はありません。
+サーバーにはユーザー認証がありません。インターネットに公開せず、VPN 内で使用してください。
 
 ## 対応端末
 
-| 端末 | 使い方 | 状態 |
+| 端末 | 提供形態 | 状況 |
 |---|---|---|
-| Windows・Mac | インストールするアプリ | 利用できます |
-| iPhone・iPad・Android | ブラウザー版（ホーム画面に追加） | 利用できます |
-| Android | ネイティブアプリ | 開発中です（[PWA との違い](apps/android/README.md)） |
-| iPhone・iPad | ネイティブアプリ | これから作ります |
+| Windows・Mac | デスクトップアプリ | 提供中 |
+| iPhone・iPad・Android | ブラウザー版（PWA） | 提供中 |
+| Android | ネイティブアプリ | 開発中（[PWA との違い](apps/android/README.md)） |
+| iPhone・iPad | ネイティブアプリ | 未着手 |
 
 ## セットアップ
 
-1. サーバーを用意します：[サーバーの建て方](docs/server-setup.md)
-2. アプリを入れます：[インストーラー](docs/installer.md)（スマホは[ホーム画面に追加](docs/server-setup.md#6-スマホから使う)）
-3. 接続して曲を取り込みます：[使い方マニュアル](docs/manual.md)
+| 手順 | 作業 | 参照 |
+|---|---|---|
+| 1 | サーバーを構築する | [サーバー構築ガイド](docs/server-setup.md) |
+| 2 | アプリをインストールする | [インストーラー](docs/installer.md)、[スマートフォンからの利用](docs/server-setup.md#6-スマートフォンからの利用) |
+| 3 | サーバーに接続し、曲を取り込む | [使い方マニュアル](docs/manual.md) |
 
 ## ドキュメント
 
-| 内容 | 文書 |
+| 文書 | 内容 |
 |---|---|
-| 画面の使い方 | [使い方マニュアル](docs/manual.md) |
-| サーバーの用意と運用 | [サーバーの建て方](docs/server-setup.md) |
-| 機能の詳細 | [機能の解説](docs/features.md) |
-| 曲のつなぎと画面の演出の種類 | [エフェクト図鑑](docs/effects.md) |
-| このアプリの特長 | [Muj¡c@ の特長](docs/highlights.md) |
-| 開発の資料 | [ドキュメント一覧](docs/README.md) |
-| 変更の記録 | [CHANGELOG](CHANGELOG.md) |
+| [使い方マニュアル](docs/manual.md) | アプリの操作方法 |
+| [サーバー構築ガイド](docs/server-setup.md) | サーバーの構築と運用 |
+| [機能詳細](docs/features.md) | 各機能の仕様 |
+| [エフェクト一覧](docs/effects.md) | 曲間の処理と画面演出 |
+| [Muj¡c@ の特長](docs/highlights.md) | 製品の特長 |
+| [ドキュメント一覧](docs/README.md) | 設計書と開発資料 |
+| [変更履歴](CHANGELOG.md) | バージョンごとの変更内容 |
 
 ## 開発
 
-| フォルダ | 中身 | 技術 |
+| ディレクトリ | 内容 | 使用技術 |
 |---|---|---|
-| `apps/desktop` | Windows・Mac のアプリと、ブラウザー版 | Tauri v2、React、TypeScript、Rust |
+| `apps/desktop` | デスクトップアプリ、ブラウザー版 | Tauri v2、React、TypeScript、Rust |
 | `apps/android` | Android アプリ | Kotlin、Jetpack Compose、Media3 |
-| `apps/ios` | iPhone・iPad アプリ（予定） | Swift |
-| `server` | API とカタログ | Rust、SQLite |
+| `apps/ios` | iOS アプリ（予定） | Swift |
+| `server` | API サーバー、カタログ | Rust、SQLite |
 
 ```bash
 cd apps/desktop
 npm install
-npm run tauri dev   # アプリを起動
-npm test            # テスト
+npm run tauri dev   # アプリの起動
+npm test            # テストの実行
 ```
 
-アプリの開発に必要な道具は、Tauri の [Prerequisites](https://tauri.app/start/prerequisites/) を参照してください。
+開発環境の要件は、Tauri の [Prerequisites](https://tauri.app/start/prerequisites/) を参照してください。
